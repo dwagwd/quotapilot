@@ -276,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         if let model = shortModel(providerKey(group)) { parts.append(model) }
         // Steady burn: a short pace marker per agent (▲ behind pace, use more · ▼ ahead, slow down · ⏸ paused).
-        if settings.routerMode == .steady, let pace = currentPaces(now: now).first(where: { $0.provider == providerKey(group) }),
+        if settings.activeRouterMode == .steady, let pace = currentPaces(now: now).first(where: { $0.provider == providerKey(group) }),
            !pace.windows.isEmpty, !pace.conservative {
             switch pace.level {
             case .surge: parts.append("▲")
@@ -1207,7 +1207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         for balance in deepSeekBalances { lines.append(l.text("deepSeekBalance") + ": " + l.number(balance.total, decimals: 2) + " " + balance.currency) }
         if deepSeekError { lines.append(l.text("deepSeekError")) }
         let decision = routerDecision
-        lines.append(l.text("suggestedAgent") + " (" + l.text("router." + (settings.routerMode ?? .auto).rawValue) + "): "
+        lines.append(l.text("suggestedAgent") + " (" + l.text("router." + (settings.activeRouterMode).rawValue) + "): "
             + (decision.agent.map(providerName) ?? l.text("routerNone"))
             + " · " + decision.agents.map { providerName($0.provider) + " " + l.number($0.headroom, decimals: 0) + "%" }.joined(separator: " / "))
         for pace in currentPaces(now: now) where !pace.windows.isEmpty { lines.append(paceLine(pace)) }
@@ -1528,7 +1528,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     private var routerDecision: RouterDecision {
-        AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: Date().timeIntervalSince1970, pace: settings.effectivePace)
+        AgentRouter.decide(mode: settings.activeRouterMode, items: items, now: Date().timeIntervalSince1970, pace: settings.effectivePace)
     }
 
     // MARK: Steady burn (docs/steady-burn.md)
@@ -1584,7 +1584,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let modeLabel = NSTextField(labelWithString: l.text("routerMode"))
         let modes = NSPopUpButton(frame: .zero, pullsDown: false)
         modes.addItems(withTitles: RouterMode.allCases.map { l.text("router." + $0.rawValue) })
-        modes.selectItem(at: RouterMode.allCases.firstIndex(of: settings.routerMode ?? .auto) ?? 0)
+        modes.selectItem(at: RouterMode.allCases.firstIndex(of: settings.activeRouterMode) ?? 0)
         let modeRow = NSStackView(views: [modeLabel, modes])
         // Orchestrator: chosen by the user, never routed. Build (implement) and review below: Automatic = from remaining quota.
         let orchestratorChoices: [String?] = [nil] + PaceEngine.agents
@@ -1620,7 +1620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         alert.addButton(withTitle: l.text("apply")); alert.addButton(withTitle: l.text("cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         var next = settings
-        next.routerMode = RouterMode.allCases[modes.indexOfSelectedItem]
+        next.activeRouterMode = RouterMode.allCases[modes.indexOfSelectedItem]
         next.orchestrator = orchestratorChoices[orchestratorMenu.indexOfSelectedItem]
         next.taskRouting = Dictionary(uniqueKeysWithValues: zip(TaskKind.allCases, ruleMenus).map { ($0, TaskAssignee.allCases[$1.indexOfSelectedItem]) })
         next.localRouting = Dictionary(uniqueKeysWithValues: zip(TaskKind.allCases, localMenus).map { ($0, LocalTaskRule.allCases[$1.indexOfSelectedItem]) })
@@ -2550,7 +2550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         data["reroutes"] = modelTracker.reroutes.suffix(10).map { r -> [String: Any] in
             ["provider": r.provider, "at": r.timestamp, "from": r.fromModel ?? NSNull(), "to": r.model, "reason": r.reason ?? NSNull()]
         }
-        let decision = AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: now, pace: settings.effectivePace)
+        let decision = AgentRouter.decide(mode: settings.activeRouterMode, items: items, now: now, pace: settings.effectivePace)
         data["pace"] = currentPaces(now: now).map { pace -> [String: Any] in
             ["agent": pace.provider, "level": pace.level.rawValue, "conservative": pace.conservative, "resumeAt": pace.resumeAt ?? NSNull(),
              "windows": pace.windows.map { w -> [String: Any] in
@@ -2558,7 +2558,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                   "projectedWaste": w.projectedWaste ?? NSNull(), "resetsAt": w.resetsAt ?? NSNull(), "level": w.level.rawValue]
              }]
         }
-        var router: [String: Any] = ["mode": (settings.routerMode ?? .auto).rawValue, "reason": decision.reason,
+        var router: [String: Any] = ["mode": (settings.activeRouterMode).rawValue, "reason": decision.reason,
                                      "minimumHeadroom": AgentRouter.minimumHeadroom,
                                      "agents": decision.agents.map { a -> [String: Any] in
                                          var entry: [String: Any] = ["provider": a.provider, "headroom": a.headroom]
@@ -2566,7 +2566,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                          return entry }]
         router["agent"] = decision.agent ?? NSNull()
         router["byTask"] = Dictionary(uniqueKeysWithValues: TaskKind.allCases.map { kind -> (String, Any) in
-            let pick = AgentRouter.assign(kind, rules: settings.taskRouting, mode: settings.routerMode ?? .auto, items: items, now: now,
+            let pick = AgentRouter.assign(kind, rules: settings.taskRouting, mode: settings.activeRouterMode, items: items, now: now,
                                           pace: settings.effectivePace)
             return (kind.rawValue, ["agent": pick.agent ?? NSNull(), "reason": pick.reason, "rule": settings.taskRouting[kind]?.rawValue ?? "auto"] as [String: Any])
         })

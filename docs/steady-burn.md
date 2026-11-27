@@ -167,3 +167,31 @@ Once M3 ships, that script becomes a thin wrapper over `quotapilot gate`, which 
 
 Not done from the first plan: a reserve setting in the app UI (CLI `config reserve` writes the same setting), and a separate
 "24 hours before reset" waste notification (the waste figure is in the tooltip instead).
+
+## Antigravity and Cursor (researched 2026-11-27, ranked by feasibility)
+
+What QuotaPilot already reads (docs/providers.md): Antigravity CLI quota through its official status-line bridge
+(per model bucket, only while a CLI session is active), and Cursor **Teams** on-demand spend as a percentage of the
+per-user cap through the Team Admin API (no reset time). Cursor individual plans and Antigravity IDE-only use are not
+readable without private endpoints or cookie scraping, which this project does not do.
+
+| Rank | Integration | Quota for pacing | Can work be routed there? | Verdict |
+|---|---|---|---|---|
+| 1 | **Antigravity CLI as a third lane** | Yes: bridge buckets with reset times, so PaceEngine works unchanged (stale after 5 min idle → conservative) | Yes: official headless mode `agy -p "<prompt>"` (`--output-format json`), same account quota as interactive use | Feasible. Opt-in, user-started runs only: Google's forum has open questions on whether third-party tools may drive `agy -p`, so QuotaPilot only names the lane and prints the command; the user's own scripts run it. Use a timeout (non-TTY hang reported) |
+| 2 | **Cursor CLI as a budget lane** | Partial: Teams = spend % of the cap, no reset; individual plans = none. Pacing needs the user to enter the monthly budget and billing day (or Teams cycle start), then pace = spend vs days left | Yes: official headless `agent -p` (edits need `--force`); counts against the normal monthly usage; admins can disable it | Feasible with manual budget. Never pass `--force` for review; guard against agent recursion (a reported loop burned ~318M tokens) by refusing to route when already inside a Cursor agent |
+| 3 | Antigravity IDE, Cursor IDE (no CLI) | No official local source | No | Not planned |
+
+Milestones (after M5): **M6** generic agent registry (agents list from config instead of the fixed codex/claude pair;
+router, PaceEngine and roles take any agent) · **M7** Antigravity lane (bridge windows → pace, `route` can print
+`antigravity`, sample command in docs) · **M8** Cursor budget lane (budget + billing day settings, Teams spend import,
+`route` can print `cursor`). Estimate 1 + 0.5 + 1 days. Done when routing tests cover a three-agent steady decision and
+the CLI never starts an Antigravity or Cursor run by itself.
+
+Sources: [Antigravity CLI headless mode](https://antigravity.google/docs/cli/headless),
+[Antigravity status line](https://antigravity.google/docs/cli/statusline/),
+[forum: third-party use of agy -p](https://discuss.ai.google.dev/t/is-invoking-the-official-antigravity-cli-agy-print-from-a-third-party-developer-tool-an-acceptable-use/175462),
+[agy -p hang issue](https://github.com/google-antigravity/antigravity-cli/issues/318),
+[Cursor CLI headless](https://cursor.com/docs/cli/headless),
+[Cursor headless limits (forum)](https://forum.cursor.com/t/cursor-agent-headless-rpm/155798),
+[Cursor recursion report](https://forum.cursor.com/t/critical-recursive-cursor-cli-agent-spawning-caused-318m-tokens-of-usage-in-33-minutes/175070),
+[Cursor Team Admin API](https://prod.cursor.com/docs/account/teams/admin-api).

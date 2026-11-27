@@ -25,7 +25,14 @@ public func systemLine(cpu: Double?, gpu: Double?, temperatureC: Double?, memory
     return parts.joined(separator: " · ")
 }
 
-public enum RouterMode: String, Codable, CaseIterable { case auto, preferCodex, preferClaude, steady }
+public enum RouterMode: String, Codable, CaseIterable {
+    case auto, preferCodex, preferClaude, steady
+    /// `steady` is written as `auto` (see `WidgetSettings.activeRouterMode`) so older apps can still read the file.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(self == .steady ? RouterMode.auto.rawValue : rawValue)
+    }
+}
 
 public struct AgentHeadroom: Equatable {
     public let provider: String

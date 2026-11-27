@@ -341,7 +341,7 @@ func groups(_ windows: [WindowItem], settings: WidgetSettings, now: Double) -> [
 }
 
 func routerObject(_ snapshot: Snapshot) -> [String: Any] {
-    let mode = snapshot.settings.routerMode ?? .auto
+    let mode = snapshot.settings.activeRouterMode
     let decision = AgentRouter.decide(mode: mode, items: snapshot.windows, now: snapshot.now, pace: snapshot.settings.effectivePace)
     var byTask: [String: Any] = [:]
     for kind in TaskKind.allCases {
@@ -447,7 +447,7 @@ func renderText(_ snapshot: Snapshot) -> String {
         let formatter = DateFormatter(); formatter.dateFormat = "MM-dd HH:mm"
         lines.append("⚠ Rerouted \(formatter.string(from: Date(timeIntervalSince1970: reroute.timestamp))): \(reroute.fromModel ?? "?") → \(reroute.model)" + (reroute.reason.map { " (\($0))" } ?? ""))
     }
-    let mode = snapshot.settings.routerMode ?? .auto
+    let mode = snapshot.settings.activeRouterMode
     lines.append("Route (\(mode.rawValue)): " + TaskKind.allCases.map { kind in
         let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskRouting, mode: mode, items: snapshot.windows, now: snapshot.now)
         return kind.rawValue + "→" + (pick.agent ?? "none") + (pick.reason == "ruleLowQuota" ? "*" : "")
@@ -977,7 +977,7 @@ case "route":
     guard let raw = words.dropFirst().first,
           let kind = TaskKind(rawValue: raw) else { fail("usage: quotapilot route <web|review|plan|implement>", code: 2) }
     let snapshot = collect(tokenHours: hours, includeTokens: false)
-    var mode = snapshot.settings.routerMode ?? .auto
+    var mode = snapshot.settings.activeRouterMode
     if let raw = option("--mode") {
         guard let chosen = RouterMode(rawValue: raw) else { fail("--mode must be one of " + RouterMode.allCases.map(\.rawValue).joined(separator: ", "), code: 2) }
         mode = chosen
@@ -1009,7 +1009,7 @@ case "pace":
 case "roles":
     // Orchestrator: the user's choice, never routed. Build (= implement) and review: the task rule, `auto` = from remaining quota.
     let snapshot = collect(tokenHours: hours, includeTokens: false)
-    let mode = snapshot.settings.routerMode ?? .auto
+    let mode = snapshot.settings.activeRouterMode
     let lanes = localLanes(snapshot.settings)
     func role(_ kind: TaskKind) -> [String: Any] {
         let rule = snapshot.settings.taskRouting[kind] ?? .auto
@@ -1152,7 +1152,7 @@ case "config":
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
     case "mode":
         guard rest.count >= 2, let mode = RouterMode(rawValue: rest[1]) else { fail("usage: quotapilot config mode <auto|preferCodex|preferClaude|steady>", code: 2) }
-        settings.routerMode = mode; saveCLISettings(settings); print("mode = \(mode.rawValue)")
+        settings.activeRouterMode = mode; saveCLISettings(settings); print("mode = \(mode.rawValue)")
     case "orchestrator":
         guard rest.count >= 2, PaceEngine.agents.contains(rest[1]) || rest[1] == "none" else {
             fail("usage: quotapilot config orchestrator <codex|claude|none>", code: 2)
@@ -1184,7 +1184,7 @@ case "config":
     default:
         print("claude-plan: " + (settings.claudePlanEnabled ? "on" : "off"))
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
-        print("mode: " + (settings.routerMode ?? .auto).rawValue)
+        print("mode: " + (settings.activeRouterMode).rawValue)
         print("orchestrator: " + (settings.orchestratorAgent ?? "not set"))
         for kind in TaskKind.allCases { print("rule \(kind.rawValue): " + (settings.taskRouting[kind] ?? .auto).rawValue) }
         for agent in PaceEngine.agents { print("reserve \(agent): \(settings.paceSettings.reservePercent(agent))%") }

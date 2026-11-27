@@ -207,7 +207,14 @@ public struct WidgetSettings: Codable, Equatable {
     }
     public var autoConnect: Bool? = nil
     public var claudePlan: Bool? = nil
+    /// Saved router mode. Never holds `.steady` in the file: 0.9.x apps cannot decode that value and would drop every
+    /// setting, so steady is kept in `steadyRouter` and `routerMode` stays `auto`. Read and set it through `activeRouterMode`.
     public var routerMode: RouterMode? = nil
+    public var steadyRouter: Bool? = nil
+    public var activeRouterMode: RouterMode {
+        get { steadyRouter == true ? .steady : (routerMode == .steady ? .steady : routerMode ?? .auto) }
+        set { steadyRouter = newValue == .steady ? true : nil; routerMode = newValue == .steady ? .auto : newValue }
+    }
     /// Steady-burn pacing (reserve per agent); see docs/steady-burn.md.
     public var pace: PaceSettings? = nil
     public var paceSettings: PaceSettings {

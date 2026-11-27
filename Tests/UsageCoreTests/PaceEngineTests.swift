@@ -206,6 +206,19 @@ final class SteadyRouterTests: XCTestCase {
         XCTAssertEqual(AgentRouter.assign(.implement, rules: [.implement: .claude], mode: .steady, items: items, now: 0, pace: s.effectivePace).agent, "claude")
     }
 
+    func testSteadyModeStaysReadableByOlderApps() throws {
+        var s = WidgetSettings()
+        s.activeRouterMode = .steady
+        let json = String(decoding: try JSONEncoder().encode(s), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"routerMode\":\"auto\""), json)
+        XCTAssertFalse(json.contains("\"steady\""))
+        let decoded = try JSONDecoder().decode(WidgetSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.activeRouterMode, .steady)
+        s.activeRouterMode = .preferCodex
+        XCTAssertNil(s.steadyRouter)
+        XCTAssertEqual(try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(s)).activeRouterMode, .preferCodex)
+    }
+
     func testSettingsRoundTrip() throws {
         var s = WidgetSettings()
         s.localRouting = [.review: .localOnly, .web: .cloud]

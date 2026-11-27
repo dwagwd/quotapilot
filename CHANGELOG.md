@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Steady burn** (docs/steady-burn.md). For people who pay for more than one plan (for example ChatGPT Plus and Claude Max), QuotaPilot now shows how far each plan's weekly window is ahead of or behind an even burn until its reset, how much would expire unused at the current rate, and a pace level per agent: surge (behind pace, use more), normal, throttle (ahead of pace) or pause (only the reserve or a 5-hour limit left; resumes at that reset). A reserve per agent (default 10%) is never spent by automation.
+- New router mode **Steady burn**: the next `auto` task goes to the plan furthest behind an even burn, so neither subscription is left with quota expiring unused. Task rules still win.
+- Local models in the balance: per task kind, **Cloud only** (default), **Local as overflow** (used when the cloud plans are low, or in steady mode ahead of pace), **Local first**, or **Local only** (never sent to a cloud agent; for code that must stay on the machine), plus a minimum local model size. `quotapilot route` can now print `local:<server>`. Local servers are probed (only `/v1/models`) only when a task kind allows local work.
+- CLI: `quotapilot pace [--json]`, `quotapilot gate --agent <codex|claude|local> [--tier 1-3]` (exit 0 go, 75 hold) for scripts that start agent work, `quotapilot route <kind> --mode steady`, `quotapilot config reserve|local-rule|local-min-size`. `status --json` and the app's status file include `pace`. The CLI reuses its last good Claude reading for 10 minutes when the usage endpoint refuses frequent polls.
+- App: pace lines in the agents tooltip, a pace marker (▲ ▼ ⏸) on cards in steady mode, local rules in Agent collaboration, and a notification when an agent enters or leaves pause (with quota alerts on). Texts in all 10 languages.
+
 ## 0.9.3
 
 - Fewer macOS permission prompts for "Claude Code-credentials". Claude Code rewrites that keychain item when it refreshes its token, which can drop "Always Allow" and make macOS ask again. QuotaPilot now uses Claude Code's status-line quota (when connected and updated within five minutes) and does not touch the keychain at all; otherwise it reads the item once per token lifetime, keeps the token in memory only, checks `~/.claude/.credentials.json` first, never re-reads an expired or rejected token until Claude Code has written a new one (detected from the item's modification time, which needs no permission), and after a refused read waits six hours. Menu: **Retry Claude login access** appears when access is needed. `quotapilot watch` and one-shot commands share the same logic (`watch` used to read the item every refresh).

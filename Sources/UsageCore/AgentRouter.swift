@@ -25,7 +25,7 @@ public func systemLine(cpu: Double?, gpu: Double?, temperatureC: Double?, memory
     return parts.joined(separator: " · ")
 }
 
-public enum RouterMode: String, Codable, CaseIterable { case auto, preferCodex, preferClaude }
+public enum RouterMode: String, Codable, CaseIterable { case auto, preferCodex, preferClaude, steady }
 
 public struct AgentHeadroom: Equatable {
     public let provider: String
@@ -66,7 +66,8 @@ public enum AgentRouter {
         return agents.compactMap { result[$0] }
     }
 
-    public static func decide(mode: RouterMode, items: [WindowItem], now: Double) -> RouterDecision {
+    public static func decide(mode: RouterMode, items: [WindowItem], now: Double, pace: PaceSettings = PaceSettings()) -> RouterDecision {
+        if mode == .steady { return decideSteady(items: items, now: now, pace: pace) }
         let rooms = headroom(items: items, now: now)
         func room(_ id: String) -> AgentHeadroom? { rooms.first { $0.provider == id } }
         func usable(_ id: String) -> Bool { (room(id)?.headroom ?? 0) >= minimumHeadroom }
@@ -76,7 +77,7 @@ public enum AgentRouter {
             if usable(first) { return RouterDecision(agent: first, reason: "preferred", agents: rooms) }
             if usable(second) { return RouterDecision(agent: second, reason: "preferredLow", agents: rooms) }
             return RouterDecision(agent: nil, reason: "allLow", agents: rooms)
-        case .auto:
+        case .auto, .steady:
             let candidates = rooms.filter { usable($0.provider) }
             guard let best = candidates.max(by: { $0.headroom < $1.headroom }) else {
                 return RouterDecision(agent: nil, reason: rooms.isEmpty ? "noData" : "allLow", agents: rooms)
@@ -96,8 +97,8 @@ extension AgentRouter {
     /// The agent for a kind of task: the user's choice when it has quota headroom, otherwise the other agent,
     /// otherwise whatever the quota router picks.
     public static func assign(_ kind: TaskKind, rules: [TaskKind: TaskAssignee], mode: RouterMode,
-                              items: [WindowItem], now: Double) -> (agent: String?, reason: String) {
-        let decision = decide(mode: mode, items: items, now: now)
+                              items: [WindowItem], now: Double, pace: PaceSettings = PaceSettings()) -> (agent: String?, reason: String) {
+        let decision = decide(mode: mode, items: items, now: now, pace: pace)
         guard let preferred = rules[kind], preferred != .auto else { return (decision.agent, "quota") }
         let rooms = headroom(items: items, now: now)
         func usable(_ id: String) -> Bool {

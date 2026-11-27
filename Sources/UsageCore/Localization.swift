@@ -73,6 +73,9 @@ public struct L10n {
         for (key, values) in statsTranslations {
             result[key, default: [:]].merge(values) { _, new in new }
         }
+        for (key, values) in paceTranslations {
+            result[key, default: [:]].merge(values) { _, new in new }
+        }
         for (key, values) in completionTranslations {
             result[key, default: [:]].merge(values) { _, new in new }
         }

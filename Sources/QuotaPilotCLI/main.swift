@@ -139,9 +139,53 @@ func fetchClaudeWindows() -> (windows: [WindowItem], error: String?) {
     guard (200..<300).contains(status), let body,
           let snapshot = ClaudePlanUsage.snapshot(from: body, plan: login.plan, account: ClaudePlanUsage.localAccountID(home: FileManager.default.homeDirectoryForCurrentUser), now: Date().timeIntervalSince1970) else {
         if status == 401 { ClaudeKeychain.shared.reject() }
+        // The usage endpoint rate-limits frequent polling (scripts calling `gate` back to back): reuse this CLI's own
+        // last good reading for a few minutes instead of falling back to "no data".
+        if status != 401, let cached = CLIClaudeCache.load(now: Date().timeIntervalSince1970) { return (cached.windows(), nil) }
+        if status != 401, let app = AppStatusWindows.fresh(provider: "claude", now: Date().timeIntervalSince1970) { return (app, nil) }
         return ([], status == 401 ? "claudeLoginExpired" : "claudePlanUnavailable")
     }
+    CLIClaudeCache.save(snapshot.limits, now: Date().timeIntervalSince1970)
     return (snapshot.limits.windows(), nil)
+}
+
+/// Readings the menu bar app wrote to its status file in the last five minutes (non-stale windows of one provider).
+enum AppStatusWindows {
+    static let maxAge: Double = 300
+    static func fresh(provider: String, now: Double) -> [WindowItem]? {
+        let url = Portable.stateDirectory().appendingPathComponent("status.json")
+        guard let data = try? Data(contentsOf: url), data.count <= 4_194_304,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let written = object["writtenAt"] as? Double, written <= now + 5, now - written <= maxAge,
+              let windows = object["windows"] as? [[String: Any]] else { return nil }
+        let items = windows.compactMap { w -> WindowItem? in
+            guard let id = w["id"] as? String, id.hasPrefix(provider + ":"), (w["stale"] as? Bool) == false,
+                  let used = w["usedPercent"] as? Double else { return nil }
+            return WindowItem(id: id, name: (w["title"] as? String) ?? id,
+                              window: QuotaWindow(usedPercent: used, windowDurationMins: w["windowDurationMins"] as? Int, resetsAt: w["resetsAt"] as? Double),
+                              planType: w["planType"] as? String, limitReached: (w["limitReached"] as? Bool) ?? false)
+        }
+        return items.isEmpty ? nil : items
+    }
+}
+
+/// Last good Claude plan reading of this CLI (quota percentages and reset times only, no token), kept 10 minutes.
+enum CLIClaudeCache {
+    static let maxAge: Double = 600
+    struct Entry: Codable { let at: Double; let limits: LimitsResponse }
+    static var url: URL { Portable.stateDirectory().appendingPathComponent("cli-claude-plan.json") }
+    static func save(_ limits: LimitsResponse, now: Double) {
+        guard let data = try? JSONEncoder().encode(Entry(at: now, limits: limits)) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+    static func load(now: Double) -> LimitsResponse? {
+        guard let data = try? Data(contentsOf: url), data.count <= 262144,
+              let entry = try? JSONDecoder().decode(Entry.self, from: data),
+              entry.at <= now + 5, now - entry.at <= maxAge else { return nil }
+        return entry.limits
+    }
 }
 
 var modelTracker = AgentModelTracker()
@@ -298,16 +342,64 @@ func groups(_ windows: [WindowItem], settings: WidgetSettings, now: Double) -> [
 
 func routerObject(_ snapshot: Snapshot) -> [String: Any] {
     let mode = snapshot.settings.routerMode ?? .auto
-    let decision = AgentRouter.decide(mode: mode, items: snapshot.windows, now: snapshot.now)
+    let decision = AgentRouter.decide(mode: mode, items: snapshot.windows, now: snapshot.now, pace: snapshot.settings.effectivePace)
     var byTask: [String: Any] = [:]
     for kind in TaskKind.allCases {
-        let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskRouting, mode: mode, items: snapshot.windows, now: snapshot.now)
+        let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskRouting, mode: mode, items: snapshot.windows, now: snapshot.now,
+                                      pace: snapshot.settings.effectivePace)
         byTask[kind.rawValue] = ["agent": pick.agent ?? NSNull(), "reason": pick.reason,
                                  "rule": snapshot.settings.taskRouting[kind]?.rawValue ?? "auto"] as [String: Any]
     }
     return ["mode": mode.rawValue, "agent": decision.agent ?? NSNull(), "reason": decision.reason, "byTask": byTask,
             "minimumHeadroom": AgentRouter.minimumHeadroom,
             "agents": decision.agents.map { ["provider": $0.provider, "headroom": $0.headroom, "limitingWindow": $0.limitingWindow ?? NSNull(), "resetsAt": $0.resetsAt ?? NSNull()] as [String: Any] }]
+}
+
+// MARK: Steady burn (docs/steady-burn.md)
+
+func paces(_ snapshot: Snapshot) -> [AgentPace] {
+    PaceEngine.evaluate(items: snapshot.windows, now: snapshot.now, settings: snapshot.settings.effectivePace)
+}
+
+/// Local servers are probed only when some task kind may run locally (or `force`), so the default touches no port.
+func localLanes(_ settings: WidgetSettings, force: Bool = false) -> [LocalLane] {
+    guard force || settings.routesLocally else { return [] }
+    return LocalLanes.probe(settings: settings.localModels)
+}
+
+func paceJSON(_ pace: AgentPace) -> [String: Any] {
+    ["agent": pace.provider, "level": pace.level.rawValue, "conservative": pace.conservative, "resumeAt": pace.resumeAt ?? NSNull(),
+     "windows": pace.windows.map { w -> [String: Any] in
+         ["id": w.id, "short": w.isShort, "used": w.used, "remaining": w.remaining, "usable": w.usable ?? NSNull(),
+          "ratio": w.ratio ?? NSNull(), "projectedWaste": w.projectedWaste ?? NSNull(), "resetsAt": w.resetsAt ?? NSNull(),
+          "level": w.level.rawValue, "why": w.why]
+     }]
+}
+
+func laneJSON(_ lane: LocalLane) -> [String: Any] {
+    ["agent": lane.agentID, "backend": lane.backend.rawValue, "port": lane.port, "state": lane.state.rawValue,
+     "model": lane.model ?? NSNull(), "paramsB": lane.paramsB ?? NSNull()]
+}
+
+func gateJSON(_ gate: PaceEngine.Gate) -> [String: Any] {
+    ["go": gate.go, "agent": gate.agent, "tier": gate.tier, "level": gate.level.rawValue, "conservative": gate.conservative,
+     "reason": gate.reason, "resumeAt": gate.resumeAt ?? NSNull(),
+     "policy": ["maxTier": gate.policy.maxTier, "maxParallel": gate.policy.maxParallel, "effort": gate.policy.effort, "taskSize": gate.policy.taskSize]]
+}
+
+func paceText(_ pace: AgentPace, now: Double) -> [String] {
+    let formatter = DateFormatter(); formatter.dateFormat = "MM-dd HH:mm"
+    var head = "\(providerName(pace.provider)): \(pace.level.rawValue)" + (pace.conservative ? " (conservative: no usable reading)" : "")
+    if let resume = pace.resumeAt { head += " until " + formatter.string(from: Date(timeIntervalSince1970: resume)) }
+    var lines = [head]
+    for w in pace.windows {
+        var line = "  \(w.id): \(Int(w.remaining.rounded()))% left"
+        if let reset = w.resetsAt { line += ", resets " + formatter.string(from: Date(timeIntervalSince1970: reset)) }
+        if let ratio = w.ratio { line += String(format: ", pace %.2f", ratio) + (ratio > 1.05 ? " (behind: quota may expire unused)" : ratio < 0.95 ? " (ahead of an even burn)" : " (on pace)") }
+        if let waste = w.projectedWaste, waste >= 1 { line += String(format: ", ≈%.0f%% would expire at the current rate", waste) }
+        lines.append(line + " → \(w.level.rawValue)")
+    }
+    return lines
 }
 
 func statusObject(_ snapshot: Snapshot) -> [String: Any] {
@@ -320,6 +412,7 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         },
         "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
+        "pace": paces(snapshot).map(paceJSON),
         "models": Dictionary(uniqueKeysWithValues: modelTracker.current.map { ($0.key, ["model": $0.value.model, "effort": $0.value.effort ?? NSNull(), "at": $0.value.at] as [String: Any]) }),
         "reroutes": modelTracker.reroutes.map { ["provider": $0.provider, "at": $0.timestamp, "from": $0.fromModel ?? NSNull(), "to": $0.model, "reason": $0.reason ?? NSNull()] as [String: Any] }
     ]
@@ -765,16 +858,27 @@ quotapilot \(version) — plan quota, token usage and agent routing for Codex an
 USAGE
   quotapilot [status] [--json] [--hours N]   Quota, tokens (default last 24 h) and routing
   quotapilot watch [--interval SECONDS]      Refresh status in the terminal (default 60 s)
-  quotapilot route <web|review|plan|implement> [--json]
-                                             Print the agent for a kind of task (exit 3 if none)
+  quotapilot route <web|review|plan|implement> [--mode steady] [--json]
+                                             Print the agent for a kind of task: codex, claude or local:<server> (exit 3 if none)
+  quotapilot pace [--json]                   Steady burn: per plan, how far ahead of or behind an even burn to its reset,
+                                             and a level (surge, normal, throttle, pause); see docs/steady-burn.md
+  quotapilot roles [--json]                  Orchestrator (your choice) and the build and review agents (automatic or manual)
+  quotapilot gate --agent <codex|claude|local> [--tier 1-3] [--json]
+                                             May work of this priority start now? exit 0 go, 75 hold
   quotapilot stats [--hours N] [--json]      Token totals, equivalent API cost, cache hit rate and shares by agent and model from local logs
   quotapilot local <status|stats|hardware|poll|proxy|config>
                                              Local model usage (Ollama, LM Studio, llama.cpp, oMLX); see docs/local-llm.md
   quotapilot config [show]                   Show router mode and task rules
   quotapilot config <claude-plan|agent-logs> <on|off>
                                              Choose credential access and local log collection
-  quotapilot config mode <auto|preferCodex|preferClaude>
+  quotapilot config mode <auto|preferCodex|preferClaude|steady>
   quotapilot config rule <web|review|plan|implement> <auto|codex|claude>
+  quotapilot config orchestrator <codex|claude|none>
+                                             The agent you run as orchestrator; automatic build/review leave it 10% extra
+  quotapilot config reserve <codex|claude> <0-50>
+                                             Percent of each weekly window that automation never spends (default 10)
+  quotapilot config local-rule <web|review|plan|implement> <cloud|localAllowed|localFirst|localOnly>
+  quotapilot config local-min-size <B>       Smallest local model (billions of parameters) to hand work to
   quotapilot share [--hours N] [--only speed,promptCache,quota,limitEvents,localRuns] [--json] [--yes] | --forget
                                              Preview anonymous speed and quota numbers and, only if
                                              you confirm, send them anonymously to AI Quota Watch.
@@ -873,14 +977,78 @@ case "route":
     guard let raw = words.dropFirst().first,
           let kind = TaskKind(rawValue: raw) else { fail("usage: quotapilot route <web|review|plan|implement>", code: 2) }
     let snapshot = collect(tokenHours: hours, includeTokens: false)
-    let mode = snapshot.settings.routerMode ?? .auto
-    let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskRouting, mode: mode, items: snapshot.windows, now: snapshot.now)
+    var mode = snapshot.settings.routerMode ?? .auto
+    if let raw = option("--mode") {
+        guard let chosen = RouterMode(rawValue: raw) else { fail("--mode must be one of " + RouterMode.allCases.map(\.rawValue).joined(separator: ", "), code: 2) }
+        mode = chosen
+    }
+    let lanes = localLanes(snapshot.settings)
+    let pick = AgentRouter.assignBalanced(kind, rules: snapshot.settings.taskRouting, localRules: snapshot.settings.localRouting, mode: mode,
+                                          items: snapshot.windows, lanes: lanes, minLocalParamsB: snapshot.settings.localMinParamsB,
+                                          now: snapshot.now, pace: snapshot.settings.effectivePace)
     if wantsJSON {
-        printJSON(["task": kind.rawValue, "agent": pick.agent ?? NSNull(), "reason": pick.reason, "router": routerObject(snapshot)])
+        printJSON(["task": kind.rawValue, "mode": mode.rawValue, "agent": pick.agent ?? NSNull(), "reason": pick.reason,
+                   "localRule": snapshot.settings.localRouting[kind]?.rawValue ?? "cloud", "localLanes": lanes.map(laneJSON),
+                   "router": routerObject(snapshot)])
     } else {
         print(pick.agent ?? "none")
     }
     exit(pick.agent == nil ? 3 : 0)
+case "pace":
+    let snapshot = collect(tokenHours: hours, includeTokens: false)
+    let lanes = localLanes(snapshot.settings, force: snapshot.settings.localModels.isEnabled)
+    if wantsJSON {
+        printJSON(["generatedAt": snapshot.now, "errors": snapshot.errors, "agents": paces(snapshot).map(paceJSON),
+                   "reserve": Dictionary(uniqueKeysWithValues: PaceEngine.agents.map { ($0, snapshot.settings.effectivePace.reservePercent($0)) }),
+                   "localLanes": lanes.map(laneJSON)])
+    } else {
+        for pace in paces(snapshot) { for line in paceText(pace, now: snapshot.now) { print(line) } }
+        for lane in lanes { print("Local \(lane.backend.displayName) :\(lane.port): \(lane.state.rawValue)" + (lane.model.map { " (\($0))" } ?? "")) }
+        print("Levels: surge = spend more (quota would expire), normal, throttle = top-priority work only, pause = wait for the reset.")
+    }
+case "roles":
+    // Orchestrator: the user's choice, never routed. Build (= implement) and review: the task rule, `auto` = from remaining quota.
+    let snapshot = collect(tokenHours: hours, includeTokens: false)
+    let mode = snapshot.settings.routerMode ?? .auto
+    let lanes = localLanes(snapshot.settings)
+    func role(_ kind: TaskKind) -> [String: Any] {
+        let rule = snapshot.settings.taskRouting[kind] ?? .auto
+        let pick = AgentRouter.assignBalanced(kind, rules: snapshot.settings.taskRouting, localRules: snapshot.settings.localRouting, mode: mode,
+                                              items: snapshot.windows, lanes: lanes, minLocalParamsB: snapshot.settings.localMinParamsB,
+                                              now: snapshot.now, pace: snapshot.settings.effectivePace)
+        return ["agent": pick.agent ?? NSNull(), "reason": pick.reason, "choice": rule == .auto ? "automatic" : "manual",
+                "rule": rule.rawValue, "localRule": snapshot.settings.localRouting[kind]?.rawValue ?? "cloud"]
+    }
+    let build = role(.implement), review = role(.review)
+    if wantsJSON {
+        printJSON(["mode": mode.rawValue, "orchestrator": snapshot.settings.orchestratorAgent ?? NSNull(), "build": build, "review": review])
+    } else {
+        print("orchestrator: " + (snapshot.settings.orchestratorAgent.map(providerName) ?? "not set (quotapilot config orchestrator <codex|claude>)"))
+        for (name, r) in [("build", build), ("review", review)] {
+            print("\(name): \((r["agent"] as? String) ?? "none") (\(r["choice"]!), \(r["reason"]!))")
+        }
+    }
+case "gate":
+    guard let agent = option("--agent"), PaceEngine.agents.contains(agent) || agent == "local" else {
+        fail("usage: quotapilot gate --agent <codex|claude|local> [--tier 1-3] [--json]", code: 2)
+    }
+    let tier: Int = {
+        guard let raw = option("--tier") else { return 1 }
+        guard let value = Int(raw), (1...3).contains(value) else { fail("--tier must be 1, 2 or 3", code: 2) }
+        return value
+    }()
+    if agent == "local" {
+        let settings = loadSettings()
+        let lane = localLanes(settings, force: true).first { $0.fits(minParamsB: settings.localMinParamsB) }
+        if wantsJSON { printJSON(["go": lane != nil, "agent": lane?.agentID ?? "local", "tier": tier, "reason": lane == nil ? "localUnavailable" : "ready"]) }
+        else { print(lane.map { "go \($0.agentID)" } ?? "hold: no local model ready") }
+        exit(lane == nil ? 75 : 0)
+    }
+    let snapshot = collect(tokenHours: hours, includeTokens: false)
+    let gate = PaceEngine.gate(agent: agent, tier: tier, paces: paces(snapshot))
+    if wantsJSON { printJSON(gateJSON(gate)) }
+    else { print((gate.go ? "go" : "hold") + " \(agent) \(gate.level.rawValue) (\(gate.reason)), parallel \(gate.policy.maxParallel), effort \(gate.policy.effort), size \(gate.policy.taskSize)") }
+    exit(gate.go ? 0 : 75)
 case "stats":
     let summary = tokenSummary(hours: hours)
     let total = summary.values.reduce(into: TokenBreakdown()) { $0.add($1) }
@@ -983,19 +1151,45 @@ case "config":
         else { settings.agentLogsEnabled = rest[1] == "on" }
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
     case "mode":
-        guard rest.count >= 2, let mode = RouterMode(rawValue: rest[1]) else { fail("usage: quotapilot config mode <auto|preferCodex|preferClaude>", code: 2) }
+        guard rest.count >= 2, let mode = RouterMode(rawValue: rest[1]) else { fail("usage: quotapilot config mode <auto|preferCodex|preferClaude|steady>", code: 2) }
         settings.routerMode = mode; saveCLISettings(settings); print("mode = \(mode.rawValue)")
+    case "orchestrator":
+        guard rest.count >= 2, PaceEngine.agents.contains(rest[1]) || rest[1] == "none" else {
+            fail("usage: quotapilot config orchestrator <codex|claude|none>", code: 2)
+        }
+        settings.orchestrator = rest[1] == "none" ? nil : rest[1]; saveCLISettings(settings); print("orchestrator = \(rest[1])")
     case "rule":
-        guard rest.count >= 3, let kind = TaskKind(rawValue: rest[1]), let who = TaskAssignee(rawValue: rest[2]) else {
-            fail("usage: quotapilot config rule <web|review|plan|implement> <auto|codex|claude>", code: 2)
+        guard rest.count >= 3, let kind = TaskKind(rawValue: rest[1] == "build" ? "implement" : rest[1]), let who = TaskAssignee(rawValue: rest[2]) else {
+            fail("usage: quotapilot config rule <web|review|plan|implement|build> <auto|codex|claude>", code: 2)
         }
         var rules = settings.taskRouting; rules[kind] = who; settings.taskRouting = rules
         saveCLISettings(settings); print("\(kind.rawValue) → \(who.rawValue)")
+    case "reserve":
+        guard rest.count >= 3, PaceEngine.agents.contains(rest[1]), let value = Double(rest[2]), (0...50).contains(value) else {
+            fail("usage: quotapilot config reserve <codex|claude> <0-50>", code: 2)
+        }
+        var pace = settings.paceSettings; var reserve = pace.reserve ?? [:]; reserve[rest[1]] = value; pace.reserve = reserve
+        settings.paceSettings = pace; saveCLISettings(settings); print("reserve \(rest[1]) = \(value)%")
+    case "local-rule":
+        guard rest.count >= 3, let kind = TaskKind(rawValue: rest[1]), let rule = LocalTaskRule(rawValue: rest[2]) else {
+            fail("usage: quotapilot config local-rule <web|review|plan|implement> <cloud|localAllowed|localFirst|localOnly>", code: 2)
+        }
+        var rules = settings.localRouting; rules[kind] = rule; settings.localRouting = rules
+        saveCLISettings(settings); print("local \(kind.rawValue) → \(rule.rawValue)")
+    case "local-min-size":
+        guard rest.count >= 2, let value = Double(rest[1]), value >= 0, value <= 2000 else {
+            fail("usage: quotapilot config local-min-size <billions of parameters, 0 = any>", code: 2)
+        }
+        settings.localMinParamsB = value > 0 ? value : nil; saveCLISettings(settings); print("local-min-size = \(value)B")
     default:
         print("claude-plan: " + (settings.claudePlanEnabled ? "on" : "off"))
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
         print("mode: " + (settings.routerMode ?? .auto).rawValue)
+        print("orchestrator: " + (settings.orchestratorAgent ?? "not set"))
         for kind in TaskKind.allCases { print("rule \(kind.rawValue): " + (settings.taskRouting[kind] ?? .auto).rawValue) }
+        for agent in PaceEngine.agents { print("reserve \(agent): \(settings.paceSettings.reservePercent(agent))%") }
+        for kind in TaskKind.allCases { print("local-rule \(kind.rawValue): " + (settings.localRouting[kind] ?? .cloud).rawValue) }
+        print("local-min-size: " + (settings.localMinParamsB.map { "\($0)B" } ?? "any"))
         #if os(macOS)
         print("(macOS: the QuotaPilot app's settings take precedence when it is installed)")
         #endif

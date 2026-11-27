@@ -7,6 +7,9 @@ public struct QuotaWindow: Codable, Equatable {
     public let usedPercent: Double?
     public let windowDurationMins: Int?
     public let resetsAt: Double?
+    public init(usedPercent: Double?, windowDurationMins: Int?, resetsAt: Double?) {
+        self.usedPercent = usedPercent; self.windowDurationMins = windowDurationMins; self.resetsAt = resetsAt
+    }
     public var validUsedPercent: Double? {
         guard let usedPercent, usedPercent.isFinite, (0...100).contains(usedPercent) else { return nil }
         return usedPercent
@@ -50,6 +53,9 @@ public struct WindowItem {
     /// The backend reports this bucket as rate-limited, independently of `usedPercent`.
     public var limitReached: Bool = false
     public var title: String { name + " · " + durationLabel(window.windowDurationMins) }
+    public init(id: String, name: String, window: QuotaWindow, planType: String? = nil, limitReached: Bool = false) {
+        self.id = id; self.name = name; self.window = window; self.planType = planType; self.limitReached = limitReached
+    }
 }
 public func durationLabel(_ minutes: Int?) -> String {
     guard let m = minutes, m > 0 else { return "週期未知" }
@@ -202,6 +208,30 @@ public struct WidgetSettings: Codable, Equatable {
     public var autoConnect: Bool? = nil
     public var claudePlan: Bool? = nil
     public var routerMode: RouterMode? = nil
+    /// Steady-burn pacing (reserve per agent); see docs/steady-burn.md.
+    public var pace: PaceSettings? = nil
+    public var paceSettings: PaceSettings {
+        get { pace ?? PaceSettings() }
+        set { pace = newValue }
+    }
+    /// The agent the user runs as orchestrator (plans, dispatches, judges reviews): always chosen by the user, never routed.
+    /// Build (`implement`) and review stay automatic or manual through the task rules.
+    public var orchestrator: String? = nil
+    public var orchestratorAgent: String? { orchestrator.flatMap { PaceEngine.agents.contains($0) ? $0 : nil } }
+    /// Pacing used for automatic work: the user's reserve plus the orchestrator reserve on the orchestrator's agent.
+    public var effectivePace: PaceSettings { paceSettings.withOrchestrator(orchestratorAgent) }
+    /// Per task kind: may it run on a local model (`LocalTaskRule`, default cloud), and the smallest local model to use.
+    public var localTaskRules: [String: String]? = nil
+    public var localMinParamsB: Double? = nil
+    public var localRouting: [TaskKind: LocalTaskRule] {
+        get { Dictionary(uniqueKeysWithValues: TaskKind.allCases.map { ($0, LocalTaskRule(rawValue: localTaskRules?[$0.rawValue] ?? "") ?? .cloud) }) }
+        set {
+            let kept = newValue.filter { $0.value != .cloud }
+            localTaskRules = kept.isEmpty ? nil : Dictionary(uniqueKeysWithValues: kept.map { ($0.key.rawValue, $0.value.rawValue) })
+        }
+    }
+    /// True when some task kind may run locally, so local servers are worth probing.
+    public var routesLocally: Bool { localRouting.values.contains { $0 != .cloud } }
     public var cardStyle: CardStyle? = nil
     public var taskRules: [String: String]? = nil
     public var quotaSort: QuotaSort? = nil

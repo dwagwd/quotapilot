@@ -275,6 +275,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             parts.append(l.number(speed.tokensPerSecond, decimals: 0) + "t/s")
         }
         if let model = shortModel(providerKey(group)) { parts.append(model) }
+        // Steady burn: a short pace marker per agent (▲ behind pace, use more · ▼ ahead, slow down · ⏸ paused).
+        if settings.routerMode == .steady, let pace = currentPaces(now: now).first(where: { $0.provider == providerKey(group) }),
+           !pace.windows.isEmpty, !pace.conservative {
+            switch pace.level {
+            case .surge: parts.append("▲")
+            case .throttle: parts.append("▼")
+            case .pause: parts.append("⏸")
+            case .normal: break
+            }
+        }
         return parts.joined(separator: " ")
     }
     /// Output tokens per second of model-call time across agents (decode lower bound), or nil without samples.
@@ -939,6 +949,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     private func checkQuotaAlerts(now: Double) {
+        if !ratesDirty { checkPaceTransitions(now: now) }
         guard settings.quotaAlertsEnabled, notificationsAvailable, !ratesDirty else { return }
         for item in ([current].compactMap { $0 } + extraItems) where !isStale(item, now: now) {
             let forecast = forecastQuota(used: item.window.validUsedPercent, perHour: cachedRates[item.id]?.perHour,
@@ -1199,6 +1210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         lines.append(l.text("suggestedAgent") + " (" + l.text("router." + (settings.routerMode ?? .auto).rawValue) + "): "
             + (decision.agent.map(providerName) ?? l.text("routerNone"))
             + " · " + decision.agents.map { providerName($0.provider) + " " + l.number($0.headroom, decimals: 0) + "%" }.joined(separator: " / "))
+        for pace in currentPaces(now: now) where !pace.windows.isEmpty { lines.append(paceLine(pace)) }
         for (provider, speed) in snapshot.speeds.sorted(by: { $0.key < $1.key }) {
             lines.append(l.text("outputSpeed") + " · " + providerName(provider) + ": ≈" + l.number(speed.tokensPerSecond, decimals: 0) + " tok/s")
         }
@@ -1516,7 +1528,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     private var routerDecision: RouterDecision {
-        AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: Date().timeIntervalSince1970)
+        AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: Date().timeIntervalSince1970, pace: settings.effectivePace)
+    }
+
+    // MARK: Steady burn (docs/steady-burn.md)
+
+    private func currentPaces(now: Double) -> [AgentPace] {
+        let fresh = items.filter { !isStale($0, now: now) }
+        return PaceEngine.evaluate(items: fresh, now: now, settings: settings.effectivePace,
+                                   rates: cachedRates.compactMapValues { $0.perHour })
+    }
+
+    private func paceLine(_ pace: AgentPace) -> String {
+        var line = l.text("paceTitle") + " · " + providerName(pace.provider) + ": " + l.text(pace.conservative ? "pace.conservative" : "pace." + pace.level.rawValue)
+        if let long = pace.windows.first(where: { !$0.isShort }) {
+            if let ratio = long.ratio { line += " (" + l.number(ratio, decimals: 2) + ")" }
+            if let waste = long.projectedWaste, waste >= 1 { line += " · " + String(format: l.text("paceWaste"), l.number(waste, decimals: 0) + "%") }
+        }
+        return line
+    }
+
+    private var lastPaceLevels: [String: PaceLevel] = [:]
+    /// One notification when an agent enters `pause` (with the resume time) and one when it leaves it.
+    private func checkPaceTransitions(now: Double) {
+        let paces = currentPaces(now: now)
+        defer { for pace in paces where !pace.conservative { lastPaceLevels[pace.provider] = pace.level } }
+        guard settings.quotaAlertsEnabled, notificationsAvailable else { return }
+        for pace in paces where !pace.conservative {
+            guard let before = lastPaceLevels[pace.provider], (before == .pause) != (pace.level == .pause) else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = providerName(pace.provider)
+            if pace.level == .pause {
+                content.body = String(format: l.text("pacePaused"), providerName(pace.provider), l.countdown(pace.resumeAt, now: now))
+            } else {
+                content.body = String(format: l.text("paceResumed"), providerName(pace.provider))
+            }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "pace.\(pace.provider).\(pace.level.rawValue)", content: content, trigger: nil))
+        }
     }
 
     @objc private func configureCollaboration() {
@@ -1538,6 +1586,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         modes.addItems(withTitles: RouterMode.allCases.map { l.text("router." + $0.rawValue) })
         modes.selectItem(at: RouterMode.allCases.firstIndex(of: settings.routerMode ?? .auto) ?? 0)
         let modeRow = NSStackView(views: [modeLabel, modes])
+        // Orchestrator: chosen by the user, never routed. Build (implement) and review below: Automatic = from remaining quota.
+        let orchestratorChoices: [String?] = [nil] + PaceEngine.agents
+        let orchestratorMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+        orchestratorMenu.addItems(withTitles: orchestratorChoices.map { $0.map(providerName) ?? l.text("orchestrator.none") })
+        orchestratorMenu.selectItem(at: orchestratorChoices.firstIndex(of: settings.orchestratorAgent) ?? 0)
+        let orchestratorRow = NSStackView(views: [NSTextField(labelWithString: l.text("orchestratorAgent")), orchestratorMenu])
         let ruleMenus = TaskKind.allCases.map { kind -> NSPopUpButton in
             let menu = NSPopUpButton(frame: .zero, pullsDown: false)
             menu.addItems(withTitles: TaskAssignee.allCases.map { $0 == .auto ? l.text("router.auto") : ($0 == .codex ? "Codex" : "Claude") })
@@ -1549,14 +1603,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         let rulesTitle = NSTextField(labelWithString: l.text("taskRules"))
         rulesTitle.font = .boldSystemFont(ofSize: 11)
-        let stack = NSStackView(views: boxes + [modeRow, rulesTitle] + ruleRows)
-        stack.orientation = .vertical; stack.alignment = .leading; stack.frame = NSRect(x: 0, y: 0, width: 560, height: 300)
+        let localMenus = TaskKind.allCases.map { kind -> NSPopUpButton in
+            let menu = NSPopUpButton(frame: .zero, pullsDown: false)
+            menu.addItems(withTitles: LocalTaskRule.allCases.map { l.text("localRule." + $0.rawValue) })
+            menu.selectItem(at: LocalTaskRule.allCases.firstIndex(of: settings.localRouting[kind] ?? .cloud) ?? 0)
+            return menu
+        }
+        let localRows = zip(TaskKind.allCases, localMenus).map { kind, menu in
+            NSStackView(views: [NSTextField(labelWithString: l.text("task." + kind.rawValue)), menu])
+        }
+        let localTitle = NSTextField(labelWithString: l.text("localRules"))
+        localTitle.font = .boldSystemFont(ofSize: 11)
+        let stack = NSStackView(views: boxes + [modeRow, orchestratorRow, rulesTitle] + ruleRows + [localTitle] + localRows)
+        stack.orientation = .vertical; stack.alignment = .leading; stack.frame = NSRect(x: 0, y: 0, width: 560, height: 460)
         alert.accessoryView = stack
         alert.addButton(withTitle: l.text("apply")); alert.addButton(withTitle: l.text("cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         var next = settings
         next.routerMode = RouterMode.allCases[modes.indexOfSelectedItem]
+        next.orchestrator = orchestratorChoices[orchestratorMenu.indexOfSelectedItem]
         next.taskRouting = Dictionary(uniqueKeysWithValues: zip(TaskKind.allCases, ruleMenus).map { ($0, TaskAssignee.allCases[$1.indexOfSelectedItem]) })
+        next.localRouting = Dictionary(uniqueKeysWithValues: zip(TaskKind.allCases, localMenus).map { ($0, LocalTaskRule.allCases[$1.indexOfSelectedItem]) })
         settings = next
         defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
         var results: [String] = []
@@ -2455,7 +2522,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let now = Date().timeIntervalSince1970
         var data: [String: Any] = ["schemaVersion": 4, "stale": current.map { isStale($0, now: now) } ?? stale, "collapsed": collapsed, "pinned": pinned,
             "visible": panel?.isVisible ?? false, "pid": ProcessInfo.processInfo.processIdentifier,
-            "windows": items.map { ["id": $0.id, "title": title(for: $0)] },
+            "windows": items.map { item -> [String: Any] in
+                // Readings too, so the CLI can reuse them instead of polling the same endpoints (Claude's refuses frequent polls).
+                ["id": item.id, "title": title(for: item), "usedPercent": item.window.validUsedPercent ?? NSNull(),
+                 "windowDurationMins": item.window.windowDurationMins ?? NSNull(), "resetsAt": item.window.resetsAt ?? NSNull(),
+                 "limitReached": item.limitReached, "planType": item.planType ?? NSNull(), "stale": isStale(item, now: now)]
+            },
+            "writtenAt": now,
             "frame": NSStringFromRect(panel?.frame ?? .zero)]
         data["displayedWindows"] = ([current].compactMap { $0 } + extraItems).map(\.id)
         data["energySaver"] = settings.options.energySaver
@@ -2477,7 +2550,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         data["reroutes"] = modelTracker.reroutes.suffix(10).map { r -> [String: Any] in
             ["provider": r.provider, "at": r.timestamp, "from": r.fromModel ?? NSNull(), "to": r.model, "reason": r.reason ?? NSNull()]
         }
-        let decision = AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: now)
+        let decision = AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: now, pace: settings.effectivePace)
+        data["pace"] = currentPaces(now: now).map { pace -> [String: Any] in
+            ["agent": pace.provider, "level": pace.level.rawValue, "conservative": pace.conservative, "resumeAt": pace.resumeAt ?? NSNull(),
+             "windows": pace.windows.map { w -> [String: Any] in
+                 ["id": w.id, "short": w.isShort, "remaining": w.remaining, "usable": w.usable ?? NSNull(), "ratio": w.ratio ?? NSNull(),
+                  "projectedWaste": w.projectedWaste ?? NSNull(), "resetsAt": w.resetsAt ?? NSNull(), "level": w.level.rawValue]
+             }]
+        }
         var router: [String: Any] = ["mode": (settings.routerMode ?? .auto).rawValue, "reason": decision.reason,
                                      "minimumHeadroom": AgentRouter.minimumHeadroom,
                                      "agents": decision.agents.map { a -> [String: Any] in
@@ -2486,7 +2566,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                          return entry }]
         router["agent"] = decision.agent ?? NSNull()
         router["byTask"] = Dictionary(uniqueKeysWithValues: TaskKind.allCases.map { kind -> (String, Any) in
-            let pick = AgentRouter.assign(kind, rules: settings.taskRouting, mode: settings.routerMode ?? .auto, items: items, now: now)
+            let pick = AgentRouter.assign(kind, rules: settings.taskRouting, mode: settings.routerMode ?? .auto, items: items, now: now,
+                                          pace: settings.effectivePace)
             return (kind.rawValue, ["agent": pick.agent ?? NSNull(), "reason": pick.reason, "rule": settings.taskRouting[kind]?.rawValue ?? "auto"] as [String: Any])
         })
         data["router"] = router

@@ -1,6 +1,6 @@
 # Steady burn: pace and balance work across Codex, Claude and local models
 
-Last updated 2026-11-27. Status: **plan** (nothing below is implemented in the app yet).
+Last updated 2026-11-27. Status: **M1–M4 implemented** (unreleased; see the table at the end). Differences from the first plan are noted inline.
 
 ## Goal
 
@@ -28,6 +28,26 @@ numbers are local only, never sent), and starting or stopping agent turns by its
 Every window reports `usedPercent` and `resetsAt`. "Use it all by reset" is a statement about the percentage, so a
 Plus week and a Max 5x week are compared on the same scale without knowing their absolute size. Absolute size only
 matters for *how much* work to send, which the level expresses as parallelism and task size, not as tokens.
+
+## Each plan against its own reset
+
+Plans reset at different times (a Plus week and a Max week rarely line up, and 5-hour windows drift). Every window is
+paced against **its own** `resetsAt` and duration; nothing assumes a shared week. A plan that resets in 12 hours with half
+its week left is `surge` while another at the same percentage with six days to go is `throttle` (test
+`testEachPlanIsPacedAgainstItsOwnWeeklyReset`).
+
+## Roles: orchestrator, build, review
+
+- **Orchestrator** (plans, dispatches, judges reviews): always the user's choice (`quotapilot config orchestrator
+  <codex|claude>`, or Agent collaboration → Orchestrator). Never routed. Automatic work leaves the orchestrator's agent
+  an extra reserve (`orchestratorReserve`, default 10%) so it keeps room to plan and judge.
+- **Build** (task kind `implement`, alias `build`) and **review**: each is either **Automatic** (rule `auto`: assigned from
+  remaining quota by the router mode, steady recommended) or **manual** (rule `codex` / `claude`; still falls back to the
+  other agent when the chosen one is low). Local rules from section 3 apply on top.
+- `quotapilot roles [--json]` prints all three.
+
+Example profile: Claude Code as the main tool, orchestrator Claude (Opus), build automatic, review Codex first:
+`config orchestrator claude`, `config rule build auto`, `config rule review codex`, `config mode steady`.
 
 ## 1. Pace engine (`UsageCore/PaceEngine.swift`)
 
@@ -92,13 +112,14 @@ measures (`LocalLLMService` health per backend, `LocalRuns` busy state, prompt/g
 
 - `quotapilot pace [--json]`: per agent level, conservative flag, windows with ratio, projected waste, resume time;
   local lanes with state.
-- `quotapilot gate --agent <codex|claude|local> [--tier N] [--json]`: exit 0 go, 75 hold (EX_TEMPFAIL), 3 no data.
+- `quotapilot gate --agent <codex|claude|local> [--tier N] [--json]`: exit 0 go, 75 hold (EX_TEMPFAIL). No reading is not a separate exit code: it gives the conservative `throttle` level, so tier 1 work may still start.
   Prints the policy (parallel, effort, task size, resumeAt).
 - `quotapilot route <kind> --mode steady` and `quotapilot config mode steady`.
 - `quotapilot config reserve <codex|claude> <0-50>`, `quotapilot config local <kind> <cloud|localAllowed|localFirst|localOnly>`.
 
-All of it reads the same local readings; nothing new is fetched, so it adds no load on the Claude usage endpoint
-(which rate-limits frequent polling).
+The CLI fetches the same readings `status` does. Because the Claude usage endpoint refuses frequent polls, the CLI keeps
+its last good Claude reading (percentages and reset times only) for 10 minutes and uses it when a fetch is refused.
+Projected waste needs an observed rate, which only the app keeps (its history); the CLI leaves it null.
 
 ## 5. App
 
@@ -133,3 +154,16 @@ Total about 4–4.5 working days. Order is strict; M4 can start once M3's JSON i
 A machine-level script already does the pacing half of this for one user's build automation (levels, reserves,
 tier gating, conservative mode, a wrapper that waits for quota before a review). It reads `quotapilot status --json`.
 Once M3 ships, that script becomes a thin wrapper over `quotapilot gate`, which is the acceptance test for the CLI.
+
+## Implementation status (2026-11-27)
+
+| # | Status | Where |
+|---|---|---|
+| M1 | done | `Sources/UsageCore/PaceEngine.swift`, `Tests/UsageCoreTests/PaceEngineTests.swift` (14 tests) |
+| M2 | done | `Sources/UsageCore/SteadyRouter.swift`, `RouterMode.steady` in `AgentRouter.swift`, settings `pace`, `localTaskRules`, `localMinParamsB` (9 tests) |
+| M3 | done | `quotapilot pace`, `gate`, `route --mode`, `config reserve|local-rule|local-min-size` |
+| M4 | done | tooltip pace lines, card marker in steady mode, local rules in Agent collaboration, pause/resume notification, `pace` in the status file; strings in `PaceLocalization.swift` |
+| M5 | in progress | independent review, fixes |
+
+Not done from the first plan: a reserve setting in the app UI (CLI `config reserve` writes the same setting), and a separate
+"24 hours before reset" waste notification (the waste figure is in the tooltip instead).

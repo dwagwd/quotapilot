@@ -195,3 +195,27 @@ Sources: [Antigravity CLI headless mode](https://antigravity.google/docs/cli/hea
 [Cursor headless limits (forum)](https://forum.cursor.com/t/cursor-agent-headless-rpm/155798),
 [Cursor recursion report](https://forum.cursor.com/t/critical-recursive-cursor-cli-agent-spawning-caused-318m-tokens-of-usage-in-33-minutes/175070),
 [Cursor Team Admin API](https://prod.cursor.com/docs/account/teams/admin-api).
+
+## Detecting quotas without a budget (2026-11-27)
+
+Typing a budget per plan is a chore, so QuotaPilot detects what it can, most reliable first, and asks only where nothing
+else exists. Everything is read only and local: no credential leaves the machine, no account page is scraped.
+
+| # | Method | Exact? | Where it applies |
+|---|---|---|---|
+| 1 | The tool's own quota reading | exact % and reset | Codex (app-server), Claude Code (usage endpoint / status line), Antigravity CLI (status line), Cursor Teams (Admin API spend %) |
+| 2 | A limit message in the tool's log naming the reset ("Your quota will reset after 3h12m5s", "retry after 90s") | exact reset; window counts as exhausted until then | Gemini CLI, Grok CLI (`LimitHitParser`; texts from public reports, not verified on every version) |
+| 3 | Published plan numbers + local request counts | estimate | Gemini: 1,000 / 1,500 / 2,000 requests per user per day. The Google plan is not on disk, so the lowest tier is assumed and **raised automatically** when a day goes past it without a limit message; a day that hits the limit pins the nearest tier. Day boundary: midnight Pacific (Google documents a daily limit but not its hour; a limit message's reset time overrides it) |
+| 4 | Capacity learned from a limit hit (tokens used in the window up to the hit, lowest kept) | estimate | Grok: paid plans share one weekly pool (xAI FAQ); stored in `learned-quota.json` (0600) |
+| 5 | Manual entry | — | Only where 1–4 give nothing (Cursor individual plans) |
+
+Estimated windows are marked `estimated`; they can slow work down or pause it, never push it to `surge`.
+`quotapilot pace` and `gate --agent gemini|grok` include them when agent log collection is on.
+
+Rejected: reading account pages after sign-in (needs browser cookies or private endpoints, against the project's
+rules and the vendors' terms), and a local proxy for subscription CLIs (they talk TLS to the vendor with OAuth; counting
+would need TLS interception). The metering proxy stays for local models only.
+
+Sources: [Gemini Code Assist quotas](https://developers.google.com/gemini-code-assist/resources/quotas),
+[Gemini limit message example](https://discuss.ai.google.dev/t/urgent-erroneous-multi-day-quota-lockout-on-google-ai-pro-antigravity-ide/142424),
+[xAI FAQ (weekly limit)](https://docs.x.ai/grok/faq), [Cursor usage limits](https://cursor.com/help/models-and-usage/usage-limits).

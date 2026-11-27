@@ -357,8 +357,24 @@ func routerObject(_ snapshot: Snapshot) -> [String: Any] {
 
 // MARK: Steady burn (docs/steady-burn.md)
 
-func paces(_ snapshot: Snapshot) -> [AgentPace] {
-    PaceEngine.evaluate(items: snapshot.windows, now: snapshot.now, settings: snapshot.settings.effectivePace)
+func paces(_ snapshot: Snapshot, estimated: [WindowItem] = []) -> [AgentPace] {
+    let items = snapshot.windows + estimated
+    return PaceEngine.evaluate(items: items, now: snapshot.now, settings: snapshot.settings.effectivePace,
+                               agents: PaceEngine.agents(in: items))
+}
+
+/// Estimated windows for tools that report no quota (Gemini, Grok), from local logs only; see QuotaEstimator.
+/// Needs agent log collection on (`config agent-logs on`); reads 8 days of logs.
+func estimatedWindows(_ snapshot: Snapshot) -> [WindowItem] {
+    guard snapshot.settings.agentLogsEnabled else { return [] }
+    _ = tokenSummary(hours: 8 * 24)
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let plan = (try? Data(contentsOf: home.appendingPathComponent(".gemini/settings.json"))).flatMap(PlanCatalog.geminiAuthType)
+    let url = LearnedQuotaStore.url(in: stateDirectory)
+    let result = QuotaEstimator.estimate(ledger: tokenState.ledger, hits: tokenState.scanner.lastLimitHits, geminiPlan: plan,
+                                         learned: LearnedQuotaStore.load(url), now: snapshot.now)
+    if result.learned != LearnedQuotaStore.load(url) { LearnedQuotaStore.save(result.learned, to: url) }
+    return result.windows
 }
 
 /// Local servers are probed only when some task kind may run locally (or `force`), so the default touches no port.
@@ -369,8 +385,9 @@ func localLanes(_ settings: WidgetSettings, force: Bool = false) -> [LocalLane] 
 
 func paceJSON(_ pace: AgentPace) -> [String: Any] {
     ["agent": pace.provider, "level": pace.level.rawValue, "conservative": pace.conservative, "resumeAt": pace.resumeAt ?? NSNull(),
+     "estimated": pace.estimated,
      "windows": pace.windows.map { w -> [String: Any] in
-         ["id": w.id, "short": w.isShort, "used": w.used, "remaining": w.remaining, "usable": w.usable ?? NSNull(),
+         ["id": w.id, "short": w.isShort, "estimated": w.estimated, "used": w.used, "remaining": w.remaining, "usable": w.usable ?? NSNull(),
           "ratio": w.ratio ?? NSNull(), "projectedWaste": w.projectedWaste ?? NSNull(), "resetsAt": w.resetsAt ?? NSNull(),
           "level": w.level.rawValue, "why": w.why]
      }]
@@ -997,12 +1014,14 @@ case "route":
 case "pace":
     let snapshot = collect(tokenHours: hours, includeTokens: false)
     let lanes = localLanes(snapshot.settings, force: snapshot.settings.localModels.isEnabled)
+    let estimated = estimatedWindows(snapshot)
     if wantsJSON {
-        printJSON(["generatedAt": snapshot.now, "errors": snapshot.errors, "agents": paces(snapshot).map(paceJSON),
+        printJSON(["generatedAt": snapshot.now, "errors": snapshot.errors, "agents": paces(snapshot, estimated: estimated).map(paceJSON),
                    "reserve": Dictionary(uniqueKeysWithValues: PaceEngine.agents.map { ($0, snapshot.settings.effectivePace.reservePercent($0)) }),
                    "localLanes": lanes.map(laneJSON)])
     } else {
-        for pace in paces(snapshot) { for line in paceText(pace, now: snapshot.now) { print(line) } }
+        for pace in paces(snapshot, estimated: estimated) { for line in paceText(pace, now: snapshot.now) { print(line) } }
+        if !estimated.isEmpty { print("Estimated (from local logs and published plan numbers, never surge): " + estimated.map(\.id).joined(separator: ", ")) }
         for lane in lanes { print("Local \(lane.backend.displayName) :\(lane.port): \(lane.state.rawValue)" + (lane.model.map { " (\($0))" } ?? "")) }
         print("Levels: surge = spend more (quota would expire), normal, throttle = top-priority work only, pause = wait for the reset.")
     }
@@ -1029,8 +1048,8 @@ case "roles":
         }
     }
 case "gate":
-    guard let agent = option("--agent"), PaceEngine.agents.contains(agent) || agent == "local" else {
-        fail("usage: quotapilot gate --agent <codex|claude|local> [--tier 1-3] [--json]", code: 2)
+    guard let agent = option("--agent"), ["codex", "claude", "gemini", "grok", "antigravity", "cursor", "local"].contains(agent) else {
+        fail("usage: quotapilot gate --agent <codex|claude|gemini|grok|antigravity|cursor|local> [--tier 1-3] [--json]", code: 2)
     }
     let tier: Int = {
         guard let raw = option("--tier") else { return 1 }
@@ -1045,7 +1064,8 @@ case "gate":
         exit(lane == nil ? 75 : 0)
     }
     let snapshot = collect(tokenHours: hours, includeTokens: false)
-    let gate = PaceEngine.gate(agent: agent, tier: tier, paces: paces(snapshot))
+    let estimated = PaceEngine.agents.contains(agent) ? [] : estimatedWindows(snapshot)
+    let gate = PaceEngine.gate(agent: agent, tier: tier, paces: paces(snapshot, estimated: estimated))
     if wantsJSON { printJSON(gateJSON(gate)) }
     else { print((gate.go ? "go" : "hold") + " \(agent) \(gate.level.rawValue) (\(gate.reason)), parallel \(gate.policy.maxParallel), effort \(gate.policy.effort), size \(gate.policy.taskSize)") }
     exit(gate.go ? 0 : 75)

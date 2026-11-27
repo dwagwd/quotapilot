@@ -285,6 +285,7 @@ public final class AgentLogScanner {
         lastScanBytes = 0
         lastModelEvents = []
         lastSpeedSamples = []
+        lastLimitHits = []
         let full = now - lastFullEnumeration >= fullEnumerationInterval
         if full { lastFullEnumeration = now }
         for (index, source) in sources.enumerated() {
@@ -466,6 +467,9 @@ public final class AgentLogScanner {
 
     /// Model observations found by the last scan (requested/served models and reroutes).
     public private(set) var lastModelEvents: [AgentModelEvent] = []
+    /// Limit messages found by the last scan in logs of tools that report no quota (Gemini, Grok); see QuotaEstimator.
+    public private(set) var lastLimitHits: [LimitHit] = []
+    static let limitHitProviders: Set<String> = ["gemini", "grok"]
     /// Per-call output speed found by the last scan. Calls that span a read boundary are skipped.
     public private(set) var lastSpeedSamples: [OutputSpeedSample] = []
 
@@ -501,6 +505,9 @@ public final class AgentLogScanner {
                     if model.kind != .served { current = ModelIdentity.normalize(model.model) ?? current }
                 }
                 lastSpeedSamples += timer.feed(string)
+                if Self.limitHitProviders.contains(source.provider), let hit = LimitHitParser.parse(provider: source.provider, line: string) {
+                    lastLimitHits.append(hit)
+                }
             }
         }
         // Claude responses finish with their last block; keep them open while the file is still being written.

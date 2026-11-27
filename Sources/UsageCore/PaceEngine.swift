@@ -56,6 +56,8 @@ public struct WindowPace: Equatable {
     public let resetsAt: Double?
     public let level: PaceLevel
     public let why: String
+    /// The window is QuotaPilot's estimate, not the tool's reading.
+    public var estimated: Bool = false
 }
 
 public struct AgentPace: Equatable {
@@ -68,6 +70,8 @@ public struct AgentPace: Equatable {
     public let resumeAt: Double?
     /// The long window's ratio, used by the steady router (nil when there is no long window).
     public var longRatio: Double? { windows.first { !$0.isShort }?.ratio }
+    /// Some window is an estimate (published numbers or learned capacity), so the level is never `surge`.
+    public var estimated: Bool { windows.contains { $0.estimated } }
 }
 
 public struct PacePolicy: Equatable {
@@ -105,8 +109,10 @@ public enum PaceEngine {
         let used = (!exhausted && left == 0) ? 0 : rawUsed
         let remaining = max(0, 100 - used)
         func make(_ level: PaceLevel, _ why: String, usable: Double? = nil, ratio: Double? = nil, waste: Double? = nil) -> WindowPace {
-            WindowPace(id: item.id, provider: provider, isShort: isShort, used: used, remaining: remaining, usable: usable,
-                       ratio: ratio, projectedWaste: waste, resetsAt: reset, level: level, why: why)
+            var pace = WindowPace(id: item.id, provider: provider, isShort: isShort, used: used, remaining: remaining, usable: usable,
+                                  ratio: ratio, projectedWaste: waste, resetsAt: reset, level: level, why: why)
+            pace.estimated = item.estimated
+            return pace
         }
         if exhausted { return make(.pause, "limitReached") }
         guard reset != nil, let left, minutes > 0 else { return make(.throttle, "resetUnknown") }
@@ -129,9 +135,19 @@ public enum PaceEngine {
     }
 
     /// One pace per agent in `agents`; an agent without any reading is conservative `throttle`.
+    /// Agents with any reading beyond the two routed ones (Gemini, Grok, Antigravity, Cursor…), in first-seen order.
+    public static func agents(in items: [WindowItem]) -> [String] {
+        var seen = agents
+        for item in items {
+            let provider = String(item.id.split(separator: ":").first ?? "")
+            if !provider.isEmpty, !seen.contains(provider) { seen.append(provider) }
+        }
+        return seen
+    }
+
     public static func evaluate(items: [WindowItem], now: Double, settings: PaceSettings = PaceSettings(),
-                                rates: [String: Double] = [:]) -> [AgentPace] {
-        agents.map { agent in
+                                rates: [String: Double] = [:], agents: [String]? = nil) -> [AgentPace] {
+        (agents ?? Self.agents).map { agent in
             let windows = items.filter { $0.id.hasPrefix(agent + ":") }
                 .compactMap { window($0, now: now, settings: settings, ratePerHour: rates[$0.id]) }
             guard !windows.isEmpty else {
@@ -140,6 +156,8 @@ public enum PaceEngine {
             var level = windows.map(\.level).min() ?? .throttle
             // Surge needs a long window that allows it: a healthy 5-hour reading alone says nothing about the week.
             if level == .surge && !windows.contains(where: { !$0.isShort }) { level = .normal }
+            // An estimate is good enough to slow down or pause, not to spend harder.
+            if level == .surge && windows.contains(where: { $0.estimated }) { level = .normal }
             let conservative = windows.contains { $0.why == "resetUnknown" }
             let resume = level == .pause ? windows.filter { $0.level == .pause }.compactMap(\.resetsAt).max() : nil
             return AgentPace(provider: agent, level: level, conservative: conservative, windows: windows, resumeAt: resume)

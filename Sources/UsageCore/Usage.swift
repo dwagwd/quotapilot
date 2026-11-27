@@ -52,9 +52,12 @@ public struct WindowItem {
     public var planType: String? = nil
     /// The backend reports this bucket as rate-limited, independently of `usedPercent`.
     public var limitReached: Bool = false
+    /// Estimated by QuotaPilot (published plan numbers, limit messages, learned capacity), not reported by the tool.
+    public var estimated: Bool = false
     public var title: String { name + " · " + durationLabel(window.windowDurationMins) }
-    public init(id: String, name: String, window: QuotaWindow, planType: String? = nil, limitReached: Bool = false) {
+    public init(id: String, name: String, window: QuotaWindow, planType: String? = nil, limitReached: Bool = false, estimated: Bool = false) {
         self.id = id; self.name = name; self.window = window; self.planType = planType; self.limitReached = limitReached
+        self.estimated = estimated
     }
 }
 public func durationLabel(_ minutes: Int?) -> String {

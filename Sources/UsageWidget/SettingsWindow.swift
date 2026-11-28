@@ -19,7 +19,15 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     /// The app's current settings, read after an action so checkboxes show what really happened (an alert may have been cancelled).
     var currentSettings: (() -> WidgetSettings)?
     var codexInstalled: () -> Bool = { true }
+    /// Asks the person to confirm turning on a switch that reads credentials or other agents' files ("claudePlan",
+    /// "agentLogs", "autoConnect"). Returns false when they cancel; the checkbox then goes back to off.
+    var confirmEnable: ((String) -> Bool)?
     private var l: L10n
+    private var builtLanguage: WidgetLanguage
+    /// The interval error stays visible until the next valid interval edit.
+    private var intervalError: String?
+    private var intervalEdited = false
+    private var wellTimer: DispatchWorkItem?
 
     private static let size = NSSize(width: 520, height: 560)
     private static let contentWidth: CGFloat = 452
@@ -67,12 +75,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
 
     init(settings: WidgetSettings, windows: [(String, String)], onApply: @escaping (WidgetSettings) -> Void) {
         self.settings = settings; applySettings = onApply; self.windows = windows
-        l = L10n(settings.language)
+        l = L10n(settings.language); builtLanguage = settings.language
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         super.init(window: window)
         window.isReleasedWhenClosed = false
         window.level = .floating
+        NotificationCenter.default.addObserver(self, selector: #selector(flushWell), name: NSWindow.willCloseNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(flushWell), name: NSColorPanel.willCloseNotification, object: nil)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.size))
         tabBar.segmentStyle = .automatic; tabBar.trackingMode = .selectOne
         tabBar.target = self; tabBar.action = #selector(tabClicked)
@@ -104,12 +114,62 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     }
     @objc private func tabClicked() { select(tab: tabBar.selectedSegment) }
 
-    /// Sharing and update switches are changed by the menu bar and by alerts too; show the app's current values.
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    /// Esc closes the window.
+    override func cancelOperation(_ sender: Any?) { close() }
+
+    /// Anything can change the app's settings while this window is open (menu bar, alerts, a finished bridge install).
+    /// Takes the whole current settings and updates every control, without applying anything.
     func sync(_ app: WidgetSettings) {
-        settings.updateChecks = app.updateChecks; settings.autoShare = app.autoShare; settings.shareCategories = app.shareCategories
-        updateChecks.state = settings.updateChecksEnabled ? .on : .off
-        autoShare.state = settings.autoShareEnabled ? .on : .off
-        for (category, box) in shareBoxes { box.state = settings.sharedCategories.contains(category) ? .on : .off }
+        settings = app
+        if app.language != builtLanguage {
+            // Rebuild after any open popup has finished closing, so the labels switch to the new language at once.
+            DispatchQueue.main.async { [weak self] in self?.rebuildIfLanguageChanged() }
+            return
+        }
+        isBuilding = true
+        defer { isBuilding = false }
+        func on(_ value: Bool) -> NSControl.StateValue { value ? .on : .off }
+        languageMenu.selectItem(at: WidgetLanguage.allCases.firstIndex(of: app.language) ?? 0)
+        openAtLogin.state = on(LoginItem.isEnabled)
+        updateChecks.state = on(app.updateChecksEnabled)
+        alerts.state = on(app.quotaAlertsEnabled)
+        eco.state = on(app.options.energySaver)
+        styleMenu.selectItem(at: CardStyle.allCases.firstIndex(of: app.cardStyle ?? .detailed) ?? 0)
+        multiple.state = on(app.options.multiple)
+        for (id, box) in quotaChecks { box.state = on(app.options.windowIDs.contains(id)) }
+        sortMenu.selectItem(at: QuotaSort.allCases.firstIndex(of: app.quotaSort ?? .detected) ?? 0)
+        pinMenu.selectItem(at: pinOptions.firstIndex(of: app.pinnedProviders?.first ?? "") ?? 0)
+        for box in fieldBoxes { if let raw = box.identifier?.rawValue, let field = CardField(rawValue: raw) { box.state = on(app.shows(field)) } }
+        for box in systemBoxes { if let raw = box.identifier?.rawValue, let field = SystemField(rawValue: raw) { box.state = on(app.showsSystem(field)) } }
+        temperatureMenu.selectItem(at: app.usesFahrenheit ? 1 : 0)
+        colorModeMenu.selectItem(at: app.options.customColors ? 1 : 0)
+        if Self.rgb(textWell.color) != app.options.foreground { textWell.color = Self.nsColor(app.options.foreground) }
+        if Self.rgb(backgroundWell.color) != app.options.background { backgroundWell.color = Self.nsColor(app.options.background) }
+        autoConnect.state = on(app.autoConnectEnabled)
+        claudePlan.state = on(app.claudePlanEnabled)
+        autoContinue.state = on(app.autoContinueEnabled)
+        bridges.state = on(app.options.bridges)
+        agentLogs.state = on(app.agentLogsEnabled)
+        autoShare.state = on(app.autoShareEnabled)
+        for (category, box) in shareBoxes { box.state = on(app.sharedCategories.contains(category)) }
+        if intervalField.currentEditor() == nil { intervalField.stringValue = String(app.intervalValue) }
+        intervalMenu.selectItem(at: TimeUnit.intervalUnits.firstIndex(of: app.intervalUnit) ?? 1)
+        rateMenu.selectItem(at: TimeUnit.rateUnits.firstIndex(of: app.rateUnit) ?? 2)
+        updatePreview()
+    }
+
+    /// Rebuilds every tab from the app's current settings, e.g. once a bridge install has finished and the Agents tab
+    /// should show the new state.
+    func reload(_ app: WidgetSettings) {
+        settings = app
+        buildTabs()
+    }
+
+    private func rebuildIfLanguageChanged() {
+        if let app = currentSettings?() { settings = app }
+        if settings.language != builtLanguage { buildTabs() }
     }
 
     // MARK: Building
@@ -117,7 +177,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private func buildTabs() {
         isBuilding = true
         defer { isBuilding = false }
-        l = L10n(settings.language)
+        l = L10n(settings.language); builtLanguage = settings.language
         window?.title = "QuotaPilot · " + l.text("settings")
         let selected = max(0, tabBar.selectedSegment)
         quotaChecks = []; fieldBoxes = []; systemBoxes = []; shareBoxes = []
@@ -173,7 +233,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         return stack
     }
 
-    private func check(_ box: NSButton, _ key: String, on: Bool, help: String? = nil, action: Selector = #selector(changed)) -> NSButton {
+    private func check(_ box: NSButton, _ key: String, on: Bool, help: String? = nil, action: Selector = #selector(changed), id: String? = nil) -> NSButton {
+        box.identifier = id.map { NSUserInterfaceItemIdentifier($0) }
         box.title = l.text(key); box.state = on ? .on : .off
         box.target = self; box.action = action
         box.toolTip = help
@@ -262,7 +323,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
             well.translatesAutoresizingMaskIntoConstraints = false
             well.widthAnchor.constraint(equalToConstant: 44).isActive = true
             well.heightAnchor.constraint(equalToConstant: 24).isActive = true
-            well.target = self; well.action = #selector(changed)
+            well.target = self; well.action = #selector(wellChanged)
         }
         textWell.color = Self.nsColor(settings.options.foreground); backgroundWell.color = Self.nsColor(settings.options.background)
         textWell.setAccessibilityLabel(l.text("textColor")); backgroundWell.setAccessibilityLabel(l.text("backgroundColor"))
@@ -326,8 +387,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let guide = button(l.text("bridgeHelp"), #selector(connectionGuide))
         let bridgeRow = NSStackView(views: [check(bridges, "bridges", on: settings.options.bridges), guide])
         bridgeRow.orientation = .horizontal; bridgeRow.spacing = 12; bridgeRow.alignment = .centerY
-        rows.append(contentsOf: [check(autoConnect, "autoConnect", on: settings.autoConnectEnabled, help: l.text("autoConnectHelp")),
-                                 check(claudePlan, "consentClaudePlan", on: settings.claudePlanEnabled, help: l.text("consentClaudePlanNote")),
+        rows.append(contentsOf: [check(autoConnect, "autoConnect", on: settings.autoConnectEnabled, help: l.text("autoConnectHelp"), action: #selector(consentToggled(_:)), id: "autoConnect"),
+                                 check(claudePlan, "consentClaudePlan", on: settings.claudePlanEnabled, help: l.text("consentClaudePlanNote"), action: #selector(consentToggled(_:)), id: "claudePlan"),
                                  check(autoContinue, "autoContinue", on: settings.autoContinueEnabled, help: l.text("autoContinueHelp")),
                                  bridgeRow,
                                  note(String(format: l.text("routingInMenu"), l.text("agentCollaboration")))])
@@ -347,7 +408,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     }
 
     private func privacyPage() -> NSView {
-        let logs = check(agentLogs, "agentLogs", on: settings.agentLogsEnabled)
+        let logs = check(agentLogs, "agentLogs", on: settings.agentLogsEnabled, action: #selector(consentToggled(_:)), id: "agentLogs")
         let share = check(autoShare, "autoShare", on: settings.autoShareEnabled, action: #selector(autoShareClicked))
         let boxes = ShareCategory.allCases.map { category -> NSView in
             let box = NSButton(checkboxWithTitle: "", target: self, action: #selector(shareCategoryClicked(_:)))
@@ -370,13 +431,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
 
     private func advancedPage() -> NSView {
         intervalField.stringValue = String(settings.intervalValue)
-        intervalField.delegate = self; intervalField.target = self; intervalField.action = #selector(changed)
+        intervalField.delegate = self; intervalField.target = self; intervalField.action = #selector(intervalChanged)
         intervalField.alignment = .right
         intervalField.translatesAutoresizingMaskIntoConstraints = false
         intervalField.widthAnchor.constraint(equalToConstant: 70).isActive = true
         intervalField.setAccessibilityLabel(l.text("rateWindow"))
         let unit = popup(intervalMenu, TimeUnit.intervalUnits.map { l.unit($0) },
                          selected: TimeUnit.intervalUnits.firstIndex(of: settings.intervalUnit) ?? 1, width: 130)
+        unit.action = #selector(intervalChanged)
         unit.setAccessibilityLabel(l.text("observationUnit"))
         let rate = popup(rateMenu, TimeUnit.rateUnits.map { l.unit($0) },
                          selected: TimeUnit.rateUnits.firstIndex(of: settings.rateUnit) ?? 2, width: 130)
@@ -410,7 +472,28 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     @objc private func languageChanged() {
         changed()
         // Rebuild after the popup finishes closing, so the labels switch to the new language at once.
-        DispatchQueue.main.async { [weak self] in self?.buildTabs() }
+        DispatchQueue.main.async { [weak self] in self?.rebuildIfLanguageChanged() }
+    }
+    /// Consent-bearing switches ask first when turned on; cancelling puts the checkbox back. Turning off needs no confirmation.
+    @objc private func consentToggled(_ sender: NSButton) {
+        if sender.state == .on, let key = sender.identifier?.rawValue, confirmEnable?(key) == false {
+            sender.state = .off; return
+        }
+        changed()
+    }
+    @objc private func intervalChanged() { intervalEdited = true; changed() }
+    /// Colour wells fire continuously while dragging: the preview follows at once, the apply runs at most every 250 ms.
+    @objc private func wellChanged() {
+        updatePreview()
+        guard wellTimer == nil else { return }
+        let item = DispatchWorkItem { [weak self] in self?.flushWell() }
+        wellTimer = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: item)
+    }
+    @objc private func flushWell() {
+        guard let item = wellTimer else { return }
+        item.cancel(); wellTimer = nil
+        changed()
     }
     @objc private func quotaToggled(_ sender: NSButton) {
         if quotaChecks.filter({ $0.1.state == .on }).count > 8 {
@@ -436,8 +519,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     @objc private func forgetShared() { run(.forgetShared) }
     @objc private func connectBridge(_ sender: NSButton) {
         guard let provider = sender.identifier?.rawValue else { return }
+        // The install runs in the background; the app calls reload(_:) when it has finished.
         run(.connectBridge(provider))
-        DispatchQueue.main.async { [weak self] in self?.buildTabs() }
     }
     @objc private func deepSeekKey() {
         run(.deepSeekKey)
@@ -446,21 +529,40 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     @objc private func exportEvents() { run(.exportUsageEvents) }
     @objc private func showLocalModels() { run(.showLocalModels) }
 
-    func controlTextDidEndEditing(_ obj: Notification) { changed() }
+    func controlTextDidEndEditing(_ obj: Notification) {
+        if (obj.object as? NSTextField) === intervalField { intervalEdited = true }
+        changed()
+    }
+
+    /// Puts the interval controls back to the stored value and keeps the error showing until the next valid edit.
+    private func rejectInterval() {
+        intervalError = l.text("invalidInterval")
+        intervalField.stringValue = String(settings.intervalValue)
+        intervalMenu.selectItem(at: TimeUnit.intervalUnits.firstIndex(of: settings.intervalUnit) ?? 1)
+    }
 
     /// Reads every control, validates, and applies. Invalid input shows its error under the tabs and is left out; the rest still applies.
     @objc private func changed() {
         guard !isBuilding else { return }
+        // The app may have changed settings behind this window; start from its current values so only the control
+        // the person touched changes.
+        if let app = currentSettings?() { settings = app }
         updatePreview()
         var errors: [String] = []
         var next = settings
         next.language = WidgetLanguage.allCases[max(0, languageMenu.indexOfSelectedItem)]
-        if let value = Int(intervalField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) {
-            var candidate = next
-            candidate.intervalValue = value
-            candidate.intervalUnit = TimeUnit.intervalUnits[max(0, intervalMenu.indexOfSelectedItem)]
-            if candidate.isValid { next = candidate } else { errors.append(l.text("invalidInterval")) }
-        } else { errors.append(l.text("invalidInterval")) }
+        if intervalEdited {
+            intervalEdited = false
+            let text = intervalField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let unit = TimeUnit.intervalUnits[max(0, intervalMenu.indexOfSelectedItem)]
+            if text == String(settings.intervalValue) && unit == settings.intervalUnit {
+                // Nothing new (this also happens right after an invalid edit was put back): keep any message showing.
+            } else if let value = Int(text) {
+                var candidate = next
+                candidate.intervalValue = value; candidate.intervalUnit = unit
+                if candidate.isValid { next = candidate; intervalError = nil } else { rejectInterval() }
+            } else { rejectInterval() }
+        }
         next.rateUnit = TimeUnit.rateUnits[max(0, rateMenu.indexOfSelectedItem)]
         var options = settings.options
         options.multiple = multiple.state == .on
@@ -495,7 +597,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
             errors.append(l.text("openAtLoginFailed"))
             openAtLogin.state = LoginItem.isEnabled ? .on : .off
         }
-        errorLabel.stringValue = errors.joined(separator: "\n")
+        errorLabel.stringValue = ((intervalError.map { [$0] } ?? []) + errors).joined(separator: "\n")
         guard next != settings else { return }
         settings = next
         applySettings(next)

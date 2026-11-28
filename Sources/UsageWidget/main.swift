@@ -1426,6 +1426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                     self.defaults.set(true, forKey: "autoEnabledBridges")
                 }
                 self.reloadBridges(); self.rebuildItems(); self.refreshDeepSeek(); self.writeStatus()
+                self.settingsWindow?.reload(self.settings)
             }
         }
     }
@@ -1581,6 +1582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                     self.defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
                     self.reloadBridges(); self.rebuildItems()
                 }
+                self.settingsWindow?.reload(self.settings)
                 self.showMessage(title: result.ok ? self.l.text("bridgeInstalledRestart") : self.l.text("sourceError"), details: result.output)
             }
         }
@@ -1739,6 +1741,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
     }
 
+    /// The same consent text the first-launch alert shows, asked when a switch that reads a saved login or other agents'
+    /// files is turned on from Settings.
+    private func confirmSettingsEnable(_ key: String) -> Bool {
+        let title: String, note: String
+        switch key {
+        case "claudePlan": title = "consentClaudePlan"; note = "consentClaudePlanNote"
+        case "autoConnect": title = "consentAutoConnect"; note = "consentAutoConnectNote"
+        case "agentLogs": title = "agentLogs"; note = "agentLogsHelp"
+        default: return true
+        }
+        let alert = NSAlert()
+        alert.messageText = l.text(title); alert.informativeText = l.text(note)
+        alert.addButton(withTitle: l.text("consentContinue")); alert.addButton(withTitle: l.text("cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     /// Shows exactly what the next daily share would send, without sending anything.
     private func previewShareData() {
         refreshEngineVersions { [weak self] in
@@ -1792,6 +1811,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         settingsWindow?.perform = { [weak self] action in self?.performSettingsAction(action) }
         settingsWindow?.currentSettings = { [weak self] in self?.settings ?? WidgetSettings() }
         settingsWindow?.codexInstalled = { [weak self] in self?.client.executable != nil }
+        settingsWindow?.confirmEnable = { [weak self] key in self?.confirmSettingsEnable(key) ?? false }
         settingsWindow?.present()
     }
 

@@ -18,10 +18,17 @@ final class LocalizationCompletenessTests: XCTestCase {
     func testWindowStringsAreTranslated() {
         let keys = ["openAtLogin", "openAtLoginHelp", "consentClaudePlan", "autoConnect", "agentCollaboration", "connectAgents", "usageStats", "localModels",
                     "statsTokens", "statsQuota", "outputSpeedHelp", "communityCompare", "field.total", "localEnable", "energyTitle", "energyCost",
-                    "tab.general", "tab.card", "tab.agents", "tab.privacy", "tab.advanced", "colorSystem", "colorCustom", "rateWindow", "previewShare", "routingInMenu"]
+                    "tab.general", "tab.card", "tab.agents", "tab.privacy", "tab.advanced", "colorSystem", "colorCustom", "rateWindow", "previewShare", "routingInMenu",
+                    "colorMode", "textColor", "backgroundColor", "speedUnit", "agentsDetected", "sectionThisMac", "sectionSharing",
+                    "sharePreviewTitle", "sharePreviewBody", "sharePreviewNothing"]
         for key in keys {
             for code in codes { XCTAssertFalse(L10n.table[key]?[code, default: ""].isEmpty ?? true, "\(key) \(code)") }
         }
+    }
+
+    /// The Agents tab formats this with the collaboration menu title.
+    func testRoutingInMenuTakesTheMenuTitle() {
+        for code in codes { XCTAssertTrue(L10n.table["routingInMenu"]?[code, default: ""].contains("%@") ?? false, "routingInMenu \(code)") }
     }
 
     /// Format specifiers must survive translation in the same order, or String(format:) misreads the arguments.

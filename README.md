@@ -35,13 +35,13 @@ Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthrop
 
 ### Why not just generate a widget?
 
-AI assistants can now build a small quota widget from a prompt. QuotaPilot is the maintained, open alternative:
+AI assistants can now build a small quota widget from a prompt. QuotaPilot is a maintained, open-source alternative:
 
-- **A real native app.** AppKit and Swift on macOS, plus the `quotapilot` command on macOS, Linux and Windows. Not a web page in a wrapper.
-- **No Claude account needed.** It reads usage on your own machine from the Codex CLI and Claude Code. Codex quota works with the Codex CLI alone; Claude quota uses your existing Claude Code login, only after you allow it.
-- **Open source, MIT.** You can read every line that touches your login. macOS releases are signed and notarized, and every release ships SHA-256 checksums.
-- **Kept working.** Tested on every push on macOS, Linux x64, Linux ARM64 and Windows x64, and updated when a provider changes how it reports usage.
-- **More than one agent.** Codex and Claude Code side by side, with optional Gemini CLI, Grok CLI, Antigravity, Cursor and local models, and a router that tells you which agent has room.
+- **Native on macOS.** AppKit and Swift, built natively rather than as a web view, plus the `quotapilot` command on macOS, Linux and Windows.
+- **No extra account.** No QuotaPilot account or API key, and Codex quota works without a Claude account. It uses the sign-ins already on your machine: the Codex CLI for Codex, and your Claude Code login for Claude quota, only after you allow it.
+- **Open source, MIT.** You can read every line that touches your login, and every release ships SHA-256 checksums.
+- **Kept working.** Tested in CI on every code change on macOS, Linux x64, Linux ARM64 and Windows x64.
+- **Built for switching agents.** Codex and Claude Code side by side, with a router that tells you which one has room. Optional Antigravity quota, token or spend tracking for Gemini CLI, Grok CLI and Cursor Teams, and local models on macOS and Linux ([provider support](docs/providers.md)).
 
 ## Features
 

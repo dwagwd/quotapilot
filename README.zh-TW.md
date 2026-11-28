@@ -37,11 +37,11 @@ Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯�
 
 現在用 AI 助手講幾句話就能做出額度小工具。QuotaPilot 是有人維護的開源選擇：
 
-- **真正的原生 app。** macOS 上用 AppKit 與 Swift，另有可在 macOS、Linux、Windows 使用的 `quotapilot` 指令，不是包在殼裡的網頁。
-- **不需要 Claude 帳號。** 直接在你的電腦上讀取 Codex CLI 與 Claude Code 的用量。只用 Codex CLI 就能看 Codex 額度；Claude 額度沿用你現有的 Claude Code 登入，而且要你同意才會讀。
-- **開源，MIT 授權。** 每一行碰到登入資訊的程式都能檢查。macOS 版本經過簽署與公證，每次發行都附 SHA-256 校驗碼。
-- **持續可用。** 每次推送都在 macOS、Linux x64、Linux ARM64、Windows x64 上測試；服務商改了用量回報方式就跟著更新。
-- **不只一個 agent。** Codex 與 Claude Code 並排顯示，可選 Gemini CLI、Grok CLI、Antigravity、Cursor 與本機模型，並告訴你哪個 agent 還有額度。
+- **macOS 原生。** 使用 AppKit 與 Swift 原生開發，不是網頁殼；另有可在 macOS、Linux、Windows 使用的 `quotapilot` 指令。
+- **不用另外註冊帳號。** 不需要 QuotaPilot 帳號或 API 金鑰，看 Codex 額度也不需要 Claude 帳號。它使用你電腦上已有的登入：Codex 額度用 Codex CLI；Claude 額度用你的 Claude Code 登入，而且要你同意才會讀。
+- **開源，MIT 授權。** 每一行碰到登入資訊的程式都能檢查，每次發行都附 SHA-256 校驗碼。
+- **持續可用。** 每次程式變更都在 macOS、Linux x64、Linux ARM64、Windows x64 上跑 CI 測試。
+- **為切換 agent 而設計。** Codex 與 Claude Code 並排顯示，並告訴你哪一個還有額度。可選 Antigravity 額度、Gemini CLI／Grok CLI／Cursor Teams 的 token 或花費統計，以及 macOS 與 Linux 上的本機模型（[支援的服務](docs/providers.md)）。
 
 ## 功能
 

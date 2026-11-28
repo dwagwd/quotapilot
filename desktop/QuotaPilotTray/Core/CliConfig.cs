@@ -33,12 +33,13 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
             var value = raw[(colon + 1)..].Trim();
             switch (key)
             {
-                case "claude-plan": claude = value == "on"; break;
-                case "agent-logs": logs = value == "on"; break;
+                case "claude-plan": claude = value.Split(' ')[0] == "on"; break;
+                case "agent-logs": logs = value.Split(' ')[0] == "on"; break;
                 case "mode": if (value.Length > 0) mode = value.Split(' ')[0]; break;
                 case "orchestrator":
                     var first = value.Split(' ')[0];
-                    orchestrator = first is "codex" or "claude" ? first : "none";
+                    // "not set (...)" means none; any other word is kept so the window can show what is stored.
+                    orchestrator = first is "not" or "" ? "none" : first;
                     break;
                 default:
                     if (key.StartsWith("rule ", StringComparison.Ordinal) && value.Length > 0)

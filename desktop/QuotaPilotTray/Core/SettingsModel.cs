@@ -46,6 +46,14 @@ public sealed class SettingsModel
     /// <summary>Tells the window that data it shows (the status snapshot) changed.</summary>
     public void NotifyChanged() => Changed?.Invoke();
 
+    /// <summary>The person is editing the interval again: the old error no longer applies.</summary>
+    public void ClearIntervalError()
+    {
+        if (intervalError is null) return;
+        intervalError = null;
+        Changed?.Invoke();
+    }
+
     public async Task ReloadAsync()
     {
         await gate.WaitAsync().ConfigureAwait(false);
@@ -56,8 +64,10 @@ public sealed class SettingsModel
 
     async Task ReadCliAsync()
     {
-        Cli = await cli.ReadAsync().ConfigureAwait(false);
-        CliReadFailed = Cli is null;
+        // A failed read keeps the last good settings, so a transient failure does not look like a missing CLI.
+        var read = await cli.ReadAsync().ConfigureAwait(false);
+        CliReadFailed = read is null;
+        if (read is not null) Cli = read;
     }
 
     // ---- tray-local ----
@@ -170,6 +180,14 @@ public sealed class SettingsModel
         var text = await cli.RunAsync(["share", "--json"]).ConfigureAwait(false);
         if (text is null) return null;
         text = text.Trim();
-        return text is "" or "[]" ? Loc["set.sharePreviewNothing"] : text;
+        if (text.Length == 0) return Loc["set.sharePreviewNothing"];
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array && doc.RootElement.GetArrayLength() == 0)
+                return Loc["set.sharePreviewNothing"];
+        }
+        catch (System.Text.Json.JsonException) { }
+        return text;
     }
 }

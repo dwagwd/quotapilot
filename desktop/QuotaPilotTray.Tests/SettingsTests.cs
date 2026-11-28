@@ -57,6 +57,14 @@ public class CliConfigParserTests
     public void UnrelatedOutputIsNotAConfig(string text) => Assert.Null(CliConfig.Parse(text));
 
     [Fact]
+    public void FlagsAreReadByFirstToken() =>
+        Assert.True(CliConfig.Parse("claude-plan: on (set by app)\nagent-logs: off (default)\n")!.ClaudePlan);
+
+    [Fact]
+    public void UnknownOrchestratorValueIsKept() =>
+        Assert.Equal("local", CliConfig.Parse("claude-plan: on\norchestrator: local\n")!.Orchestrator);
+
+    [Fact]
     public void MissingRuleDefaultsToAuto() => Assert.Equal("auto", CliConfig.Parse("claude-plan: on\n")!.RuleFor("web"));
 
     [Fact]
@@ -168,6 +176,14 @@ sealed class FakeCli : ICliConfig
         return Task.FromResult(NextResult);
     }
     public Task<string?> RunAsync(IReadOnlyList<string> args) => Task.FromResult(ShareOutput);
+}
+
+sealed class FlakyCli(FakeCli inner) : ICliConfig
+{
+    public bool FailReads;
+    public Task<CliConfig?> ReadAsync() => FailReads ? Task.FromResult<CliConfig?>(null) : inner.ReadAsync();
+    public Task<CliWriteResult> WriteAsync(IReadOnlyList<string> args) => inner.WriteAsync(args);
+    public Task<string?> RunAsync(IReadOnlyList<string> args) => inner.RunAsync(args);
 }
 
 sealed class FakeAutostart : IAutostart
@@ -329,6 +345,42 @@ public class SettingsModelTests : IDisposable
         Assert.Contains("speed", await m.PreviewShareAsync());
         cli.ShareOutput = null;
         Assert.Null(await m.PreviewShareAsync());
+        foreach (var empty in new[] { "[\n\n]", "  \n", "[ ]", "[]\n" })
+        {
+            cli.ShareOutput = empty;
+            Assert.Equal(En["set.sharePreviewNothing"], await m.PreviewShareAsync());
+        }
+    }
+
+    [Fact]
+    public async Task FailedReadBackAfterASuccessfulWriteKeepsTheLastSettings()
+    {
+        var m = Make();
+        await m.ReloadAsync();
+        var inner = cli.Config;
+        var flaky = new FlakyCli(cli);
+        var model = new SettingsModel(flaky, autostart, En, new TraySettings(), Path_);
+        await model.ReloadAsync();
+        flaky.FailReads = true;
+        Assert.True(await model.SetModeAsync("preferClaude"));
+        Assert.NotNull(model.Cli);
+        Assert.True(model.CliReadFailed);
+        Assert.Equal("", model.VisibleError);
+        flaky.FailReads = false;
+        await model.ReloadAsync();
+        Assert.False(model.CliReadFailed);
+        Assert.Equal("preferClaude", model.Cli!.Mode);
+        Assert.NotNull(inner);
+    }
+
+    [Fact]
+    public void EditingTheIntervalAgainClearsTheError()
+    {
+        var m = Make();
+        Assert.False(m.TrySetRefresh("abc", "minutes"));
+        Assert.NotEqual("", m.VisibleError);
+        m.ClearIntervalError();
+        Assert.Equal("", m.VisibleError);
     }
 
     [Fact]

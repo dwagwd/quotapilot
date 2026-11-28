@@ -38,6 +38,8 @@ public sealed class SettingsWindow : Window
     CheckBox claudeBox = new(); ComboBox modeBox = new(); ComboBox orchestratorBox = new();
     readonly Dictionary<string, ComboBox> ruleBoxes = new();
     readonly List<string> modeValues = [];
+    readonly Dictionary<string, List<string>> ruleValues = new();
+    readonly List<string> orchestratorValues = [];
     TextBlock codexState = new(), claudeState = new();
     Control orchestratorNote = new TextBlock();
     // Privacy
@@ -130,7 +132,7 @@ public sealed class SettingsWindow : Window
         {
             builtLanguage = loc.Language;
             Title = loc["set.title"];
-            ruleBoxes.Clear(); modeValues.Clear();
+            ruleBoxes.Clear(); modeValues.Clear(); ruleValues.Clear(); orchestratorValues.Clear();
 
             tabBar.Children.Clear();
             for (var i = 0; i < TabKeys.Length; i++)
@@ -184,7 +186,14 @@ public sealed class SettingsWindow : Window
         };
 
         refreshBox = new TextBox { Width = 70, TextAlignment = TextAlignment.Right, MinHeight = 28 };
-        refreshBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) CommitRefresh(); };
+        // Only the person's own editing clears the error (TextChanged is also raised when the revert puts the stored value back).
+        refreshBox.GotFocus += (_, _) => model.ClearIntervalError();
+        refreshBox.TextInput += (_, _) => model.ClearIntervalError();
+        refreshBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) CommitRefresh();
+            else if (e.Key is Key.Back or Key.Delete) model.ClearIntervalError();
+        };
         refreshBox.LostFocus += (_, _) => CommitRefresh();
         refreshUnit = Combo(TraySettings.Units.Select(u => loc["set.unit." + u]), 1, 130);
         refreshUnit.SelectionChanged += (_, _) => { if (!building) CommitRefresh(); };
@@ -322,22 +331,25 @@ public sealed class SettingsWindow : Window
         foreach (var task in CliConfig.Tasks)
         {
             var t = task;
-            var box = Combo(CliConfig.Assignees.Select(a => a == "auto" ? loc["set.assignee.auto"] : loc["agent." + a]), 0, 200);
+            var values = new List<string>(CliConfig.Assignees);
+            ruleValues[t] = values;
+            var box = Combo(values.Select(AssigneeLabel), 0, 200);
             box.SelectionChanged += (_, _) =>
             {
-                if (building || box.SelectedIndex < 0) return;
-                var who = CliConfig.Assignees[box.SelectedIndex];
+                if (building || box.SelectedIndex < 0 || box.SelectedIndex >= values.Count) return;
+                var who = values[box.SelectedIndex];
                 if (model.Cli?.RuleFor(t) != who) _ = model.SetRuleAsync(t, who);
             };
             ruleBoxes[t] = box;
             rules.Add(Row(loc["set.task." + t], box));
         }
 
-        orchestratorBox = Combo(CliConfig.Orchestrators.Select(o => o == "none" ? loc["set.orchestrator.none"] : loc["agent." + o]), 0, 200);
+        orchestratorValues.AddRange(CliConfig.Orchestrators);
+        orchestratorBox = Combo(orchestratorValues.Select(OrchestratorLabel), 0, 200);
         orchestratorBox.SelectionChanged += (_, _) =>
         {
-            if (building || orchestratorBox.SelectedIndex < 0) return;
-            var agent = CliConfig.Orchestrators[orchestratorBox.SelectedIndex];
+            if (building || orchestratorBox.SelectedIndex < 0 || orchestratorBox.SelectedIndex >= orchestratorValues.Count) return;
+            var agent = orchestratorValues[orchestratorBox.SelectedIndex];
             if (model.Cli?.Orchestrator != agent) _ = model.SetOrchestratorAsync(agent);
         };
 
@@ -417,7 +429,7 @@ public sealed class SettingsWindow : Window
     void Confirm(string titleKey, string noteKey, Action<bool> done)
     {
         IsEnabled = false;
-        new ConsentWindow(loc, titleKey, noteKey, "set.confirm.continue", "set.confirm.cancel", yes => { IsEnabled = true; Activate(); done(yes); }).Show(this);
+        new ConsentWindow(loc, titleKey, noteKey, "set.confirm.continue", "set.confirm.cancel", yes => { IsEnabled = true; if (IsVisible) Activate(); done(yes); }).Show(this);
     }
 
     string AgentState(string agent)
@@ -461,22 +473,36 @@ public sealed class SettingsWindow : Window
             foreach (var (task, box) in ruleBoxes)
             {
                 box.IsEnabled = cliOk;
-                box.SelectedIndex = cli is null ? 0 : Math.Max(0, Array.IndexOf(CliConfig.Assignees, cli.RuleFor(task)));
+                var values = ruleValues[task];
+                if (cli is not null && !values.Contains(cli.RuleFor(task)))
+                {
+                    values.Add(cli.RuleFor(task));
+                    box.ItemsSource = values.Select(AssigneeLabel).ToList();
+                }
+                box.SelectedIndex = cli is null ? 0 : values.IndexOf(cli.RuleFor(task));
+            }
+            if (cli?.Orchestrator is { } stored && !orchestratorValues.Contains(stored))
+            {
+                orchestratorValues.Add(stored);
+                orchestratorBox.ItemsSource = orchestratorValues.Select(OrchestratorLabel).ToList();
             }
             orchestratorBox.IsEnabled = cli?.OrchestratorSupported == true;
             orchestratorNote.IsVisible = cli?.OrchestratorSupported != true;
-            orchestratorBox.SelectedIndex = cli?.Orchestrator is { } o ? Math.Max(0, Array.IndexOf(CliConfig.Orchestrators, o)) : 0;
+            orchestratorBox.SelectedIndex = cli?.Orchestrator is { } o ? orchestratorValues.IndexOf(o) : 0;
 
             var tokens = loc[cli?.AgentLogs == true ? "set.agentTokensAuto" : "set.agentLogsOff"];
             codexState.Text = JoinState(AgentState("codex"), tokens);
             var claudeQuota = AgentState("claude");
             claudeState.Text = ClaudeInstalledText(tokens, claudeQuota);
 
-            errorLabel.Text = cli is null && model.CliReadFailed && string.IsNullOrEmpty(model.VisibleError)
-                ? loc["err.cliMissing"] : model.VisibleError;
+            errorLabel.Text = string.IsNullOrEmpty(model.VisibleError) && model.CliReadFailed
+                ? loc[cli is null ? "err.cliMissing" : "set.readFailed"] : model.VisibleError;
         }
         finally { building = false; }
     }
+
+    string AssigneeLabel(string a) => a == "auto" ? loc["set.assignee.auto"] : loc.Has("agent." + a) ? loc["agent." + a] : a;
+    string OrchestratorLabel(string o) => o == "none" ? loc["set.orchestrator.none"] : loc.Has("agent." + o) ? loc["agent." + o] : o;
 
     static string JoinState(params string[] parts) => string.Join(" · ", parts.Where(p => p.Length > 0));
 

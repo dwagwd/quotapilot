@@ -126,6 +126,18 @@ public sealed class TrayController : IDisposable
         prefs = settingsModel?.Tray ?? prefs;
         tray.Menu = BuildMenu();
         card.SetLoc(next);
+        // Show the new language at once from the last reading; a fetch may be in flight or far away.
+        if (last is { } snapshot)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
+            card.SetModel(CardModel.From(snapshot, now, loc));
+        }
+        else
+        {
+            tray.ToolTipText = loc["tip.none"];
+            card.SetModel(CardModel.Loading(loc));
+        }
         _ = RefreshAsync();
     }
 

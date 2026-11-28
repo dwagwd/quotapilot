@@ -26,6 +26,8 @@ public sealed class CardWindow : Window
         // Rounded, translucent card as on macOS: the window itself is transparent and the card draws its own background.
         Background = Avalonia.Media.Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+        // The macOS card uses the HUD material, which is dark in light and dark mode alike.
+        RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
         ShowActivated = true;
         Title = loc["app.name"];
         Deactivated += (_, _) => { if (IsVisible && !KeepOpen) { hiddenAt = DateTime.UtcNow; Hide(); } };

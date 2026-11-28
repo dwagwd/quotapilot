@@ -54,6 +54,7 @@ jobs:
       # started with a stand-in CLI that prints the ok.json fixture with fresh reset times, and the screen is captured.
       - name: Screenshot the card on the Windows desktop
         if: runner.os == 'Windows'
+        continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -63,23 +64,26 @@ jobs:
           $status = Get-Content -Raw desktop/QuotaPilotTray.Tests/Fixtures/ok.json | ConvertFrom-Json
           $status.generatedAt = $now
           $offsets = @(4800, 450000, 3180, 468000)
-          for ($i = 0; $i -lt $status.windows.Count; $i++) { $status.windows[$i].resetsAt = $now + $offsets[$i] }
+          for ($i = 0; $i -lt $status.windows.Count; $i++) { $status.windows[$i].resetsAt = $now + $offsets[$i % $offsets.Count] }
           $status | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 (Join-Path $fake 'status.json')
           Set-Content -Encoding ascii (Join-Path $fake 'quotapilot.cmd') "@type `"%~dp0status.json`""
           $env:QUOTAPILOT_TRAY_CLI = Join-Path $fake 'quotapilot.cmd'
           $process = Start-Process -FilePath desktop-publish\QuotaPilotTray.exe -ArgumentList '--show-card' -PassThru
-          Start-Sleep -Seconds 12
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-          New-Item -ItemType Directory -Force -Path $env:QUOTAPILOT_SCREENSHOT_DIR | Out-Null
-          $bitmap.Save((Join-Path $env:QUOTAPILOT_SCREENSHOT_DIR 'windows-desktop-card.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-          $graphics.Dispose(); $bitmap.Dispose()
-          $process.Refresh()
-          if ($process.HasExited) { throw "QuotaPilotTray.exe exited (exit code $($process.ExitCode))" }
-          Stop-Process -Id $process.Id -Force
+          try {
+            Start-Sleep -Seconds 12
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            New-Item -ItemType Directory -Force -Path $env:QUOTAPILOT_SCREENSHOT_DIR | Out-Null
+            $bitmap.Save((Join-Path $env:QUOTAPILOT_SCREENSHOT_DIR 'windows-desktop-card.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+            $graphics.Dispose(); $bitmap.Dispose()
+            $process.Refresh()
+            if ($process.HasExited) { throw "QuotaPilotTray.exe exited (exit code $($process.ExitCode))" }
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

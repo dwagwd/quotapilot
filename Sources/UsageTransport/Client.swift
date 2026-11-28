@@ -124,9 +124,7 @@ public final class UsageClient {
             }
         }
         #if os(Windows)
-        let pathEntries = (env["PATH"] ?? env["Path"] ?? "").split(separator: ";").map { String($0) + "\\codex.exe" }
-        let extra = [env["APPDATA"].map { $0 + "\\npm\\codex.exe" }, env["LOCALAPPDATA"].map { $0 + "\\Programs\\codex\\codex.exe" }].compactMap { $0 }
-        return [env["QUOTAPILOT_CODEX_PATH"], env["CODEX_USAGE_CODEX_PATH"]].compactMap { $0 } + pathEntries + extra
+        return windowsCandidates(environment: env, home: home, listDirectory: listDirectory)
         #else
         let overrides = [env["QUOTAPILOT_CODEX_PATH"], env["CODEX_USAGE_CODEX_PATH"]].compactMap { $0 }
         let pathEntries = (env["PATH"] ?? "").split(separator: ":").map { String($0) + "/codex" }
@@ -141,6 +139,48 @@ public final class UsageClient {
         }
         return overrides + bundles + pathEntries + common + managers + nvm + fnm
         #endif
+    }
+
+    /// Windows: npm installs Codex as `codex.cmd` (a Node wrapper) next to `node_modules\\@openai\\codex`, whose
+    /// `vendor\\<target>\\codex\\codex.exe` is the native binary that `app-server` needs; winget and Scoop put
+    /// a `codex.exe` link or shim in their own folders, which a tray app's PATH may not contain yet.
+    /// Compiled on every platform so it can be tested on macOS and Linux.
+    public static func windowsCandidates(environment env: [String: String], home: String,
+                                         listDirectory: (String) -> [String]) -> [String] {
+        let overrides = [env["QUOTAPILOT_CODEX_PATH"], env["CODEX_USAGE_CODEX_PATH"]].compactMap { $0 }
+        let pathDirs = (env["PATH"] ?? env["Path"] ?? "").split(separator: ";").map { String($0).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.map { $0.hasSuffix("\\") ? String($0.dropLast()) : $0 }
+        let appData = env["APPDATA"] ?? home + "\\AppData\\Roaming"
+        let localAppData = env["LOCALAPPDATA"] ?? home + "\\AppData\\Local"
+        // Folders that may hold an npm-style `node_modules\\@openai\\codex` (npm global prefix, nvm-windows, Volta, pnpm).
+        let npmRoots = [appData + "\\npm"] + pathDirs + [localAppData + "\\pnpm", localAppData + "\\Volta\\tools\\image\\packages\\@openai\\codex"]
+        var vendored: [String] = []
+        for root in npmRoots {
+            let package = root.hasSuffix("@openai\\codex") ? root : root + "\\node_modules\\@openai\\codex"
+            // Older packages: vendor\\<target>\\codex\\codex.exe. Newer ones also nest a per-platform package.
+            for base in [package] + listDirectory(package + "\\node_modules\\@openai").map({ package + "\\node_modules\\@openai\\" + $0 }) {
+                for target in preferredWindowsTargets(listDirectory(base + "\\vendor")) {
+                    vendored.append(base + "\\vendor\\" + target + "\\codex\\codex.exe")
+                    vendored.append(base + "\\vendor\\" + target + "\\codex.exe")
+                }
+            }
+        }
+        let onPath = pathDirs.map { $0 + "\\codex.exe" }
+        let managers = [localAppData + "\\Microsoft\\WinGet\\Links\\codex.exe", home + "\\scoop\\shims\\codex.exe",
+                        localAppData + "\\Programs\\codex\\codex.exe", appData + "\\npm\\codex.exe"]
+        var seen = Set<String>()
+        return (overrides + onPath + vendored + managers).filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Windows vendor folder names, the machine's own architecture first (x64 before arm64 unless on ARM).
+    static func preferredWindowsTargets(_ names: [String]) -> [String] {
+        let windows = names.filter { $0.lowercased().contains("windows") || $0.lowercased().contains("win32") }
+        #if arch(arm64)
+        let first = "aarch64"
+        #else
+        let first = "x86_64"
+        #endif
+        return windows.sorted { ($0.hasPrefix(first) ? 0 : 1, $0) < ($1.hasPrefix(first) ? 0 : 1, $1) }
     }
 
     /// Version folder names such as `v20.11.1`, newest first. Numeric compare, so v10 sorts above v9.

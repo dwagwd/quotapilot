@@ -60,4 +60,21 @@ public class RenderTests
         Assert.Equal((int)CardView.CardWidth, frame.PixelSize.Width);
         Assert.True(frame.PixelSize.Height > 100);
     }
+
+    [AvaloniaTheory]
+    [InlineData("en")]
+    [InlineData("zh")]
+    public void RendersClaudeConsentToPng(string lang)
+    {
+        var window = new ConsentWindow(lang == "zh" ? Zh : En, _ => { })
+        {
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2B3A55")),
+        };
+        window.Show();
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        var path = Path.Combine(OutDir(), $"consent-claude-{lang}.png");
+        frame!.Save(path);
+        Assert.True(new FileInfo(path).Length > 3000, "PNG looks blank: " + path);
+    }
 }

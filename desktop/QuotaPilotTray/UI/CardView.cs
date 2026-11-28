@@ -68,7 +68,9 @@ public sealed class CardView : UserControl
         var stack = new StackPanel { Spacing = 2 };
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 0, 0, 6) };
-        header.Children.Add(Text(m.HeaderLine ?? m.Title, "QpText", 14, FontWeight.SemiBold, wrap: false));
+        var title = Text(m.HeaderLine ?? m.Title, "QpText", 14, FontWeight.SemiBold, wrap: false);
+        if (m.TokensLine is not null) ToolTip.SetTip(title, m.TokensLine);
+        header.Children.Add(title);
         var refresh = IconButton("↻", loc["card.refresh"], () => RefreshRequested?.Invoke());
         Grid.SetColumn(refresh, 1);
         header.Children.Add(refresh);
@@ -121,7 +123,7 @@ public sealed class CardView : UserControl
 
     Control Row(WindowRow row)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,Auto"), Height = 20 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,Auto"), Height = 20, Background = Brushes.Transparent };
         ToolTip.SetTip(grid, row.Title + " · " + row.ResetLine);
         grid.Children.Add(Text(row.Tag, "QpText", 12, mono: true, wrap: false));
 

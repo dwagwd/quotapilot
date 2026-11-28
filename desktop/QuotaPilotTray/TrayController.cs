@@ -22,6 +22,7 @@ public sealed class TrayController : IDisposable
     readonly TrayIcon tray;
     readonly CardWindow card;
     readonly NativeMenuItem autostartItem;
+    readonly NativeMenuItem claudeItem;
     readonly DispatcherTimer timer;
     StatusSnapshot? last;
     DateTime lastFetch = DateTime.MinValue;
@@ -44,11 +45,13 @@ public sealed class TrayController : IDisposable
             ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = autostart.IsEnabled, IsEnabled = autostart.IsSupported,
         };
         autostartItem.Click += (_, _) => ToggleAutostart();
+        claudeItem = new NativeMenuItem(loc["menu.claudePlan"]) { ToggleType = NativeMenuItemToggleType.CheckBox };
+        claudeItem.Click += (_, _) => _ = SetClaudePlanAsync(!claudeItem.IsChecked);
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, autostartItem, new NativeMenuItemSeparator(), about, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, autostartItem, new NativeMenuItemSeparator(), about, quit }) menu.Items.Add(item);
 
         var assembly = typeof(TrayController).Assembly.GetName().Name;
         tray = new TrayIcon
@@ -71,6 +74,35 @@ public sealed class TrayController : IDisposable
         card.KeepOpen = showCard;
         await RefreshAsync();
         if (showCard && !card.IsVisible) card.Toggle();
+        await AskClaudePlanOnceAsync();
+    }
+
+    /// <summary>As on macOS: ask once, when Claude Code is installed and the opt-in is off.</summary>
+    async Task AskClaudePlanOnceAsync()
+    {
+        try
+        {
+            var enabled = await ClaudePlan.IsEnabledAsync(CliRunner.Locate());
+            claudeItem.IsChecked = enabled == true;
+            claudeItem.IsEnabled = enabled is not null;
+            if (enabled != false || !ClaudePlan.ClaudeInstalled || ClaudePlan.WasAsked()) return;
+            new ConsentWindow(loc, yes =>
+            {
+                ClaudePlan.MarkAsked();
+                if (yes) _ = SetClaudePlanAsync(true);
+            }).Show();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+    }
+
+    async Task SetClaudePlanAsync(bool on)
+    {
+        try
+        {
+            if (await ClaudePlan.SetAsync(CliRunner.Locate(), on)) claudeItem.IsChecked = on;
+            await RefreshAsync();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
     }
 
     public static string TrayVersion =>

@@ -11,6 +11,11 @@ class Quotapilot < Formula
   license "MIT"
   head "https://github.com/dwagwd/quotapilot.git", branch: "main"
 
+  bottle do
+    root_url "https://github.com/dwagwd/quotapilot/releases/download/v0.9.10"
+    sha256 cellar: :any_skip_relocation, arm64_sequoia: "4f3890e74eb3735c9536360bb477c035e8c398fe3c939bc6c030a06f2cea60cd"
+  end
+
 
 
 

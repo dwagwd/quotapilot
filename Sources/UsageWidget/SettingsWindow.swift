@@ -1,270 +1,479 @@
 import AppKit
 import UsageCore
 
-final class SettingsWindowController: NSWindowController {
+/// Things the Settings window asks the app to do. Each one reuses the action the menu bar already has.
+enum SettingsAction {
+    case toggleUpdateChecks, toggleAutoShare, previewShare, forgetShared
+    case toggleShareCategory(ShareCategory)
+    case connectBridge(String), deepSeekKey
+    case exportUsageEvents, showLocalModels
+}
+
+/// Tabbed preferences window. Every change is validated and applied immediately; there is no Cancel/Apply.
+final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private var settings: WidgetSettings
     private let applySettings: (WidgetSettings) -> Void
-    /// Opens app-level tools (agent collaboration, connections, statistics) from Settings as well as the menu bar.
-    var openTool: ((String) -> Void)?
+    private let windows: [(String, String)]
+    /// Runs an app-level action (sharing, connecting agents, export, local models).
+    var perform: ((SettingsAction) -> Void)?
+    /// The app's current settings, read after an action so checkboxes show what really happened (an alert may have been cancelled).
+    var currentSettings: (() -> WidgetSettings)?
+    var codexInstalled: () -> Bool = { true }
+    private var l: L10n
+
+    private static let size = NSSize(width: 520, height: 560)
+    private static let contentWidth: CGFloat = 452
+    /// Tab header and page area. A segmented control draws the same in light and dark and leaves each page free of the
+    /// tab view's chrome; the pages are swapped in and out of `pageArea`.
+    private let tabBar = NSSegmentedControl()
+    private let pageArea = NSView()
+    private var pages: [NSView] = []
+    private let errorLabel = NSTextField(wrappingLabelWithString: "")
+    private var isBuilding = false
+
+    // General
+    private let languageMenu = NSPopUpButton()
+    private let openAtLogin = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let updateChecks = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let alerts = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let eco = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    // Card
     private let styleMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let preview = CardPreviewView()
+    private let multiple = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private var quotaChecks: [(String, NSButton)] = []
     private let sortMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let pinMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let pinOptions = ["", "codex", "claude", "antigravity", "cursor"]
     private var fieldBoxes: [NSButton] = []
     private var systemBoxes: [NSButton] = []
     private let temperatureMenu = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let pinMenu = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let pinOptions = ["", "codex", "claude", "antigravity", "cursor"]
-    private let languageMenu = NSPopUpButton()
+    private let colorModeMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let textWell = NSColorWell()
+    private let backgroundWell = NSColorWell()
+    // Agents
+    private let autoConnect = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let claudePlan = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let autoContinue = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let bridges = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    // Privacy
+    private let agentLogs = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let autoShare = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private var shareBoxes: [(ShareCategory, NSButton)] = []
+    // Advanced
     private let intervalField = NSTextField()
     private let intervalMenu = NSPopUpButton()
     private let rateMenu = NSPopUpButton()
-    private let multiple = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let colors = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let eco = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let bridges = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let alerts = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let autoContinue = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let agentLogs = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let openAtLogin = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let claudePlan = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let autoConnect = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private var quotaChecks: [(String, NSButton)] = []
-    private var rgbFields: [NSTextField] = []
-    private let errorLabel = NSTextField(wrappingLabelWithString: "")
 
     init(settings: WidgetSettings, windows: [(String, String)], onApply: @escaping (WidgetSettings) -> Void) {
-        self.settings = settings; applySettings = onApply
-        // The form is taller than many screens: the window opens at a height that fits, scrolls, resizes,
-        // and zooms (pinch, or the − / + buttons in the title bar).
-        let visible = NSScreen.main?.visibleFrame.height ?? 900
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 456, height: min(1056, visible - 40)),
-                              styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        self.settings = settings; applySettings = onApply; self.windows = windows
+        l = L10n(settings.language)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
+                              styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         super.init(window: window)
-        let l = L10n(settings.language)
-        window.title = "QuotaPilot · " + l.text("settings")
         window.isReleasedWhenClosed = false
         window.level = .floating
-        window.center()
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 1090))
-        let formScroll = NSScrollView(frame: window.contentLayoutRect)
-        formScroll.hasVerticalScroller = true; formScroll.hasHorizontalScroller = true; formScroll.autohidesScrollers = true
-        formScroll.allowsMagnification = true; formScroll.minMagnification = 0.6; formScroll.maxMagnification = 2.0
-        formScroll.autoresizingMask = [.width, .height]
-        formScroll.documentView = view
-        window.contentView = formScroll
-        window.minSize = NSSize(width: 300, height: 260)
-        scrollView = formScroll
-        let zoom = NSStackView(views: [
-            NSButton(title: "−", target: self, action: #selector(zoomOut)),
-            NSButton(title: "100%", target: self, action: #selector(zoomReset)),
-            NSButton(title: "+", target: self, action: #selector(zoomIn))])
-        zoom.spacing = 2
-        for case let button as NSButton in zoom.arrangedSubviews { button.bezelStyle = .inline; button.controlSize = .small }
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.view = zoom; accessory.layoutAttribute = .trailing
-        window.addTitlebarAccessoryViewController(accessory)
-        func label(_ key: String, y: CGFloat) {
-            let label = NSTextField(labelWithString: l.text(key))
-            label.frame = NSRect(x: 22, y: y + 340, width: 154, height: 22)
-            view.addSubview(label)
-        }
-        label("language", y: 320)
-        languageMenu.frame = NSRect(x: 180, y: 657, width: 238, height: 26)
-        languageMenu.addItems(withTitles: WidgetLanguage.allCases.map { $0 == .system ? l.text("system") : $0.nativeName })
-        languageMenu.selectItem(at: WidgetLanguage.allCases.firstIndex(of: settings.language) ?? 0)
-        languageMenu.setAccessibilityLabel(l.text("language"))
-        label("observation", y: 274)
-        intervalField.frame = NSRect(x: 180, y: 613, width: 93, height: 25)
-        intervalField.stringValue = String(settings.intervalValue)
-        intervalField.setAccessibilityLabel(l.text("observation"))
-        intervalMenu.frame = NSRect(x: 282, y: 611, width: 136, height: 26)
-        intervalMenu.addItems(withTitles: TimeUnit.intervalUnits.map { l.unit($0) })
-        intervalMenu.selectItem(at: TimeUnit.intervalUnits.firstIndex(of: settings.intervalUnit) ?? 1)
-        intervalMenu.setAccessibilityLabel(l.text("observationUnit"))
-        label("rateUnit", y: 228)
-        rateMenu.frame = NSRect(x: 180, y: 565, width: 238, height: 26)
-        rateMenu.addItems(withTitles: TimeUnit.rateUnits.map { l.unit($0) })
-        rateMenu.selectItem(at: TimeUnit.rateUnits.firstIndex(of: settings.rateUnit) ?? 2)
-        rateMenu.setAccessibilityLabel(l.text("rateUnit"))
-        let hint = NSTextField(wrappingLabelWithString: l.text("rangeHint"))
-        hint.frame = NSRect(x: 22, y: 522, width: 396, height: 34)
-        hint.font = .systemFont(ofSize: 11); hint.textColor = .secondaryLabelColor
-        let note = NSTextField(wrappingLabelWithString: l.text("settingsNote"))
-        note.frame = NSRect(x: 22, y: 423, width: 396, height: 89)
-        note.font = .systemFont(ofSize: 12); note.textColor = .secondaryLabelColor
-        multiple.title = l.text("multiple"); multiple.state = settings.options.multiple ? .on : .off
-        multiple.frame = NSRect(x: 22, y: 386, width: 396, height: 24)
-        multiple.toolTip = l.text("selectionHint")
-        let scroll = NSScrollView(frame: NSRect(x: 22, y: 270, width: 396, height: 110))
-        scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
-        let list = NSView(frame: NSRect(x: 0, y: 0, width: 370, height: max(100, windows.count * 25)))
-        for (index, pair) in windows.enumerated() {
-            let check = NSButton(checkboxWithTitle: pair.1, target: nil, action: nil)
-            check.frame = NSRect(x: 6, y: list.frame.height - CGFloat(index + 1) * 25, width: 358, height: 24)
-            check.state = settings.options.windowIDs.contains(pair.0) ? .on : .off
-            check.toolTip = pair.1; list.addSubview(check); quotaChecks.append((pair.0, check))
-        }
-        scroll.documentView = list
-        colors.title = l.text("colors"); colors.state = settings.options.customColors ? .on : .off
-        colors.frame = NSRect(x: 22, y: 242, width: 396, height: 24)
-        let rgb = [settings.options.foreground, settings.options.background]
-        for row in 0..<2 {
-            let y = CGFloat(212 - row * 32)
-            let caption = NSTextField(labelWithString: l.text(row == 0 ? "foreground" : "background"))
-            caption.frame = NSRect(x: 22, y: y, width: 146, height: 22); view.addSubview(caption)
-            for (col, value) in [rgb[row].red, rgb[row].green, rgb[row].blue].enumerated() {
-                let field = NSTextField(); field.stringValue = String(value)
-                field.frame = NSRect(x: 180 + col * 80, y: Int(y), width: 72, height: 24)
-                field.setAccessibilityLabel(caption.stringValue + " " + ["R", "G", "B"][col])
-                field.toolTip = ["R", "G", "B"][col] + " (0–255)"
-                rgbFields.append(field); view.addSubview(field)
-            }
-        }
-        eco.title = l.text("eco"); eco.state = settings.options.energySaver ? .on : .off
-        eco.frame = NSRect(x: 22, y: 148, width: 236, height: 24)
-        alerts.title = l.text("quotaAlerts"); alerts.state = settings.quotaAlertsEnabled ? .on : .off
-        alerts.frame = NSRect(x: 262, y: 148, width: 156, height: 24)
-        alerts.toolTip = l.text("quotaAlertsHelp")
-        bridges.title = l.text("bridges"); bridges.state = settings.options.bridges ? .on : .off
-        bridges.frame = NSRect(x: 22, y: 117, width: 225, height: 24)
-        let guide = NSButton(title: l.text("bridgeHelp"), target: self, action: #selector(connectionGuide))
-        guide.frame = NSRect(x: 252, y: 115, width: 166, height: 26); guide.bezelStyle = .rounded
-        let selectionHint = NSTextField(wrappingLabelWithString: l.text("selectionHint"))
-        selectionHint.frame = NSRect(x: 22, y: 80, width: 396, height: 30)
-        selectionHint.font = .systemFont(ofSize: 11); selectionHint.textColor = .secondaryLabelColor
-        for control in [multiple, scroll, colors, eco, alerts, bridges, guide, selectionHint] { view.addSubview(control) }
-        errorLabel.frame = NSRect(x: 22, y: 48, width: 396, height: 32)
+        let content = NSView(frame: NSRect(origin: .zero, size: Self.size))
+        tabBar.segmentStyle = .automatic; tabBar.trackingMode = .selectOne
+        tabBar.target = self; tabBar.action = #selector(tabClicked)
+        pageArea.frame = NSRect(x: 10, y: 52, width: Self.size.width - 20, height: Self.size.height - 100)
+        pageArea.autoresizingMask = [.width, .height]
+        errorLabel.frame = NSRect(x: 20, y: 6, width: Self.size.width - 40, height: 44)
         errorLabel.font = .systemFont(ofSize: 11); errorLabel.textColor = .systemRed
-        let cancel = NSButton(title: l.text("cancel"), target: self, action: #selector(cancel))
-        cancel.frame = NSRect(x: 220, y: 12, width: 106, height: 30); cancel.bezelStyle = .rounded
-        cancel.keyEquivalent = "\u{1b}"
-        let apply = NSButton(title: l.text("apply"), target: self, action: #selector(apply))
-        apply.frame = NSRect(x: 332, y: 12, width: 88, height: 30); apply.bezelStyle = .rounded
-        apply.keyEquivalent = "\r"
-        for control in [languageMenu, intervalField, intervalMenu, rateMenu, hint, note, errorLabel, cancel, apply] { view.addSubview(control) }
-        // Make room for the agent options below the energy/alert row.
-        for control in view.subviews where control.frame.minY >= 148 { control.frame.origin.y += 60 }
-        autoContinue.title = l.text("autoContinue"); autoContinue.state = settings.autoContinueEnabled ? .on : .off
-        autoContinue.frame = NSRect(x: 22, y: 178, width: 396, height: 24); autoContinue.toolTip = l.text("autoContinueHelp")
-        agentLogs.title = l.text("agentLogs"); agentLogs.state = settings.agentLogsEnabled ? .on : .off
-        agentLogs.frame = NSRect(x: 22, y: 148, width: 396, height: 24); agentLogs.toolTip = l.text("agentLogsHelp")
-        view.addSubview(autoContinue); view.addSubview(agentLogs)
-        for control in view.subviews where control.frame.minY >= 148 { control.frame.origin.y += 60 }
-        openAtLogin.title = l.text("openAtLogin"); openAtLogin.state = LoginItem.isEnabled ? .on : .off
-        openAtLogin.frame = NSRect(x: 22, y: 178, width: 396, height: 24); openAtLogin.toolTip = l.text("openAtLoginHelp")
-        autoConnect.title = l.text("autoConnect"); autoConnect.state = settings.autoConnectEnabled ? .on : .off
-        autoConnect.frame = NSRect(x: 22, y: 148, width: 396, height: 24); autoConnect.toolTip = l.text("autoConnectHelp")
-        view.addSubview(openAtLogin); view.addSubview(autoConnect)
-        for control in view.subviews where control.frame.minY >= 46 { control.frame.origin.y += 40 }
-        for control in view.subviews where control.frame.minY >= 148 { control.frame.origin.y += 32 }
-        let styleLabel = NSTextField(labelWithString: l.text("cardStyle"))
-        styleLabel.frame = NSRect(x: 22, y: 152, width: 154, height: 22); view.addSubview(styleLabel)
-        styleMenu.frame = NSRect(x: 180, y: 149, width: 238, height: 26)
-        styleMenu.addItems(withTitles: CardStyle.allCases.map { l.text("style." + $0.rawValue) })
-        styleMenu.selectItem(at: CardStyle.allCases.firstIndex(of: settings.cardStyle ?? .detailed) ?? 0)
-        view.addSubview(styleMenu)
-        for control in view.subviews where control.frame.minY >= 148 { control.frame.origin.y += 32 }
-        let sortLabel = NSTextField(labelWithString: l.text("quotaSort"))
-        sortLabel.frame = NSRect(x: 22, y: 152, width: 154, height: 22); view.addSubview(sortLabel)
-        sortMenu.frame = NSRect(x: 180, y: 149, width: 128, height: 26)
-        sortMenu.addItems(withTitles: QuotaSort.allCases.map { l.text("sort." + $0.rawValue) })
-        sortMenu.selectItem(at: QuotaSort.allCases.firstIndex(of: settings.quotaSort ?? .detected) ?? 0)
-        pinMenu.frame = NSRect(x: 312, y: 149, width: 106, height: 26)
-        pinMenu.addItems(withTitles: pinOptions.map { $0.isEmpty ? l.text("pinNone") : l.text("pinFirst") + " " + ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Cursor"][$0, default: $0] })
-        pinMenu.selectItem(at: pinOptions.firstIndex(of: settings.pinnedProviders?.first ?? "") ?? 0)
-        view.addSubview(sortMenu); view.addSubview(pinMenu)
-        // Optional parts of each agent line (Compact and Bars).
-        for control in view.subviews where control.frame.minY >= 148 { control.frame.origin.y += 72 }
-        let fieldsLabel = NSTextField(labelWithString: l.text("cardFields"))
-        fieldsLabel.frame = NSRect(x: 22, y: 196, width: 396, height: 18); view.addSubview(fieldsLabel)
-        for (index, field) in CardField.allCases.enumerated() {
-            let box = NSButton(checkboxWithTitle: l.text("field." + field.rawValue), target: nil, action: nil)
-            box.state = settings.shows(field) ? .on : .off
-            box.frame = NSRect(x: 22 + CGFloat(index % 4) * 100, y: index < 4 ? 172 : 150, width: 98, height: 22)
-            box.identifier = NSUserInterfaceItemIdentifier(field.rawValue)
-            fieldBoxes.append(box); view.addSubview(box)
-        }
-        // System readings (off by default).
-        for control in view.subviews where control.frame.minY >= 148 { control.frame.origin.y += 50 }
-        let systemTitle = NSTextField(labelWithString: l.text("systemFields"))
-        systemTitle.frame = NSRect(x: 22, y: 174, width: 300, height: 18); view.addSubview(systemTitle)
-        for (index, field) in SystemField.allCases.enumerated() {
-            let box = NSButton(checkboxWithTitle: l.text("system." + field.rawValue), target: nil, action: nil)
-            box.state = settings.showsSystem(field) ? .on : .off
-            box.frame = NSRect(x: 22 + CGFloat(index) * 70, y: 150, width: 68, height: 22)
-            box.identifier = NSUserInterfaceItemIdentifier(field.rawValue)
-            systemBoxes.append(box); view.addSubview(box)
-        }
-        temperatureMenu.addItems(withTitles: ["°C", "°F"])
-        temperatureMenu.selectItem(at: settings.usesFahrenheit ? 1 : 0)
-        temperatureMenu.frame = NSRect(x: 360, y: 148, width: 64, height: 26)
-        view.addSubview(temperatureMenu)
-        for (index, tool) in ["agentCollaboration", "connectAgents", "usageStats", "localModels"].enumerated() {
-            let button = NSButton(title: l.text(tool).replacingOccurrences(of: "…", with: "") + "…", target: self, action: #selector(openToolButton(_:)))
-            button.identifier = NSUserInterfaceItemIdentifier(tool)
-            button.bezelStyle = .rounded
-            button.controlSize = .small
-            // Two rows of two: four buttons in one row truncated their titles ("Agent collabo…").
-            button.frame = NSRect(x: 22 + CGFloat(index % 2) * 200, y: index < 2 ? 80 : 52, width: 196, height: 26)
-            view.addSubview(button)
-        }
-        // Keep saved-login access visible alongside the other collection choices.
-        for control in view.subviews where control.frame.minY >= 148 { control.frame.origin.y += 30 }
-        claudePlan.title = l.text("consentClaudePlan")
-        claudePlan.toolTip = l.text("consentClaudePlanNote")
-        claudePlan.state = settings.claudePlanEnabled ? .on : .off
-        claudePlan.frame = NSRect(x: 22, y: 150, width: 396, height: 24)
-        view.addSubview(claudePlan)
-        // Room for the two rows of tool buttons: everything above them moves up, and the message area (a long error can take
-        // three lines) sits between the buttons and the hint above it, so nothing overlaps.
-        let toolIDs: Set<String> = ["agentCollaboration", "connectAgents", "usageStats", "localModels"]
-        for control in view.subviews where control.frame.minY >= 46 && !toolIDs.contains(control.identifier?.rawValue ?? "") { control.frame.origin.y += 46 }
-        errorLabel.frame = NSRect(x: 22, y: 114, width: 396, height: 50)
         errorLabel.cell?.truncatesLastVisibleLine = false
-        view.setFrameSize(NSSize(width: 440, height: 1140))
+        errorLabel.autoresizingMask = [.width]
+        content.addSubview(pageArea); content.addSubview(tabBar); content.addSubview(errorLabel)
+        window.contentView = content
+        window.center()
+        buildTabs()
     }
     required init?(coder: NSCoder) { fatalError("Not used") }
-    private var scrollView: NSScrollView?
+
     func present() {
         showWindow(nil); NSApp.activate(ignoringOtherApps: true); window?.makeKeyAndOrderFront(nil)
-        // Start at the top of the form (AppKit's origin is bottom-left).
-        if let scroll = scrollView, let document = scroll.documentView {
-            document.scroll(NSPoint(x: 0, y: document.bounds.height - scroll.contentView.bounds.height))
-        }
     }
-    @objc private func zoomIn() { scrollView?.animator().magnification = min(2.0, (scrollView?.magnification ?? 1) + 0.1) }
-    @objc private func zoomOut() { scrollView?.animator().magnification = max(0.6, (scrollView?.magnification ?? 1) - 0.1) }
-    @objc private func zoomReset() { scrollView?.animator().magnification = 1 }
+
+    /// Selects a tab by index (used by the screenshot hook and when the language changes).
+    func select(tab index: Int) {
+        guard pages.indices.contains(index) else { return }
+        tabBar.selectedSegment = index
+        pageArea.subviews.forEach { $0.removeFromSuperview() }
+        let page = pages[index]
+        page.frame = pageArea.bounds; page.autoresizingMask = [.width, .height]
+        pageArea.addSubview(page)
+    }
+    @objc private func tabClicked() { select(tab: tabBar.selectedSegment) }
+
+    /// Sharing and update switches are changed by the menu bar and by alerts too; show the app's current values.
+    func sync(_ app: WidgetSettings) {
+        settings.updateChecks = app.updateChecks; settings.autoShare = app.autoShare; settings.shareCategories = app.shareCategories
+        updateChecks.state = settings.updateChecksEnabled ? .on : .off
+        autoShare.state = settings.autoShareEnabled ? .on : .off
+        for (category, box) in shareBoxes { box.state = settings.sharedCategories.contains(category) ? .on : .off }
+    }
+
+    // MARK: Building
+
+    private func buildTabs() {
+        isBuilding = true
+        defer { isBuilding = false }
+        l = L10n(settings.language)
+        window?.title = "QuotaPilot · " + l.text("settings")
+        let selected = max(0, tabBar.selectedSegment)
+        quotaChecks = []; fieldBoxes = []; systemBoxes = []; shareBoxes = []
+        let built: [(String, NSView)] = [("tab.general", generalPage()), ("tab.card", cardPage()), ("tab.agents", agentsPage()),
+                                         ("tab.privacy", privacyPage()), ("tab.advanced", advancedPage())]
+        pages = built.map(\.1)
+        tabBar.segmentCount = built.count
+        for (index, entry) in built.enumerated() {
+            tabBar.setLabel(l.text(entry.0), forSegment: index)
+            tabBar.setWidth(0, forSegment: index)
+        }
+        tabBar.sizeToFit()
+        tabBar.frame.origin = NSPoint(x: (Self.size.width - tabBar.frame.width) / 2, y: Self.size.height - 40)
+        select(tab: selected)
+    }
+
+    private func page(_ rows: [NSView]) -> NSView {
+        let container = NSView()
+        let stack = NSStackView(views: rows)
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
+            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
+            stack.widthAnchor.constraint(equalToConstant: Self.contentWidth)])
+        for view in rows { view.setContentHuggingPriority(.defaultLow, for: .horizontal) }
+        return container
+    }
+
+    private func note(_ text: String, size: CGFloat = 11, width: CGFloat = contentWidth) -> NSTextField {
+        let field = NSTextField(wrappingLabelWithString: text)
+        field.font = .systemFont(ofSize: size); field.textColor = .secondaryLabelColor
+        field.preferredMaxLayoutWidth = width
+        field.widthAnchor.constraint(equalToConstant: width).isActive = true
+        return field
+    }
+
+    private func heading(_ key: String) -> NSTextField {
+        let field = NSTextField(labelWithString: l.text(key))
+        field.font = .systemFont(ofSize: 12, weight: .semibold)
+        return field
+    }
+
+    /// Label column on the left (wraps when a language needs more room), control on the right.
+    private func row(_ key: String, _ controls: [NSView], labelWidth: CGFloat = 176) -> NSView {
+        let label = NSTextField(wrappingLabelWithString: l.text(key))
+        label.preferredMaxLayoutWidth = labelWidth
+        label.widthAnchor.constraint(equalToConstant: labelWidth).isActive = true
+        let stack = NSStackView(views: [label] + controls)
+        stack.orientation = .horizontal; stack.alignment = .centerY; stack.spacing = 8
+        stack.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
+        return stack
+    }
+
+    private func check(_ box: NSButton, _ key: String, on: Bool, help: String? = nil, action: Selector = #selector(changed)) -> NSButton {
+        box.title = l.text(key); box.state = on ? .on : .off
+        box.target = self; box.action = action
+        box.toolTip = help
+        return box
+    }
+
+    private func popup(_ menu: NSPopUpButton, _ titles: [String], selected: Int, width: CGFloat) -> NSPopUpButton {
+        menu.removeAllItems(); menu.addItems(withTitles: titles); menu.selectItem(at: max(0, selected))
+        menu.target = self; menu.action = #selector(changed)
+        menu.translatesAutoresizingMaskIntoConstraints = false
+        menu.widthAnchor.constraint(equalToConstant: width).isActive = true
+        return menu
+    }
+
+    private func button(_ title: String, _ action: Selector, id: String? = nil) -> NSButton {
+        let button = NSButton(title: title, target: self, action: action)
+        button.bezelStyle = .rounded
+        if let id { button.identifier = NSUserInterfaceItemIdentifier(id) }
+        return button
+    }
+
+    private func generalPage() -> NSView {
+        let language = popup(languageMenu, WidgetLanguage.allCases.map { $0 == .system ? l.text("system") : $0.nativeName },
+                             selected: WidgetLanguage.allCases.firstIndex(of: settings.language) ?? 0, width: 240)
+        language.setAccessibilityLabel(l.text("language"))
+        // Language changes rebuild the window, so it has its own action.
+        language.action = #selector(languageChanged)
+        openAtLogin.state = LoginItem.isEnabled ? .on : .off
+        let login = check(openAtLogin, "openAtLogin", on: LoginItem.isEnabled, help: l.text("openAtLoginHelp"))
+        let updates = check(updateChecks, "autoUpdateChecks", on: settings.updateChecksEnabled, action: #selector(updateChecksClicked))
+        let alertsBox = check(alerts, "quotaAlerts", on: settings.quotaAlertsEnabled, help: l.text("quotaAlertsHelp"))
+        let saver = check(eco, "eco", on: settings.options.energySaver)
+        return page([row("language", [language]), login, note(l.text("openAtLoginHelp")), updates, alertsBox,
+                     note(l.text("quotaAlertsHelp")), saver])
+    }
+
+    private func cardPage() -> NSView {
+        let style = popup(styleMenu, CardStyle.allCases.map { l.text("style." + $0.rawValue) },
+                          selected: CardStyle.allCases.firstIndex(of: settings.cardStyle ?? .detailed) ?? 0, width: 270)
+        style.action = #selector(styleChanged)
+        preview.translatesAutoresizingMaskIntoConstraints = false
+        preview.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
+        preview.heightAnchor.constraint(equalToConstant: 58).isActive = true
+        preview.setAccessibilityLabel(l.text("preview"))
+
+        let many = check(multiple, "multiple", on: settings.options.multiple, help: l.text("selectionHint"))
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder; scroll.drawsBackground = true
+        let list = NSView(frame: NSRect(x: 0, y: 0, width: Self.contentWidth - 20, height: max(90, CGFloat(windows.count) * 24)))
+        for (index, pair) in windows.enumerated() {
+            let box = NSButton(checkboxWithTitle: pair.1, target: self, action: #selector(quotaToggled(_:)))
+            box.frame = NSRect(x: 6, y: list.frame.height - CGFloat(index + 1) * 24, width: list.frame.width - 12, height: 22)
+            box.state = settings.options.windowIDs.contains(pair.0) ? .on : .off
+            box.toolTip = pair.1; list.addSubview(box); quotaChecks.append((pair.0, box))
+        }
+        scroll.documentView = list
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 96).isActive = true
+
+        let sort = popup(sortMenu, QuotaSort.allCases.map { l.text("sort." + $0.rawValue) },
+                         selected: QuotaSort.allCases.firstIndex(of: settings.quotaSort ?? .detected) ?? 0, width: 150)
+        let names = ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Cursor"]
+        let pin = popup(pinMenu, pinOptions.map { $0.isEmpty ? l.text("pinNone") : l.text("pinFirst") + " " + names[$0, default: $0] },
+                        selected: pinOptions.firstIndex(of: settings.pinnedProviders?.first ?? "") ?? 0, width: 150)
+
+        let fieldGrid = checkGrid(CardField.allCases.map { field in
+            let box = NSButton(checkboxWithTitle: l.text("field." + field.rawValue), target: self, action: #selector(changed))
+            box.state = settings.shows(field) ? .on : .off
+            box.identifier = NSUserInterfaceItemIdentifier(field.rawValue)
+            fieldBoxes.append(box); return box
+        }, columns: 4)
+        var systemViews: [NSView] = SystemField.allCases.map { field in
+            let box = NSButton(checkboxWithTitle: l.text("system." + field.rawValue), target: self, action: #selector(changed))
+            box.state = settings.showsSystem(field) ? .on : .off
+            box.identifier = NSUserInterfaceItemIdentifier(field.rawValue)
+            systemBoxes.append(box); return box
+        }
+        systemViews.append(popup(temperatureMenu, ["°C", "°F"], selected: settings.usesFahrenheit ? 1 : 0, width: 64))
+        let systemRow = NSStackView(views: systemViews)
+        systemRow.orientation = .horizontal; systemRow.spacing = 12; systemRow.alignment = .centerY
+
+        let mode = popup(colorModeMenu, [l.text("colorSystem"), l.text("colorCustom")], selected: settings.options.customColors ? 1 : 0, width: 130)
+        mode.action = #selector(changed)
+        for well in [textWell, backgroundWell] {
+            well.translatesAutoresizingMaskIntoConstraints = false
+            well.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            well.heightAnchor.constraint(equalToConstant: 24).isActive = true
+            well.target = self; well.action = #selector(changed)
+        }
+        textWell.color = Self.nsColor(settings.options.foreground); backgroundWell.color = Self.nsColor(settings.options.background)
+        textWell.setAccessibilityLabel(l.text("textColor")); backgroundWell.setAccessibilityLabel(l.text("backgroundColor"))
+        let colorRow = NSStackView(views: [labelled("textColor", textWell), labelled("backgroundColor", backgroundWell)])
+        colorRow.orientation = .horizontal; colorRow.spacing = 18; colorRow.alignment = .centerY
+        updatePreview()
+
+        let selectionHint = note(l.text("selectionHint"))
+        return page([row("cardStyle", [style]), preview, many, scroll, selectionHint,
+                     row("quotaSort", [sort, pin]), heading("cardFields"), fieldGrid,
+                     heading("systemFields"), systemRow, row("colorMode", [mode]), colorRow])
+    }
+
+    private func labelled(_ key: String, _ control: NSView) -> NSView {
+        let label = NSTextField(labelWithString: l.text(key))
+        let stack = NSStackView(views: [label, control])
+        stack.orientation = .horizontal; stack.spacing = 6; stack.alignment = .centerY
+        return stack
+    }
+
+    private func checkGrid(_ boxes: [NSButton], columns: Int) -> NSView {
+        let rows = stride(from: 0, to: boxes.count, by: columns).map { start -> NSView in
+            let slice = Array(boxes[start..<min(start + columns, boxes.count)])
+            for box in slice { box.widthAnchor.constraint(equalToConstant: (Self.contentWidth - CGFloat(columns - 1) * 6) / CGFloat(columns)).isActive = true }
+            let stack = NSStackView(views: slice)
+            stack.orientation = .horizontal; stack.spacing = 6; stack.alignment = .centerY; stack.distribution = .fill
+            return stack
+        }
+        let grid = NSStackView(views: rows)
+        grid.orientation = .vertical; grid.alignment = .leading; grid.spacing = 4
+        return grid
+    }
+
+    private func agentsPage() -> NSView {
+        func state(_ installed: Bool, _ connected: Bool) -> String { installed ? l.text(connected ? "connected" : "notConnected") : l.text("notInstalled") }
+        let tokens = settings.agentLogsEnabled ? l.text("agentTokensAuto") : l.text("agentLogsOff")
+        let claudeBridge = AgentDetection.bridgeInstalled("claude"), antigravityBridge = AgentDetection.bridgeInstalled("antigravity")
+        func agent(_ name: String, _ status: String, button: NSButton? = nil) -> NSView {
+            let title = NSTextField(labelWithString: name); title.font = .systemFont(ofSize: 13, weight: .medium)
+            let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+            let head = NSStackView(views: [title, spacer] + (button.map { [$0] } ?? []))
+            head.orientation = .horizontal; head.alignment = .centerY; head.spacing = 8
+            head.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
+            let detail = note(status, size: 12)
+            let stack = NSStackView(views: [head, detail])
+            stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 1
+            return stack
+        }
+        func small(_ title: String, _ action: Selector, id: String) -> NSButton {
+            let b = button(title, action, id: id); b.controlSize = .small; b.font = .systemFont(ofSize: 11); return b
+        }
+        var rows: [NSView] = [heading("agentsDetected")]
+        rows.append(agent("Codex", l.text(codexInstalled() ? "connected" : "notInstalled") + " · " + tokens))
+        rows.append(agent("Claude Code", tokens + " · " + l.text("agentQuotaBridge") + ": " + state(AgentDetection.claudeInstalled, claudeBridge),
+                          button: AgentDetection.claudeInstalled && !claudeBridge ? small(l.text("connectClaude"), #selector(connectBridge(_:)), id: "claude") : nil))
+        rows.append(agent("Antigravity CLI", l.text("agentQuotaBridge") + ": " + state(AgentDetection.antigravityInstalled, antigravityBridge),
+                          button: AgentDetection.antigravityInstalled && !antigravityBridge ? small(l.text("connectAntigravity"), #selector(connectBridge(_:)), id: "antigravity") : nil))
+        rows.append(agent("DeepSeek", l.text(AgentDetection.deepSeekKey() == nil ? "notConnected" : "connected") + " — " + l.text("deepSeekNote"),
+                          button: small(l.text("deepSeekKey"), #selector(deepSeekKey), id: "deepseek")))
+        rows.append(note(l.text("cursorNote")))
+        let guide = button(l.text("bridgeHelp"), #selector(connectionGuide))
+        let bridgeRow = NSStackView(views: [check(bridges, "bridges", on: settings.options.bridges), guide])
+        bridgeRow.orientation = .horizontal; bridgeRow.spacing = 12; bridgeRow.alignment = .centerY
+        rows.append(contentsOf: [check(autoConnect, "autoConnect", on: settings.autoConnectEnabled, help: l.text("autoConnectHelp")),
+                                 check(claudePlan, "consentClaudePlan", on: settings.claudePlanEnabled, help: l.text("consentClaudePlanNote")),
+                                 check(autoContinue, "autoContinue", on: settings.autoContinueEnabled, help: l.text("autoContinueHelp")),
+                                 bridgeRow,
+                                 note(String(format: l.text("routingInMenu"), l.text("agentCollaboration")))])
+        return page(rows)
+    }
+
+    /// A checkbox whose long title wraps instead of being cut off; clicking the text toggles it.
+    private func wrappingCheck(_ box: NSButton, _ title: String, width: CGFloat) -> NSView {
+        let label = NSTextField(wrappingLabelWithString: title)
+        label.preferredMaxLayoutWidth = width - 22
+        label.widthAnchor.constraint(equalToConstant: width - 22).isActive = true
+        label.addGestureRecognizer(NSClickGestureRecognizer(target: box, action: #selector(NSButton.performClick(_:))))
+        box.setAccessibilityLabel(title)
+        let stack = NSStackView(views: [box, label])
+        stack.orientation = .horizontal; stack.alignment = .firstBaseline; stack.spacing = 4
+        return stack
+    }
+
+    private func privacyPage() -> NSView {
+        let logs = check(agentLogs, "agentLogs", on: settings.agentLogsEnabled)
+        let share = check(autoShare, "autoShare", on: settings.autoShareEnabled, action: #selector(autoShareClicked))
+        let boxes = ShareCategory.allCases.map { category -> NSView in
+            let box = NSButton(checkboxWithTitle: "", target: self, action: #selector(shareCategoryClicked(_:)))
+            box.state = settings.sharedCategories.contains(category) ? .on : .off
+            box.identifier = NSUserInterfaceItemIdentifier(category.rawValue)
+            shareBoxes.append((category, box))
+            return wrappingCheck(box, l.text("shareKind." + category.rawValue), width: Self.contentWidth - 18)
+        }
+        let kinds = NSStackView(views: boxes)
+        kinds.orientation = .vertical; kinds.alignment = .leading; kinds.spacing = 4
+        let indent = NSStackView(views: [NSView(), kinds])
+        indent.orientation = .horizontal; indent.spacing = 0
+        indent.views[0].widthAnchor.constraint(equalToConstant: 18).isActive = true
+        let buttons = NSStackView(views: [button(l.text("previewShare"), #selector(previewShare)), button(l.text("forgetShared"), #selector(forgetShared))])
+        buttons.orientation = .horizontal; buttons.spacing = 10
+        return page([heading("sectionThisMac"), logs, note(l.text("agentLogsHelp")),
+                     heading("sectionSharing"), share, note(l.text("consentShareNote")),
+                     heading("shareKinds"), indent, buttons])
+    }
+
+    private func advancedPage() -> NSView {
+        intervalField.stringValue = String(settings.intervalValue)
+        intervalField.delegate = self; intervalField.target = self; intervalField.action = #selector(changed)
+        intervalField.alignment = .right
+        intervalField.translatesAutoresizingMaskIntoConstraints = false
+        intervalField.widthAnchor.constraint(equalToConstant: 70).isActive = true
+        intervalField.setAccessibilityLabel(l.text("rateWindow"))
+        let unit = popup(intervalMenu, TimeUnit.intervalUnits.map { l.unit($0) },
+                         selected: TimeUnit.intervalUnits.firstIndex(of: settings.intervalUnit) ?? 1, width: 130)
+        unit.setAccessibilityLabel(l.text("observationUnit"))
+        let rate = popup(rateMenu, TimeUnit.rateUnits.map { l.unit($0) },
+                         selected: TimeUnit.rateUnits.firstIndex(of: settings.rateUnit) ?? 2, width: 130)
+        rate.setAccessibilityLabel(l.text("speedUnit"))
+        return page([row("rateWindow", [intervalField, unit]), note(l.text("rangeHint")), row("speedUnit", [rate]),
+                     note(l.text("settingsNote"), size: 12),
+                     button(l.text("exportUsageEvents"), #selector(exportEvents)), button(l.text("localModels"), #selector(showLocalModels))])
+    }
+
+    // MARK: Colours and preview
+
+    private static func nsColor(_ rgb: UsageCore.RGBColor) -> NSColor {
+        NSColor(srgbRed: CGFloat(rgb.red) / 255, green: CGFloat(rgb.green) / 255, blue: CGFloat(rgb.blue) / 255, alpha: 1)
+    }
+    private static func rgb(_ color: NSColor) -> UsageCore.RGBColor {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        func byte(_ v: CGFloat) -> Int { min(255, max(0, Int((v * 255).rounded()))) }
+        return UsageCore.RGBColor(byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))
+    }
+
+    private func updatePreview() {
+        let custom = colorModeMenu.indexOfSelectedItem == 1
+        textWell.isEnabled = custom; backgroundWell.isEnabled = custom
+        preview.style = CardStyle.allCases[max(0, min(styleMenu.indexOfSelectedItem, CardStyle.allCases.count - 1))]
+        preview.colors = custom ? (textWell.color, backgroundWell.color) : nil
+    }
+
+    // MARK: Actions
+
+    @objc private func styleChanged() { changed() }
+    @objc private func languageChanged() {
+        changed()
+        // Rebuild after the popup finishes closing, so the labels switch to the new language at once.
+        DispatchQueue.main.async { [weak self] in self?.buildTabs() }
+    }
+    @objc private func quotaToggled(_ sender: NSButton) {
+        if quotaChecks.filter({ $0.1.state == .on }).count > 8 {
+            sender.state = .off
+            errorLabel.stringValue = l.text("selectionHint"); return
+        }
+        changed()
+    }
     @objc private func connectionGuide() {
         NSWorkspace.shared.open(URL(string: "https://github.com/dwagwd/quotapilot/blob/main/docs/providers.md")!)
     }
-    @objc private func cancel() { close() }
-    @objc private func openToolButton(_ sender: NSButton) {
-        guard let tool = sender.identifier?.rawValue else { return }
-        close(); openTool?(tool)
+    private func run(_ action: SettingsAction) {
+        perform?(action)
+        if let app = currentSettings?() { sync(app) }
     }
-    @objc private func apply() {
-        guard let value = Int(intervalField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            errorLabel.stringValue = L10n(settings.language).text("invalidInterval"); return
-        }
+    @objc private func updateChecksClicked() { run(.toggleUpdateChecks) }
+    @objc private func autoShareClicked() { run(.toggleAutoShare) }
+    @objc private func shareCategoryClicked(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue, let category = ShareCategory(rawValue: raw) else { return }
+        run(.toggleShareCategory(category))
+    }
+    @objc private func previewShare() { run(.previewShare) }
+    @objc private func forgetShared() { run(.forgetShared) }
+    @objc private func connectBridge(_ sender: NSButton) {
+        guard let provider = sender.identifier?.rawValue else { return }
+        run(.connectBridge(provider))
+        DispatchQueue.main.async { [weak self] in self?.buildTabs() }
+    }
+    @objc private func deepSeekKey() {
+        run(.deepSeekKey)
+        DispatchQueue.main.async { [weak self] in self?.buildTabs() }
+    }
+    @objc private func exportEvents() { run(.exportUsageEvents) }
+    @objc private func showLocalModels() { run(.showLocalModels) }
+
+    func controlTextDidEndEditing(_ obj: Notification) { changed() }
+
+    /// Reads every control, validates, and applies. Invalid input shows its error under the tabs and is left out; the rest still applies.
+    @objc private func changed() {
+        guard !isBuilding else { return }
+        updatePreview()
+        var errors: [String] = []
         var next = settings
-        next.language = WidgetLanguage.allCases[languageMenu.indexOfSelectedItem]
-        next.intervalValue = value
-        next.intervalUnit = TimeUnit.intervalUnits[intervalMenu.indexOfSelectedItem]
-        next.rateUnit = TimeUnit.rateUnits[rateMenu.indexOfSelectedItem]
-        let components = rgbFields.compactMap { Int($0.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        guard components.count == 6, components.allSatisfy({ (0...255).contains($0) }) else {
-            errorLabel.stringValue = L10n(settings.language).text("invalidColor"); return
-        }
+        next.language = WidgetLanguage.allCases[max(0, languageMenu.indexOfSelectedItem)]
+        if let value = Int(intervalField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            var candidate = next
+            candidate.intervalValue = value
+            candidate.intervalUnit = TimeUnit.intervalUnits[max(0, intervalMenu.indexOfSelectedItem)]
+            if candidate.isValid { next = candidate } else { errors.append(l.text("invalidInterval")) }
+        } else { errors.append(l.text("invalidInterval")) }
+        next.rateUnit = TimeUnit.rateUnits[max(0, rateMenu.indexOfSelectedItem)]
         var options = settings.options
         options.multiple = multiple.state == .on
         let selected = quotaChecks.filter { $0.1.state == .on }.map { $0.0 }
-        guard selected.count <= 8 else { errorLabel.stringValue = L10n(settings.language).text("selectionHint"); return }
         // Keep windows that are not listed right now (a provider that is temporarily offline), so they come back.
         let listed = Set(quotaChecks.map { $0.0 })
         options.windowIDs = Array((selected + settings.options.windowIDs.filter { !listed.contains($0) && !selected.contains($0) }).prefix(8))
-        options.customColors = colors.state == .on
-        options.foreground = RGBColor(components[0], components[1], components[2])
-        options.background = RGBColor(components[3], components[4], components[5])
+        let custom = colorModeMenu.indexOfSelectedItem == 1
+        options.customColors = custom
+        // The stored RGB values stay as they were until the person picks a colour.
+        if custom {
+            options.foreground = Self.rgb(textWell.color); options.background = Self.rgb(backgroundWell.color)
+        }
         options.energySaver = eco.state == .on; options.bridges = bridges.state == .on
         next.options = options
         next.quotaAlertsEnabled = alerts.state == .on
@@ -272,20 +481,62 @@ final class SettingsWindowController: NSWindowController {
         next.agentLogsEnabled = agentLogs.state == .on
         next.autoConnectEnabled = autoConnect.state == .on
         next.claudePlanEnabled = claudePlan.state == .on
-        next.cardStyle = CardStyle.allCases[styleMenu.indexOfSelectedItem]
-        next.quotaSort = QuotaSort.allCases[sortMenu.indexOfSelectedItem]
+        next.cardStyle = CardStyle.allCases[max(0, styleMenu.indexOfSelectedItem)]
+        next.quotaSort = QuotaSort.allCases[max(0, sortMenu.indexOfSelectedItem)]
         next.systemFields = systemBoxes.filter { $0.state == .on }.compactMap { $0.identifier?.rawValue }
         if next.systemFields?.isEmpty == true { next.systemFields = nil }
         next.temperatureUnit = temperatureMenu.indexOfSelectedItem == 1 ? "f" : "c"
         for box in fieldBoxes {
             if let raw = box.identifier?.rawValue, let field = CardField(rawValue: raw) { next.set(field, visible: box.state == .on) }
         }
-        let pin = pinOptions[pinMenu.indexOfSelectedItem]
+        let pin = pinOptions[max(0, pinMenu.indexOfSelectedItem)]
         next.pinnedProviders = pin.isEmpty ? nil : [pin]
         if (openAtLogin.state == .on) != LoginItem.isEnabled, !LoginItem.set(openAtLogin.state == .on) {
-            errorLabel.stringValue = L10n(settings.language).text("openAtLoginFailed"); return
+            errors.append(l.text("openAtLoginFailed"))
+            openAtLogin.state = LoginItem.isEnabled ? .on : .off
         }
-        guard next.isValid else { errorLabel.stringValue = L10n(settings.language).text("invalidInterval"); return }
-        applySettings(next); close()
+        errorLabel.stringValue = errors.joined(separator: "\n")
+        guard next != settings else { return }
+        settings = next
+        applySettings(next)
+    }
+}
+
+/// A small stand-in for the card, so the style and colour choices can be judged without leaving Settings.
+final class CardPreviewView: NSView {
+    var style: CardStyle = .detailed { didSet { needsDisplay = true } }
+    var colors: (text: NSColor, background: NSColor)? { didSet { needsDisplay = true } }
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let ink = colors?.text ?? .labelColor
+        let card = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let path = NSBezierPath(roundedRect: card, xRadius: 10, yRadius: 10)
+        (colors?.background ?? NSColor.controlBackgroundColor).setFill(); path.fill()
+        NSColor.separatorColor.setStroke(); path.lineWidth = 1; path.stroke()
+        func text(_ s: String, _ x: CGFloat, _ y: CGFloat, size: CGFloat, weight: NSFont.Weight = .regular, alpha: CGFloat = 1) {
+            NSAttributedString(string: s, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight),
+                                                       .foregroundColor: ink.withAlphaComponent(alpha)]).draw(at: NSPoint(x: x, y: y))
+        }
+        func bar(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ fraction: CGFloat) {
+            let track = NSBezierPath(roundedRect: NSRect(x: x, y: y, width: width, height: 6), xRadius: 3, yRadius: 3)
+            ink.withAlphaComponent(0.22).setFill(); track.fill()
+            let fill = NSBezierPath(roundedRect: NSRect(x: x, y: y, width: width * fraction, height: 6), xRadius: 3, yRadius: 3)
+            ink.withAlphaComponent(0.85).setFill(); fill.fill()
+        }
+        let w = bounds.width
+        switch style {
+        case .detailed:
+            text("Codex 5h", 14, 8, size: 11, weight: .semibold, alpha: 0.8)
+            text("42%", 14, 22, size: 22, weight: .semibold)
+            bar(w * 0.36, 26, w * 0.58, 0.42)
+            text("2h 10m · 18 tok/s", w * 0.36, 38, size: 10, alpha: 0.7)
+        case .compact:
+            text("Codex   42%   2h 10m", 14, 10, size: 12, weight: .medium)
+            text("Claude  18%   4h 02m", 14, 32, size: 12, weight: .medium)
+        case .bars:
+            text("Codex 5h", 14, 9, size: 11, weight: .medium); bar(w * 0.3, 14, w * 0.5, 0.42); text("42%", w * 0.84, 9, size: 11, weight: .medium)
+            text("Claude 5h", 14, 33, size: 11, weight: .medium); bar(w * 0.3, 38, w * 0.5, 0.18); text("18%", w * 0.84, 33, size: 11, weight: .medium)
+        }
     }
 }

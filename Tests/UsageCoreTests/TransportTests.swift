@@ -140,6 +140,30 @@ final class TransportTests: XCTestCase {
         XCTAssertLessThan(candidates.firstIndex(of: bundled)!, candidates.firstIndex(of: "/bin/codex")!)
         XCTAssertEqual(UsageClient.executableCandidates(environment: ["CODEX_USAGE_CODEX_PATH": "/x/codex"], home: "/h").first, "/x/codex")
     }
+    func testWindowsCandidatesFindNpmVendoredCodexWingetAndScoop() {
+        let home = "C:\\Users\\u"
+        let env = ["PATH": "C:\\Windows\\system32;C:\\nvm4w\\nodejs\\", "APPDATA": home + "\\AppData\\Roaming",
+                   "LOCALAPPDATA": home + "\\AppData\\Local"]
+        let npm = home + "\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex"
+        let candidates = UsageClient.windowsCandidates(environment: env, home: home) { directory in
+            switch directory {
+            case npm + "\\vendor": return ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc", "x86_64-apple-darwin"]
+            case npm + "\\node_modules\\@openai": return ["codex-win32-x64"]
+            case npm + "\\node_modules\\@openai\\codex-win32-x64\\vendor": return ["x86_64-pc-windows-msvc"]
+            case "C:\\nvm4w\\nodejs\\node_modules\\@openai\\codex\\vendor": return ["x86_64-pc-windows-msvc"]
+            default: return []
+            }
+        }
+        XCTAssertEqual(candidates.first, "C:\\Windows\\system32\\codex.exe")
+        XCTAssertTrue(candidates.contains(npm + "\\vendor\\x86_64-pc-windows-msvc\\codex\\codex.exe"))
+        XCTAssertTrue(candidates.contains(npm + "\\vendor\\aarch64-pc-windows-msvc\\codex\\codex.exe"))
+        XCTAssertFalse(candidates.contains { $0.contains("apple-darwin") })
+        XCTAssertTrue(candidates.contains(npm + "\\node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\codex\\codex.exe"))
+        XCTAssertTrue(candidates.contains("C:\\nvm4w\\nodejs\\node_modules\\@openai\\codex\\vendor\\x86_64-pc-windows-msvc\\codex\\codex.exe"))
+        XCTAssertTrue(candidates.contains(home + "\\AppData\\Local\\Microsoft\\WinGet\\Links\\codex.exe"))
+        XCTAssertTrue(candidates.contains(home + "\\scoop\\shims\\codex.exe"))
+        XCTAssertEqual(UsageClient.windowsCandidates(environment: ["QUOTAPILOT_CODEX_PATH": "D:\\codex.exe"], home: home) { _ in [] }.first, "D:\\codex.exe")
+    }
     func testNewestFirstComparesVersionsNumerically() {
         XCTAssertEqual(UsageClient.newestFirst(["v9.0.0", "v20.11.1", "v20.9.0", "v18.20.4", "v20.11.10"]),
                        ["v20.11.10", "v20.11.1", "v20.9.0", "v18.20.4", "v9.0.0"])

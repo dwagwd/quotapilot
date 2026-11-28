@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.10
+
+- macOS Settings redesigned as five tabs (General, Card, Agents, This Mac, Privacy & sharing). Changes apply right away, with no Apply button; Esc closes the window. Turning on Claude plan usage, agent logs or automatic agent connection asks for confirmation first, as the first launch does. Changes made from the menu bar while Settings is open are kept, colour changes are applied smoothly while dragging, and an invalid refresh interval is put back with the error shown.
+
 ## 0.9.9
 
 - Windows tray card now looks like the macOS card: dark rounded card, "All agents" token total in the title, one block per agent with its plan, and a thin bar per window with `5h`/`wk`, percent and `↻` countdown. A hide button sits next to refresh.

@@ -17,7 +17,8 @@ final class LocalizationCompletenessTests: XCTestCase {
     /// The Settings window, statistics window, local models window and energy lines must be fully translated.
     func testWindowStringsAreTranslated() {
         let keys = ["openAtLogin", "openAtLoginHelp", "consentClaudePlan", "autoConnect", "agentCollaboration", "connectAgents", "usageStats", "localModels",
-                    "statsTokens", "statsQuota", "outputSpeedHelp", "communityCompare", "field.total", "localEnable", "energyTitle", "energyCost"]
+                    "statsTokens", "statsQuota", "outputSpeedHelp", "communityCompare", "field.total", "localEnable", "energyTitle", "energyCost",
+                    "tab.general", "tab.card", "tab.agents", "tab.privacy", "tab.advanced", "colorSystem", "colorCustom", "rateWindow", "previewShare", "routingInMenu"]
         for key in keys {
             for code in codes { XCTAssertFalse(L10n.table[key]?[code, default: ""].isEmpty ?? true, "\(key) \(code)") }
         }

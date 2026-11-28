@@ -676,6 +676,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         screensChanged()
     }
     private func setupStatus() {
+        settingsWindow?.sync(settings)
         todayCostMinute = nil
         if status == nil { status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength) }
         status.button?.image = NSImage(systemSymbolName: "gauge.with.dots.needle.50percent", accessibilityDescription: "QuotaPilot")
@@ -1723,6 +1724,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         guard let rate else { return "" }
         return "\n" + l.text("observed") + ": " + l.number(rate.observedSeconds/60, decimals: 0) + " " + l.unit(.minute)
     }
+    /// The Settings window reuses the menu bar's actions, so a switch behaves the same wherever it is flipped.
+    private func performSettingsAction(_ action: SettingsAction) {
+        switch action {
+        case .toggleUpdateChecks: toggleUpdateChecks()
+        case .toggleAutoShare: toggleAutoShare()
+        case .toggleShareCategory(let category): flipShareCategory(category)
+        case .previewShare: previewShareData()
+        case .forgetShared: forgetSharedData()
+        case .connectBridge(let provider): installBridge(provider)
+        case .deepSeekKey: editDeepSeekKey()
+        case .exportUsageEvents: exportUsageEvents()
+        case .showLocalModels: showLocalModels()
+        }
+    }
+
+    /// Shows exactly what the next daily share would send, without sending anything.
+    private func previewShareData() {
+        refreshEngineVersions { [weak self] in
+            guard let self else { return }
+            let reports = self.currentShareReports(now: Date().timeIntervalSince1970, include: self.settings.sharedCategories)
+            var text = self.l.text("sharePreviewNothing")
+            if !reports.isEmpty, let data = try? JSONSerialization.data(withJSONObject: reports, options: [.prettyPrinted, .sortedKeys]) {
+                text = String(decoding: data, as: UTF8.self)
+            }
+            let alert = NSAlert()
+            alert.messageText = self.l.text("sharePreviewTitle"); alert.informativeText = self.l.text("sharePreviewBody")
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 440, height: 260))
+            scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
+            let view = NSTextView(frame: scroll.bounds)
+            view.isEditable = false; view.string = text
+            view.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            view.autoresizingMask = [.width]; view.textContainerInset = NSSize(width: 4, height: 4)
+            scroll.documentView = view
+            alert.accessoryView = scroll
+            alert.addButton(withTitle: self.l.text("done"))
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+    }
+
     @objc private func openSettings() {
         if let window = settingsWindow, window.window?.isVisible == true { window.present(); return }
         settingsWindow = SettingsWindowController(settings: settings, windows: items.map { ($0.id, title(for: $0)) }) { [weak self] next in
@@ -1730,6 +1771,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             // The Local models window may have changed these since the Settings window was opened.
             var next = next
             next.localLLM = self.settings.localLLM
+            // Sharing and update switches have their own actions (with confirmations); the menu may have changed them too.
+            next.autoShare = self.settings.autoShare; next.shareCategories = self.settings.shareCategories; next.updateChecks = self.settings.updateChecks
             self.settings = next
             self.ratesDirty = true
             self.requestAlertAuthorizationIfNeeded()
@@ -1746,14 +1789,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             self.settingsButton.toolTip = self.l.text("settings")
             self.resize(); self.setupStatus(); self.render(); self.writeStatus()
         }
-        settingsWindow?.openTool = { [weak self] tool in
-            switch tool {
-            case "agentCollaboration": self?.configureCollaboration()
-            case "connectAgents": self?.connectAgents()
-            case "localModels": self?.showLocalModels()
-            default: self?.showStats()
-            }
-        }
+        settingsWindow?.perform = { [weak self] action in self?.performSettingsAction(action) }
+        settingsWindow?.currentSettings = { [weak self] in self?.settings ?? WidgetSettings() }
+        settingsWindow?.codexInstalled = { [weak self] in self?.client.executable != nil }
         settingsWindow?.present()
     }
 
@@ -2695,6 +2733,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     @objc private func toggleShareCategory(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let category = ShareCategory(rawValue: raw) else { return }
+        flipShareCategory(category)
+    }
+
+    private func flipShareCategory(_ category: ShareCategory) {
         var kinds = settings.sharedCategories
         if kinds.contains(category) { kinds.remove(category) }
         else if category == .localRuns {

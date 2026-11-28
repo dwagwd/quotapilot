@@ -2,7 +2,7 @@
 
 ## 0.9.10
 
-- macOS Settings redesigned as five tabs (General, Card, Agents, This Mac, Privacy & sharing). Changes apply right away, with no Apply button; Esc closes the window. Turning on Claude plan usage, agent logs or automatic agent connection asks for confirmation first, as the first launch does. Changes made from the menu bar while Settings is open are kept, colour changes are applied smoothly while dragging, and an invalid refresh interval is put back with the error shown.
+- macOS Settings redesigned as five tabs (General, Card, Agents, Privacy & sharing, Advanced). Changes apply right away, with no Apply button; Esc closes the window. Turning on Claude plan usage, agent logs or automatic agent connection asks for confirmation first, as the first launch does. Changes made from the menu bar while Settings is open are kept, colour changes are applied smoothly while dragging, and an invalid refresh interval is put back with the error shown.
 
 ## 0.9.9
 

@@ -33,6 +33,16 @@ Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯�
 - **沒有你的同意，資料不會離開你的 Mac。** 沒有遙測。匿名分享預設關閉，送出前會顯示完整內容，之後可以刪除。[隱私說明](PRIVACY.md)
 - **不會花掉你的額度。** 只讀取用量，不會自行啟動模型對話（除非你開啟自動續跑），也不會兌換重置額度。
 
+### 為什麼不自己生成一個小工具？
+
+現在用 AI 助手講幾句話就能做出額度小工具。QuotaPilot 是有人維護的開源選擇：
+
+- **真正的原生 app。** macOS 上用 AppKit 與 Swift，另有可在 macOS、Linux、Windows 使用的 `quotapilot` 指令，不是包在殼裡的網頁。
+- **不需要 Claude 帳號。** 直接在你的電腦上讀取 Codex CLI 與 Claude Code 的用量。只用 Codex CLI 就能看 Codex 額度；Claude 額度沿用你現有的 Claude Code 登入，而且要你同意才會讀。
+- **開源，MIT 授權。** 每一行碰到登入資訊的程式都能檢查。macOS 版本經過簽署與公證，每次發行都附 SHA-256 校驗碼。
+- **持續可用。** 每次推送都在 macOS、Linux x64、Linux ARM64、Windows x64 上測試；服務商改了用量回報方式就跟著更新。
+- **不只一個 agent。** Codex 與 Claude Code 並排顯示，可選 Gemini CLI、Grok CLI、Antigravity、Cursor 與本機模型，並告訴你哪個 agent 還有額度。
+
 ## 功能
 
 **看額度**

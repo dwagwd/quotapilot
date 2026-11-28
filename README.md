@@ -33,6 +33,16 @@ Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthrop
 - **Nothing leaves your Mac unless you say so.** No telemetry. Anonymous sharing is off by default, shows exactly what it would send, and can be deleted later. [Privacy details](PRIVACY.md)
 - **It never spends your quota.** It reads usage; it does not start model turns (unless you turn on auto-continue) and never redeems reset credits.
 
+### Why not just generate a widget?
+
+AI assistants can now build a small quota widget from a prompt. QuotaPilot is the maintained, open alternative:
+
+- **A real native app.** AppKit and Swift on macOS, plus the `quotapilot` command on macOS, Linux and Windows. Not a web page in a wrapper.
+- **No Claude account needed.** It reads usage on your own machine from the Codex CLI and Claude Code. Codex quota works with the Codex CLI alone; Claude quota uses your existing Claude Code login, only after you allow it.
+- **Open source, MIT.** You can read every line that touches your login. macOS releases are signed and notarized, and every release ships SHA-256 checksums.
+- **Kept working.** Tested on every push on macOS, Linux x64, Linux ARM64 and Windows x64, and updated when a provider changes how it reports usage.
+- **More than one agent.** Codex and Claude Code side by side, with optional Gemini CLI, Grok CLI, Antigravity, Cursor and local models, and a router that tells you which agent has room.
+
 ## Features
 
 **See your quota**

@@ -10,8 +10,26 @@
   - tokens for the last 24 hours;
   - the router's suggested agent;
   - problems in plain words, for example "Codex not found. Install the desktop app or CLI."
-- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Start with Windows (Start at login on Linux), About, Quit.
-- English and Traditional Chinese, chosen from the system UI language. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilotTray.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
+- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Show Claude plan usage, Start with Windows (Start at login on Linux), Settings…, About, Quit.
+- English and Traditional Chinese, chosen from the system UI language or in Settings → General. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilotTray.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
+
+## Settings
+
+**Settings…** opens a window with the same five tabs and wording as the macOS Settings window: General, Card, Agents, Privacy & sharing, Advanced. Changes apply at once (no Apply button), Esc closes, and turning on Claude plan usage or agent logs asks for confirmation first, as on macOS. Options the tray cannot back yet stay visible but disabled with a one-line note, so the layout is the same on every system.
+
+Where a setting is stored decides how it is changed:
+
+- **Shared with the CLI and the macOS app** (Claude plan usage, agent logs, quota router mode, per-task rules, orchestrator): the tray runs `quotapilot config ...` and then reads `quotapilot config` back, so the window always shows the stored value and the card refreshes. The tray never writes the CLI's settings file and has no network code for this. The orchestrator control is enabled only when the installed `quotapilot` prints an `orchestrator:` line (newer CLI).
+- **Tray only** (language, refresh interval, energy saver): `tray-settings.json` under `%LOCALAPPDATA%\QuotaPilot` (Linux: `~/.local/share/QuotaPilot`). The refresh interval is a whole number between 30 seconds and 24 hours; an invalid value is put back and the error stays visible until the next valid edit. Energy saver refreshes at most every 120 s, as on macOS. A new language rebuilds the menu, card and Settings window at once.
+- **Start at login**: the existing autostart entry (registry value or `.desktop` file).
+
+| Tab | Available now | Disabled (no backing yet) |
+| --- | --- | --- |
+| General | language, refresh interval, open at login, energy saver | automatic update checks, quota alerts |
+| Card | read-only look at what the tray card shows (Bars style, every window) | card style, windows to show, order and pin, fields, system readings, colors |
+| Agents | detected agents, Claude plan usage, quota router mode, per-task rules, orchestrator, connection guide link | connect Antigravity / DeepSeek, connect agents automatically, auto-continue, import other agents |
+| Privacy & sharing | agent logs, preview of what a share would send (`quotapilot share --json`, sends nothing) | daily sharing, what to share, delete shared stats (use `quotapilot share --forget` in a terminal) |
+| Advanced | Local models… (opens `quotapilot local` in a terminal) | usage-speed interval and unit, export usage events |
 
 ## How it works
 
@@ -31,14 +49,14 @@ The tray app makes no network requests and has no network code. It only starts t
 ## Build and test
 
 ```sh
-dotnet test desktop/QuotaPilotTray.Tests          # parsing, formatting, strings, autostart, card rendering
+dotnet test desktop/QuotaPilotTray.Tests          # parsing, formatting, strings, autostart, settings, card and Settings rendering
 dotnet run --project desktop/QuotaPilotTray       # tray app (needs quotapilot on PATH, or QUOTAPILOT_TRAY_CLI=<path>)
 ```
 
-The tests include a headless Avalonia rendering of the card for several fixtures, themes and languages. PNGs are written to `screenshots/` beside the test binary (or to `QUOTAPILOT_SCREENSHOT_DIR`) and uploaded by the `Desktop` workflow as artifacts. The fixtures in `desktop/QuotaPilotTray.Tests/Fixtures/` follow the real `quotapilot status --json` output, including `clientMissing` and a reached limit.
+The tests include a headless Avalonia rendering of the card for several fixtures, themes and languages, and of every Settings tab in English and Traditional Chinese (`settings-<n>-<tab>-<lang>.png`). PNGs are written to `screenshots/` beside the test binary (or to `QUOTAPILOT_SCREENSHOT_DIR`) and uploaded by the `Desktop` workflow as artifacts. The fixtures in `desktop/QuotaPilotTray.Tests/Fixtures/` follow the real `quotapilot status --json` output, including `clientMissing` and a reached limit.
 
 ## Known limits (milestone 1)
 
 - The card opens at the bottom right of the primary screen's work area rather than exactly at the icon.
-- No notifications, settings window, statistics window or card styles yet.
+- No notifications, statistics window or card styles yet. Settings covers what the CLI already stores; the disabled options in the table above come with later milestones.
 - Linux packaging and Windows code signing are open.

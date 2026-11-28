@@ -27,7 +27,10 @@ public static class Shell
         $"/c start \"QuotaPilot\" cmd /k \"\"{exe}\" {subcommand}\"";
 
     /// <summary>Opens a terminal running <c>quotapilot stats</c>. Returns null on success, else the string key of the reason.</summary>
-    public static string? OpenStats(string? cliPath)
+    public static string? OpenStats(string? cliPath) => OpenTerminal(cliPath, "stats");
+
+    /// <summary>Opens a terminal running <c>quotapilot &lt;subcommand&gt;</c> (a fixed word such as stats or local, never user input).</summary>
+    public static string? OpenTerminal(string? cliPath, string subcommand)
     {
         if (cliPath is null) return "err.cliMissing";
         try
@@ -35,11 +38,11 @@ public static class Shell
             if (OperatingSystem.IsWindows())
             {
                 if (!IsSafeForCmd(cliPath)) return "err.statsPath";
-                Process.Start(new ProcessStartInfo("cmd.exe", WindowsTerminalArguments(cliPath, "stats")) { UseShellExecute = false, CreateNoWindow = true });
+                Process.Start(new ProcessStartInfo("cmd.exe", WindowsTerminalArguments(cliPath, subcommand)) { UseShellExecute = false, CreateNoWindow = true });
                 return null;
             }
             if (!OperatingSystem.IsLinux()) return "err.statsNoTerminal";
-            var script = $"{ShellQuote(cliPath)} stats; printf '\\nPress Enter to close'; read _";
+            var script = $"{ShellQuote(cliPath)} {subcommand}; printf '\\nPress Enter to close'; read _";
             foreach (var (terminal, flag) in new[] { ("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xfce4-terminal", "-x"), ("xterm", "-e") })
             {
                 if (!OnPath(terminal)) continue;

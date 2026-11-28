@@ -1,0 +1,99 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace QuotaPilotTray.Core;
+
+/// <summary>
+/// Settings that belong to the tray app alone (language, refresh interval, energy saver). They live in one small JSON file under
+/// LocalApplicationData/QuotaPilot. Everything the CLI also uses stays in the CLI and is changed through <see cref="ICliConfig"/>.
+/// </summary>
+public sealed record TraySettings
+{
+    public const string FollowSystem = "system";
+    public static readonly string[] Languages = [FollowSystem, "en", "zh-Hant"];
+    public static readonly string[] Units = ["seconds", "minutes", "hours"];
+    public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan MaxInterval = TimeSpan.FromHours(24);
+    /// <summary>Energy saver refreshes at most every 120 s, as on macOS.</summary>
+    public static readonly TimeSpan EnergySaverInterval = TimeSpan.FromSeconds(120);
+
+    public string Language { get; init; } = FollowSystem;
+    public int RefreshValue { get; init; } = 1;
+    public string RefreshUnit { get; init; } = "minutes";
+    public bool EnergySaver { get; init; }
+
+    [JsonIgnore] public TimeSpan Interval => ToInterval(RefreshValue, RefreshUnit) ?? TimeSpan.FromSeconds(60);
+    [JsonIgnore] public TimeSpan EffectiveInterval => EnergySaver && Interval < EnergySaverInterval ? EnergySaverInterval : Interval;
+
+    public static string DefaultPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuotaPilot", "tray-settings.json");
+
+    static TimeSpan? ToInterval(int value, string unit)
+    {
+        if (value <= 0) return null;
+        var span = unit switch
+        {
+            "seconds" => TimeSpan.FromSeconds((double)value),
+            "minutes" => TimeSpan.FromMinutes((double)value),
+            "hours" => TimeSpan.FromHours((double)value),
+            _ => (TimeSpan?)null,
+        };
+        return span is { } s && s >= MinInterval && s <= MaxInterval ? s : null;
+    }
+
+    /// <summary>A whole number in a known unit with a total between 30 seconds and 24 hours (the macOS rule: whole number inside the allowed range).</summary>
+    public static bool TryParseInterval(string? text, string unit, out int value)
+    {
+        value = 0;
+        if (!int.TryParse(text?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)) return false;
+        if (ToInterval(v, unit) is null) return false;
+        value = v;
+        return true;
+    }
+
+    /// <summary>Settings are replaced by defaults when the file is missing, unreadable or has invalid values, field by field.</summary>
+    public static TraySettings Load(string? path = null)
+    {
+        try
+        {
+            path ??= DefaultPath;
+            if (!File.Exists(path)) return new TraySettings();
+            var raw = JsonSerializer.Deserialize<TraySettings>(File.ReadAllText(path)) ?? new TraySettings();
+            return raw.Sanitized();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return new TraySettings();
+        }
+    }
+
+    TraySettings Sanitized()
+    {
+        var language = Languages.Contains(Language) ? Language : FollowSystem;
+        var intervalOk = ToInterval(RefreshValue, RefreshUnit) is not null;
+        return this with
+        {
+            Language = language,
+            RefreshValue = intervalOk ? RefreshValue : 1,
+            RefreshUnit = intervalOk ? RefreshUnit : "minutes",
+        };
+    }
+
+    /// <summary>Writes the file through a temporary file so a crash cannot leave half a file. Returns false when the disk refuses.</summary>
+    public bool Save(string? path = null)
+    {
+        try
+        {
+            path ??= DefaultPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>The strings for this language setting; "system" follows the operating system (or QUOTAPILOT_TRAY_LANG).</summary>
+    public Loc ToLoc() => Language == FollowSystem ? Loc.FromSystem() : new Loc(Language);
+}

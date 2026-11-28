@@ -9,7 +9,7 @@ namespace QuotaPilotTray.UI;
 public sealed class CardWindow : Window
 {
     DateTime hiddenAt = DateTime.MinValue;
-    readonly Loc loc;
+    Loc loc;
     /// <summary>Do not hide when focus is lost (the --show-card screenshot mode).</summary>
     public bool KeepOpen { get; set; }
     public event Action? RefreshRequested;
@@ -35,6 +35,14 @@ public sealed class CardWindow : Window
 
     CardModel? model;
     bool stale;
+
+    /// <summary>A new interface language: the title and the next view use the new strings.</summary>
+    public void SetLoc(Loc next)
+    {
+        loc = next;
+        Title = next["app.name"];
+        stale = true;
+    }
 
     /// <summary>The view is rebuilt only while the card is showing; a hidden card builds it when it is next opened.</summary>
     public void SetModel(CardModel next)

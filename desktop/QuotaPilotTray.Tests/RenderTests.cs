@@ -77,4 +77,60 @@ public class RenderTests
         frame!.Save(path);
         Assert.True(new FileInfo(path).Length > 3000, "PNG looks blank: " + path);
     }
+
+    [AvaloniaTheory]
+    [InlineData(0, "general", "en")]
+    [InlineData(1, "card", "en")]
+    [InlineData(2, "agents", "en")]
+    [InlineData(3, "privacy", "en")]
+    [InlineData(4, "advanced", "en")]
+    [InlineData(0, "general", "zh")]
+    [InlineData(1, "card", "zh")]
+    [InlineData(2, "agents", "zh")]
+    [InlineData(3, "privacy", "zh")]
+    [InlineData(4, "advanced", "zh")]
+    public void RendersSettingsTabsToPng(int tab, string name, string lang)
+    {
+        var loc = lang == "zh" ? Zh : En;
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cfg = new CliConfig(true, true, "preferCodex",
+                new Dictionary<string, string> { ["web"] = "codex", ["review"] = "codex", ["plan"] = "claude", ["implement"] = "auto" }, "claude");
+            var model = new SettingsModel(new FakeCli { Config = cfg }, new FakeAutostart(), loc,
+                new TraySettings { Language = lang == "zh" ? "zh-Hant" : "en" }, Path.Combine(dir, "tray-settings.json"))
+            { Status = Load("ok.json"), ClaudeInstalled = true };
+            model.ReloadAsync().GetAwaiter().GetResult();
+            // Taller than the real window (which scrolls) so the picture shows the whole tab.
+            var window = new SettingsWindow(model, tab) { Height = 960 };
+            window.Show();
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            var path = Path.Combine(OutDir(), $"settings-{tab + 1}-{name}-{lang}.png");
+            frame!.Save(path);
+            Assert.True(new FileInfo(path).Length > 8000, "PNG looks blank: " + path);
+            Assert.Equal((int)SettingsWindow.WindowWidth, frame.PixelSize.Width);
+            window.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [AvaloniaFact]
+    public void SettingsWindowShowsInvalidIntervalErrorAndRevertsTheField()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var model = new SettingsModel(new FakeCli(), new FakeAutostart(), En, new TraySettings(), Path.Combine(dir, "tray-settings.json"));
+            var window = new SettingsWindow(model, 0);
+            window.Show();
+            Assert.False(model.TrySetRefresh("zzz", "minutes"));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var frame = window.CaptureRenderedFrame();
+            frame!.Save(Path.Combine(OutDir(), "settings-1-general-invalid-interval-en.png"));
+            Assert.Equal(En["set.invalidInterval"], model.VisibleError);
+            window.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
 }

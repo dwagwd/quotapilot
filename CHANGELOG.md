@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Windows and Linux tray: new **Settings…** window with the same five tabs and wording as the macOS one (General, Card, Agents, Privacy & sharing, Advanced). Changes apply at once and turning on Claude plan usage or agent logs asks first. Language (follow system, English, 繁體中文), refresh interval, energy saver and start at login work now; Claude plan usage, agent logs, quota router mode, per-task rules and orchestrator are changed through `quotapilot config` and read back so the window shows the stored value. Options without a backing yet (card layout, sharing, usage-speed, update checks and others) are shown disabled with a note. Details in docs/desktop-tray.md.
+
 ## 0.9.10
 
 - macOS Settings redesigned as five tabs (General, Card, Agents, Privacy & sharing, Advanced). Changes apply right away, with no Apply button; Esc closes the window. Turning on Claude plan usage, agent logs or automatic agent connection asks for confirmation first, as the first launch does. Changes made from the menu bar while Settings is open are kept, colour changes are applied smoothly while dragging, and an invalid refresh interval is put back with the error shown.

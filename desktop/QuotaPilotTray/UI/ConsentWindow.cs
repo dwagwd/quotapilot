@@ -11,6 +11,10 @@ namespace QuotaPilotTray.UI;
 public sealed class ConsentWindow : Window
 {
     public ConsentWindow(Loc loc, Action<bool> answer)
+        : this(loc, "consent.claude", "consent.claude.note", "consent.allow", "consent.later", answer) { }
+
+    /// <summary>The same dialog for any question that needs a yes before something is switched on (Settings uses Continue and Cancel, as macOS does).</summary>
+    public ConsentWindow(Loc loc, string titleKey, string noteKey, string yesKey, string noKey, Action<bool> answer)
     {
         Title = loc["app.name"];
         Width = 400; SizeToContent = SizeToContent.Height; CanResize = false;
@@ -32,15 +36,15 @@ public sealed class ConsentWindow : Window
         void Answer(bool yes) { if (answered) return; answered = true; Close(); answer(yes); }
         Closed += (_, _) => { if (!answered) { answered = true; answer(false); } };
 
-        var allow = new Button { Content = loc["consent.allow"], IsDefault = true, Padding = new Thickness(14, 5) };
+        var allow = new Button { Content = loc[yesKey], IsDefault = true, Padding = new Thickness(14, 5) };
         allow.Click += (_, _) => Answer(true);
-        var later = new Button { Content = loc["consent.later"], IsCancel = true, Padding = new Thickness(14, 5) };
+        var later = new Button { Content = loc[noKey], IsCancel = true, Padding = new Thickness(14, 5) };
         later.Click += (_, _) => Answer(false);
 
         var stack = new StackPanel { Spacing = 10 };
         stack.Children.Add(Text(loc["app.name"], "QpMuted", 12));
-        stack.Children.Add(Text(loc["consent.claude"], "QpText", 15, FontWeight.SemiBold));
-        stack.Children.Add(Text(loc["consent.claude.note"], "QpMuted", 12));
+        stack.Children.Add(Text(loc[titleKey], "QpText", 15, FontWeight.SemiBold));
+        stack.Children.Add(Text(loc[noteKey], "QpMuted", 12));
         stack.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0),

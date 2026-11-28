@@ -18,23 +18,51 @@ public sealed class TrayController : IDisposable
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
     readonly IStatusSource source;
     readonly IAutostart autostart;
-    readonly Loc loc;
+    readonly ICliConfig cliConfig;
+    readonly string? settingsPath;
+    Loc loc;
     readonly TrayIcon tray;
     readonly CardWindow card;
-    readonly NativeMenuItem autostartItem;
-    readonly NativeMenuItem claudeItem;
+    NativeMenuItem autostartItem = null!;
+    NativeMenuItem claudeItem = null!;
     readonly DispatcherTimer timer;
+    SettingsModel? settingsModel;
+    SettingsWindow? settingsWindow;
     StatusSnapshot? last;
     DateTime lastFetch = DateTime.MinValue;
     bool fetching;
 
-    public TrayController(IStatusSource source, IAutostart autostart, Loc loc, bool showCardAfterFirstRead = false)
+    public TrayController(IStatusSource source, IAutostart autostart, Loc loc, bool showCardAfterFirstRead = false,
+                          ICliConfig? cliConfig = null, TraySettings? traySettings = null, string? settingsPath = null)
     {
         this.source = source; this.autostart = autostart; this.loc = loc;
+        this.cliConfig = cliConfig ?? new CliConfigClient();
+        this.settingsPath = settingsPath;
+        prefs = traySettings ?? TraySettings.Load(settingsPath);
         card = new CardWindow(loc);
         card.RefreshRequested += () => _ = RefreshAsync();
         card.SetModel(CardModel.Loading(loc));
 
+        var assembly = typeof(TrayController).Assembly.GetName().Name;
+        tray = new TrayIcon
+        {
+            Icon = new WindowIcon(AssetLoader.Open(new Uri($"avares://{assembly}/Assets/tray.png"))),
+            ToolTipText = loc["tip.none"],
+            Menu = BuildMenu(),
+            IsVisible = true,
+        };
+        tray.Clicked += (_, _) => OnTrayClicked();
+
+        timer = new DispatcherTimer { Interval = prefs.EffectiveInterval };
+        timer.Tick += (_, _) => _ = RefreshAsync();
+        timer.Start();
+        _ = FirstRefreshAsync(showCardAfterFirstRead);
+    }
+
+    TraySettings prefs;
+
+    NativeMenu BuildMenu()
+    {
         var menu = new NativeMenu();
         var refresh = new NativeMenuItem(loc["menu.refresh"]);
         refresh.Click += (_, _) => _ = RefreshAsync();
@@ -47,26 +75,58 @@ public sealed class TrayController : IDisposable
         autostartItem.Click += (_, _) => ToggleAutostart();
         claudeItem = new NativeMenuItem(loc["menu.claudePlan"]) { ToggleType = NativeMenuItemToggleType.CheckBox };
         claudeItem.Click += (_, _) => _ = SetClaudePlanAsync(!claudeItem.IsChecked);
+        var settings = new NativeMenuItem(loc["menu.settings"]);
+        settings.Click += (_, _) => OpenSettings();
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, autostartItem, new NativeMenuItemSeparator(), about, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, autostartItem, new NativeMenuItemSeparator(), settings, about, quit }) menu.Items.Add(item);
+        claudeItem.IsChecked = claudeChecked; claudeItem.IsEnabled = claudeKnown;
+        return menu;
+    }
 
-        var assembly = typeof(TrayController).Assembly.GetName().Name;
-        tray = new TrayIcon
+    bool claudeKnown, claudeChecked;
+
+    /// <summary>Opens the Settings window (one at a time; a second request brings the open one forward).</summary>
+    public void OpenSettings(int tab = 0)
+    {
+        if (settingsWindow is { } open) { open.Activate(); return; }
+        settingsModel ??= CreateSettingsModel();
+        _ = settingsModel.ReloadAsync();
+        settingsModel.Status = last;
+        settingsWindow = new SettingsWindow(settingsModel, tab);
+        settingsWindow.Closed += (_, _) => settingsWindow = null;
+        settingsWindow.Show();
+        settingsWindow.Activate();
+    }
+
+    SettingsModel CreateSettingsModel()
+    {
+        var model = new SettingsModel(cliConfig, autostart, loc, prefs, settingsPath);
+        model.LanguageChanged += () => Dispatcher.UIThread.Post(() => ApplyLanguage(model.Loc));
+        model.TrayChanged += () => Dispatcher.UIThread.Post(() =>
         {
-            Icon = new WindowIcon(AssetLoader.Open(new Uri($"avares://{assembly}/Assets/tray.png"))),
-            ToolTipText = loc["tip.none"],
-            Menu = menu,
-            IsVisible = true,
-        };
-        tray.Clicked += (_, _) => OnTrayClicked();
+            prefs = model.Tray;
+            timer.Interval = prefs.EffectiveInterval;
+        });
+        model.CardRefreshNeeded += () => Dispatcher.UIThread.Post(() =>
+        {
+            autostartItem.IsChecked = autostart.IsEnabled;
+            if (model.Cli is { } cfg) { claudeItem.IsChecked = cfg.ClaudePlan; claudeKnown = true; claudeChecked = cfg.ClaudePlan; }
+            _ = RefreshAsync();
+        });
+        return model;
+    }
 
-        timer = new DispatcherTimer { Interval = Interval };
-        timer.Tick += (_, _) => _ = RefreshAsync();
-        timer.Start();
-        _ = FirstRefreshAsync(showCardAfterFirstRead);
+    /// <summary>A new language rebuilds the menu, the card and the open windows with the new strings.</summary>
+    void ApplyLanguage(Loc next)
+    {
+        loc = next;
+        prefs = settingsModel?.Tray ?? prefs;
+        tray.Menu = BuildMenu();
+        card.SetLoc(next);
+        _ = RefreshAsync();
     }
 
     async Task FirstRefreshAsync(bool showCard)
@@ -85,6 +145,7 @@ public sealed class TrayController : IDisposable
             var enabled = await ClaudePlan.IsEnabledAsync(CliRunner.Locate());
             claudeItem.IsChecked = enabled == true;
             claudeItem.IsEnabled = enabled is not null;
+            claudeChecked = enabled == true; claudeKnown = enabled is not null;
             if (enabled != false || !ClaudePlan.ClaudeInstalled || ClaudePlan.WasAsked()) return;
             new ConsentWindow(loc, yes =>
             {
@@ -99,7 +160,8 @@ public sealed class TrayController : IDisposable
     {
         try
         {
-            if (await ClaudePlan.SetAsync(CliRunner.Locate(), on)) claudeItem.IsChecked = on;
+            if (await ClaudePlan.SetAsync(CliRunner.Locate(), on)) { claudeItem.IsChecked = on; claudeChecked = on; }
+            if (settingsModel is not null) await settingsModel.ReloadAsync();
             await RefreshAsync();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
@@ -146,6 +208,7 @@ public sealed class TrayController : IDisposable
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
                     card.SetModel(CardModel.From(snapshot, now, loc));
                     last = snapshot;
+                    if (settingsModel is not null) { settingsModel.Status = snapshot; settingsModel.NotifyChanged(); }
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {

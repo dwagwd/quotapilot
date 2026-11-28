@@ -1,0 +1,99 @@
+namespace QuotaPilotTray.Core;
+
+/// <summary>
+/// The settings the bundled CLI keeps (<c>quotapilot config</c>). The tray only reads them from the CLI's output and
+/// changes them by running <c>quotapilot config ...</c>; it never touches the CLI's own settings file.
+/// <c>Orchestrator</c> is null when this CLI does not know that setting (older <c>quotapilot</c>).
+/// </summary>
+public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IReadOnlyDictionary<string, string> Rules, string? Orchestrator)
+{
+    public static readonly string[] Modes = ["auto", "preferCodex", "preferClaude"];
+    public static readonly string[] Tasks = ["web", "review", "plan", "implement"];
+    public static readonly string[] Assignees = ["auto", "codex", "claude"];
+    public static readonly string[] Orchestrators = ["none", "codex", "claude"];
+
+    public bool OrchestratorSupported => Orchestrator is not null;
+    public string RuleFor(string task) => Rules.TryGetValue(task, out var v) ? v : "auto";
+
+    /// <summary>
+    /// Parses the lines of <c>quotapilot config</c>: <c>claude-plan: on</c>, <c>agent-logs: off</c>, <c>mode: auto</c>,
+    /// <c>rule web: codex</c> and (newer CLIs) <c>orchestrator: claude</c>. Other lines are ignored.
+    /// Returns null when the text has none of the known settings, so a wrong program or an error page is not taken as "all off".
+    /// </summary>
+    public static CliConfig? Parse(string output)
+    {
+        bool? claude = null, logs = null;
+        string? mode = null, orchestrator = null;
+        var rules = new Dictionary<string, string>();
+        foreach (var raw in output.Split('\n', StringSplitOptions.TrimEntries))
+        {
+            var colon = raw.IndexOf(':');
+            if (colon <= 0) continue;
+            var key = raw[..colon].Trim();
+            var value = raw[(colon + 1)..].Trim();
+            switch (key)
+            {
+                case "claude-plan": claude = value == "on"; break;
+                case "agent-logs": logs = value == "on"; break;
+                case "mode": if (value.Length > 0) mode = value.Split(' ')[0]; break;
+                case "orchestrator":
+                    var first = value.Split(' ')[0];
+                    orchestrator = first is "codex" or "claude" ? first : "none";
+                    break;
+                default:
+                    if (key.StartsWith("rule ", StringComparison.Ordinal) && value.Length > 0)
+                        rules[key["rule ".Length..].Trim()] = value.Split(' ')[0];
+                    break;
+            }
+        }
+        if (claude is null && logs is null && mode is null && rules.Count == 0) return null;
+        return new CliConfig(claude ?? false, logs ?? false, mode ?? "auto", rules, orchestrator);
+    }
+}
+
+public sealed record CliWriteResult(bool Ok, string? ErrorKey = null, string? Detail = null);
+
+/// <summary>Reads and changes the CLI settings. The real one runs <c>quotapilot</c>; tests use a fake.</summary>
+public interface ICliConfig
+{
+    /// <summary>The stored settings, or null when the CLI cannot be run or its output is not recognised.</summary>
+    Task<CliConfig?> ReadAsync();
+    /// <summary>Runs <c>quotapilot config &lt;args&gt;</c>.</summary>
+    Task<CliWriteResult> WriteAsync(IReadOnlyList<string> args);
+    /// <summary>Runs another read-only <c>quotapilot</c> command and returns its output (null when it cannot be run).</summary>
+    Task<string?> RunAsync(IReadOnlyList<string> args);
+}
+
+public sealed class CliConfigClient(Func<string?> locate) : ICliConfig
+{
+    static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
+    public CliConfigClient() : this(CliRunner.Locate) { }
+
+    public async Task<CliConfig?> ReadAsync()
+    {
+        if (locate() is not { } cli) return null;
+        var r = await CliRunner.RunAsync(cli, ["config"], Timeout, CancellationToken.None).ConfigureAwait(false);
+        return r.TimedOut || r.Code != 0 ? null : CliConfig.Parse(r.Stdout);
+    }
+
+    public async Task<CliWriteResult> WriteAsync(IReadOnlyList<string> args)
+    {
+        if (locate() is not { } cli) return new CliWriteResult(false, "err.cliMissing");
+        var r = await CliRunner.RunAsync(cli, ["config", .. args], Timeout, CancellationToken.None).ConfigureAwait(false);
+        if (r.TimedOut) return new CliWriteResult(false, "err.cliTimeout");
+        if (r.Code != 0)
+        {
+            var line = (r.Stderr + "\n" + r.Stdout).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            return new CliWriteResult(false, "err.cliFailed", line ?? $"exit {r.Code}");
+        }
+        return new CliWriteResult(true);
+    }
+
+    public async Task<string?> RunAsync(IReadOnlyList<string> args)
+    {
+        if (locate() is not { } cli) return null;
+        var r = await CliRunner.RunAsync(cli, args, Timeout, CancellationToken.None).ConfigureAwait(false);
+        return r.TimedOut || r.Code != 0 ? null : r.Stdout;
+    }
+}

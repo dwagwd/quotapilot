@@ -49,6 +49,26 @@ public static class Format
         return c is null ? loc["card.resetNow"] : loc.Format("card.reset", c);
     }
 
+    /// <summary>Short window tag as on the macOS card: 300 -> "5h", 10080 -> "wk", 1440 -> "1d".</summary>
+    public static string ShortWindow(int? minutes, Loc loc)
+    {
+        if (minutes is not { } m || m <= 0) return "?";
+        if (m == 10080) return loc["tag.week"];
+        if (m % 1440 == 0) return m / 1440 + "d";
+        if (m % 60 == 0) return m / 60 + "h";
+        return m + "m";
+    }
+
+    /// <summary>Short countdown as on the macOS card: " ↻4h42m", " ↻4d15h", " ↻28m"; empty when unknown or past.</summary>
+    public static string ShortCountdown(double? resetsAt, double now)
+    {
+        if (resetsAt is not { } at || at <= now) return "";
+        var s = (long)(at - now);
+        if (s >= 86400) return $" ↻{s / 86400}d{s % 86400 / 3600}h";
+        if (s >= 3600) return $" ↻{s / 3600}h{s % 3600 / 60}m";
+        return $" ↻{Math.Max(1, s / 60)}m";
+    }
+
     /// <summary>Window length: 300 -> "5h", 10080 -> "7d".</summary>
     public static string? DurationLabel(int? minutes, Loc loc)
     {

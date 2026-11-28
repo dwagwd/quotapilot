@@ -23,6 +23,9 @@ public sealed class CardWindow : Window
         ShowInTaskbar = false;
         Topmost = true;
         SystemDecorations = SystemDecorations.None;
+        // Rounded, translucent card as on macOS: the window itself is transparent and the card draws its own background.
+        Background = Avalonia.Media.Brushes.Transparent;
+        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         ShowActivated = true;
         Title = loc["app.name"];
         Deactivated += (_, _) => { if (IsVisible && !KeepOpen) { hiddenAt = DateTime.UtcNow; Hide(); } };
@@ -44,6 +47,7 @@ public sealed class CardWindow : Window
         if (model is null) return;
         var view = new CardView(model, loc);
         view.RefreshRequested += () => RefreshRequested?.Invoke();
+        view.HideRequested += () => { hiddenAt = DateTime.UtcNow; Hide(); };
         Content = view;
     }
 

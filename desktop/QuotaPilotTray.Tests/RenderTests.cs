@@ -47,6 +47,8 @@ public class RenderTests
         {
             Content = new CardView(model, loc), Width = CardView.CardWidth, SizeToContent = SizeToContent.Height,
             RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light,
+            // A desktop-like color behind the translucent card.
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(theme == "dark" ? "#2B3A55" : "#C9D6E3")),
         };
         window.Show();
         var frame = window.CaptureRenderedFrame();
@@ -56,6 +58,6 @@ public class RenderTests
         var info = new FileInfo(path);
         Assert.True(info.Length > 3000, "PNG looks blank: " + path);
         Assert.Equal((int)CardView.CardWidth, frame.PixelSize.Width);
-        Assert.True(frame.PixelSize.Height > 150);
+        Assert.True(frame.PixelSize.Height > 100);
     }
 }

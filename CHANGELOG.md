@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.9
+
+- Windows tray card now looks like the macOS card: dark rounded card, "All agents" token total in the title, one block per agent with its plan, and a thin bar per window with `5h`/`wk`, percent and `↻` countdown. A hide button sits next to refresh.
+- Windows and Linux tray: asks once, as the macOS app does, before reading Claude Code's saved login to show Claude plan usage; the tray menu has a "Show Claude plan usage" switch. Before, Claude never appeared on Windows unless `quotapilot config claude-plan on` was run by hand.
+- Windows: Codex installed with npm (the native `codex.exe` inside `node_modules\@openai\codex\vendor`, also under nvm-windows, Volta or pnpm), winget or Scoop is now found. Before, only a `codex.exe` on PATH was found, so npm installs showed "Codex not found".
+
 ## 0.9.8
 
 - **Windows tray app** (docs/desktop-tray.md): `QuotaPilotTray.exe` in the Windows zip shows a tray icon with the tightest quota in its tooltip and a quota card (usage bars, reset countdowns, tokens, suggested agent, errors in plain words), English and Traditional Chinese, open at login. It runs the bundled `quotapilot` and has no network code of its own. The same code builds for Linux (not in the release tarball yet).

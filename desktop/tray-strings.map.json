@@ -12,6 +12,10 @@
  "agent.codex": {
   "literal": "Codex"
  },
+ "alert.beforeReset": "alertBeforeReset",
+ "alert.fullIn": "forecastFullIn",
+ "alert.reset": "reset",
+ "alert.used": "alertHighUsage",
  "app.name": {
   "literal": "QuotaPilot"
  },
@@ -120,7 +124,6 @@
  "set.gap.advanced": "tray.set.gap.advanced",
  "set.gap.agents": "tray.set.gap.agents",
  "set.gap.card": "tray.set.gap.card",
- "set.gap.general": "tray.set.gap.general",
  "set.gap.share": "tray.set.gap.share",
  "set.invalidInterval": "tray.set.invalidInterval",
  "set.lang.de": {
@@ -236,5 +239,12 @@
  "tip.lineNoReset": "tray.tip.lineNoReset",
  "tip.none": {
   "literal": "QuotaPilot"
+ },
+ "update.body": "tray.update.body",
+ "update.title": {
+  "key": "updateAvailable",
+  "replace": {
+   "%@": "{0}"
+  }
  }
 }

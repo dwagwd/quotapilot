@@ -23,6 +23,9 @@ public sealed record TraySettings
     public bool EnergySaver { get; init; }
 
     // Card window (macOS: "Always on top", position, collapsed) and display-only card options.
+    /// <summary>Quota alerts (macOS default: off). Update checks (macOS default: on).</summary>
+    public bool QuotaAlerts { get; init; }
+    public bool UpdateChecks { get; init; } = true;
     public bool AlwaysOnTop { get; init; } = true;
     public bool Collapsed { get; init; }
     /// <summary>Last card position in screen pixels; null until the card was moved.</summary>

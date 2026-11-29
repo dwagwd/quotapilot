@@ -33,7 +33,7 @@ public sealed class SettingsWindow : Window
 
     // General
     ComboBox languageBox = new(); TextBox refreshBox = new(); ComboBox refreshUnit = new();
-    CheckBox loginBox = new(), ecoBox = new();
+    CheckBox loginBox = new(), ecoBox = new(), updatesBox = new(), alertsBox = new();
     // Agents
     CheckBox claudeBox = new(); ComboBox modeBox = new();
     readonly Dictionary<string, ComboBox> ruleBoxes = new();
@@ -210,6 +210,10 @@ public sealed class SettingsWindow : Window
         var help = OperatingSystem.IsWindows() ? "set.openAtLoginHelp.win" : model.AutostartSupported ? "set.openAtLoginHelp.linux" : "set.openAtLoginHelp.none";
         loginBox = Check(loc["set.openAtLogin"], false, model.AutostartSupported);
         loginBox.IsCheckedChanged += (_, _) => { if (!building) model.SetAutostart(loginBox.IsChecked == true); };
+        updatesBox = Check(loc["set.updates"], false);
+        updatesBox.IsCheckedChanged += (_, _) => { if (!building) model.SetUpdateChecks(updatesBox.IsChecked == true); };
+        alertsBox = Check(loc["set.alerts"], false);
+        alertsBox.IsCheckedChanged += (_, _) => { if (!building) model.SetQuotaAlerts(alertsBox.IsChecked == true); };
         ecoBox = Check(loc["set.eco"], false);
         ecoBox.IsCheckedChanged += (_, _) => { if (!building) model.SetEnergySaver(ecoBox.IsChecked == true); };
 
@@ -218,10 +222,9 @@ public sealed class SettingsWindow : Window
             Row(loc["set.refresh"], refreshBox, refreshUnit),
             Note(loc["set.refreshHint"]),
             loginBox, Note(loc[help]),
-            Check(loc["set.updates"], false, false),
-            Check(loc["set.alerts"], false, false),
+            updatesBox,
+            alertsBox,
             Note(loc["set.alertsHelp"]),
-            Note(loc["set.gap.general"]),
             ecoBox,
         ]);
     }
@@ -520,6 +523,8 @@ public sealed class SettingsWindow : Window
             refreshUnit.SelectedIndex = Math.Max(0, Array.IndexOf(TraySettings.Units, model.Tray.RefreshUnit));
             loginBox.IsChecked = model.AutostartEnabled;
             ecoBox.IsChecked = model.Tray.EnergySaver;
+            updatesBox.IsChecked = model.Tray.UpdateChecks;
+            alertsBox.IsChecked = model.Tray.QuotaAlerts;
             SyncCard();
 
             claudeBox.IsEnabled = cliOk; claudeBox.IsChecked = cli?.ClaudePlan ?? false;

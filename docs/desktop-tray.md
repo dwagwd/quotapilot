@@ -25,7 +25,7 @@ Where a setting is stored decides how it is changed:
 
 | Tab | Available now | Disabled (no backing yet) |
 | --- | --- | --- |
-| General | language, refresh interval, open at login, energy saver | automatic update checks, quota alerts |
+| General | language, refresh interval, open at login, energy saver, automatic update checks, quota alerts | (none) |
 | Card | card style (Detailed, Compact, Bars), show multiple quotas and which windows, quota order and pinned agent, custom text and background colors (hex fields with a swatch), live preview | card fields (reset time, rate, tokens, model, effort, total) and system readings (CPU, GPU, temperature, memory, disk) |
 | Agents | detected agents, Claude plan usage, quota router mode, per-task rules, connection guide link | connect Antigravity / DeepSeek, connect agents automatically, auto-continue, import other agents |
 | Privacy & sharing | agent logs, preview of what a share would send (`quotapilot share --json`, sends nothing) | daily sharing, what to share, delete shared stats (use `quotapilot share --forget` in a terminal) |
@@ -46,6 +46,10 @@ With the item off the card is a popup near the tray that hides when it loses foc
 
 Settings → Card → Card style, as on macOS: **Detailed** (the first window large with a bar and its reset line; with "Show multiple quotas" the other windows follow as compact lines), **Compact** (one line per agent: `Claude  5h 24% ↻2h10m  wk 95% ↻4h5m`) and **Bars** (default in the tray; one bar per limit). The window ticks choose which windows show (nothing ticked shows all), the order is as detected, most used, resets soonest or by name with an optional pinned agent first, and Colors → Custom sets text and background. The card redraws at once.
 
+### Quota alerts and update checks
+
+Both are in Settings → General with the macOS wording. **Quota alerts** (off by default, as on macOS) send one notification per window and reset cycle when a quota reaches 90% used, or when, at the pace observed over the last hour, it would run out before it resets (same rules as macOS; the text is "92% used · Reset 1h 20m" or "100% in 2h 0m · before reset at this pace"). `status --json` carries no pace, so the tray measures it from its own readings: the "run out" alert needs about five minutes of observation after the tray starts, and the 90% alert works at once. Which alerts were sent for which reset cycle is kept in `tray-state.json` next to `tray-settings.json`, so a restart does not repeat them. The macOS suggestion line ("Consider switching to ...") is not included. Windows uses a notification-area balloon (`Shell_NotifyIcon`), which Windows 10 and 11 show as a normal toast, needs no installer or app registration and reports clicks; Linux uses `notify-send` when it is installed (nothing otherwise). Clicking an alert shows the card. **Automatic update checks** (on by default) look once a day for a newer release, notify once per version and link to the release page; the tray never downloads or installs.
+
 ### Languages
 
 The tray has no string tables of its own. `scripts/export-tray-strings.py` reads the macOS Swift tables (`Sources/UsageCore/*Localization.swift`) and writes `desktop/QuotaPilotTray/Core/Strings.generated.cs`; `desktop/tray-strings.map.json` says which macOS key each tray key takes its text from. Strings only the tray needs (Windows wording, tray menu, tray-only notes) live in `Sources/UsageCore/TrayLocalization.swift` in all ten languages, so macOS stays the single source. After changing any of those files run `python3 scripts/export-tray-strings.py`; `--check` (run by the Desktop workflow, `scripts/check-release.py` and a unit test) fails when the generated file is stale. The system language maps as on macOS: zh-TW/HK/MO/Hant to Traditional, other zh to Simplified, any pt to Brazilian Portuguese, and ja, ko, es, fr, de, it by language; anything else is English.
@@ -58,7 +62,7 @@ The app does not read quota itself. Every 60 seconds, and when the card opens or
 
 ## Privacy
 
-The tray app makes no network requests and has no network code. It only starts the `quotapilot` command beside it (never itself: the tray exe is named `QuotaPilotTray.exe` so it cannot collide with `quotapilot.exe` on case-insensitive Windows file systems) and, on request, a terminal or your browser (About links). What the command itself reads and sends is described in [PRIVACY.md](../PRIVACY.md). "Start with Windows" writes one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; on Linux it writes `~/.config/autostart/quotapilot-tray.desktop`. Turning the option off removes it.
+The tray app makes no network requests of its own, with one exception: while **Check for updates automatically** is on (the default, as on macOS) it makes one HTTPS request a day to `https://api.github.com/repos/dwagwd/quotapilot/releases/latest` to read the newest version number and release page link (no account data; nothing is downloaded or installed). Turn the setting off in Settings → General and it makes no request at all. Otherwise it has no network code. It only starts the `quotapilot` command beside it (never itself: the tray exe is named `QuotaPilotTray.exe` so it cannot collide with `quotapilot.exe` on case-insensitive Windows file systems) and, on request, a terminal or your browser (About links). What the command itself reads and sends is described in [PRIVACY.md](../PRIVACY.md). "Start with Windows" writes one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; on Linux it writes `~/.config/autostart/quotapilot-tray.desktop`. Turning the option off removes it.
 
 ## Install
 

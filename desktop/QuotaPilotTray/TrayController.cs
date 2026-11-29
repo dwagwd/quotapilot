@@ -26,6 +26,11 @@ public sealed class TrayController : IDisposable
     NativeMenuItem autostartItem = null!;
     NativeMenuItem claudeItem = null!;
     NativeMenuItem onTopItem = null!;
+    readonly string statePath;
+    readonly AlertState alertState;
+    readonly QuotaAlertService alerts;
+    readonly INotifier notifier;
+    bool updateChecking;
     readonly DispatcherTimer timer;
     SettingsModel settingsModel;
     SettingsWindow? settingsWindow;
@@ -39,6 +44,10 @@ public sealed class TrayController : IDisposable
         this.source = source; this.autostart = autostart; this.loc = loc;
         this.cliConfig = cliConfig ?? new CliConfigClient();
         this.settingsPath = settingsPath;
+        statePath = AlertState.PathNextTo(settingsPath);
+        alertState = AlertState.Load(statePath);
+        alerts = new QuotaAlertService(alertState, new PaceTracker());
+        notifier = NotifierFactory.Create(a => Dispatcher.UIThread.Post(a));
         settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
         card = new CardWindow(loc);
         card.RefreshRequested += () => _ = RefreshAsync();
@@ -123,6 +132,7 @@ public sealed class TrayController : IDisposable
             // Switching it on shows the card (the person just asked for it to stay); the card re-renders at once with the new options.
             Render();
             if (model.Tray.AlwaysOnTop && !wasOverlay) card.Present();
+            _ = CheckForUpdateAsync();
         });
         model.CardRefreshNeeded += () => Dispatcher.UIThread.Post(() =>
         {
@@ -238,6 +248,7 @@ public sealed class TrayController : IDisposable
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
                     last = snapshot;
                     card.SetModel(CardModel.From(snapshot, now, loc, null, CardOpts));
+                    CheckQuotaAlerts(snapshot, now);
                     settingsModel.Status = snapshot; settingsModel.NotifyChanged();
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
@@ -255,6 +266,37 @@ public sealed class TrayController : IDisposable
             }
         }
         finally { fetching = false; }
+        _ = CheckForUpdateAsync();
+    }
+
+    /// <summary>Quota alerts (same rules as macOS): one notification per window and reset cycle at 90% used or when the pace would use it up before the reset. A click shows the card.</summary>
+    void CheckQuotaAlerts(StatusSnapshot snapshot, double now)
+    {
+        if (!prefs.QuotaAlerts) return;
+        var found = alerts.Evaluate(snapshot, now, loc);
+        if (found.Count == 0) return;
+        foreach (var a in found) notifier.Show(a.Title, QuotaAlertService.Body(a, now, loc), () => card.Present());
+        alertState.Save(statePath);
+    }
+
+    /// <summary>The daily update check: one request to the GitHub releases API, only while the setting is on. Notifies once per new version; a click opens the release page.</summary>
+    async Task CheckForUpdateAsync()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (updateChecking || !UpdateCheck.Due(prefs.UpdateChecks, alertState.LastUpdateCheck, now)) return;
+        updateChecking = true;
+        try
+        {
+            alertState.LastUpdateCheck = now;
+            alertState.Save(statePath);
+            var release = await UpdateCheck.FetchLatestAsync();
+            if (release is null || !UpdateCheck.IsNewer(release.Version, TrayVersion) || alertState.UpdateNotified == release.Version) return;
+            alertState.UpdateNotified = release.Version;
+            alertState.Save(statePath);
+            notifier.Show(loc.Format("update.title", release.Version), loc["update.body"], () => Shell.OpenUrl(release.PageUrl));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+        finally { updateChecking = false; }
     }
 
     void Quit()

@@ -7,7 +7,7 @@
 desktop/tray-strings.map.json maps each tray key to the Swift key it takes its text from. Strings that exist only in the
 tray (Windows paths, "Always on top" wording for the tray menu) live in Sources/UsageCore/TrayLocalization.swift (all 10
 languages) and are mapped like any other key. Swift "%@" / "%d" placeholders are not used for mapped keys; the map may give a
-"prefix"/"suffix" per key, or {"literal": text} for text that is the same in every language.
+"prefix"/"suffix"/"replace" per key, or {"literal": text} for text that is the same in every language.
 """
 import json, os, re, sys
 
@@ -117,7 +117,9 @@ def generate():
             if row is None:
                 missing.append(swiftKey); continue
             value = row.get(lang, row.get("en", ""))
-            if isinstance(entry, dict): value = entry.get("prefix", "") + value + entry.get("suffix", "")
+            if isinstance(entry, dict):
+                for a, b in entry.get("replace", {}).items(): value = value.replace(a, b)
+                value = entry.get("prefix", "") + value + entry.get("suffix", "")
             lines.append(f"            [{cs(trayKey)}] = {cs(value)},")
         lines.append("        },")
     lines += ["    };", "}", ""]

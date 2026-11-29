@@ -127,6 +127,8 @@ public sealed class SettingsModel
         Changed?.Invoke();
     }
 
+    public void SetQuotaAlerts(bool on) => Update(t => t with { QuotaAlerts = on });
+    public void SetUpdateChecks(bool on) => Update(t => t with { UpdateChecks = on });
     public void SetAlwaysOnTop(bool on) => Update(t => t with { AlwaysOnTop = on });
     public void SetCollapsed(bool on) => Update(t => t with { Collapsed = on });
     public void SetCardPosition(int x, int y) => Update(t => t with { CardX = x, CardY = y }, quiet: true);

@@ -44,6 +44,38 @@ public class AlertTests : IDisposable
     }
 
     [Fact]
+    public void ASmallDipIsNotANewCycle()
+    {
+        var t = new QuotaAlertTracker(new AlertState());
+        Assert.Single(t.Evaluate("w", 92, Reset, null));
+        Assert.Empty(t.Evaluate("w", 91, Reset, null)); // rounded or stale reading
+        Assert.Empty(t.Evaluate("w", 92, Reset, null));
+    }
+
+    [Fact]
+    public void AnAlertThatWasNotDeliveredIsTriedAgain()
+    {
+        var t = new QuotaAlertTracker(new AlertState());
+        Assert.Single(t.Evaluate("w", 95, Reset, null));
+        t.Unmark("w", AlertKind.HighUsage);
+        Assert.Single(t.Evaluate("w", 95, Reset, null));
+    }
+
+    [Fact]
+    public void DamagedStateIsNormalized()
+    {
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "s.json");
+        File.WriteAllText(path, """{"Cycles":{"a":null,"b":{"Reset":1,"LastUsed":5,"Sent":null}},"LastUpdateCheck":-4}""");
+        var s = AlertState.Load(path);
+        Assert.Equal(["b"], s.Cycles.Keys);
+        Assert.Empty(s.Cycles["b"].Sent);
+        Assert.Equal(0, s.LastUpdateCheck);
+        File.WriteAllText(path, "{\"Cycles\":null}");
+        Assert.Empty(AlertState.Load(path).Cycles);
+    }
+
+    [Fact]
     public void WindowsAreIndependentAndBadValuesAreIgnored()
     {
         var t = new QuotaAlertTracker(new AlertState());
@@ -98,9 +130,20 @@ public class AlertTests : IDisposable
         p.Record("w", 10.5, Reset, 120);
         Assert.Null(p.PerHour("w", 120));
         p.Record("w", 12, Reset, 600);
-        Assert.Equal(12, p.PerHour("w", 600)!.Value, 3); // 2 points in 10 minutes
-        p.Record("w", 1, Reset + 18000, 660); // new cycle
-        Assert.Null(p.PerHour("w", 660));
+        Assert.Null(p.PerHour("w", 600)); // under 15 minutes
+        p.Record("w", 13, Reset, 1200);
+        Assert.Equal(9, p.PerHour("w", 1200)!.Value, 3); // 3 points in 20 minutes
+        p.Record("w", 1, Reset + 18000, 1260); // new cycle
+        Assert.Null(p.PerHour("w", 1260));
+    }
+
+    [Fact]
+    public void AOnePointTickIsNotAPace()
+    {
+        var p = new PaceTracker();
+        p.Record("w", 20, Reset, 0);
+        p.Record("w", 21, Reset, 1200); // 1 point in 20 minutes would project to 3/h: too little movement to trust
+        Assert.Null(p.PerHour("w", 1200));
     }
 
     [Fact]
@@ -156,7 +199,25 @@ public class AlertTests : IDisposable
         Assert.True(UpdateCheck.Due(true, 0, 86400));
         Assert.False(UpdateCheck.Due(true, 1000, 1000 + 86399));
         Assert.False(UpdateCheck.Due(false, 0, 1e9));
+        Assert.True(UpdateCheck.Due(true, 5e9, 1000)); // a stamp in the future (clock skew) is due
     }
+
+    [Fact]
+    public void DevelopmentBuildsNeverClaimAnUpdate()
+    {
+        Assert.False(UpdateCheck.CanCompare("0.0.0"));
+        Assert.False(UpdateCheck.CanCompare("unknown"));
+        Assert.True(UpdateCheck.CanCompare("0.9.11+abc"));
+        Assert.Null(UpdateCheck.Parse("""{"tag_name":"v0.9.12","html_url":"https://github.com/other/repo/releases/tag/v0.9.12"}"""));
+    }
+
+    [Theory]
+    [InlineData("<1m", "&lt;1m")]
+    [InlineData("a & b > c", "a &amp; b &gt; c")]
+    public void LinuxBodyMarkupIsEscaped(string body, string expected) => Assert.Equal(expected, LinuxNotifier.EscapeMarkup(body));
+
+    [Fact]
+    public void NullNotifierReportsNotDelivered() => Assert.False(new NullNotifier().Show("t", "b", () => { }));
 
     [Fact]
     public void DefaultsMatchMacOs()

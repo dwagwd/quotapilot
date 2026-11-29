@@ -5,6 +5,9 @@ namespace QuotaPilotTray.Core;
 
 public sealed record ReleaseInfo(string Version, string PageUrl);
 
+/// <summary>Completed is true when GitHub answered with a readable body (even when there is nothing newer to show).</summary>
+public sealed record UpdateResult(bool Completed, ReleaseInfo? Release);
+
 /// <summary>
 /// The daily "is there a newer QuotaPilot" check (on by default, as on macOS). It makes one HTTPS GET to the GitHub releases API and
 /// nothing else; the answer is only compared and shown, never downloaded or installed.
@@ -44,21 +47,34 @@ public static class UpdateCheck
             if (tag is null || page is null) return null;
             var version = tag.StartsWith('v') ? tag[1..] : tag;
             if (!SafeVersion.IsMatch(version)) return null;
-            if (!Uri.TryCreate(page, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "github.com") return null;
-            return new ReleaseInfo(version, page);
+            if (!Uri.TryCreate(page, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "github.com" ||
+                !uri.AbsolutePath.StartsWith("/dwagwd/quotapilot/", StringComparison.Ordinal)) return null;
+            return new ReleaseInfo(version, uri.AbsoluteUri);
         }
         catch (JsonException) { return null; }
     }
 
-    public static async Task<ReleaseInfo?> FetchLatestAsync(CancellationToken ct = default)
+    /// <summary>A development build (0.0.0 or no readable version) never claims that a release is newer.</summary>
+    public static bool CanCompare(string current) => SafeVersion.IsMatch(current) && current.Split('+', '-')[0].Split('.').Any(p => p != "0");
+
+    public const long MaxResponseBytes = 1_000_000;
+
+    public static async Task<UpdateResult> FetchLatestAsync(CancellationToken ct = default)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = MaxResponseBytes };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("QuotaPilot-tray");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-        try { return Parse(await http.GetStringAsync(LatestUrl, ct).ConfigureAwait(false)); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationCanceledException) { return null; }
+        try
+        {
+            var text = await http.GetStringAsync(LatestUrl, ct).ConfigureAwait(false);
+            return new UpdateResult(true, Parse(text));
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationCanceledException) { return new UpdateResult(false, null); }
     }
 
-    /// <summary>True when a check is due (setting on and a day since the last one).</summary>
-    public static bool Due(bool enabled, double lastCheck, double now) => enabled && now - lastCheck >= Interval;
+    /// <summary>True when a check is due: setting on and a day since the last completed one (a stamp in the future, from clock skew, counts as due).</summary>
+    public static bool Due(bool enabled, double lastCheck, double now) => enabled && (lastCheck > now || now - lastCheck >= Interval);
+
+    /// <summary>After a failed request (offline, GitHub down) the next try is an hour later, not tomorrow.</summary>
+    public const double RetryAfterFailure = 3600;
 }

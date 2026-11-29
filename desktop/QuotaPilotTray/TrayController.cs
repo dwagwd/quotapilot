@@ -29,6 +29,8 @@ public sealed class TrayController : IDisposable
     readonly string statePath;
     readonly AlertState alertState;
     readonly QuotaAlertService alerts;
+    readonly PaceTracker pace;
+    double updateRetryAt;
     readonly INotifier notifier;
     bool updateChecking;
     readonly DispatcherTimer timer;
@@ -46,7 +48,8 @@ public sealed class TrayController : IDisposable
         this.settingsPath = settingsPath;
         statePath = AlertState.PathNextTo(settingsPath);
         alertState = AlertState.Load(statePath);
-        alerts = new QuotaAlertService(alertState, new PaceTracker());
+        pace = new PaceTracker();
+        alerts = new QuotaAlertService(alertState, pace);
         notifier = NotifierFactory.Create(a => Dispatcher.UIThread.Post(a));
         settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
         card = new CardWindow(loc);
@@ -248,7 +251,8 @@ public sealed class TrayController : IDisposable
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
                     last = snapshot;
                     card.SetModel(CardModel.From(snapshot, now, loc, null, CardOpts));
-                    CheckQuotaAlerts(snapshot, now);
+                    // An alert or notifier problem must never turn a good reading into a read error.
+                    try { CheckQuotaAlerts(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
                     settingsModel.Status = snapshot; settingsModel.NotifyChanged();
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
@@ -273,9 +277,12 @@ public sealed class TrayController : IDisposable
     void CheckQuotaAlerts(StatusSnapshot snapshot, double now)
     {
         if (!prefs.QuotaAlerts) return;
+        pace.MaxGap = Math.Max(900, prefs.Interval.TotalSeconds * 2.5);
         var found = alerts.Evaluate(snapshot, now, loc);
         if (found.Count == 0) return;
-        foreach (var a in found) notifier.Show(a.Title, QuotaAlertService.Body(a, now, loc), () => card.Present());
+        // Only an alert that was handed to the system counts as sent; otherwise a later reading tries again.
+        foreach (var a in found)
+            if (!notifier.Show(a.Title, QuotaAlertService.Body(a, now, loc), () => card.Present())) alerts.Unmark(a);
         alertState.Save(statePath);
     }
 
@@ -283,17 +290,20 @@ public sealed class TrayController : IDisposable
     async Task CheckForUpdateAsync()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (updateChecking || !UpdateCheck.Due(prefs.UpdateChecks, alertState.LastUpdateCheck, now)) return;
+        if (updateChecking || now < updateRetryAt || !UpdateCheck.Due(prefs.UpdateChecks, alertState.LastUpdateCheck, now)) return;
         updateChecking = true;
         try
         {
+            var result = await UpdateCheck.FetchLatestAsync();
+            // The daily slot is used up only by an answer; a failed request (offline) is retried in an hour.
+            if (!result.Completed) { updateRetryAt = now + UpdateCheck.RetryAfterFailure; return; }
             alertState.LastUpdateCheck = now;
             alertState.Save(statePath);
-            var release = await UpdateCheck.FetchLatestAsync();
-            if (release is null || !UpdateCheck.IsNewer(release.Version, TrayVersion) || alertState.UpdateNotified == release.Version) return;
+            var release = result.Release;
+            if (release is null || !UpdateCheck.CanCompare(TrayVersion) || !UpdateCheck.IsNewer(release.Version, TrayVersion) || alertState.UpdateNotified == release.Version) return;
+            if (!notifier.Show(loc.Format("update.title", release.Version), loc["update.body"], () => Shell.OpenUrl(release.PageUrl))) return;
             alertState.UpdateNotified = release.Version;
             alertState.Save(statePath);
-            notifier.Show(loc.Format("update.title", release.Version), loc["update.body"], () => Shell.OpenUrl(release.PageUrl));
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
         finally { updateChecking = false; }
@@ -308,6 +318,7 @@ public sealed class TrayController : IDisposable
     public void Dispose()
     {
         timer.Stop();
+        (notifier as IDisposable)?.Dispose();
         tray.IsVisible = false;
         tray.Dispose();
     }

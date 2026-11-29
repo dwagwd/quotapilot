@@ -27,7 +27,10 @@ public sealed record QuotaForecast(double ProjectedUsedAtReset, double? Exhausts
 /// </summary>
 public sealed class PaceTracker
 {
-    public const double Lookback = 3600, MaxGap = 900, MinSpan = 300;
+    /// <summary>A one-point tick over five minutes would project to a false "runs out"; the pace needs a quarter of an hour and at least two points of movement.</summary>
+    public const double Lookback = 3600, MinSpan = 900, MinMovement = 2;
+    /// <summary>Readings further apart than this start a new series; follows the refresh interval so a long interval still works.</summary>
+    public double MaxGap { get; set; } = 900;
     readonly Dictionary<string, List<(double T, double Used, double? Reset)>> series = new();
 
     public void Record(string id, double? used, double? reset, double now)
@@ -44,7 +47,7 @@ public sealed class PaceTracker
         list.RemoveAll(s => s.T < now - 86400);
     }
 
-    /// <summary>Percentage points per hour, or null until at least five minutes were observed.</summary>
+    /// <summary>Percentage points per hour, or null until 15 minutes with at least two points of movement were observed.</summary>
     public double? PerHour(string id, double now)
     {
         if (!series.TryGetValue(id, out var s) || s.Count < 2 || now < s[^1].T) return null;
@@ -58,6 +61,7 @@ public sealed class PaceTracker
             var a = s[i - 1]; var b = s[i];
             if (a.T <= start && b.T >= start && b.T > a.T) { baseline = a.Used + (b.Used - a.Used) * (start - a.T) / (b.T - a.T); break; }
         }
+        if (last.Used - baseline < MinMovement) return null;
         return Math.Max(0, (last.Used - baseline) * 3600 / span);
     }
 }
@@ -71,7 +75,7 @@ public sealed record QuotaAlert(string WindowId, string Title, AlertKind Kind, d
 /// </summary>
 public sealed class QuotaAlertTracker(AlertState state)
 {
-    public const double HighUsageAt = 90, ResetTolerance = 60;
+    public const double HighUsageAt = 90, ResetTolerance = 60, DropStartsCycle = 5;
 
     public static bool SameReset(double? a, double? b) =>
         a is null && b is null || a is { } x && b is { } y && Math.Abs(x - y) <= ResetTolerance;
@@ -80,13 +84,20 @@ public sealed class QuotaAlertTracker(AlertState state)
     {
         if (used is not { } u || !double.IsFinite(u) || u < 0 || u > 100) return [];
         if (!state.Cycles.TryGetValue(windowId, out var cycle)) cycle = new AlertCycle { Reset = resetsAt, LastUsed = u };
-        if (!SameReset(cycle.Reset, resetsAt) || u < cycle.LastUsed) cycle = new AlertCycle { Reset = resetsAt, LastUsed = u };
-        cycle.LastUsed = u;
+        // A small dip (a rounded or stale reading) is not a new cycle; a real drop or a new reset time is.
+        if (!SameReset(cycle.Reset, resetsAt) || u < cycle.LastUsed - DropStartsCycle) cycle = new AlertCycle { Reset = resetsAt, LastUsed = u };
+        cycle.LastUsed = Math.Max(cycle.LastUsed, u);
         AlertKind? due = u >= HighUsageAt ? AlertKind.HighUsage : forecast?.Exhausts == true ? AlertKind.ProjectedExhaustion : null;
         var result = new List<AlertKind>();
         if (due is { } k && !cycle.Sent.Contains(k.ToString())) { cycle.Sent = [.. cycle.Sent, k.ToString()]; result.Add(k); }
         state.Cycles[windowId] = cycle;
         return result;
+    }
+
+    /// <summary>The notification could not be shown: forget that it was sent so a later reading tries again.</summary>
+    public void Unmark(string windowId, AlertKind kind)
+    {
+        if (state.Cycles.TryGetValue(windowId, out var c)) c.Sent = c.Sent.Where(x => x != kind.ToString()).ToArray();
     }
 }
 
@@ -109,8 +120,16 @@ public sealed class AlertState
 
     public static AlertState Load(string path)
     {
-        try { return JsonSerializer.Deserialize<AlertState>(File.ReadAllText(path)) ?? new AlertState(); }
+        try { return (JsonSerializer.Deserialize<AlertState>(File.ReadAllText(path)) ?? new AlertState()).Normalized(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return new AlertState(); }
+    }
+
+    /// <summary>A hand-edited or damaged file must not leave nulls behind.</summary>
+    AlertState Normalized()
+    {
+        Cycles = (Cycles ?? new()).Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => { kv.Value.Sent ??= []; return kv.Value; });
+        if (LastUpdateCheck < 0 || !double.IsFinite(LastUpdateCheck)) LastUpdateCheck = 0;
+        return this;
     }
 
     public void Save(string path)
@@ -118,7 +137,9 @@ public sealed class AlertState
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(this));
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this));
+            File.Move(temp, path, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -128,6 +149,7 @@ public sealed class AlertState
 public sealed class QuotaAlertService(AlertState state, PaceTracker pace)
 {
     readonly QuotaAlertTracker tracker = new(state);
+    public void Unmark(QuotaAlert a) => tracker.Unmark(a.WindowId, a.Kind);
 
     public IReadOnlyList<QuotaAlert> Evaluate(StatusSnapshot snapshot, double now, Loc loc)
     {

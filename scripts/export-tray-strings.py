@@ -16,22 +16,21 @@ SRC = os.path.join(ROOT, "Sources", "UsageCore")
 OUT = os.path.join(ROOT, "desktop", "QuotaPilotTray", "Core", "Strings.generated.cs")
 MAP = os.path.join(ROOT, "desktop", "tray-strings.map.json")
 LANGS = ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it"]
-# Merge order of LocalizedText.table (later files override earlier ones).
-ORDER = ["Localization.swift", "AgentLocalization.swift", "QuotaForecast.swift", "FeatureLocalization.swift", "ExtraLocalization.swift",
-         "LocalLLMLocalization.swift", "EnergyLocalization.swift", "StatsLocalization.swift", "CompletionLocalization.swift",
-         "SettingsLocalization.swift", "TrayLocalization.swift"]
-
 ESC = {"n": "\n", "t": "\t", "\\": "\\", '"': '"', "'": "'", "0": "\0", "r": "\r"}
 
 def read_string(text, i):
     """text[i] is the opening quote; returns (value, index after closing quote)."""
     assert text[i] == '"'
+    if text.startswith('"""', i):
+        raise SystemExit("multi-line Swift strings are not supported by export-tray-strings.py")
     i += 1
     out = []
     while text[i] != '"':
         c = text[i]
         if c == "\\":
             n = text[i + 1]
+            if n == "(":
+                raise SystemExit("Swift string interpolation is not supported by export-tray-strings.py: " + text[max(0, i - 40):i + 20])
             if n == "u":
                 j = text.index("}", i)
                 out.append(chr(int(text[i + 3:j], 16)))
@@ -44,8 +43,9 @@ def read_string(text, i):
         i += 1
     return "".join(out), i + 1
 
-def parse_file(path):
-    text = open(path, encoding="utf-8").read()
+TABLE_RE = re.compile(r"let (\w+): \[String: \[String: String\]\] = (?:\{\s*)?\[")
+
+def parse_text(text):
     table = {}
     i = 0
     n = len(text)
@@ -84,12 +84,28 @@ def parse_file(path):
             i = j
     return table
 
+def load_tables():
+    """Every `let name: [String: [String: String]]` table in UsageCore, by name."""
+    tables = {}
+    for fname in sorted(os.listdir(SRC)):
+        if not fname.endswith(".swift"): continue
+        text = open(os.path.join(SRC, fname), encoding="utf-8").read()
+        starts = [(m.group(1), m.end()) for m in TABLE_RE.finditer(text)]
+        for idx, (name, start) in enumerate(starts):
+            close = re.compile(r"^\s*\}?\]\s*$", re.M).search(text, start)  # the line holding only the closing bracket
+            end = close.start() if close else len(text)
+            tables[name] = parse_text(text[start:end])
+    return tables
+
 def load_swift():
+    """Merged like LocalizedText.table: baseTable first, then each table in the order of the merge loops in Localization.swift."""
+    tables = load_tables()
+    loc = open(os.path.join(SRC, "Localization.swift"), encoding="utf-8").read()
+    order = ["baseTable"] + re.findall(r"for \(key, values\) in (\w+) \{", loc)
     merged = {}
-    for name in ORDER:
-        path = os.path.join(SRC, name)
-        if not os.path.exists(path): continue
-        for key, values in parse_file(path).items():
+    for name in order:
+        if name not in tables: sys.exit("Localization.swift merges " + name + ", which export-tray-strings.py could not find")
+        for key, values in tables[name].items():
             merged.setdefault(key, {}).update(values)
     return merged
 
@@ -116,24 +132,28 @@ def generate():
             row = swift.get(swiftKey)
             if row is None:
                 missing.append(swiftKey); continue
-            value = row.get(lang, row.get("en", ""))
+            if lang not in row:
+                missing.append(f"{swiftKey} [{lang}]"); continue
+            value = row[lang]
             if isinstance(entry, dict):
                 for a, b in entry.get("replace", {}).items(): value = value.replace(a, b)
                 value = entry.get("prefix", "") + value + entry.get("suffix", "")
+            if re.search(r"%@|%d|%\d+\$|%\.\*f|%[0-9.]*[sf]", value):
+                sys.exit(f"printf placeholder left in {trayKey} ({lang}): {value!r}; map it with a replace entry")
             lines.append(f"            [{cs(trayKey)}] = {cs(value)},")
         lines.append("        },")
     lines += ["    };", "}", ""]
     if missing:
-        sys.exit("missing Swift keys: " + ", ".join(sorted(set(missing))))
+        sys.exit("missing Swift keys or languages: " + ", ".join(sorted(set(missing))))
     return "\n".join(lines)
 
 if __name__ == "__main__":
     text = generate()
     if "--check" in sys.argv:
-        current = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
+        current = open(OUT, encoding="utf-8", newline="").read() if os.path.exists(OUT) else ""
         if current != text:
             sys.exit("desktop/QuotaPilotTray/Core/Strings.generated.cs is out of date: run scripts/export-tray-strings.py")
         print("tray strings up to date")
     else:
-        open(OUT, "w", encoding="utf-8").write(text)
+        open(OUT, "w", encoding="utf-8", newline="\n").write(text)
         print("wrote", OUT)

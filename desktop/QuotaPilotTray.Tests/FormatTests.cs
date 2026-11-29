@@ -133,6 +133,8 @@ public class FormatTests
     [InlineData("zh-CN", "zh-Hans")]
     [InlineData("zh-SG", "zh-Hans")]
     [InlineData("zh-Hans-CN", "zh-Hans")]
+    [InlineData("zh-Hans-HK", "zh-Hans")]
+    [InlineData("zh-Hant-HK", "zh-Hant")]
     [InlineData("pt-BR", "pt-BR")]
     [InlineData("pt-PT", "pt-BR")]
     [InlineData("ja-JP", "ja")]

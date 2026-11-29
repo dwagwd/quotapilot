@@ -6,12 +6,13 @@ namespace QuotaPilotTray.Core;
 /// <summary>Desktop notification. <c>onClick</c> runs when the person clicks it (best effort: not every system reports clicks).</summary>
 public interface INotifier
 {
-    void Show(string title, string body, Action onClick);
+    /// <summary>True when the notification was handed to the system (so the caller may remember it as sent).</summary>
+    bool Show(string title, string body, Action onClick);
 }
 
 public sealed class NullNotifier : INotifier
 {
-    public void Show(string title, string body, Action onClick) { }
+    public bool Show(string title, string body, Action onClick) => false;
 }
 
 public static class NotifierFactory
@@ -32,17 +33,24 @@ public sealed class LinuxNotifier(Action<Action> runOnUi) : INotifier
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
             .Select(d => Path.Combine(d, "notify-send")).FirstOrDefault(File.Exists);
 
-    public void Show(string title, string body, Action onClick)
+    /// <summary>Some notification daemons read the body as markup, so a "&lt;1m" must be escaped.</summary>
+    public static string EscapeMarkup(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    public bool Show(string title, string body, Action onClick)
     {
         var exe = FindNotifySend();
-        if (exe is null) return;
+        if (exe is null) return false;
+        body = EscapeMarkup(body);
         _ = Task.Run(() =>
         {
-            var code = Run(exe, ["--app-name=QuotaPilot", "--action=open=Open", "--wait", "--expire-time=15000", title, body], out var output);
+            var started = DateTime.UtcNow;
+            // "--" ends the options, so a title that starts with "-" is not read as one.
+            var code = Run(exe, ["--app-name=QuotaPilot", "--action=open=Open", "--wait", "--expire-time=15000", "--", title, body], out var output);
             if (code == 0) { if (output.Trim() == "open") runOnUi(onClick); }
-            // An older notify-send does not know --action or --wait: send the plain notification instead.
-            else if (code > 0) Run(exe, ["--app-name=QuotaPilot", title, body], out _);
+            // An older notify-send does not know --action or --wait and fails at once, before showing anything: send the plain one.
+            else if (code > 0 && DateTime.UtcNow - started < TimeSpan.FromSeconds(3)) Run(exe, ["--app-name=QuotaPilot", "--", title, body], out _);
         });
+        return true;
     }
 
     /// <summary>Exit code of notify-send; -1 when it could not run, -2 when it had to be stopped.</summary>
@@ -68,7 +76,7 @@ public sealed class LinuxNotifier(Action<Action> runOnUi) : INotifier
 /// installer, package or app registration, and it reports clicks (NIN_BALLOONUSERCLICK). A short-lived second icon carries each balloon and is
 /// removed when the balloon is clicked, hidden or timed out.
 /// </summary>
-public sealed class WindowsBalloonNotifier(Action<Action> runOnUi) : INotifier
+public sealed class WindowsBalloonNotifier(Action<Action> runOnUi) : INotifier, IDisposable
 {
     const uint NIM_ADD = 0, NIM_DELETE = 2, NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10, NIIF_INFO = 1, NIIF_NOSOUND = 0x10;
     const uint WM_APP_NOTIFY = 0x8001, NIN_BALLOONHIDE = 0x403, NIN_BALLOONTIMEOUT = 0x404, NIN_BALLOONUSERCLICK = 0x405;
@@ -94,6 +102,7 @@ public sealed class WindowsBalloonNotifier(Action<Action> runOnUi) : INotifier
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint exStyle, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int index, IntPtr value);
     [DllImport("user32.dll")] static extern IntPtr CallWindowProcW(IntPtr prev, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern IntPtr LoadIconW(IntPtr hInst, IntPtr name);
 
     IntPtr hwnd, previousProc, icon;
@@ -108,7 +117,14 @@ public sealed class WindowsBalloonNotifier(Action<Action> runOnUi) : INotifier
         hwnd = CreateWindowExW(0, "STATIC", "QuotaPilotNotify", 0, 0, 0, 0, 0, HWND_MESSAGE, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (hwnd == IntPtr.Zero) return false;
         proc = OnMessage;
-        previousProc = SetWindowLongPtr(hwnd, GWLP_WNDPROC, Marshal.GetFunctionPointerForDelegate(proc));
+        try { previousProc = SetWindowLongPtr(hwnd, GWLP_WNDPROC, Marshal.GetFunctionPointerForDelegate(proc)); }
+        catch (EntryPointNotFoundException) { previousProc = IntPtr.Zero; }
+        if (previousProc == IntPtr.Zero)
+        {
+            // Without the subclass no click would arrive: start clean next time instead of keeping a half-made window.
+            DestroyWindow(hwnd); hwnd = IntPtr.Zero; proc = null;
+            return false;
+        }
         var exe = Environment.ProcessPath;
         icon = exe is null ? IntPtr.Zero : ExtractIconW(IntPtr.Zero, exe, 0);
         if (icon.ToInt64() <= 1) icon = LoadIconW(IntPtr.Zero, new IntPtr(32512)); // IDI_APPLICATION
@@ -138,22 +154,33 @@ public sealed class WindowsBalloonNotifier(Action<Action> runOnUi) : INotifier
 
     void Remove(uint id) { var d = Data(id); Shell_NotifyIconW(NIM_DELETE, ref d); }
 
-    public void Show(string title, string body, Action onClick)
+    /// <summary>Removes balloons still pending and the message window, so Quit leaves no ghost icon.</summary>
+    public void Dispose()
+    {
+        if (hwnd == IntPtr.Zero) return;
+        foreach (var id in pending.Keys.ToList()) Remove(id);
+        pending.Clear();
+        DestroyWindow(hwnd);
+        hwnd = IntPtr.Zero;
+    }
+
+    public bool Show(string title, string body, Action onClick)
     {
         try
         {
-            if (!EnsureWindow()) return;
+            if (!EnsureWindow()) return false;
             var id = nextId++;
             var d = Data(id);
             d.uFlags |= NIF_INFO;
             d.szInfoTitle = title.Length > 63 ? title[..63] : title;
             d.szInfo = body.Length > 255 ? body[..255] : body;
             d.dwInfoFlags = NIIF_INFO;
-            if (!Shell_NotifyIconW(NIM_ADD, ref d)) return;
+            if (!Shell_NotifyIconW(NIM_ADD, ref d)) return false;
             pending[id] = onClick;
             // Some systems never send a timeout (notifications disabled, focus assist): do not leave the icon behind.
             _ = Task.Delay(TimeSpan.FromSeconds(60)).ContinueWith(_ => runOnUi(() => { if (pending.Remove(id)) Remove(id); }));
+            return true;
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or MarshalDirectiveException) { }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or MarshalDirectiveException) { return false; }
     }
 }

@@ -18,6 +18,7 @@ public sealed class Loc
         var language = culture.TwoLetterISOLanguageName.ToLowerInvariant();
         if (language == "zh")
         {
+            if (name.Contains("Hans", StringComparison.OrdinalIgnoreCase)) return "zh-Hans"; // zh-Hans-HK is still Simplified
             var traditional = name.Contains("Hant", StringComparison.OrdinalIgnoreCase) || name.EndsWith("-TW", StringComparison.OrdinalIgnoreCase) ||
                               name.EndsWith("-HK", StringComparison.OrdinalIgnoreCase) || name.EndsWith("-MO", StringComparison.OrdinalIgnoreCase);
             return traditional ? "zh-Hant" : "zh-Hans";

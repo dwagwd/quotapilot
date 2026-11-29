@@ -74,6 +74,8 @@ public class LanguageTests
                 using var p = Process.Start(psi)!;
                 var err = p.StandardError.ReadToEnd();
                 p.WaitForExit();
+                // A Windows Store "python3" alias starts but exits with an install hint: try the next interpreter instead of failing.
+                if (p.ExitCode != 0 && !err.Contains("out of date") && !err.Contains("missing Swift")) continue;
                 Assert.True(p.ExitCode == 0, err);
                 return;
             }

@@ -70,7 +70,7 @@ Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯�
 
 需要 macOS 13+、Swift 5.9+／Xcode Command Line Tools、測試用 Python 3，以及已登入 ChatGPT 帳號的 Codex App 或 CLI。Codex 核心小卡不依賴 Python，其他 agent 橋接需要 Python 3。
 
-**Windows／Linux：系統匣小卡與 `quotapilot` 命令列工具。**選單列 App 只支援 macOS；在 Windows 雙擊 `QuotaPilotTray.exe` 即可使用系統匣圖示與額度小卡（見 [docs/desktop-tray.md](docs/desktop-tray.md)），`quotapilot.exe` 則是命令列工具。在 macOS、Linux、Windows 都可以用 `quotapilot status`（各 agent 額度、24 小時 Token、依工作分派）、`quotapilot watch`（終端機即時更新）、`quotapilot route review`（輸出 codex 或 claude）、`quotapilot stats --hours 168`、`quotapilot config rule web codex`，加上 `--json` 可供腳本與 skill 使用。macOS 上 Homebrew 會把 `quotapilot` 放進 `PATH`（工具位於 `QuotaPilot.app/Contents/Helpers/quotapilot`）；其他平台以 Swift 6.2 以上執行 `swift build -c release --product quotapilot` 建置。
+**Windows／Linux：系統匣小卡與 `quotapilot` 命令列工具。**選單列 App 只支援 macOS；在 Windows 執行 `QuotaPilot-Setup-x64.exe` 安裝（或解壓縮後雙擊 `QuotaPilot.exe`）即可使用系統匣圖示與額度小卡（見 [docs/desktop-tray.md](docs/desktop-tray.md)），命令列工具在 `cli\quotapilot.exe`。在 macOS、Linux、Windows 都可以用 `quotapilot status`（各 agent 額度、24 小時 Token、依工作分派）、`quotapilot watch`（終端機即時更新）、`quotapilot route review`（輸出 codex 或 claude）、`quotapilot stats --hours 168`、`quotapilot config rule web codex`，加上 `--json` 可供腳本與 skill 使用。macOS 上 Homebrew 會把 `quotapilot` 放進 `PATH`（工具位於 `QuotaPilot.app/Contents/Helpers/quotapilot`）；其他平台以 Swift 6.2 以上執行 `swift build -c release --product quotapilot` 建置。
 
 Windows／Linux 的命令列工具可從[最新版本](https://github.com/dwagwd/quotapilot/releases/latest)下載。請參閱 [程式碼簽章政策](docs/code-signing-policy.md)。
 
@@ -107,6 +107,15 @@ Codex 額度來自 `account/rateLimits/read`，tokens 來自 `account/usage/read
 產出與建置快取預設在 `~/Library/Caches/QuotaPilot/`。發布步驟見 [releasing.md](docs/releasing.md)，測試範圍見 [validation.md](docs/validation.md)。
 
 本機採樣在 `~/Library/Application Support/QuotaPilot/`，偏好設定屬於 `io.github.dwagwd.quotapilot`。請勿將這些個人資料推送至 GitHub。移除時先退出 App；如有安裝其他 agent 橋接，依連接指南還原 statusLine 設定，再移除 App、資料及插件。
+
+## 解除安裝
+
+每個系統都有完整的解除安裝：移除程式、設定與紀錄、開機／登入自動啟動項目，以及 QuotaPilot 對其他工具所做的修改（Claude Code 與 Antigravity 的狀態列還原成你原本的指令，QuotaPilot 產生的 skill 與 Codex `config.toml` 裡的 `claude-tools` 項目會移除；修改任何檔案前都會先備份，且只動 QuotaPilot 自己的項目）。
+
+- **macOS：**選單列圖示 > **解除安裝 QuotaPilot…**，列出將移除的項目、確認後移除，把 App 移到垃圾桶並結束。用 Homebrew 安裝的話，會先移除設定與連線，最後一步是 `brew uninstall dwagwd/quotapilot/quotapilot`。
+- **Windows：**設定 > 應用程式 > 已安裝的應用程式 > QuotaPilot > 解除安裝（安裝程式版），或系統匣選單的 **解除安裝 QuotaPilot…**；zip 版請用系統匣選單或 `quotapilot uninstall`，再刪除資料夾。
+- **Linux（及任何系統）：**`quotapilot uninstall`（先列出再詢問；`--yes` 略過詢問、`--dry-run` 只列出、`--keep-data` 保留設定與紀錄、`--json` 供腳本使用）。結束代碼：0 完成或無事可做、1 某步驟失敗、2 未確認、4 你選了否。
+
 
 命令列工具會遵守 macOS App 已儲存的資料讀取選擇。獨立安裝 CLI 時，請用 `quotapilot config claude-plan on` 同意讀取 Claude Code 登入；用 `quotapilot config agent-logs off` 可停用本機記錄掃描。
 

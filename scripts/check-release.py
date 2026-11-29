@@ -24,6 +24,28 @@ for path in public_files():
     text = path.read_text(encoding="utf-8")
     for pattern in patterns:
         assert not re.search(pattern, text), f"Potential private data in {path.relative_to(ROOT)}"
+# A bad merge can leave a job or step key twice in a workflow; GitHub and PyYAML silently keep the last one.
+from check_workflows import check as check_workflows
+duplicate_keys = check_workflows(sorted((ROOT / ".github/workflows").glob("*.yml")))
+assert not duplicate_keys, "Workflow files repeat a key:\n" + "\n".join(duplicate_keys)
+# Uninstall: the Windows installer, the CLI and the tray must agree on the names they share.
+iss = (ROOT / "packaging/windows/quotapilot.iss").read_text()
+swift_uninstall = (ROOT / "Sources/UsageCore/Uninstall.swift").read_text()
+app_id = re.search(r"^AppId=\{\{([0-9A-F-]{36})\}$", iss, re.M)
+assert app_id, "quotapilot.iss has no AppId={{GUID}} line"
+assert f"{{{app_id.group(1)}}}_is1" in swift_uninstall, "Uninstall.swift looks for a different installer entry than quotapilot.iss writes"
+assert app_id.group(1) in (ROOT / ".github/workflows/windows-clean-test.yml").read_text(), "windows-clean-test.yml checks a different uninstall entry than quotapilot.iss"
+assert "PrivilegesRequired=lowest" in iss, "The Windows installer must not need administrator rights"
+assert "OutputBaseFilename=QuotaPilot-Setup-x64" in iss, "Installer asset name changed"
+assert "InitializeUninstall" in iss and "uninstall --yes" in iss, "The installer's uninstaller must run `quotapilot uninstall --yes`"
+run_value = re.search(r'ValueName = "([^"]+)"', (ROOT / "desktop/QuotaPilotTray/Core/Autostart.cs").read_text())
+assert run_value and f'static let runValueName = "{run_value.group(1)}"' in swift_uninstall, "The Run value name in Uninstall.swift differs from the tray's"
+assert f'ValueName: "{run_value.group(1)}"' in iss, "The installer writes a different Run value than the tray"
+for workflow in ("release.yml", "windows-clean-test.yml"):
+    assert "QuotaPilot-Setup-x64.exe" in (ROOT / ".github/workflows" / workflow).read_text(), f"{workflow} does not handle QuotaPilot-Setup-x64.exe"
+assert "SHA256SUMS.txt" in (ROOT / ".github/workflows/release.yml").read_text(), "The installer's SHA-256 must go into SHA256SUMS.txt"
+assert 'case "uninstall"' in (ROOT / "Sources/QuotaPilotCLI/main.swift").read_text(), "quotapilot has no uninstall command"
+
 # The formula links the CLI that the website's install steps invoke; it must point where build.sh puts it.
 formula = (ROOT / "Formula/quotapilot.rb").read_text()
 build = (ROOT / "scripts/build.sh").read_text()

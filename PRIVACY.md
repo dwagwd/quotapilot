@@ -98,7 +98,9 @@ The task ledger is local and manual. It stores user-entered task titles, project
 
 The usage event log has no automatic expiry in this prototype. It stores a 15-minute account checkpoint while polling is active, plus gap, account-switch, reset, source-correction, failure, and recovery events. It contains timestamps, quota values, the reported account-wide token total, source error codes, and hashed account keys; it contains no prompts or transcripts. **Export usage events…** copies the complete JSON Lines file to a user-selected location. Review it before sharing because it can reveal account usage patterns. Deleting the Application Support directory removes the local event log.
 
-To delete collected data, quit the widget and remove its Application Support directory. Preferences can be removed separately using the macOS defaults domain `io.github.dwagwd.quotapilot`.
+On Linux and Windows the same files are in `~/.local/state/quotapilot/` (Linux), `~/.local/share/QuotaPilot/` (the tray app's `tray-settings.json`, Linux) and `%LOCALAPPDATA%\QuotaPilot\` (Windows, including `cli-config.json` and `tray-settings.json`). The "start with Windows" setting is one registry value, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\QuotaPilot`; on Linux it is `~/.config/autostart/quotapilot-tray.desktop`.
+
+To delete everything, run `quotapilot uninstall` (or use **Uninstall QuotaPilot…** in the menu, or Settings > Apps on Windows). It lists what it will remove, then removes the folders above, caches, the macOS defaults domain `io.github.dwagwd.quotapilot` and the keychain items QuotaPilot saved, the start-at-login entries, and the changes QuotaPilot made to other tools (status-line bridge, skills it generated, the `claude-tools` MCP entry), backing up each file it edits first. `quotapilot uninstall --keep-data` keeps the settings and history. Anonymous reports already sent are deleted separately with `quotapilot share --forget`.
 
 Local files and screenshots may disclose usage patterns. Share only redacted diagnostics. Public source archives deliberately exclude local state, credentials, and profiling output.
 

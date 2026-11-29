@@ -74,6 +74,7 @@
   "suffix": "…"
  },
  "menu.stats": "tray.menu.stats",
+ "menu.uninstall": "uninstallMenu",
  "reason.allLow": "tray.reason.allLow",
  "reason.mostHeadroom": "tray.reason.mostHeadroom",
  "reason.noData": "tray.reason.noData",
@@ -240,6 +241,15 @@
  "tip.none": {
   "literal": "QuotaPilot"
  },
+ "uninstall.done.note": "tray.uninstall.done.note",
+ "uninstall.done.title": "uninstallDoneTitle",
+ "uninstall.failed.note": "tray.uninstall.failed.note",
+ "uninstall.failed.title": "tray.uninstall.failed.title",
+ "uninstall.no": "cancel",
+ "uninstall.note": "tray.uninstall.note",
+ "uninstall.note.installer": "tray.uninstall.note.installer",
+ "uninstall.title": "uninstallTitle",
+ "uninstall.yes": "uninstallButton",
  "update.body": "tray.update.body",
  "update.title": {
   "key": "updateAvailable",

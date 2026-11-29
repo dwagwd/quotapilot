@@ -1,15 +1,24 @@
-# Manual end-to-end check of a published Windows release on a clean Windows image
-# (Windows Server Core container: no Swift toolchain, no Visual Studio, no Visual C++ redistributable).
-# After the container run, the tray app is started on the host desktop and a screenshot is uploaded.
-# It downloads the release zip exactly as a user would, extracts it, and runs the main commands inside the container.
+# Manual end-to-end check of a published Windows release on a clean Windows image.
+#  1. The release zip is extracted and its commands run in a Windows Server Core container (no Swift toolchain, no Visual Studio,
+#     no Visual C++ redistributable).
+#  2. The tray app is started on the host desktop and a screenshot is uploaded.
+#  3. `quotapilot uninstall` from the zip removes what a zip user created (start-with-Windows value, settings, connections to other tools).
+#  4. The per-user installer (QuotaPilot-Setup-x64.exe) is run silently as a user would: files, Start menu entry, start-at-login value and
+#     the Settings > Apps entry are checked; its uninstaller is run silently; afterwards nothing may be left, and the changes made to
+#     Claude Code and Codex settings must be reverted without touching the user's own files.
+# Every check fails the run with a message saying what was found and what was expected.
 name: Windows clean test
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to test, e.g. v0.9.7"
+        description: "Release tag to test, e.g. v0.9.12"
         required: true
+      installer:
+        description: "Also test the installer (turn off for tags published before the installer existed)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -17,11 +26,14 @@ permissions:
 jobs:
   clean-windows:
     runs-on: windows-2022
+    env:
+      TAG: ${{ inputs.tag }}
+      # Must equal AppId in packaging/windows/quotapilot.iss (scripts/check-release.py compares them).
+      UNINSTALL_KEY: 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1D2C7A-3B9E-4C58-A5D1-7E4B2F90C3A8}_is1'
+      RUN_KEY: 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     steps:
       - name: Download and extract the release zip
         shell: pwsh
-        env:
-          TAG: ${{ inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP 'qp'
@@ -29,28 +41,38 @@ jobs:
           $zip = Join-Path $env:RUNNER_TEMP 'qp.zip'
           Invoke-WebRequest -Uri "https://github.com/dwagwd/quotapilot/releases/download/$env:TAG/quotapilot-windows-x64.zip" -OutFile $zip
           Expand-Archive -LiteralPath $zip -DestinationPath $dir
-          Get-ChildItem $dir | Format-Table Name, Length -AutoSize | Out-String -Width 200
+          Get-ChildItem $dir -Recurse | Format-Table FullName, Length -AutoSize | Out-String -Width 220
+          # Releases from 0.9.12 on keep the tray at the top (QuotaPilot.exe) and the command-line tool in cli\.
+          $cliRel = if (Test-Path -LiteralPath (Join-Path $dir 'cli\quotapilot.exe')) { 'cli\quotapilot.exe' } else { 'quotapilot.exe' }
+          if ($cliRel -eq 'cli\quotapilot.exe') {
+            $top = @(Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Extension -in '.exe', '.dll' })
+            if ($top.Count -ne 1 -or $top[0].Name -cne 'QuotaPilot.exe') { throw "Top level of the zip must hold only QuotaPilot.exe, found: $($top.Name -join ', ')" }
+          }
+          "QP_CLI_REL=$cliRel" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
           $script = @'
           $ErrorActionPreference = 'Continue'
           Set-Location C:\qp
+          $cli = $env:QP_CLI_REL
+          "Command-line tool: $cli"
           foreach ($dll in 'swiftCore.dll','swiftWinSDK.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll') {
             "Image System32 has ${dll}: $(Test-Path (Join-Path $env:WINDIR "System32\$dll"))"
           }
           $failed = $false
           $commands = @(
             @('version'), @('--help'), @('status'), @('status', '--json'), @('stats', '--hours', '24'),
-            @('route'), @('local', 'status'), @('local', 'hardware'), @('compare'), @('config')
+            @('route'), @('local', 'status'), @('local', 'hardware'), @('compare'), @('config'),
+            @('uninstall', '--dry-run'), @('uninstall', '--dry-run', '--json')
           )
           foreach ($a in $commands) {
-            $line = ".\quotapilot.exe $($a -join ' ')"
+            $line = ".\$cli $($a -join ' ')"
             "=== $line"
-            $out = & .\quotapilot.exe @a 2>&1 | Out-String
+            $out = & ".\$cli" @a 2>&1 | Out-String
             $code = $LASTEXITCODE
             $out.Trim()
             "--- exit code $code"
             # 0xC0000135 = DLL not found, 0xC0000139 = entry point not found, 0xC000007B = bad image.
             if ($code -in -1073741515, -1073741511, -1073741701 -or $out -match '\.dll') { "FAILED: missing or broken DLL"; $failed = $true }
-            if (($a[0] -in 'version', '--help') -and $code -ne 0) { "FAILED: $line"; $failed = $true }
+            if (($a[0] -in 'version', '--help', 'uninstall') -and $code -ne 0) { "FAILED: $line"; $failed = $true }
           }
           if ($failed) { exit 1 }
           '@
@@ -59,21 +81,21 @@ jobs:
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'qp'
-          docker run --rm -v "${dir}:C:\qp" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\qp\clean-test.ps1
+          docker run --rm -e "QP_CLI_REL=$env:QP_CLI_REL" -v "${dir}:C:\qp" mcr.microsoft.com/windows/servercore:ltsc2022 powershell -NoProfile -ExecutionPolicy Bypass -File C:\qp\clean-test.ps1
           if ($LASTEXITCODE -ne 0) { throw "Clean Windows test failed ($LASTEXITCODE)" }
       # The container has no desktop session; this host has one, so the tray app is started here (not in the container).
       - name: Start the tray app on the desktop and take a screenshot
         shell: pwsh
-        env:
-          TAG: ${{ inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP 'qp'
-          $tray = Join-Path $dir 'QuotaPilotTray.exe'
-          $cli = Join-Path $dir 'quotapilot.exe'
-          if (!(Test-Path -LiteralPath $tray)) { Write-Host "No QuotaPilotTray.exe in $env:TAG (older release): skipped"; exit 0 }
-          if ((Get-FileHash $tray).Hash -eq (Get-FileHash $cli).Hash) { throw 'QuotaPilotTray.exe and quotapilot.exe are the same file' }
-          $env:QUOTAPILOT_TRAY_CLI = $cli
+          $trayName = if (Test-Path -LiteralPath (Join-Path $dir 'QuotaPilot.exe')) { 'QuotaPilot.exe' } else { 'QuotaPilotTray.exe' }
+          $tray = Join-Path $dir $trayName
+          $cli = Join-Path $dir $env:QP_CLI_REL
+          if (!(Test-Path -LiteralPath $tray)) { Write-Host "No tray app in $env:TAG (older release): skipped"; exit 0 }
+          if ((Get-FileHash $tray).Hash -eq (Get-FileHash $cli).Hash) { throw "$trayName and quotapilot.exe are the same file" }
+          # No QUOTAPILOT_TRAY_CLI here: the tray must find the command-line tool by itself (beside it, or in cli\).
+          Remove-Item Env:\QUOTAPILOT_TRAY_CLI -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $tray -ArgumentList '--show-card' -WorkingDirectory $dir -PassThru
           Start-Sleep -Seconds 10
           $shot = Join-Path $env:RUNNER_TEMP 'tray-screenshot.png'
@@ -87,14 +109,212 @@ jobs:
             $graphics.Dispose(); $bitmap.Dispose()
           } catch { Write-Host "::warning::Screenshot failed: $_" }
           $process.Refresh()
-          if ($process.HasExited) { throw "QuotaPilotTray.exe exited after start (exit code $($process.ExitCode))" }
-          Write-Host "QuotaPilotTray.exe is still running (PID $($process.Id))"
+          if ($process.HasExited) { throw "$trayName exited after start (exit code $($process.ExitCode))" }
+          Write-Host "$trayName is still running (PID $($process.Id))"
           Stop-Process -Id $process.Id -Force
           if (!(Test-Path -LiteralPath $shot)) { throw 'No screenshot was captured' }
           Copy-Item -LiteralPath $shot -Destination (Join-Path $env:GITHUB_WORKSPACE 'tray-screenshot.png')
+
+      # What a user of the zip gets: `quotapilot uninstall` removes what QuotaPilot created. Runs on the host, with the real registry.
+      - name: Zip - quotapilot uninstall removes settings, Run value and connections
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cli = Join-Path $env:RUNNER_TEMP "qp\$env:QP_CLI_REL"
+          $state = Join-Path $env:LOCALAPPDATA 'QuotaPilot'
+          $claude = Join-Path $env:USERPROFILE '.claude'
+          function Fail($message) { Write-Host "::error::$message"; throw $message }
+          function Seed {
+            New-Item -ItemType Directory -Force -Path "$state\bridges", "$claude\skills\codex-review", "$claude\skills\my-own-skill" | Out-Null
+            Set-Content -Encoding utf8 "$state\cli-config.json" '{}'
+            Set-Content -Encoding utf8 "$state\tray-settings.json" '{}'
+            Set-Content -Encoding utf8 "$state\bridges\claude-statusline.py" "import sys`nORIGINAL = 'echo kept'`n"
+            $command = "python '$state\bridges\claude-statusline.py'"
+            $settings = [ordered]@{ theme = 'dark'; statusLine = [ordered]@{ type = 'command'; command = $command } } | ConvertTo-Json -Depth 5
+            Set-Content -Encoding utf8 "$claude\settings.json" $settings
+            Set-Content -Encoding utf8 "$claude\skills\codex-review\SKILL.md" "---`nname: codex-review`n---`n<!-- installed by QuotaPilot -->`n"
+            Set-Content -Encoding utf8 "$claude\skills\my-own-skill\SKILL.md" "---`nname: my-own-skill`n---`nmine`n"
+            New-Item -Path $env:RUN_KEY -Force | Out-Null
+            Set-ItemProperty -Path $env:RUN_KEY -Name 'QuotaPilot' -Value '"C:\somewhere\QuotaPilot.exe"'
+          }
+          function Check-Removed($label) {
+            if (Test-Path -LiteralPath $state) { Fail "$label : $state still exists: $((Get-ChildItem -LiteralPath $state -Recurse | ForEach-Object FullName) -join ', ')" }
+            if ((Get-ItemProperty -Path $env:RUN_KEY -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains 'QuotaPilot') { Fail "$label : Run value QuotaPilot is still set" }
+            $settings = Get-Content -Raw "$claude\settings.json" | ConvertFrom-Json
+            if ($settings.theme -ne 'dark') { Fail "$label : the user's own setting 'theme' was lost" }
+            if ($settings.statusLine.command -cne 'echo kept') { Fail "$label : status line is '$($settings.statusLine.command)', expected the user's earlier command 'echo kept'" }
+            if (!(Get-ChildItem -LiteralPath $claude -Filter 'settings.json.quotapilot-uninstall-backup-*')) { Fail "$label : no backup of settings.json was made" }
+            if (Test-Path -LiteralPath "$claude\skills\codex-review") { Fail "$label : the skill QuotaPilot made is still there" }
+            if (!(Test-Path -LiteralPath "$claude\skills\my-own-skill\SKILL.md")) { Fail "$label : the user's own skill was removed" }
+          }
+          Seed
+          & $cli uninstall --dry-run
+          if ($LASTEXITCODE -ne 0) { Fail "uninstall --dry-run exited $LASTEXITCODE" }
+          if (!(Test-Path -LiteralPath "$state\cli-config.json")) { Fail '--dry-run removed something' }
+          & $cli uninstall --yes
+          if ($LASTEXITCODE -ne 0) { Fail "uninstall --yes exited $LASTEXITCODE" }
+          Check-Removed 'zip uninstall'
+          # A second run has nothing to do and still succeeds.
+          & $cli uninstall --yes
+          if ($LASTEXITCODE -ne 0) { Fail "second uninstall --yes exited $LASTEXITCODE" }
+          # --keep-data keeps settings but still removes the Run value and reverts connections.
+          Remove-Item -Recurse -Force "$claude\skills\my-own-skill" -ErrorAction SilentlyContinue
+          Seed
+          & $cli uninstall --yes --keep-data
+          if ($LASTEXITCODE -ne 0) { Fail "uninstall --keep-data exited $LASTEXITCODE" }
+          if (!(Test-Path -LiteralPath "$state\cli-config.json")) { Fail '--keep-data removed the settings' }
+          if ((Get-ItemProperty -Path $env:RUN_KEY -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains 'QuotaPilot') { Fail '--keep-data left the Run value' }
+          Remove-Item -Recurse -Force $state, "$claude\skills", "$claude\settings.json*" -ErrorAction SilentlyContinue
+
+      # What an installer user gets: install, check, uninstall from the same entry Settings > Apps uses, check nothing is left.
+      - name: Installer - install and uninstall silently, strict checks
+        if: ${{ inputs.installer }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail($message) { Write-Host "::error::$message"; throw $message }
+          $work = Join-Path $env:RUNNER_TEMP 'installer'
+          New-Item -ItemType Directory -Path $work | Out-Null
+          $setup = Join-Path $work 'QuotaPilot-Setup-x64.exe'
+          $base = "https://github.com/dwagwd/quotapilot/releases/download/$env:TAG"
+          try { Invoke-WebRequest -Uri "$base/QuotaPilot-Setup-x64.exe" -OutFile $setup }
+          catch { Fail "Release $env:TAG has no QuotaPilot-Setup-x64.exe ($($_.Exception.Message)). Turn the 'installer' input off for tags that predate it." }
+          Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile (Join-Path $work 'SHA256SUMS.txt')
+          $line = Get-Content (Join-Path $work 'SHA256SUMS.txt') | Where-Object { $_ -match '\sQuotaPilot-Setup-x64\.exe$' } | Select-Object -First 1
+          if (!$line) { Fail 'SHA256SUMS.txt has no line for QuotaPilot-Setup-x64.exe' }
+          $expectedHash = ($line -split '\s+')[0].ToLower()
+          $actualHash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          if ($expectedHash -ne $actualHash) { Fail "SHA-256 of the installer is $actualHash, SHA256SUMS.txt says $expectedHash" }
+          Write-Host "SHA-256 matches SHA256SUMS.txt ($actualHash)"
+
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\QuotaPilot'
+          $state = Join-Path $env:LOCALAPPDATA 'QuotaPilot'
+          $claude = Join-Path $env:USERPROFILE '.claude'
+          $codex = Join-Path $env:USERPROFILE '.codex'
+          $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\QuotaPilot.lnk'
+          $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'QuotaPilot.lnk'
+          $expectedVersion = $env:TAG.TrimStart('v')
+
+          # Nothing from an earlier run on this image.
+          if (Test-Path -LiteralPath $app) { Fail "$app exists before the installer ran" }
+          if (Test-Path -LiteralPath $env:UNINSTALL_KEY) { Fail 'Uninstall registry entry exists before the installer ran' }
+
+          # Install: silently, for the current user, with "start at login" ticked.
+          $installLog = Join-Path $work 'install.log'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=startup,desktopicon', "/LOG=$installLog" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Fail "Installer exited $($p.ExitCode); see install.log artifact" }
+
+          # Files: the top level holds QuotaPilot.exe as its only program (plus the uninstaller); the CLI and its DLLs are in cli\.
+          foreach ($f in 'QuotaPilot.exe', 'unins000.exe', 'LICENSE', 'cli\quotapilot.exe') {
+            if (!(Test-Path -LiteralPath (Join-Path $app $f) -PathType Leaf)) { Fail "Installed file missing: $app\$f" }
+          }
+          $topPrograms = @(Get-ChildItem -LiteralPath $app -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object Name | Sort-Object)
+          if (($topPrograms -join ',') -cne 'QuotaPilot.exe,unins000.exe') { Fail "Top level of $app has programs: $($topPrograms -join ', '); expected only QuotaPilot.exe and unins000.exe" }
+          if (!(Get-ChildItem -LiteralPath (Join-Path $app 'cli') -Filter 'swift*.dll')) { Fail 'cli\ has no Swift runtime DLLs' }
+          Write-Host 'Installed files:'; Get-ChildItem -LiteralPath $app -Recurse -File | ForEach-Object { $_.FullName.Substring($app.Length + 1) } | Sort-Object
+
+          # Settings > Apps entry.
+          $entry = Get-ItemProperty -Path $env:UNINSTALL_KEY -ErrorAction SilentlyContinue
+          if (!$entry) { Fail "Uninstall registry entry $env:UNINSTALL_KEY is missing (Settings > Apps would not list QuotaPilot)" }
+          if ($entry.DisplayName -ne 'QuotaPilot') { Fail "DisplayName is '$($entry.DisplayName)', expected 'QuotaPilot'" }
+          if ($entry.DisplayVersion -ne $expectedVersion) { Fail "DisplayVersion is '$($entry.DisplayVersion)', expected '$expectedVersion'" }
+          if ($entry.UninstallString -notmatch 'unins000\.exe') { Fail "UninstallString is '$($entry.UninstallString)'" }
+          if ($entry.InstallLocation -and ($entry.InstallLocation.TrimEnd('\') -ne $app)) { Fail "InstallLocation is '$($entry.InstallLocation)', expected '$app'" }
+          # Start menu, and the start-at-login value written the way the tray's own switch writes it.
+          if (!(Test-Path -LiteralPath $startMenu)) { Fail "Start menu shortcut missing: $startMenu" }
+          if (!(Test-Path -LiteralPath $desktopLink)) { Fail "Desktop shortcut missing: $desktopLink" }
+          $run = (Get-ItemProperty -Path $env:RUN_KEY -ErrorAction SilentlyContinue).QuotaPilot
+          if ($run -cne "`"$app\QuotaPilot.exe`"") { Fail "Run value is '$run', expected `"$app\QuotaPilot.exe`" in quotes" }
+
+          # The installed tools work.
+          $cli = Join-Path $app 'cli\quotapilot.exe'
+          & $cli version
+          if ($LASTEXITCODE -ne 0) { Fail "Installed quotapilot.exe version exited $LASTEXITCODE" }
+          & $cli uninstall --dry-run
+          if ($LASTEXITCODE -ne 0) { Fail "Installed quotapilot.exe uninstall --dry-run exited $LASTEXITCODE" }
+          $tray = Start-Process -FilePath (Join-Path $app 'QuotaPilot.exe') -PassThru
+          Start-Sleep -Seconds 8
+          $tray.Refresh()
+          if ($tray.HasExited) { Fail "Installed QuotaPilot.exe exited (exit code $($tray.ExitCode))" }
+
+          function Seed-UserData {
+            # Things QuotaPilot would have created while in use, and things that belong to the user.
+            New-Item -ItemType Directory -Force -Path "$state\bridges", "$claude\skills\codex-review", "$claude\skills\my-own-skill", $codex | Out-Null
+            Set-Content -Encoding utf8 "$state\tray-settings.json" '{}'
+            Set-Content -Encoding utf8 "$state\cli-config.json" '{}'
+            Set-Content -Encoding utf8 "$state\bridges\claude-statusline.py" "import sys`nORIGINAL = 'echo kept'`n"
+            $settings = [ordered]@{ theme = 'dark'; statusLine = [ordered]@{ type = 'command'; command = "python '$state\bridges\claude-statusline.py'" } } | ConvertTo-Json -Depth 5
+            Set-Content -Encoding utf8 "$claude\settings.json" $settings
+            Set-Content -Encoding utf8 "$claude\skills\codex-review\SKILL.md" "---`nname: codex-review`n---`n<!-- installed by QuotaPilot -->`n"
+            Set-Content -Encoding utf8 "$claude\skills\my-own-skill\SKILL.md" "---`nname: my-own-skill`n---`nmine`n"
+            Set-Content -Encoding utf8 "$codex\config.toml" "model = `"gpt-6`"`n`n[mcp_servers.claude-tools]`ncommand = `"claude`"`nargs = [`"mcp`", `"serve`"]`n`n[mcp_servers.mine]`ncommand = `"mine`"`n"
+          }
+          Seed-UserData
+
+          # Uninstall exactly as Settings > Apps does (its UninstallString), silently.
+          $uninstallLog = Join-Path $work 'uninstall.log'
+          $u = Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallLog" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { Fail "Uninstaller exited $($u.ExitCode); see uninstall.log artifact" }
+          # Inno's uninstaller finishes in a second process: wait until the entry is gone.
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path -LiteralPath $env:UNINSTALL_KEY) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 3
+
+          # Nothing may be left.
+          $left = New-Object System.Collections.Generic.List[string]
+          if (Test-Path -LiteralPath $app) { $left.Add("Program folder $app still exists: $((Get-ChildItem -LiteralPath $app -Recurse | ForEach-Object FullName) -join ', ')") }
+          if (Test-Path -LiteralPath $env:UNINSTALL_KEY) { $left.Add('Uninstall registry entry is still there') }
+          if ((Get-ItemProperty -Path $env:RUN_KEY -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains 'QuotaPilot') { $left.Add('Run value QuotaPilot is still set') }
+          if (Test-Path -LiteralPath $startMenu) { $left.Add('Start menu shortcut is still there') }
+          if (Test-Path -LiteralPath $desktopLink) { $left.Add('Desktop shortcut is still there') }
+          if (Test-Path -LiteralPath $state) { $left.Add("Settings folder $state still exists: $((Get-ChildItem -LiteralPath $state -Recurse | ForEach-Object FullName) -join ', ')") }
+          if (Get-Process -Name 'QuotaPilot' -ErrorAction SilentlyContinue) { $left.Add('QuotaPilot.exe is still running') }
+          $afterSettings = Get-Content -Raw "$claude\settings.json" | ConvertFrom-Json
+          if ($afterSettings.theme -ne 'dark') { $left.Add("The user's own Claude Code setting 'theme' was lost") }
+          if ($afterSettings.statusLine.command -cne 'echo kept') { $left.Add("Claude Code status line is '$($afterSettings.statusLine.command)', expected the earlier command 'echo kept'") }
+          if (!(Get-ChildItem -LiteralPath $claude -Filter 'settings.json.quotapilot-uninstall-backup-*')) { $left.Add('No backup of Claude Code settings.json was made') }
+          if (Test-Path -LiteralPath "$claude\skills\codex-review") { $left.Add('The skill QuotaPilot made is still there') }
+          if (!(Test-Path -LiteralPath "$claude\skills\my-own-skill\SKILL.md")) { $left.Add("The user's own skill was removed") }
+          $toml = Get-Content -Raw "$codex\config.toml"
+          if ($toml -match 'claude-tools') { $left.Add('Codex config.toml still has the claude-tools MCP entry') }
+          if ($toml -notmatch '\[mcp_servers\.mine\]' -or $toml -notmatch 'gpt-6') { $left.Add("The user's own Codex settings were damaged: $toml") }
+          if (!(Get-ChildItem -LiteralPath $codex -Filter 'config.toml.quotapilot-uninstall-backup-*')) { $left.Add('No backup of Codex config.toml was made') }
+          if ($left.Count -gt 0) {
+            Get-Content $uninstallLog -ErrorAction SilentlyContinue | Select-Object -Last 60
+            Fail ("Uninstall left things behind:`n - " + ($left -join "`n - "))
+          }
+          Write-Host 'Install and uninstall checks passed: no files, Run value, uninstall entry or settings left; connections reverted; user files intact.'
+
+          # Second round: /KEEPDATA must survive the uninstaller's relaunch. Settings and history stay; everything else goes.
+          Remove-Item -Recurse -Force "$claude\skills", "$claude\settings.json*", $codex -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=startup', "/LOG=$(Join-Path $work 'install2.log')" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Fail "Second install exited $($p.ExitCode)" }
+          Seed-UserData
+          $u = Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/KEEPDATA', "/LOG=$(Join-Path $work 'uninstall2.log')" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { Fail "Uninstaller with /KEEPDATA exited $($u.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path -LiteralPath $env:UNINSTALL_KEY) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 3
+          $left = New-Object System.Collections.Generic.List[string]
+          if (Test-Path -LiteralPath $app) { $left.Add("/KEEPDATA: program folder $app still exists") }
+          if (Test-Path -LiteralPath $env:UNINSTALL_KEY) { $left.Add('/KEEPDATA: uninstall registry entry is still there') }
+          if ((Get-ItemProperty -Path $env:RUN_KEY -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains 'QuotaPilot') { $left.Add('/KEEPDATA: Run value is still set') }
+          if (!(Test-Path -LiteralPath "$state\cli-config.json")) { $left.Add('/KEEPDATA did not reach the CLI: cli-config.json was removed') }
+          $kept = Get-Content -Raw "$claude\settings.json" | ConvertFrom-Json
+          if ($kept.statusLine.command -cne 'echo kept') { $left.Add("/KEEPDATA: status line is '$($kept.statusLine.command)', expected 'echo kept'") }
+          if ((Get-Content -Raw "$codex\config.toml") -match 'claude-tools') { $left.Add('/KEEPDATA: the claude-tools MCP entry is still in config.toml') }
+          if ($left.Count -gt 0) {
+            Get-Content (Join-Path $work 'uninstall2.log') -ErrorAction SilentlyContinue | Select-Object -Last 60
+            Fail ("/KEEPDATA uninstall: `n - " + ($left -join "`n - "))
+          }
+          Write-Host '/KEEPDATA checks passed: settings kept, program, Run value and connections removed.'
+          Remove-Item -Recurse -Force $state -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force "$claude\skills", "$claude\settings.json*", $codex -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: tray-screenshot-windows
-          path: tray-screenshot.png
+          name: windows-clean-test-logs
+          path: |
+            tray-screenshot.png
+            ${{ runner.temp }}/installer/*.log
           if-no-files-found: warn

@@ -13,13 +13,13 @@ window.SITE_CONFIG = {
       "brew install dwagwd/quotapilot/quotapilot",
       'quotapilot open --link'
     ],
-    // Command-line tool for the other systems. The Linux command picks x64 or arm64 itself, so the page never guesses the CPU; Windows gets the x64 build, which also runs on ARM PCs.
+    // Command-line tool for the other systems. The Linux command picks x64 or arm64 itself, so the page never guesses the CPU; Windows gets the per-user installer (tray app plus the command in its cli folder), the x64 build, which also runs on ARM PCs.
     platforms: {
       linux: ['curl -fsSL "https://github.com/dwagwd/quotapilot/releases/latest/download/quotapilot-linux-$(uname -m | sed \'s/x86_64/x64/;s/aarch64/arm64/\').tar.gz" | tar xz quotapilot', './quotapilot status'],
       windows: [
-        'iwr "https://github.com/dwagwd/quotapilot/releases/latest/download/quotapilot-windows-x64.zip" -OutFile quotapilot.zip',
-        "Expand-Archive quotapilot.zip -DestinationPath . -Force",
-        ".\\quotapilot.exe status"
+        'iwr "https://github.com/dwagwd/quotapilot/releases/latest/download/QuotaPilot-Setup-x64.exe" -OutFile QuotaPilot-Setup-x64.exe',
+        ".\\QuotaPilot-Setup-x64.exe",
+        '& "$env:LOCALAPPDATA\\Programs\\QuotaPilot\\cli\\quotapilot.exe" status'
       ]
     },
     notesUrl: "https://github.com/dwagwd/quotapilot#build-and-install",

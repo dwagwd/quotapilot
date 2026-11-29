@@ -17,7 +17,7 @@ public sealed class CliRunner : IStatusSource
 
     public static string ExecutableName => OperatingSystem.IsWindows() ? "quotapilot.exe" : "quotapilot";
 
-    /// <summary>quotapilot next to this app, else on PATH. QUOTAPILOT_TRAY_CLI overrides both (development and tests).</summary>
+    /// <summary>quotapilot next to this app (or in its <c>cli</c> folder, as in the Windows zip and installer), else on PATH. QUOTAPILOT_TRAY_CLI overrides both (development and tests).</summary>
     public static string? Locate() => Locate(
         Environment.GetEnvironmentVariable("QUOTAPILOT_TRAY_CLI"),
         Environment.ProcessPath is { Length: > 0 } p ? Path.GetDirectoryName(p) : AppContext.BaseDirectory,
@@ -43,6 +43,9 @@ public sealed class CliRunner : IStatusSource
         {
             var beside = Path.Combine(appDirectory, ExecutableName);
             if (Usable(beside)) return beside;
+            // The Windows zip and installer keep the CLI and its DLLs in cli\ because QuotaPilot.exe and quotapilot.exe would collide.
+            var inCli = Path.Combine(appDirectory, "cli", ExecutableName);
+            if (Usable(inCli)) return inCli;
         }
         foreach (var dir in (pathVariable ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {

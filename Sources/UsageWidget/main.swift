@@ -760,6 +760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let versionItem = NSMenuItem(title: "QuotaPilot " + updater.currentVersion, action: nil, keyEquivalent: ""); versionItem.isEnabled = false
         about.addItem(versionItem)
         menu.addItem(.separator())
+        add(l.text("uninstallMenu"), #selector(uninstallApp))
         add(l.text("quit"), #selector(quit))
         status.menu = menu
     }
@@ -2648,6 +2649,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     @objc private func showPanel() { screensChanged(); panel.orderFrontRegardless(); startUITimer(); render(); writeStatus() }
     @objc private func refresh() { client.refresh() }
     @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func uninstallApp() {
+        AppUninstaller.present(l: l) { [weak self] in
+            guard let self else { return }
+            self.tick?.invalidate(); self.bridgeTick?.invalidate(); self.systemTick?.invalidate(); self.statsBackfill?.cancel()
+            self.localService.stop(); self.client.stop()
+        }
+    }
 
     // MARK: Updates and sharing
 

@@ -68,7 +68,7 @@ Ten interface languages. The complete list is in [docs/features.md](docs/feature
 
 ## Windows and Linux: the `quotapilot` CLI
 
-The menu bar app is macOS-only. **On Windows, double-click `QuotaPilotTray.exe` for the tray icon and quota card** (see [docs/desktop-tray.md](docs/desktop-tray.md)); `quotapilot.exe` is the command-line tool. On **macOS, Linux and Windows** the `quotapilot` command shows the same data and router:
+The menu bar app is macOS-only. **On Windows, install with `QuotaPilot-Setup-x64.exe` (or unzip the release and double-click `QuotaPilot.exe`) for the tray icon and quota card** (see [docs/desktop-tray.md](docs/desktop-tray.md)); `cli\quotapilot.exe` is the command-line tool. On **macOS, Linux and Windows** the `quotapilot` command shows the same data and router:
 
 ```sh
 quotapilot status            # quota per agent, tokens (24 h), routing by task
@@ -79,9 +79,10 @@ quotapilot config rule web codex
 quotapilot status --json     # for scripts and skills
 quotapilot share             # opt-in: preview anonymous speed/quota numbers, then share them with AI Quota Watch
 quotapilot compare           # your speed and plan quota next to the community medians (sends nothing)
+quotapilot uninstall         # list, then remove everything QuotaPilot created (settings, autostart, changes to other tools)
 ```
 
-On macOS the Homebrew formula puts `quotapilot` on `PATH` (the tool ships inside the app at `QuotaPilot.app/Contents/Helpers/quotapilot`). On Linux and Windows, download the archive for your platform (Linux x64 or ARM64, Windows x64) from the [latest release](https://github.com/dwagwd/quotapilot/releases/latest) and verify it against the accompanying `.sha256` file. On Windows, extract everything from `quotapilot-windows-x64.zip` into one folder and keep `QuotaPilotTray.exe` (tray app), `quotapilot.exe`, the bundled DLLs, and the license files together. To build from source, run `swift build -c release --product quotapilot` with Swift 6.2 or later (binary in `.build/release/`).
+On macOS the Homebrew formula puts `quotapilot` on `PATH` (the tool ships inside the app at `QuotaPilot.app/Contents/Helpers/quotapilot`). On Linux and Windows, download the archive for your platform (Linux x64 or ARM64, Windows x64) from the [latest release](https://github.com/dwagwd/quotapilot/releases/latest) and verify it against the accompanying `.sha256` file. On Windows, run `QuotaPilot-Setup-x64.exe` (installs for your user only, no administrator rights) or extract `quotapilot-windows-x64.zip` into one folder and keep its layout: `QuotaPilot.exe` (tray app) and the license files at the top, `quotapilot.exe` and the bundled DLLs in `cli\`. To build from source, run `swift build -c release --product quotapilot` with Swift 6.2 or later (binary in `.build/release/`).
 
 [Code signing policy](docs/code-signing-policy.md)
 
@@ -151,9 +152,15 @@ Builds are ad-hoc signed on the machine that compiles them (set `QUOTAPILOT_SIGN
 
 ## Local data and removal
 
-Samples and diagnostic snapshots are stored in `~/Library/Application Support/QuotaPilot/`. Preferences use the `io.github.dwagwd.quotapilot` defaults domain. Avoid uploading these files or unredacted screenshots to public issues.
+Samples and diagnostic snapshots are stored in `~/Library/Application Support/QuotaPilot/` (Linux: `~/.local/state/quotapilot/`, Windows: `%LOCALAPPDATA%\QuotaPilot\`). On macOS, preferences use the `io.github.dwagwd.quotapilot` defaults domain. Avoid uploading these files or unredacted screenshots to public issues. No daemon is installed; a login item exists only if you turn on **Open at login**.
 
-To remove: quit the widget, remove its app, optionally remove its local data and preferences, and remove the plugin from Codex if installed. No daemon is installed; a login item exists only if you turn on **Open at login**.
+## Uninstall
+
+Every system has a complete uninstall that removes the program, its settings and history, the start-at-login entry, and the changes QuotaPilot made to other tools (the Claude Code and Antigravity status line is put back to what you had, skills QuotaPilot generated and the `claude-tools` entry in Codex's `config.toml` are removed; each file it edits is backed up first, and only QuotaPilot's own entries are touched).
+
+- **macOS:** menu bar icon > **Uninstall QuotaPilot…**. It lists what will be removed, then removes it, moves the app to the Trash and quits. Installed with Homebrew? The same menu item removes settings and connections and gives you the last step: `brew uninstall dwagwd/quotapilot/quotapilot`.
+- **Windows:** Settings > Apps > Installed apps > QuotaPilot > Uninstall (installer), or the tray menu's **Uninstall QuotaPilot…**. With the zip, use the tray menu or `quotapilot uninstall`, then delete the folder.
+- **Linux (and any system):** `quotapilot uninstall` (lists first and asks; `--yes` skips the question, `--dry-run` only lists, `--keep-data` keeps settings and history, `--json` for scripts). Then delete the `quotapilot` binary and the tray folder if you have them. Exit codes: 0 done or nothing to do, 1 a step failed, 2 not confirmed, 3 the macOS app is running (quit it first), 4 declined. Anything QuotaPilot did not write itself (a status line that only looks like a bridge, a Codex `claude-tools` entry in another form, a symlinked skill) is left alone and reported; symlinked config files are edited where they really live.
 
 ## Status
 

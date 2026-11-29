@@ -41,7 +41,7 @@ jobs:
           (cd dist && shasum -a 256 "QuotaPilot-$VERSION-source.zip" > SHA256SUMS.txt)
           # The CHANGELOG section for this version, up to the next "## " heading.
           awk -v v="## $VERSION" '$0==v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > dist/notes.md
-          printf '\n\nInstall or update:\n\n```sh\nbrew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot\nbrew install dwagwd/quotapilot/quotapilot   # or: brew upgrade quotapilot\n```\n\nApple Silicon Macs on macOS 15 or later get a prebuilt package; other Macs build from source (about 2 minutes, needs the Xcode Command Line Tools).\n' >> dist/notes.md
+          printf '\n\nInstall or update (macOS):\n\n```sh\nbrew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot\nbrew install dwagwd/quotapilot/quotapilot   # or: brew upgrade quotapilot\n```\n\nApple Silicon Macs on macOS 15 or later get a prebuilt package; other Macs build from source (about 2 minutes, needs the Xcode Command Line Tools).\n\nWindows: run `QuotaPilot-Setup-x64.exe` (per user, no administrator rights; it shows up in Settings > Apps, where Uninstall removes it completely) or use the zip. Any system: `quotapilot uninstall` removes everything QuotaPilot created.\n' >> dist/notes.md
           printf '\n[Code signing policy](https://github.com/dwagwd/quotapilot/blob/main/docs/code-signing-policy.md)\n' >> dist/notes.md
       - name: Publish
         env:
@@ -255,7 +255,6 @@ jobs:
           $bundle = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
           New-Item -ItemType Directory -Path $bundle | Out-Null
           Copy-Item .build\release\quotapilot.exe, LICENSE -Destination $bundle
-          if ($hasTray) { Copy-Item "$trayOut\QuotaPilotTray.exe" -Destination $bundle }
           # Notices always come from the workflow's own commit (also when rebuilding an older tag), byte for byte.
           git fetch --no-tags --depth 1 origin $env:GITHUB_WORKFLOW_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the workflow commit for the Windows notices' }
@@ -296,7 +295,7 @@ jobs:
           }
 
           $stagedFiles = Get-ChildItem -LiteralPath $bundle -File
-          foreach ($binary in ($stagedFiles | Where-Object { $_.Extension -in '.exe', '.dll' -and $_.Name -ne 'QuotaPilotTray.exe' })) {
+          foreach ($binary in ($stagedFiles | Where-Object { $_.Extension -in '.exe', '.dll' })) {
             foreach ($dll in (Get-ImportedDlls $binary.FullName)) {
               if (!(Test-SystemDll $dll) -and !(Test-Path -LiteralPath (Join-Path $bundle $dll) -PathType Leaf)) {
                 throw "$($binary.Name) imports $dll, which is missing from the staging folder"
@@ -304,37 +303,74 @@ jobs:
             }
           }
 
-          # Archive individual files so Expand-Archive puts them directly in its destination.
-          Compress-Archive -LiteralPath $stagedFiles.FullName -DestinationPath $env:ASSET
+          # Layout. With the tray app and a command-line tool that has `uninstall`: QuotaPilot.exe (the tray) and the notices at the top,
+          # quotapilot.exe and its DLLs in cli\ (QuotaPilot.exe and quotapilot.exe are one name on a case-insensitive file system).
+          # Older tags rebuilt by hand keep the flat layout and get no installer.
+          $hasUninstall = Select-String -LiteralPath Sources\QuotaPilotCLI\main.swift -Pattern 'case "uninstall"' -Quiet
+          $layoutNew = $hasTray -and $hasUninstall
+          if ($layoutNew) {
+            $layout = Join-Path $env:RUNNER_TEMP 'layout'
+            New-Item -ItemType Directory -Path (Join-Path $layout 'cli') -Force | Out-Null
+            foreach ($file in $stagedFiles) {
+              if ($file.Name -eq 'LICENSE' -or $file.Extension -eq '.txt') { Copy-Item -LiteralPath $file.FullName -Destination $layout }
+              else { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $layout 'cli') }
+            }
+            Copy-Item -LiteralPath "$trayOut\QuotaPilotTray.exe" -Destination (Join-Path $layout 'QuotaPilot.exe')
+            $sourceRoot = $layout
+          } else {
+            if ($hasTray) { Copy-Item -LiteralPath "$trayOut\QuotaPilotTray.exe" -Destination $bundle }
+            $sourceRoot = $bundle
+          }
+          function Get-RelativeFiles($root) {
+            $prefix = (Resolve-Path -LiteralPath $root).Path.TrimEnd('\')
+            Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $_.FullName.Substring($prefix.Length + 1) } | Sort-Object
+          }
+          # Archive the top-level items (files, and the cli folder with its contents) so Expand-Archive puts them directly in its destination.
+          Compress-Archive -LiteralPath (Get-ChildItem -LiteralPath $sourceRoot).FullName -DestinationPath $env:ASSET
           $smokeRoot = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
           New-Item -ItemType Directory -Path $smokeRoot | Out-Null
           $originalPath = $env:PATH
           Push-Location
           try {
             Expand-Archive -LiteralPath $env:ASSET -DestinationPath $smokeRoot
-            $extracted = Get-ChildItem -LiteralPath $smokeRoot -Force
-            if (($extracted | Where-Object PSIsContainer) -or
-                (Compare-Object -ReferenceObject $stagedFiles.Name -DifferenceObject $extracted.Name)) {
-              throw 'Windows ZIP must contain all staged files directly at its root'
+            $difference = Compare-Object -ReferenceObject @(Get-RelativeFiles $sourceRoot) -DifferenceObject @(Get-RelativeFiles $smokeRoot)
+            if ($difference) { throw "Windows ZIP does not match the staged layout: $($difference | Out-String)" }
+            if ($layoutNew) {
+              $topExecutables = @(Get-ChildItem -LiteralPath $smokeRoot -File | Where-Object { $_.Extension -in '.exe', '.dll' })
+              if ($topExecutables.Count -ne 1 -or $topExecutables[0].Name -cne 'QuotaPilot.exe') {
+                throw "The top level of the Windows ZIP must hold only QuotaPilot.exe, found: $($topExecutables.Name -join ', ')"
+              }
+              $cliExtracted = Join-Path $smokeRoot 'cli\quotapilot.exe'
+            } else {
+              $cliExtracted = Join-Path $smokeRoot 'quotapilot.exe'
             }
-            $cliExtracted = Join-Path $smokeRoot 'quotapilot.exe'
-            if (!(Test-Path -LiteralPath $cliExtracted -PathType Leaf)) { throw 'Windows ZIP is missing quotapilot.exe' }
+            if (!(Test-Path -LiteralPath $cliExtracted -PathType Leaf)) { throw "Windows ZIP is missing $cliExtracted" }
             if ($hasTray) {
-              $trayExtracted = Join-Path $smokeRoot 'QuotaPilotTray.exe'
-              if (!(Test-Path -LiteralPath $trayExtracted -PathType Leaf)) { throw 'Windows ZIP is missing QuotaPilotTray.exe (tray app)' }
-              # File names are case-insensitive on Windows: the two programs must be different files, not one overwriting the other.
+              $trayName = if ($layoutNew) { 'QuotaPilot.exe' } else { 'QuotaPilotTray.exe' }
+              $trayExtracted = Join-Path $smokeRoot $trayName
+              if (!(Test-Path -LiteralPath $trayExtracted -PathType Leaf)) { throw "Windows ZIP is missing $trayName (tray app)" }
               if ((Get-FileHash -LiteralPath $cliExtracted -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $trayExtracted -Algorithm SHA256).Hash) {
-                throw 'quotapilot.exe and QuotaPilotTray.exe in the ZIP are identical'
+                throw "quotapilot.exe and $trayName in the ZIP are identical"
               }
             }
-            Set-Location -LiteralPath $smokeRoot
+            Set-Location -LiteralPath (Split-Path -Parent $cliExtracted)
             $env:PATH = 'C:\Windows\System32;C:\Windows'
+            $env:QP_SMOKE_CLI = $cliExtracted
+            $env:QP_SMOKE_UNINSTALL = if ($hasUninstall) { '1' } else { '' }
             & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -Command {
               $ErrorActionPreference = 'Stop'
-              foreach ($argument in @('version', '--help')) {
+              $cli = $env:QP_SMOKE_CLI
+              $arguments = @(@('version'), @('--help'))
+              if ($env:QP_SMOKE_UNINSTALL) {
+                # Isolated: another home folder and no registry access, so this only lists what would be removed.
+                $env:QUOTAPILOT_HOME = Join-Path $PWD 'smoke-home'
+                $env:LOCALAPPDATA = Join-Path $PWD 'smoke-home\AppData\Local'
+                $arguments += , @('uninstall', '--dry-run')
+              }
+              foreach ($argument in $arguments) {
                 $stdout = Join-Path $PWD 'smoke-stdout.log'
                 $stderr = Join-Path $PWD 'smoke-stderr.log'
-                $process = Start-Process -FilePath "$PWD\quotapilot.exe" -ArgumentList $argument `
+                $process = Start-Process -FilePath $cli -ArgumentList $argument `
                   -WorkingDirectory $PWD -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
                 try {
                   if (!$process.WaitForExit(60000)) {
@@ -363,6 +399,45 @@ jobs:
 
           $h = (Get-FileHash $env:ASSET -Algorithm SHA256).Hash.ToLower()
           "$h  $env:ASSET" | Out-File -Encoding ascii "$env:ASSET.sha256"
+
+          # Per-user installer (no administrator rights; Settings > Apps lists it and its uninstaller removes everything).
+          # Inno Setup is preinstalled on GitHub's Windows runners; chocolatey is the fallback. The script comes from the workflow's own commit.
+          if ($layoutNew) {
+            $iss = Join-Path $notices 'packaging\windows\quotapilot.iss'
+            if (!(Test-Path -LiteralPath $iss -PathType Leaf)) { throw 'packaging/windows/quotapilot.iss is missing from the workflow commit' }
+            function Find-Iscc {
+              $found = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+              if ($found) { return $found }
+              @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+                Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            }
+            $iscc = Find-Iscc
+            if (!$iscc) {
+              choco install innosetup -y --no-progress
+              if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed ($LASTEXITCODE)" }
+              $iscc = Find-Iscc
+            }
+            if (!$iscc) { throw 'Inno Setup (ISCC.exe) was not found' }
+            $setup = 'QuotaPilot-Setup-x64.exe'
+            & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$layout" "/DOutputDir=$($PWD.Path)" $iss
+            if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+            if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "ISCC did not produce $setup" }
+            $setupInfo = (Get-Item -LiteralPath $setup).VersionInfo
+            Write-Host "Built $setup ($((Get-Item -LiteralPath $setup).Length) bytes, version $($setupInfo.FileVersion))"
+            $sh = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+            "$sh  $setup" | Out-File -Encoding ascii "$setup.sha256"
+          }
       - name: Upload to the release
         shell: bash
-        run: gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+        run: |
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          # The Windows installer, when this build made one: asset, its .sha256, and a line in SHA256SUMS.txt next to the source archive's.
+          if [ -f QuotaPilot-Setup-x64.exe ]; then
+            gh release upload "$TAG" QuotaPilot-Setup-x64.exe QuotaPilot-Setup-x64.exe.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            mkdir -p sums
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir sums --clobber
+            grep -v ' QuotaPilot-Setup-x64.exe$' sums/SHA256SUMS.txt > sums/next.txt || true
+            tr -d '\r' < QuotaPilot-Setup-x64.exe.sha256 >> sums/next.txt
+            mv sums/next.txt sums/SHA256SUMS.txt
+            gh release upload "$TAG" sums/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          fi

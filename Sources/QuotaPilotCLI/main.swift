@@ -782,6 +782,13 @@ USAGE
                                              `share --forget` deletes everything this computer sent.
   quotapilot compare [--hours N]             Your speed and plan quota next to the community medians (sends nothing)
   quotapilot open [--link]                   macOS: start the menu bar app (--link also adds it to ~/Applications)
+  quotapilot uninstall [--keep-data] [--dry-run] [--yes] [--json]
+                                             Remove everything QuotaPilot created: settings and history, start-at-login
+                                             entries, and the changes it made to Claude Code, Codex and Antigravity
+                                             (status line, skills, MCP entry; each edited file is backed up first).
+                                             Lists the plan and asks first; --dry-run only lists; --keep-data keeps
+                                             settings and history. Exit codes: 0 done (or nothing to do), 1 some step
+                                             failed, 2 not confirmed (no --yes and no terminal), 4 you answered no.
   quotapilot version
 
 On macOS the router mode and rules come from the QuotaPilot app when it is installed;
@@ -1000,6 +1007,81 @@ case "config":
         print("(macOS: the QuotaPilot app's settings take precedence when it is installed)")
         #endif
     }
+case "uninstall":
+    let keepData = arguments.contains("--keep-data"), dryRun = arguments.contains("--dry-run"), assumeYes = arguments.contains("--yes")
+    for argument in arguments where argument.hasPrefix("-") && !["--keep-data", "--dry-run", "--yes", "--json"].contains(argument) {
+        fail("Unknown option \(argument) for uninstall\n\n" + usage, code: 2)
+    }
+    if words.count > 1 { fail("uninstall takes no arguments, only options\n\n" + usage, code: 2) }
+    // QUOTAPILOT_HOME (tests, trials) works on another home folder and leaves preferences, keychain and registry alone.
+    let uninstallContext: UninstallContext = {
+        let executable = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath().path
+        if let other = ProcessInfo.processInfo.environment["QUOTAPILOT_HOME"], !other.isEmpty {
+            return UninstallContext(home: URL(fileURLWithPath: other, isDirectory: true), keepData: keepData, system: IsolatedUninstallSystem(), executablePath: executable)
+        }
+        return UninstallContext(keepData: keepData, executablePath: executable)
+    }()
+    let steps = Uninstaller.plan(uninstallContext)
+    let changes = steps.filter { $0.kind != .note }
+    func stepObject(_ step: UninstallStep, _ outcome: UninstallOutcome?) -> [String: Any] {
+        var object: [String: Any] = ["kind": step.kind.rawValue, "category": step.category.rawValue, "title": step.title]
+        if let path = step.path { object["path"] = path }
+        if let outcome { object["status"] = outcome.status.rawValue; object["detail"] = outcome.detail; if let backup = outcome.backup { object["backup"] = backup } }
+        return object
+    }
+    func printPlan() {
+        let titles: [(UninstallStep.Category, String)] = [(.agents, "Changes made to other tools (reverted; edited files are backed up first)"),
+                                                          (.autostart, "Start at login"), (.links, "Links to the app"), (.data, "Settings and data"), (.notes, "Also")]
+        for (category, heading) in titles {
+            let group = steps.filter { $0.category == category }
+            if group.isEmpty { continue }
+            print(heading + ":")
+            for step in group { print("  - " + step.title) }
+        }
+    }
+    if dryRun {
+        if wantsJSON { printJSON(["dryRun": true, "keepData": keepData, "steps": steps.map { stepObject($0, nil) }]) }
+        else if steps.isEmpty { print("Nothing to remove.") }
+        else { print("quotapilot uninstall would remove:\n"); printPlan(); print("\nDry run: nothing was changed.") }
+        exit(0)
+    }
+    if changes.isEmpty {
+        if wantsJSON { printJSON(["dryRun": false, "keepData": keepData, "steps": steps.map { stepObject($0, nil) }, "failed": 0]) }
+        else { print("Nothing to remove."); for step in steps { print("Note: " + step.title) } }
+        exit(0)
+    }
+    if !assumeYes {
+        #if !os(Windows)
+        let interactive = isatty(0) != 0
+        #else
+        let interactive = true
+        #endif
+        guard interactive else { fail("Not confirmed: there is no terminal to ask on. Run `quotapilot uninstall --dry-run` to see the plan and add --yes to apply it.", code: 2) }
+        // The question and the plan go to stderr when --json owns stdout.
+        let note: (String) -> Void = { text in if wantsJSON { FileHandle.standardError.write(Data((text + "\n").utf8)) } else { print(text) } }
+        note("quotapilot uninstall will remove:\n"); if !wantsJSON { printPlan() } else { for step in steps { note("  - " + step.title) } }
+        FileHandle.standardError.write(Data("\nRemove all of this? [y/N] ".utf8))
+        guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased(), answer == "y" || answer == "yes" else {
+            FileHandle.standardError.write(Data("Nothing was changed.\n".utf8)); exit(4)
+        }
+    }
+    let outcomes = Uninstaller.run(steps, uninstallContext) { outcome in
+        guard !wantsJSON, outcome.step.kind != .note else { return }
+        switch outcome.status {
+        case .done: print((outcome.step.kind == .revertStatusLine ? "reverted " : "removed  ") + outcome.step.title + (outcome.detail.isEmpty ? "" : " (" + outcome.detail + ")"))
+        case .skipped: print("skipped  " + outcome.step.title + " (" + outcome.detail + ")")
+        case .failed: FileHandle.standardError.write(Data(("FAILED   " + outcome.step.title + ": " + outcome.detail + "\n").utf8))
+        }
+        if let backup = outcome.backup { print("         backup: " + backup) }
+    }
+    let failedCount = outcomes.filter { $0.status == .failed }.count
+    if wantsJSON {
+        printJSON(["dryRun": false, "keepData": keepData, "failed": failedCount, "steps": outcomes.map { stepObject($0.step, $0) }])
+    } else {
+        for outcome in outcomes where outcome.step.kind == .note { print("Note: " + outcome.step.title) }
+        print(failedCount == 0 ? "\nQuotaPilot's settings and connections are removed." : "\n\(failedCount) step(s) failed; see above. Nothing else was touched.")
+    }
+    exit(failedCount == 0 ? 0 : 1)
 default:
     fail("Unknown command \(command)\n\n" + usage, code: 2)
 }

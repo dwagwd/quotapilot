@@ -1,0 +1,350 @@
+import XCTest
+@testable import UsageCore
+
+/// Records what the uninstall asked the system to do instead of touching preferences, keychain or the registry.
+final class FakeUninstallSystem: UninstallSystem {
+    var defaults: Set<String> = [], keychain: Set<String> = [], runValue: String?, installerEntry = false, loginItem = false
+    var calls: [String] = []
+    func defaultsDomainExists(_ domain: String) -> Bool { defaults.contains(domain) }
+    func removeDefaultsDomain(_ domain: String) -> Bool { calls.append("defaults:" + domain); defaults.remove(domain); return true }
+    func keychainHasItems(service: String) -> Bool { keychain.contains(service) }
+    func removeKeychainItems(service: String) -> Bool { calls.append("keychain:" + service); keychain.remove(service); return true }
+    func windowsRunValue(_ name: String) -> String? { runValue }
+    func removeWindowsRunValue(_ name: String) -> Bool { calls.append("run:" + name); runValue = nil; return true }
+    func windowsInstallerEntryExists() -> Bool { installerEntry }
+    func loginItemEnabled() -> Bool { loginItem }
+    func removeLoginItem() -> Bool { calls.append("loginitem"); loginItem = false; return true }
+    func unloadLaunchAgent(_ plist: String) { calls.append("unload:" + (plist as NSString).lastPathComponent) }
+}
+
+final class UninstallTests: XCTestCase {
+    var home: URL!
+    let fm = FileManager.default
+
+    override func setUpWithError() throws {
+        home = fm.temporaryDirectory.appendingPathComponent("qp-uninstall-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: home, withIntermediateDirectories: true)
+        home = home.resolvingSymlinksInPath()
+    }
+    override func tearDown() {
+        if let home {
+            // A test may have made a folder read-only.
+            for path in ["/.claude"] { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.path + path) }
+            try? fm.removeItem(at: home)
+        }
+    }
+
+    func context(_ platform: UninstallPlatform, keepData: Bool = false, env: [String: String] = [:], system: FakeUninstallSystem = FakeUninstallSystem(),
+                 executable: String? = nil) -> UninstallContext {
+        UninstallContext(home: home, environment: env, platform: platform, keepData: keepData, system: system, executablePath: executable)
+    }
+    func write(_ text: String, _ relative: String) throws {
+        let url = home.appendingPathComponent(relative)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+    func exists(_ relative: String) -> Bool { fm.fileExists(atPath: home.appendingPathComponent(relative).path) || (try? fm.destinationOfSymbolicLink(atPath: home.appendingPathComponent(relative).path)) != nil }
+    func json(_ relative: String) throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: Data(contentsOf: home.appendingPathComponent(relative))) as! [String: Any]
+    }
+    func changes(_ steps: [UninstallStep]) -> [UninstallStep] { steps.filter { $0.kind != .note } }
+
+    /// Same text the bridge installer writes (scripts/setup-provider.py).
+    func bridgeScript(original: String) -> String {
+        "import json, subprocess, sys\nORIGINAL = \(original)\nfrom provider_bridge import normalize, write_snapshot\nraw = sys.stdin.buffer.read(262145)\n"
+    }
+    /// Installs a bridge the way setup-provider.py does, with the user's earlier status line preserved in the script.
+    func installBridge(provider: String, settings: String, original: String, extra: [String: Any] = [:]) throws {
+        let bridges = "Library/Application Support/QuotaPilot/bridges"
+        try write(bridgeScript(original: original), "\(bridges)/\(provider)-statusline.py")
+        try write("x = 1\n", "\(bridges)/provider_bridge.py")
+        let script = home.appendingPathComponent("\(bridges)/\(provider)-statusline.py").path
+        var statusLine: [String: Any] = ["type": "command", "command": "/usr/bin/python3 '\(script)'"]
+        for (key, value) in extra { statusLine[key] = value }
+        let object: [String: Any] = ["theme": "dark", "statusLine": statusLine, "env": ["A": "1"]]
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        try fm.createDirectory(at: home.appendingPathComponent(settings).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: home.appendingPathComponent(settings))
+    }
+    func backups(of relative: String) -> [String] {
+        let url = home.appendingPathComponent(relative)
+        let names = (try? fm.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)) ?? []
+        return names.filter { $0.hasPrefix(url.lastPathComponent + Uninstaller.backupInfix) }
+    }
+
+    // MARK: Plain parts
+
+    func testStateDirectoryMatchesPortableForThisPlatform() {
+        for env in [[String: String](), ["XDG_STATE_HOME": "/tmp/xdg-state", "LOCALAPPDATA": "/tmp/lad"]] {
+            let c = UninstallContext(home: home, environment: env, platform: .current)
+            XCTAssertEqual(Uninstaller.stateDirectory(c).path, Portable.stateDirectory(environment: env, home: home).path)
+        }
+    }
+
+    func testShellWordsAndPythonLiterals() {
+        XCTAssertEqual(Uninstaller.shellWords("/usr/bin/python3 '/a b/c.py' \"d e\" f\\ g"), ["/usr/bin/python3", "/a b/c.py", "d e", "f g"])
+        XCTAssertEqual(Uninstaller.parsePythonLiteral("None"), .none)
+        XCTAssertEqual(Uninstaller.parsePythonLiteral("'echo hi'"), .string("echo hi"))
+        XCTAssertEqual(Uninstaller.parsePythonLiteral("\"it's\""), .string("it's"))
+        XCTAssertEqual(Uninstaller.parsePythonLiteral("'it\\'s \\\\ \\n \\x41 \\u00e9'"), .string("it's \\ \n A é"))
+        XCTAssertEqual(Uninstaller.parsePythonLiteral("'unterminated"), .unparseable)
+        XCTAssertEqual(Uninstaller.parsePythonLiteral("os.environ['X']"), .unparseable)
+    }
+
+    func testSafeRemovalRefusesHomeAndShortPaths() {
+        XCTAssertFalse(Uninstaller.isSafeToRemove(home.path, home: home))
+        XCTAssertFalse(Uninstaller.isSafeToRemove(home.deletingLastPathComponent().path, home: home))
+        XCTAssertFalse(Uninstaller.isSafeToRemove("/", home: home))
+        XCTAssertFalse(Uninstaller.isSafeToRemove("/Users", home: home))
+        XCTAssertTrue(Uninstaller.isSafeToRemove(home.appendingPathComponent(".config/x").path, home: home))
+    }
+
+    func testHomebrewDetection() {
+        XCTAssertTrue(Uninstaller.homebrewInstall(executable: "/opt/homebrew/Cellar/quotapilot/0.9.11/QuotaPilot.app/Contents/Helpers/quotapilot"))
+        XCTAssertTrue(Uninstaller.homebrewInstall(executable: "/opt/homebrew/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot"))
+        XCTAssertFalse(Uninstaller.homebrewInstall(executable: "/Applications/QuotaPilot.app/Contents/MacOS/QuotaPilot"))
+        let steps = Uninstaller.plan(context(.macOS, executable: "/opt/homebrew/Cellar/quotapilot/0.9.11/bin/quotapilot"))
+        XCTAssertTrue(steps.contains { $0.kind == .note && $0.title.contains("brew uninstall dwagwd/quotapilot/quotapilot") })
+    }
+
+    func testEmptyHomeHasNothingToRemoveOnEveryPlatform() {
+        for platform in [UninstallPlatform.macOS, .linux, .windows] {
+            XCTAssertTrue(changes(Uninstaller.plan(context(platform))).isEmpty, "\(platform)")
+        }
+    }
+
+    // MARK: Agent configuration
+
+    func testClaudeStatusLineIsPutBackAndBridgeScriptsGo() throws {
+        try installBridge(provider: "claude", settings: ".claude/settings.json", original: "'~/bin/mystatus --fast'", extra: ["padding": 1])
+        let before = Uninstaller.plan(context(.macOS))
+        XCTAssertEqual(before.filter { $0.kind == .revertStatusLine }.count, 1)
+        // Planning changes nothing.
+        XCTAssertTrue(exists("Library/Application Support/QuotaPilot/bridges/claude-statusline.py"))
+        XCTAssertTrue(backups(of: ".claude/settings.json").isEmpty)
+
+        let outcomes = Uninstaller.run(before, context(.macOS))
+        XCTAssertTrue(outcomes.allSatisfy { $0.status != .failed }, "\(outcomes)")
+        let settings = try json(".claude/settings.json")
+        let status = settings["statusLine"] as! [String: Any]
+        XCTAssertEqual(status["command"] as? String, "~/bin/mystatus --fast")
+        XCTAssertEqual(status["type"] as? String, "command")
+        XCTAssertEqual(status["padding"] as? Int, 1)
+        XCTAssertEqual(settings["theme"] as? String, "dark")
+        XCTAssertEqual((settings["env"] as? [String: String])?["A"], "1")
+        XCTAssertEqual(backups(of: ".claude/settings.json").count, 1)
+        XCTAssertFalse(exists("Library/Application Support/QuotaPilot/bridges"))
+        // Nothing left to do on a second run.
+        XCTAssertTrue(changes(Uninstaller.plan(context(.macOS))).isEmpty)
+    }
+
+    func testStatusLineWithoutEarlierCommandIsRemovedAndAntigravityToo() throws {
+        try installBridge(provider: "claude", settings: ".claude/settings.json", original: "None")
+        try installBridge(provider: "antigravity", settings: ".gemini/antigravity-cli/settings.json", original: "\"echo 'a b'\"")
+        let outcomes = Uninstaller.run(Uninstaller.plan(context(.linux)), context(.linux))
+        XCTAssertTrue(outcomes.allSatisfy { $0.status != .failed }, "\(outcomes)")
+        XCTAssertNil(try json(".claude/settings.json")["statusLine"])
+        XCTAssertEqual(try json(".claude/settings.json")["theme"] as? String, "dark")
+        XCTAssertEqual((try json(".gemini/antigravity-cli/settings.json")["statusLine"] as? [String: Any])?["command"] as? String, "echo 'a b'")
+    }
+
+    func testForeignStatusLineIsNeverTouched() throws {
+        try write("{\"statusLine\": {\"type\": \"command\", \"command\": \"echo mine\"}}", ".claude/settings.json")
+        XCTAssertTrue(changes(Uninstaller.plan(context(.macOS))).isEmpty)
+        try write("not json at all", ".gemini/antigravity-cli/settings.json")
+        XCTAssertTrue(changes(Uninstaller.plan(context(.macOS))).isEmpty)
+    }
+
+    func testMissingBridgeScriptRemovesOnlyTheBrokenLine() throws {
+        try installBridge(provider: "claude", settings: ".claude/settings.json", original: "'x'")
+        try fm.removeItem(at: home.appendingPathComponent("Library/Application Support/QuotaPilot/bridges/claude-statusline.py"))
+        let outcomes = Uninstaller.run(Uninstaller.plan(context(.macOS)), context(.macOS))
+        let revert = try XCTUnwrap(outcomes.first { $0.step.kind == .revertStatusLine })
+        XCTAssertEqual(revert.status, .done)
+        XCTAssertTrue(revert.detail.contains("could not be recovered"))
+        XCTAssertNil(try json(".claude/settings.json")["statusLine"])
+        XCTAssertEqual(try json(".claude/settings.json")["theme"] as? String, "dark")
+    }
+
+    func testFailedRevertKeepsTheBridgeScriptsThatTheLineStillRuns() throws {
+        try installBridge(provider: "claude", settings: ".claude/settings.json", original: "'echo keep'")
+        try write("keep me", "Library/Application Support/QuotaPilot/history.json")
+        // The backup cannot be written next to the settings file: the revert must stop before changing anything.
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: home.appendingPathComponent(".claude").path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.appendingPathComponent(".claude").path) }
+        if getuid() == 0 { throw XCTSkip("root can write anywhere") }
+        let outcomes = Uninstaller.run(Uninstaller.plan(context(.macOS)), context(.macOS))
+        XCTAssertEqual(outcomes.first { $0.step.kind == .revertStatusLine }?.status, .failed)
+        XCTAssertTrue(exists("Library/Application Support/QuotaPilot/bridges/claude-statusline.py"))
+        XCTAssertFalse(exists("Library/Application Support/QuotaPilot/history.json"), "data is still removed")
+        let status = try json(".claude/settings.json")["statusLine"] as? [String: Any]
+        XCTAssertTrue((status?["command"] as? String)?.contains("claude-statusline.py") == true)
+    }
+
+    func testSkillsAreRemovedOnlyWhenQuotaPilotMadeThem() throws {
+        let marker = Uninstaller.skillMarker
+        try write("---\nname: codex-review\n---\n\(marker)\nbody", ".claude/skills/codex-review/SKILL.md")
+        try write("---\nname: orchestrate-codex\n---\n\(marker)\n", ".claude/skills/orchestrate-codex/SKILL.md")
+        try write("my notes", ".claude/skills/orchestrate-codex/notes.txt")
+        try write("---\nname: mine\n---\nno marker", ".codex/skills/claude-review/SKILL.md")
+        try write("---\n---\n\(marker)", ".codex/skills/orchestrate-claude/SKILL.md")
+        try write("---\n---\n\(marker)", ".claude/skills/codex-delegate/SKILL.md")
+        try write("keep", ".claude/skills/other/SKILL.md")
+        let steps = Uninstaller.plan(context(.linux))
+        XCTAssertEqual(steps.filter { $0.kind == .removeSkill }.count, 4)
+        let outcomes = Uninstaller.run(steps, context(.linux))
+        XCTAssertTrue(outcomes.allSatisfy { $0.status != .failed })
+        XCTAssertFalse(exists(".claude/skills/codex-review"))
+        XCTAssertFalse(exists(".claude/skills/codex-delegate"))
+        XCTAssertFalse(exists(".codex/skills/orchestrate-claude"))
+        XCTAssertTrue(exists(".claude/skills/orchestrate-codex/notes.txt"), "files the user added stay")
+        XCTAssertFalse(exists(".claude/skills/orchestrate-codex/SKILL.md"))
+        XCTAssertTrue(exists(".codex/skills/claude-review/SKILL.md"), "a skill without the marker is not ours")
+        XCTAssertTrue(exists(".claude/skills/other/SKILL.md"))
+    }
+
+    func testCodexMCPEntryIsRemovedWithItsSubTablesAndBackedUp() throws {
+        let toml = """
+        model = "gpt-6"
+
+        [mcp_servers.other]
+        command = "other"
+
+        [mcp_servers.claude-tools]
+        command = "/home/me/.local/bin/claude"
+        args = ["mcp", "serve"]
+
+        [mcp_servers.claude-tools.env]
+        A = "1"
+
+        [profiles.fast]
+        model = "x"
+
+        """
+        try write(toml, ".codex/config.toml")
+        let steps = Uninstaller.plan(context(.macOS))
+        XCTAssertEqual(steps.filter { $0.kind == .removeCodexMCP }.count, 1)
+        _ = Uninstaller.run(steps, context(.macOS))
+        let after = try String(contentsOf: home.appendingPathComponent(".codex/config.toml"), encoding: .utf8)
+        XCTAssertFalse(after.contains("claude-tools"))
+        XCTAssertTrue(after.contains("[mcp_servers.other]") && after.contains("[profiles.fast]") && after.contains("model = \"gpt-6\""))
+        XCTAssertEqual(backups(of: ".codex/config.toml").count, 1)
+    }
+
+    func testCodexMCPNamesakeThatIsNotOursStays() throws {
+        try write("[mcp_servers.claude-tools]\ncommand = \"my-own\"\nargs = [\"run\"]\n", ".codex/config.toml")
+        XCTAssertTrue(changes(Uninstaller.plan(context(.macOS))).isEmpty)
+    }
+
+    func testCodexHomeEnvironmentVariableIsHonoured() throws {
+        let custom = home.appendingPathComponent("elsewhere").path
+        try write("[mcp_servers.claude-tools]\nargs = [\"mcp\", \"serve\"]\n", "elsewhere/config.toml")
+        let steps = Uninstaller.plan(context(.linux, env: ["CODEX_HOME": custom]))
+        XCTAssertEqual(steps.filter { $0.kind == .removeCodexMCP }.count, 1)
+    }
+
+    // MARK: Per platform
+
+    func testLinuxRemovesStateTrayFolderAndAutostart() throws {
+        try write("{}", ".local/state/quotapilot/cli-config.json")
+        try write("{}", ".local/share/QuotaPilot/tray-settings.json")
+        try write("[Desktop Entry]\nName=QuotaPilot\nExec=\"/opt/qp/QuotaPilot\"\n", ".config/autostart/quotapilot-tray.desktop")
+        try write("[Desktop Entry]\nName=Other\n", ".config/autostart/other.desktop")
+        let steps = Uninstaller.plan(context(.linux))
+        XCTAssertEqual(Set(steps.compactMap { $0.path }.map { URL(fileURLWithPath: $0).lastPathComponent }),
+                       ["quotapilot", "QuotaPilot", "quotapilot-tray.desktop"])
+        XCTAssertTrue(Uninstaller.run(steps, context(.linux)).allSatisfy { $0.status != .failed })
+        XCTAssertFalse(exists(".local/state/quotapilot"))
+        XCTAssertFalse(exists(".local/share/QuotaPilot"))
+        XCTAssertFalse(exists(".config/autostart/quotapilot-tray.desktop"))
+        XCTAssertTrue(exists(".config/autostart/other.desktop"))
+        XCTAssertTrue(changes(Uninstaller.plan(context(.linux))).isEmpty)
+    }
+
+    func testLinuxHonoursXDGFolders() throws {
+        let env = ["XDG_STATE_HOME": home.path + "/xs", "XDG_DATA_HOME": home.path + "/xd", "XDG_CONFIG_HOME": home.path + "/xc"]
+        try write("{}", "xs/quotapilot/a.json")
+        try write("{}", "xd/QuotaPilot/b.json")
+        try write("[Desktop Entry]\nName=QuotaPilot\n", "xc/autostart/quotapilot-tray.desktop")
+        _ = Uninstaller.run(Uninstaller.plan(context(.linux, env: env)), context(.linux, env: env))
+        XCTAssertFalse(exists("xs/quotapilot")); XCTAssertFalse(exists("xd/QuotaPilot")); XCTAssertFalse(exists("xc/autostart/quotapilot-tray.desktop"))
+    }
+
+    func testWindowsRemovesRunValueAndLocalAppDataFolder() throws {
+        let system = FakeUninstallSystem()
+        system.runValue = "\"C:\\Users\\me\\AppData\\Local\\Programs\\QuotaPilot\\QuotaPilot.exe\""
+        system.installerEntry = true
+        let env = ["LOCALAPPDATA": home.path + "/AppData/Local"]
+        try write("{}", "AppData/Local/QuotaPilot/cli-config.json")
+        try write("{}", "AppData/Local/QuotaPilot/tray-settings.json")
+        try write("keep", "AppData/Local/Programs/QuotaPilot/QuotaPilot.exe")
+        let c = context(.windows, env: env, system: system)
+        let steps = Uninstaller.plan(c)
+        XCTAssertTrue(steps.contains { $0.kind == .removeRunValue })
+        XCTAssertTrue(steps.contains { $0.kind == .note && $0.title.contains("Settings > Apps") })
+        XCTAssertEqual(steps.filter { $0.kind == .removePath }.count, 1, "the tray folder is the state folder on Windows")
+        XCTAssertTrue(Uninstaller.run(steps, c).allSatisfy { $0.status != .failed })
+        XCTAssertEqual(system.calls, ["run:QuotaPilot"])
+        XCTAssertFalse(exists("AppData/Local/QuotaPilot"))
+        XCTAssertTrue(exists("AppData/Local/Programs/QuotaPilot/QuotaPilot.exe"), "program files belong to the installer")
+    }
+
+    func testMacOSRemovesPreferencesKeychainLaunchAgentsAndLinks() throws {
+        let system = FakeUninstallSystem()
+        system.defaults = [Uninstaller.appDomain, Uninstaller.legacyDomain]
+        system.keychain = [Uninstaller.appDomain]
+        system.loginItem = true
+        try write("{}", "Library/Application Support/QuotaPilot/history.json")
+        try write("{}", "Library/Application Support/CodexUsageWidget/old.json")
+        try write("x", "Library/Caches/QuotaPilot/Cache.db")
+        try write("x", "Library/Preferences/io.github.dwagwd.quotapilot.plist")
+        try write("x", "Library/LaunchAgents/io.github.dwagwd.quotapilot.helper.plist")
+        try write("x", "Library/LaunchAgents/com.other.plist")
+        try write("app", "Real/QuotaPilot.app/Contents/Info.plist")
+        try fm.createDirectory(at: home.appendingPathComponent("Applications"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: home.appendingPathComponent("Applications/QuotaPilot.app"), withDestinationURL: home.appendingPathComponent("Real/QuotaPilot.app"))
+        try fm.createDirectory(at: home.appendingPathComponent(".local/bin"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: home.appendingPathComponent(".local/bin/quotapilot"), withDestinationURL: home.appendingPathComponent("Real/QuotaPilot.app/Contents/Helpers/quotapilot"))
+        try fm.createSymbolicLink(at: home.appendingPathComponent(".local/bin/other"), withDestinationURL: home.appendingPathComponent("Real/elsewhere"))
+        let c = context(.macOS, system: system)
+        let outcomes = Uninstaller.run(Uninstaller.plan(c), c)
+        XCTAssertTrue(outcomes.allSatisfy { $0.status != .failed }, "\(outcomes.filter { $0.status == .failed })")
+        XCTAssertFalse(exists(".local/bin/quotapilot"))
+        XCTAssertTrue(exists(".local/bin/other"))
+        XCTAssertEqual(Set(system.calls), ["defaults:io.github.dwagwd.quotapilot", "defaults:local.codex.usage-widget",
+                                           "keychain:io.github.dwagwd.quotapilot", "loginitem", "unload:io.github.dwagwd.quotapilot.helper.plist"])
+        for gone in ["Library/Application Support/QuotaPilot", "Library/Application Support/CodexUsageWidget", "Library/Caches/QuotaPilot",
+                     "Library/Preferences/io.github.dwagwd.quotapilot.plist", "Library/LaunchAgents/io.github.dwagwd.quotapilot.helper.plist",
+                     "Applications/QuotaPilot.app"] {
+            XCTAssertFalse(exists(gone), gone)
+        }
+        XCTAssertTrue(exists("Library/LaunchAgents/com.other.plist"))
+        XCTAssertTrue(exists("Real/QuotaPilot.app/Contents/Info.plist"), "the link goes, never the app it points to")
+    }
+
+    func testKeepDataKeepsSettingsButStillRevertsAndRemovesAutostart() throws {
+        let system = FakeUninstallSystem()
+        system.defaults = [Uninstaller.appDomain]; system.keychain = [Uninstaller.appDomain]
+        try installBridge(provider: "claude", settings: ".claude/settings.json", original: "None")
+        try write("{}", "Library/Application Support/QuotaPilot/history.json")
+        try write("x", "Library/LaunchAgents/io.github.dwagwd.quotapilot.plist")
+        let c = context(.macOS, keepData: true, system: system)
+        let steps = Uninstaller.plan(c)
+        XCTAssertFalse(steps.contains { $0.category == .data })
+        _ = Uninstaller.run(steps, c)
+        XCTAssertTrue(exists("Library/Application Support/QuotaPilot/history.json"))
+        XCTAssertTrue(system.defaults.contains(Uninstaller.appDomain))
+        XCTAssertNil(try json(".claude/settings.json")["statusLine"])
+        XCTAssertFalse(exists("Library/LaunchAgents/io.github.dwagwd.quotapilot.plist"))
+        XCTAssertFalse(exists("Library/Application Support/QuotaPilot/bridges"))
+    }
+
+    func testPlanNeverChangesAnything() throws {
+        try installBridge(provider: "claude", settings: ".claude/settings.json", original: "'x'")
+        try write("{}", "Library/Application Support/QuotaPilot/history.json")
+        let a = Uninstaller.plan(context(.macOS)), b = Uninstaller.plan(context(.macOS))
+        XCTAssertEqual(a, b)
+        XCTAssertTrue(exists("Library/Application Support/QuotaPilot/history.json"))
+        XCTAssertTrue(backups(of: ".claude/settings.json").isEmpty)
+    }
+}

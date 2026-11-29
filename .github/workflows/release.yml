@@ -41,7 +41,7 @@ jobs:
           (cd dist && shasum -a 256 "QuotaPilot-$VERSION-source.zip" > SHA256SUMS.txt)
           # The CHANGELOG section for this version, up to the next "## " heading.
           awk -v v="## $VERSION" '$0==v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > dist/notes.md
-          printf '\n\nInstall or update:\n\n```sh\nbrew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot\nbrew install dwagwd/quotapilot/quotapilot   # or: brew upgrade quotapilot\n```\n\nApple Silicon Macs on macOS 15 or later get a prebuilt package; other Macs build from source (about 2 minutes, needs the Xcode Command Line Tools).\n' >> dist/notes.md
+          printf '\n\nInstall or update (macOS):\n\n```sh\nbrew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot\nbrew install dwagwd/quotapilot/quotapilot   # or: brew upgrade quotapilot\n```\n\nApple Silicon Macs on macOS 15 or later get a prebuilt package; other Macs build from source (about 2 minutes, needs the Xcode Command Line Tools).\n\nWindows: run `QuotaPilot-Setup-x64.exe` (per user, no administrator rights; it shows up in Settings > Apps, where Uninstall removes it completely) or use the zip. Any system: `quotapilot uninstall` removes everything QuotaPilot created.\n' >> dist/notes.md
           printf '\n[Code signing policy](https://github.com/dwagwd/quotapilot/blob/main/docs/code-signing-policy.md)\n' >> dist/notes.md
       - name: Publish
         env:
@@ -255,7 +255,6 @@ jobs:
           $bundle = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
           New-Item -ItemType Directory -Path $bundle | Out-Null
           Copy-Item .build\release\quotapilot.exe, LICENSE -Destination $bundle
-          if ($hasTray) { Copy-Item "$trayOut\QuotaPilotTray.exe" -Destination $bundle }
           # Notices always come from the workflow's own commit (also when rebuilding an older tag), byte for byte.
           git fetch --no-tags --depth 1 origin $env:GITHUB_WORKFLOW_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the workflow commit for the Windows notices' }
@@ -296,7 +295,366 @@ jobs:
           }
 
           $stagedFiles = Get-ChildItem -LiteralPath $bundle -File
-          foreach ($binary in ($stagedFiles | Where-Object { $_.Extension -in '.exe', '.dll' -and $_.Name -ne 'QuotaPilotTray.exe' })) {
+          foreach ($binary in ($stagedFiles | Where-Object { $_.Extension -in '.exe', '.dll' })) {
+            foreach ($dll in (Get-ImportedDlls $binary.FullName)) {
+              if (!(Test-SystemDll $dll) -and !(Test-Path -LiteralPath (Join-Path $bundle $dll) -PathType Leaf)) {
+                throw "$($binary.Name) imports $dll, which is missing from the staging folder"
+              }
+            }
+          }
+
+          # Layout. With the tray app and a command-line tool that has `uninstall`: QuotaPilot.exe (the tray) and the notices at the top,
+          # quotapilot.exe and its DLLs in cli\ (QuotaPilot.exe and quotapilot.exe are one name on a case-insensitive file system).
+          # Older tags rebuilt by hand keep the flat layout and get no installer.
+          $hasUninstall = Select-String -LiteralPath Sources\QuotaPilotCLI\main.swift -Pattern 'case "uninstall"' -Quiet
+          $layoutNew = $hasTray -and $hasUninstall
+          if ($layoutNew) {
+            $layout = Join-Path $env:RUNNER_TEMP 'layout'
+            New-Item -ItemType Directory -Path (Join-Path $layout 'cli') -Force | Out-Null
+            foreach ($file in $stagedFiles) {
+              if ($file.Name -eq 'LICENSE' -or $file.Extension -eq '.txt') { Copy-Item -LiteralPath $file.FullName -Destination $layout }
+              else { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $layout 'cli') }
+            }
+            Copy-Item -LiteralPath "$trayOut\QuotaPilotTray.exe" -Destination (Join-Path $layout 'QuotaPilot.exe')
+            $sourceRoot = $layout
+          } else {
+            if ($hasTray) { Copy-Item -LiteralPath "$trayOut\QuotaPilotTray.exe" -Destination $bundle }
+            $sourceRoot = $bundle
+          }
+          function Get-RelativeFiles($root) {
+            $prefix = (Resolve-Path -LiteralPath $root).Path.TrimEnd('\')
+            Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $_.FullName.Substring($prefix.Length + 1) } | Sort-Object
+          }
+          # Archive the top-level items (files, and the cli folder with its contents) so Expand-Archive puts them directly in its destination.
+          Compress-Archive -LiteralPath (Get-ChildItem -LiteralPath $sourceRoot).FullName -DestinationPath $env:ASSET
+          $smokeRoot = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
+          New-Item -ItemType Directory -Path $smokeRoot | Out-Null
+          $originalPath = $env:PATH
+          Push-Location
+          try {
+            Expand-Archive -LiteralPath $env:ASSET -DestinationPath $smokeRoot
+            $difference = Compare-Object -ReferenceObject @(Get-RelativeFiles $sourceRoot) -DifferenceObject @(Get-RelativeFiles $smokeRoot)
+            if ($difference) { throw "Windows ZIP does not match the staged layout: $($difference | Out-String)" }
+            if ($layoutNew) {
+              $topExecutables = @(Get-ChildItem -LiteralPath $smokeRoot -File | Where-Object { $_.Extension -in '.exe', '.dll' })
+              if ($topExecutables.Count -ne 1 -or $topExecutables[0].Name -cne 'QuotaPilot.exe') {
+                throw "The top level of the Windows ZIP must hold only QuotaPilot.exe, found: $($topExecutables.Name -join ', ')"
+              }
+              $cliExtracted = Join-Path $smokeRoot 'cli\quotapilot.exe'
+            } else {
+              $cliExtracted = Join-Path $smokeRoot 'quotapilot.exe'
+            }
+            if (!(Test-Path -LiteralPath $cliExtracted -PathType Leaf)) { throw "Windows ZIP is missing $cliExtracted" }
+            if ($hasTray) {
+              $trayName = if ($layoutNew) { 'QuotaPilot.exe' } else { 'QuotaPilotTray.exe' }
+              $trayExtracted = Join-Path $smokeRoot $trayName
+              if (!(Test-Path -LiteralPath $trayExtracted -PathType Leaf)) { throw "Windows ZIP is missing $trayName (tray app)" }
+              if ((Get-FileHash -LiteralPath $cliExtracted -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $trayExtracted -Algorithm SHA256).Hash) {
+                throw "quotapilot.exe and $trayName in the ZIP are identical"
+              }
+            }
+            Set-Location -LiteralPath (Split-Path -Parent $cliExtracted)
+            $env:PATH = 'C:\Windows\System32;C:\Windows'
+            $env:QP_SMOKE_CLI = $cliExtracted
+            $env:QP_SMOKE_UNINSTALL = if ($hasUninstall) { '1' } else { '' }
+            & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -Command {
+              $ErrorActionPreference = 'Stop'
+              $cli = $env:QP_SMOKE_CLI
+              $arguments = @(@('version'), @('--help'))
+              if ($env:QP_SMOKE_UNINSTALL) {
+                # Isolated: another home folder and no registry access, so this only lists what would be removed.
+                $env:QUOTAPILOT_HOME = Join-Path $PWD 'smoke-home'
+                $env:LOCALAPPDATA = Join-Path $PWD 'smoke-home\AppData\Local'
+                $arguments += , @('uninstall', '--dry-run')
+              }
+              foreach ($argument in $arguments) {
+                $stdout = Join-Path $PWD 'smoke-stdout.log'
+                $stderr = Join-Path $PWD 'smoke-stderr.log'
+                $process = Start-Process -FilePath $cli -ArgumentList $argument `
+                  -WorkingDirectory $PWD -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+                try {
+                  if (!$process.WaitForExit(60000)) {
+                    $process.Kill($true)
+                    throw "quotapilot.exe $argument timed out after 60 seconds"
+                  }
+                  $process.WaitForExit()
+                  $code = $process.ExitCode
+                } finally {
+                  $process.Dispose()
+                }
+                $output = Get-Content -LiteralPath $stdout, $stderr -Raw
+                $output | Write-Host
+                $missingDll = '\.dll\b[^\r\n]*(?:not (?:be )?found|missing)|(?:missing|cannot find|could not find|unable to load|failed to load)[^\r\n]*\.dll\b'
+                if ($code -ne 0 -or ($output -join [Environment]::NewLine) -match $missingDll) {
+                  throw "quotapilot.exe $argument failed the isolated smoke test (exit $code)"
+                }
+              }
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Windows smoke test failed ($LASTEXITCODE)" }
+          } finally {
+            $env:PATH = $originalPath
+            Pop-Location
+            Remove-Item -LiteralPath $smokeRoot -Recurse -Force
+          }
+
+          $h = (Get-FileHash $env:ASSET -Algorithm SHA256).Hash.ToLower()
+          "$h  $env:ASSET" | Out-File -Encoding ascii "$env:ASSET.sha256"
+
+          # Per-user installer (no administrator rights; Settings > Apps lists it and its uninstaller removes everything).
+          # Inno Setup is preinstalled on GitHub's Windows runners; chocolatey is the fallback. The script comes from the workflow's own commit.
+          if ($layoutNew) {
+            $iss = Join-Path $notices 'packaging\windows\quotapilot.iss'
+            if (!(Test-Path -LiteralPath $iss -PathType Leaf)) { throw 'packaging/windows/quotapilot.iss is missing from the workflow commit' }
+            function Find-Iscc {
+              $found = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+              if ($found) { return $found }
+              @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+                Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            }
+            $iscc = Find-Iscc
+            if (!$iscc) {
+              choco install innosetup -y --no-progress
+              if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed ($LASTEXITCODE)" }
+              $iscc = Find-Iscc
+            }
+            if (!$iscc) { throw 'Inno Setup (ISCC.exe) was not found' }
+            $setup = 'QuotaPilot-Setup-x64.exe'
+            & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$layout" "/DOutputDir=$($PWD.Path)" $iss
+            if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+            if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "ISCC did not produce $setup" }
+            $setupInfo = (Get-Item -LiteralPath $setup).VersionInfo
+            Write-Host "Built $setup ($((Get-Item -LiteralPath $setup).Length) bytes, version $($setupInfo.FileVersion))"
+            $sh = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+            "$sh  $setup" | Out-File -Encoding ascii "$setup.sha256"
+          }
+      - name: Upload to the release
+        run: |
+          gh release upload "$TAG" "$RUNNER_TEMP"/bottle/* --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Bottle uploaded. Next: scripts/add-bottle.sh $TAG, then commit the formula." >> "$GITHUB_STEP_SUMMARY"
+  cli:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-latest, container: "swift:6.2", ext: tar.gz }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, container: "swift:6.2", ext: tar.gz }
+          - { name: windows-x64, os: windows-latest, ext: zip }
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container || null }}
+    continue-on-error: ${{ matrix.optional == true }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ASSET: quotapilot-${{ matrix.name }}.${{ matrix.ext }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Install Swift (Windows)
+        if: runner.os == 'Windows'
+        uses: compnerd/gha-setup-swift@581df1ffa3f3e786ddc73ff37364ee231f9644c5 # v0.3.0
+        with:
+          branch: swift-6.2-release
+          tag: 6.2-RELEASE
+      - name: Build and package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update -qq && apt-get install -y -qq gh >/dev/null
+          swift build -c release --product quotapilot --static-swift-stdlib -Xswiftc -gnone -Xlinker -s
+          cp .build/release/quotapilot quotapilot
+          tar -czf "$ASSET" quotapilot LICENSE
+          sha256sum "$ASSET" > "$ASSET.sha256"
+          ./quotapilot version
+      - name: Build and package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $swiftExe = (Get-Command swift.exe -CommandType Application).Source
+          $swiftBin = Split-Path $swiftExe
+          # Swift installs Toolchains\<version>+<variant> beside Runtimes\<version>.
+          # Keep this version check aligned with the installer and packaging/windows licenses.
+          $toolchain = [regex]::Match($swiftBin, '^(?<root>.+)\\Toolchains\\(?<version>6\.2(?:\.0)?)(?:\+[^\\]+)?\\usr\\bin$', 'IgnoreCase')
+          if (!$toolchain.Success) {
+            throw "Expected the Swift 6.2 release toolchain, got $swiftExe"
+          }
+          $runtimeBin = Join-Path $toolchain.Groups['root'].Value "Runtimes\$($toolchain.Groups['version'].Value)\usr\bin"
+          if (!(Test-Path -LiteralPath (Join-Path $runtimeBin 'swiftCore.dll') -PathType Leaf)) {
+            throw "Could not find the matching Swift runtime in $runtimeBin"
+          }
+          $runtimeDirs = @($runtimeBin, $swiftBin)
+          $env:PATH = "$runtimeBin;$swiftBin;$env:PATH"
+
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw "Expected a major.minor.patch VERSION, got '$version'"
+          }
+          # Windows stores the fixed version as four 16-bit numbers.
+          $versionParts = [uint16[]] ($version -split '\.')
+          $versionParts += 0
+          $fixedVersion = $versionParts -join ','
+          $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $rcExe = Get-ChildItem -LiteralPath $sdkBin -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object -Property { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64\rc.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+            Select-Object -First 1
+          if (!$rcExe) { throw "Could not find x64 rc.exe in $sdkBin" }
+          $versionRc = Join-Path $env:RUNNER_TEMP 'quotapilot-version.rc'
+          $versionRes = Join-Path $env:RUNNER_TEMP 'quotapilot-version.res'
+          @"
+          LANGUAGE 0x09, 0x01
+          1 VERSIONINFO
+          FILEVERSION $fixedVersion
+          PRODUCTVERSION $fixedVersion
+          FILEOS 0x00040004
+          FILETYPE 0x00000001
+          BEGIN
+            BLOCK "StringFileInfo"
+            BEGIN
+              BLOCK "040904B0"
+              BEGIN
+                VALUE "CompanyName", "QuotaPilot project\0"
+                VALUE "FileDescription", "QuotaPilot command-line tool\0"
+                VALUE "FileVersion", "$version\0"
+                VALUE "InternalName", "quotapilot\0"
+                VALUE "OriginalFilename", "quotapilot.exe\0"
+                VALUE "ProductName", "QuotaPilot\0"
+                VALUE "ProductVersion", "$version\0"
+              END
+            END
+            BLOCK "VarFileInfo"
+            BEGIN
+              VALUE "Translation", 0x0409, 1200
+            END
+          END
+          "@ | Set-Content -LiteralPath $versionRc -Encoding ascii
+          & $rcExe /nologo /fo $versionRes $versionRc
+          if ($LASTEXITCODE -ne 0) { throw "rc.exe failed ($LASTEXITCODE)" }
+
+          & $swiftExe build -c release --product quotapilot --static-swift-stdlib -Xswiftc -gnone -Xlinker $versionRes
+          if ($LASTEXITCODE -ne 0) { throw "Swift build failed ($LASTEXITCODE)" }
+          $versionInfo = (Get-Item -LiteralPath .build\release\quotapilot.exe).VersionInfo
+          if ($versionInfo.ProductName -cne 'QuotaPilot' -or $versionInfo.ProductVersion -cne $version) {
+            throw "Expected quotapilot.exe version info 'QuotaPilot $version', got '$($versionInfo.ProductName) $($versionInfo.ProductVersion)'"
+          }
+          $expectedVersion = $versionParts -join '.'
+          $fileVersion = @($versionInfo.FileMajorPart, $versionInfo.FileMinorPart,
+            $versionInfo.FileBuildPart, $versionInfo.FilePrivatePart) -join '.'
+          $productVersion = @($versionInfo.ProductMajorPart, $versionInfo.ProductMinorPart,
+            $versionInfo.ProductBuildPart, $versionInfo.ProductPrivatePart) -join '.'
+          if ($fileVersion -ne $expectedVersion -or $productVersion -ne $expectedVersion) {
+            throw "Expected quotapilot.exe fixed file and product versions $expectedVersion, got file $fileVersion and product $productVersion"
+          }
+
+          # Tray app (desktop/QuotaPilotTray): one self-contained single-file QuotaPilotTray.exe with its own version resource.
+          # It runs quotapilot.exe from the same folder and has no network code of its own.
+          # Tags from before the tray app existed (workflow_dispatch rebuilds) have no desktop/ folder and ship the CLI only.
+          $hasTray = Test-Path -LiteralPath desktop\QuotaPilotTray\QuotaPilotTray.csproj
+          $trayOut = Join-Path $env:RUNNER_TEMP 'tray'
+          if ($hasTray) {
+            & dotnet publish desktop/QuotaPilotTray -c Release -r win-x64 --self-contained `
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$version -o $trayOut
+            if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
+            $trayInfo = (Get-Item -LiteralPath "$trayOut\QuotaPilotTray.exe").VersionInfo
+            if ($trayInfo.ProductName -cne 'QuotaPilot' -or $trayInfo.ProductVersion -cne $version) {
+              throw "Expected QuotaPilotTray.exe version info 'QuotaPilot $version', got '$($trayInfo.ProductName) $($trayInfo.ProductVersion)'"
+            }
+          }
+
+          $dumpbin = (Get-Command dumpbin.exe -ErrorAction SilentlyContinue).Source
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $crtDirs = @()
+          if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+            $vsArgs = @('-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64')
+            $vsInstall = & $vswhere @vsArgs -property installationPath
+            if ($LASTEXITCODE -ne 0) { throw "vswhere failed ($LASTEXITCODE)" }
+            if ($vsInstall) {
+              $crtDirs += @(Get-Item -Path "$vsInstall\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+                Where-Object { $_.PSIsContainer -and $_.Parent.Parent.Name -match '^\d+(?:\.\d+){1,3}$' } |
+                Sort-Object -Property { [version]$_.Parent.Parent.Name } -Descending |
+                Select-Object -ExpandProperty FullName)
+            }
+            if (!$dumpbin) {
+              $dumpbin = & $vswhere @vsArgs -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' |
+                Select-Object -First 1
+            }
+          }
+          if ($dumpbin) {
+            $reader = $dumpbin
+            $readerOption = '/dependents'
+            $dllPattern = '^\s+([^\s\\/]+\.dll)\s*$'
+          } else {
+            $reader = Join-Path $swiftBin 'llvm-readobj.exe'
+            if (!(Test-Path -LiteralPath $reader)) { throw 'Could not find dumpbin or Swift llvm-readobj' }
+            $readerOption = '--coff-imports'
+            $dllPattern = '^\s*Name:\s+([^\s\\/]+\.dll)\s*$'
+          }
+
+          function Get-ImportedDlls($binary) {
+            $imports = & $reader $readerOption $binary
+            if ($LASTEXITCODE -ne 0) { throw "Could not inspect $binary ($LASTEXITCODE)" }
+            foreach ($line in $imports) {
+              if ($line -match $dllPattern) { $Matches[1] }
+            }
+          }
+
+          $vcRuntimePattern = '^(?:vcruntime|msvcp|concrt|vccorlib|vcomp|vcamp)140.*\.dll$'
+          $redistributableCrtPattern = '^(?:(?:vcruntime|msvcp)140.*|concrt140)\.dll$'
+          $systemDir = Join-Path $env:SystemRoot 'System32'
+          function Test-SystemDll($dll) {
+            if ($dll -match '^(api|ext)-ms-win-' -or $dll -eq 'ucrtbase.dll') { return $true }
+            if ($dll -match $vcRuntimePattern) { return $false }
+            $systemDll = Get-Item -LiteralPath (Join-Path $systemDir $dll) -ErrorAction SilentlyContinue
+            # System32 on the runner also contains redistributable and third-party DLLs.
+            return ($null -ne $systemDll -and $systemDll.VersionInfo.ProductName -match '^Microsoft.*Windows.*Operating System$')
+          }
+
+          $bundle = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
+          New-Item -ItemType Directory -Path $bundle | Out-Null
+          Copy-Item .build\release\quotapilot.exe, LICENSE -Destination $bundle
+          # Notices always come from the workflow's own commit (also when rebuilding an older tag), byte for byte.
+          git fetch --no-tags --depth 1 origin $env:GITHUB_WORKFLOW_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the workflow commit for the Windows notices' }
+          $notices = Join-Path $env:RUNNER_TEMP 'notices'
+          New-Item -ItemType Directory -Path $notices -Force | Out-Null
+          git archive --format=tar -o "$notices\notices.tar" $env:GITHUB_WORKFLOW_SHA packaging/windows
+          if ($LASTEXITCODE -ne 0) { throw 'Could not export packaging/windows from the workflow commit' }
+          tar -xf "$notices\notices.tar" -C $notices
+          if ($LASTEXITCODE -ne 0) { throw 'Could not extract the Windows notices' }
+          Copy-Item "$notices\packaging\windows\*.txt" -Destination $bundle
+          $pending = [System.Collections.Generic.Queue[string]]::new()
+          $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          $exeImports = @(Get-ImportedDlls "$bundle\quotapilot.exe")
+          if (!$exeImports.Count) { throw 'No DLL imports found in quotapilot.exe' }
+          foreach ($dll in $exeImports) { $pending.Enqueue($dll) }
+          # Include ICU data even when Foundation's ICU loads it outside the import table.
+          Get-ChildItem -LiteralPath $runtimeDirs -Filter '*.dll' -File |
+            Where-Object { $_.Name -match '^(?:_FoundationICU|icu(?:uc|in|dt)[\w-]*)\.dll$' } |
+            ForEach-Object { $pending.Enqueue($_.Name) }
+
+          while ($pending.Count -gt 0) {
+            $dll = $pending.Dequeue()
+            if (!$seen.Add($dll) -or (Test-SystemDll $dll)) { continue }
+
+            $isVcRuntime = $dll -match $vcRuntimePattern
+            if ($isVcRuntime -and $dll -notmatch $redistributableCrtPattern) {
+              throw "Unsupported Visual C++ runtime dependency $dll"
+            }
+            $sourceDirs = if ($isVcRuntime) { $crtDirs } else { $runtimeDirs }
+            $source = $sourceDirs | ForEach-Object { Join-Path $_ $dll } |
+              Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            if (!$source -and $isVcRuntime) {
+              throw "Could not find imported CRT DLL $dll in the Visual Studio x64 redistributable directories"
+            }
+            if (!$source) { throw "Could not resolve dependency $dll" }
+            Copy-Item -LiteralPath $source -Destination $bundle
+            foreach ($dependency in (Get-ImportedDlls (Join-Path $bundle $dll))) { $pending.Enqueue($dependency) }
+          }
+
+          $stagedFiles = Get-ChildItem -LiteralPath $bundle -File
+          foreach ($binary in ($stagedFiles | Where-Object { $_.Extension -in '.exe', '.dll' })) {
             foreach ($dll in (Get-ImportedDlls $binary.FullName)) {
               if (!(Test-SystemDll $dll) -and !(Test-Path -LiteralPath (Join-Path $bundle $dll) -PathType Leaf)) {
                 throw "$($binary.Name) imports $dll, which is missing from the staging folder"
@@ -365,4 +723,15 @@ jobs:
           "$h  $env:ASSET" | Out-File -Encoding ascii "$env:ASSET.sha256"
       - name: Upload to the release
         shell: bash
-        run: gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+        run: |
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          # The Windows installer, when this build made one: asset, its .sha256, and a line in SHA256SUMS.txt next to the source archive's.
+          if [ -f QuotaPilot-Setup-x64.exe ]; then
+            gh release upload "$TAG" QuotaPilot-Setup-x64.exe QuotaPilot-Setup-x64.exe.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            mkdir -p sums
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir sums --clobber
+            grep -v ' QuotaPilot-Setup-x64.exe$' sums/SHA256SUMS.txt > sums/next.txt || true
+            tr -d '\r' < QuotaPilot-Setup-x64.exe.sha256 >> sums/next.txt
+            mv sums/next.txt sums/SHA256SUMS.txt
+            gh release upload "$TAG" sums/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          fi

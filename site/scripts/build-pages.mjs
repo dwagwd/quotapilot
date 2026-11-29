@@ -231,8 +231,8 @@ ${rs.map((r) => `<tr><td class="num">${esc(r.timeKnown === false ? r.at.slice(0,
 // Traditional Chinese home page at /zh/: the English home page with its metadata, canonical and asset paths rewritten,
 // so each language has its own shareable address (app.js starts in Chinese when the path begins with /zh/).
 {
-  const ZH_TITLE = "AI Quota Watch：ChatGPT、Claude、Gemini、Grok 用量上限";
-  const ZH_DESC = "人工核對的 ChatGPT、Claude、Gemini、Grok 用量上限、方案變動、重置紀錄與社群實測速度。每個數字都附來源。免費、開源、無廣告。";
+  const ZH_TITLE = "QuotaPilot：免費開源的 AI 額度監控，支援 macOS、Windows、Linux";
+  const ZH_DESC = "QuotaPilot 免費、開源，支援 macOS、Windows、Linux：Codex 與 Claude Code 額度、重置倒數，以及接下來該用哪個 agent。另有人工核對的 ChatGPT、Claude、Gemini、Grok 用量上限，每個數字都附來源。";
   const ZH_OG_TITLE = "你每個月到底能用多少 AI？方案上限、重置與實測速度";
   const src = readFileSync(join(root, "index.html"), "utf8");
   const swap = (h, re, to) => { if (!re.test(h)) throw new Error("zh home: pattern not found " + re); return h.replace(re, to); };

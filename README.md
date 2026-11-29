@@ -1,8 +1,8 @@
 # QuotaPilot
 
-[![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-lightgrey) ![CLI: macOS · Linux · Windows](https://img.shields.io/badge/CLI-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-lightgrey)
+[![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)
 
-**Quota for Codex and Claude Code, with a recommendation for which one to use next.** A small native macOS card and menu bar item, plus a `quotapilot` command for macOS, Linux and Windows.
+**Free, open-source quota monitor for Codex and Claude Code on macOS, Windows and Linux, with a recommendation for which one to use next.** A native macOS card and menu bar item, a Windows tray app, and a `quotapilot` command for macOS, Linux and Windows.
 
 - When one agent is running low, the alert says which to switch to and how much it has left; after a reset it can resume an interrupted Codex session (opt-in).
 - Compare your output speed and plan size with the community median. Sharing is optional and anonymous, and you see what would be sent first.

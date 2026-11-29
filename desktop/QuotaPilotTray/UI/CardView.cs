@@ -7,9 +7,10 @@ using QuotaPilotTray.Core;
 namespace QuotaPilotTray.UI;
 
 /// <summary>
-/// The card's content, drawn from a <see cref="CardModel"/> in the same layout as the macOS card (Bars style):
-/// a small title line with refresh and hide buttons, then one block per agent with a bold name and one row per
-/// quota window: short tag ("5h", "wk"), a thin bar, and "7% ↻4h42m". Colors come from <see cref="Theme"/>.
+/// The card's content, drawn from a <see cref="CardModel"/> in the three macOS styles: Bars (one bar per limit), Compact
+/// (one line per agent) and Detailed (one large window, optional extra lines). A small title line has refresh and
+/// collapse buttons; collapsed, only the title row with the first window's percentage stays. Colors come from
+/// <see cref="Theme"/> unless the model's options ask for custom ones.
 /// </summary>
 public sealed class CardView : UserControl
 {
@@ -19,13 +20,29 @@ public sealed class CardView : UserControl
     static readonly FontFeatureCollection Tabular = new() { FontFeature.Parse("tnum") };
     readonly Loc loc;
     public event Action? RefreshRequested;
-    public event Action? HideRequested;
+    public event Action? CollapseRequested;
+    readonly CardOptions options;
 
     public CardView(CardModel model, Loc loc)
     {
         this.loc = loc;
-        Width = CardWidth;
+        options = model.Options;
+        Width = options.Width;
+        if (options.CustomColors) ApplyCustomColors();
         Content = Build(model);
+    }
+
+    /// <summary>Custom text and background colors from Settings replace the theme's card colors (muted text, bar fill and track are derived from the text color).</summary>
+    void ApplyCustomColors()
+    {
+        CardOptions.TryParseColor(options.TextColor, out var t);
+        CardOptions.TryParseColor(options.BackgroundColor, out var b);
+        var text = Color.FromRgb(t.R, t.G, t.B);
+        Resources["QpText"] = new SolidColorBrush(text);
+        Resources["QpMuted"] = new SolidColorBrush(text, 0.65);
+        Resources["QpFill"] = new SolidColorBrush(text, 0.75);
+        Resources["QpTrack"] = new SolidColorBrush(text, 0.25);
+        Resources["QpBg"] = new SolidColorBrush(Color.FromRgb(b.R, b.G, b.B));
     }
 
     void Themed(AvaloniaObject target, AvaloniaProperty property, string key)
@@ -67,28 +84,41 @@ public sealed class CardView : UserControl
     {
         var stack = new StackPanel { Spacing = 2 };
 
+        if (options.Collapsed)
+        {
+            // macOS collapsed card: just the title row (first window and its percentage) and the expand button.
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            var p = m.Primary;
+            var label = p is null ? m.Title : p.Agent + " " + p.Percent;
+            var t = Text(label, p is null ? "QpText" : TextKey(p.Severity), 14, FontWeight.SemiBold, wrap: false);
+            ToolTip.SetTip(t, p is null ? m.StatusLine : p.Title + " · " + p.ResetLine);
+            row.Children.Add(t);
+            var expand = IconButton("⌄", loc["card.expand"], () => CollapseRequested?.Invoke());
+            Grid.SetColumn(expand, 1);
+            row.Children.Add(expand);
+            stack.Children.Add(row);
+            var small = new Border { Padding = new Thickness(14, 6, 8, 6), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = stack };
+            Themed(small, Border.BackgroundProperty, "QpBg");
+            Themed(small, Border.BorderBrushProperty, "QpBorder");
+            return small;
+        }
+
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 0, 0, 6) };
-        var title = Text(m.HeaderLine ?? m.Title, "QpText", 14, FontWeight.SemiBold, wrap: false);
+        var detailed = options.Style == "detailed" && m.Primary is not null;
+        var title = Text(detailed ? m.Primary!.Title : (m.HeaderLine ?? m.Title), "QpText", 14, FontWeight.SemiBold, wrap: false);
         if (m.TokensLine is not null) ToolTip.SetTip(title, m.TokensLine);
         header.Children.Add(title);
         var refresh = IconButton("↻", loc["card.refresh"], () => RefreshRequested?.Invoke());
         Grid.SetColumn(refresh, 1);
         header.Children.Add(refresh);
-        var hide = IconButton("–", loc["card.hide"], () => HideRequested?.Invoke());
-        Grid.SetColumn(hide, 2);
-        header.Children.Add(hide);
+        var fold = IconButton("–", loc["card.collapse"], () => CollapseRequested?.Invoke());
+        Grid.SetColumn(fold, 2);
+        header.Children.Add(fold);
         stack.Children.Add(header);
 
-        // One block per agent, in the order the CLI lists the windows.
-        foreach (var group in m.Rows.GroupBy(r => r.Agent))
-        {
-            var first = group.First();
-            var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 2) };
-            name.Children.Add(Text(string.IsNullOrEmpty(group.Key) ? first.Title : group.Key, "QpText", 13, FontWeight.Bold, wrap: false));
-            if (!string.IsNullOrEmpty(first.Plan)) name.Children.Add(Text(first.Plan!, "QpMuted", 12, wrap: false));
-            stack.Children.Add(name);
-            foreach (var row in group) stack.Children.Add(Row(row));
-        }
+        if (detailed) AddDetailed(stack, m);
+        else if (options.Style == "compact") AddCompact(stack, m);
+        else AddBars(stack, m);
 
         if (m.RouterLine is not null || m.Rows.Count == 0)
         {
@@ -121,29 +151,82 @@ public sealed class CardView : UserControl
         return card;
     }
 
+    void AddBars(StackPanel stack, CardModel m)
+    {
+        // One block per agent, in the chosen order.
+        foreach (var group in m.Groups)
+        {
+            var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 2) };
+            name.Children.Add(Text(string.IsNullOrEmpty(group.Name) ? group.Rows[0].Title : group.Name, "QpText", 13, FontWeight.Bold, wrap: false));
+            if (!string.IsNullOrEmpty(group.Plan)) name.Children.Add(Text(group.Plan!, "QpMuted", 12, wrap: false));
+            stack.Children.Add(name);
+            foreach (var row in group.Rows) stack.Children.Add(Row(row));
+        }
+    }
+
+    void AddCompact(StackPanel stack, CardModel m)
+    {
+        foreach (var group in m.Groups)
+        {
+            var worst = group.Rows.Max(r => r.Severity);
+            var line = Text(group.Line, TextKey(worst), 12, mono: true, wrap: false);
+            line.Height = 18;
+            ToolTip.SetTip(line, string.Join("\n", group.Rows.Select(r => r.Title + " · " + r.ResetLine)));
+            stack.Children.Add(line);
+        }
+    }
+
+    void AddDetailed(StackPanel stack, CardModel m)
+    {
+        var p = m.Primary!;
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 30, Margin = new Thickness(0, 2, 0, 0) };
+        var bar = Bar(p, 8);
+        bar.Margin = new Thickness(0, 0, 14, 0);
+        line.Children.Add(bar);
+        var big = Text(p.Percent, TextKey(p.Severity), 22, FontWeight.SemiBold, mono: true, wrap: false);
+        Grid.SetColumn(big, 1);
+        line.Children.Add(big);
+        stack.Children.Add(line);
+        stack.Children.Add(Text(p.ResetLine, "QpMuted", 12));
+        foreach (var extra in m.ExtraLines)
+        {
+            var t = Text(extra, "QpText", 11, mono: true, wrap: false);
+            t.Margin = new Thickness(0, 4, 0, 0);
+            stack.Children.Add(t);
+        }
+    }
+
+    Grid Bar(WindowRow row, double height)
+    {
+        // The fill is a star-sized column, so no measuring is needed.
+        var f = Math.Clamp(row.Fraction, 0, 1);
+        var bar = new Grid
+        {
+            Height = height, VerticalAlignment = VerticalAlignment.Center,
+            ColumnDefinitions = new ColumnDefinitions { new(f, GridUnitType.Star), new(1 - f, GridUnitType.Star) },
+        };
+        var radius = new CornerRadius(height / 2);
+        var track = new Border { CornerRadius = radius };
+        Themed(track, Border.BackgroundProperty, "QpTrack");
+        Grid.SetColumnSpan(track, 2);
+        bar.Children.Add(track);
+        if (f > 0)
+        {
+            var fill = new Border { CornerRadius = radius, MinWidth = height };
+            Themed(fill, Border.BackgroundProperty, BarKey(row.Severity));
+            bar.Children.Add(fill);
+        }
+        return bar;
+    }
+
     Control Row(WindowRow row)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,Auto"), Height = 20, Background = Brushes.Transparent };
         ToolTip.SetTip(grid, row.Title + " · " + row.ResetLine);
         grid.Children.Add(Text(row.Tag, "QpText", 12, mono: true, wrap: false));
 
-        // The fill is a star-sized column, so no measuring is needed.
-        var f = Math.Clamp(row.Fraction, 0, 1);
-        var bar = new Grid
-        {
-            Height = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
-            ColumnDefinitions = new ColumnDefinitions { new(f, GridUnitType.Star), new(1 - f, GridUnitType.Star) },
-        };
-        var track = new Border { CornerRadius = new CornerRadius(2.5) };
-        Themed(track, Border.BackgroundProperty, "QpTrack");
-        Grid.SetColumnSpan(track, 2);
-        bar.Children.Add(track);
-        if (f > 0)
-        {
-            var fill = new Border { CornerRadius = new CornerRadius(2.5), MinWidth = 5 };
-            Themed(fill, Border.BackgroundProperty, BarKey(row.Severity));
-            bar.Children.Add(fill);
-        }
+        var bar = Bar(row, 5);
+        bar.Margin = new Thickness(0, 0, 10, 0);
         Grid.SetColumn(bar, 1);
         grid.Children.Add(bar);
 

@@ -116,6 +116,45 @@ public sealed class SettingsModel
         Changed?.Invoke();
     }
 
+    /// <summary>Changes one or more tray values, saves them and tells the tray (TrayChanged) unless <paramref name="quiet"/> (a moved card needs no redraw).</summary>
+    public void Update(Func<TraySettings, TraySettings> change, bool quiet = false)
+    {
+        var next = change(Tray);
+        if (next == Tray) { Changed?.Invoke(); return; }
+        Tray = next;
+        Persist();
+        if (!quiet) TrayChanged?.Invoke();
+        Changed?.Invoke();
+    }
+
+    public void SetAlwaysOnTop(bool on) => Update(t => t with { AlwaysOnTop = on });
+    public void SetCollapsed(bool on) => Update(t => t with { Collapsed = on });
+    public void SetCardPosition(int x, int y) => Update(t => t with { CardX = x, CardY = y }, quiet: true);
+    public void SetCardStyle(string style) => Update(t => t with { CardStyle = CardOptions.Styles.Contains(style) ? style : t.CardStyle });
+    public void SetMultipleQuotas(bool on) => Update(t => t with { MultipleQuotas = on });
+    public void SetQuotaSort(string sort) => Update(t => t with { QuotaSort = CardOptions.Sorts.Contains(sort) ? sort : t.QuotaSort });
+    public void SetPinnedProvider(string provider) => Update(t => t with { PinnedProvider = CardOptions.Pins.Contains(provider) ? provider : t.PinnedProvider });
+    public void SetCustomColors(bool on) => Update(t => t with { CustomColors = on });
+    public void SetColors(string? text, string? background) => Update(t => t with
+    {
+        TextColor = CardOptions.TryParseColor(text, out _) ? text!.ToUpperInvariant() : t.TextColor,
+        BackgroundColor = CardOptions.TryParseColor(background, out _) ? background!.ToUpperInvariant() : t.BackgroundColor,
+    });
+
+    /// <summary>Ticks or unticks one quota window. Nothing ticked means every window shows, so the first untick starts from "all ticked", and ticking everything goes back to "nothing ticked".</summary>
+    public void SetWindowTicked(string id, bool on)
+    {
+        var all = Status?.Windows.Select(w => w.Id).ToList() ?? [];
+        Update(t =>
+        {
+            var set = (t.WindowIds.Length == 0 ? all : t.WindowIds.ToList()).ToList();
+            if (on && !set.Contains(id)) set.Add(id);
+            if (!on) set.Remove(id);
+            if (set.Count == all.Count && all.All(set.Contains)) set.Clear();
+            return t with { WindowIds = set.ToArray() };
+        });
+    }
+
     void Persist()
     {
         if (!Tray.Save(settingsPath)) actionError = Loc["set.saveFailed"];

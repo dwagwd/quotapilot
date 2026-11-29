@@ -22,6 +22,21 @@ public sealed record TraySettings
     public string RefreshUnit { get; init; } = "minutes";
     public bool EnergySaver { get; init; }
 
+    // Card window (macOS: "Always on top", position, collapsed) and display-only card options.
+    public bool AlwaysOnTop { get; init; } = true;
+    public bool Collapsed { get; init; }
+    /// <summary>Last card position in screen pixels; null until the card was moved.</summary>
+    public int? CardX { get; init; }
+    public int? CardY { get; init; }
+    public string CardStyle { get; init; } = "bars";
+    public bool MultipleQuotas { get; init; }
+    public string[] WindowIds { get; init; } = [];
+    public string QuotaSort { get; init; } = "detected";
+    public string PinnedProvider { get; init; } = "";
+    public bool CustomColors { get; init; }
+    public string TextColor { get; init; } = CardOptions.DefaultText;
+    public string BackgroundColor { get; init; } = CardOptions.DefaultBackground;
+
     [JsonIgnore] public TimeSpan Interval => ToInterval(RefreshValue, RefreshUnit) ?? TimeSpan.FromSeconds(60);
     [JsonIgnore] public TimeSpan EffectiveInterval => EnergySaver && Interval < EnergySaverInterval ? EnergySaverInterval : Interval;
 
@@ -76,6 +91,14 @@ public sealed record TraySettings
             Language = language,
             RefreshValue = intervalOk ? RefreshValue : 1,
             RefreshUnit = intervalOk ? RefreshUnit : "minutes",
+            CardX = CardX is not null && CardY is not null && Math.Abs((long)CardX) < 100000 && Math.Abs((long)CardY) < 100000 ? CardX : null,
+            CardY = CardX is not null && CardY is not null && Math.Abs((long)CardX) < 100000 && Math.Abs((long)CardY) < 100000 ? CardY : null,
+            CardStyle = CardOptions.Styles.Contains(CardStyle) ? CardStyle : "bars",
+            WindowIds = (WindowIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(64).ToArray(),
+            QuotaSort = CardOptions.Sorts.Contains(QuotaSort) ? QuotaSort : "detected",
+            PinnedProvider = CardOptions.Pins.Contains(PinnedProvider) ? PinnedProvider : "",
+            TextColor = CardOptions.TryParseColor(TextColor, out _) ? TextColor.ToUpperInvariant() : CardOptions.DefaultText,
+            BackgroundColor = CardOptions.TryParseColor(BackgroundColor, out _) ? BackgroundColor.ToUpperInvariant() : CardOptions.DefaultBackground,
         };
     }
 

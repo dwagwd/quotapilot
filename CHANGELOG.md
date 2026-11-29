@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Windows and Linux tray card: new **Always on top** item in the tray menu (macOS wording, on by default). The card stays visible above other windows without taking focus, can be dragged, remembers its position (pulled back onto a visible screen if a monitor was removed) and collapses with the `–` button to a title row, as on macOS. Off keeps the popup that hides when it loses focus.
+- Tray Settings → Card now works for the display-only options: card style (Detailed, Compact, Bars), show multiple quotas and which windows, quota order and pinned agent, custom text and background colors, with a live preview. Card fields and system readings are still disabled.
+- Tray card never shows raw error keys such as `claudeLoginMissing`: every error the CLI reports has plain wording in English and Traditional Chinese, and an unknown one gets a readable sentence with the key in brackets.
+- Tray Settings window is opaque and its fields are visible on light desktops, the "start at login" help no longer shows the registry path, and the orchestrator row (not in the macOS Settings) is gone.
+
 ## 0.9.11
 
 - Windows and Linux tray: new **Settings…** window with the same five tabs and wording as the macOS one (General, Card, Agents, Privacy & sharing, Advanced). Changes apply at once and turning on Claude plan usage or agent logs asks first. Language (follow system, English, 繁體中文), refresh interval, energy saver and start at login work now; Claude plan usage, agent logs, quota router mode, per-task rules and orchestrator are changed through `quotapilot config` and read back so the window shows the stored value. Options without a backing yet (card layout, sharing, usage-speed, update checks and others) are shown disabled with a note. Details in docs/desktop-tray.md.

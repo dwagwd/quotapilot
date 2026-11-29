@@ -5,12 +5,12 @@
 ## What it shows
 
 - **Tray icon** with a tooltip for the tightest quota window, for example `Codex 92% · resets 1h 20m`.
-- **Card** (left click on the icon, about 360 px wide, follows the system light or dark mode):
+- **Card** (about 320 px wide, dark like the macOS card; **always on top** by default, see below):
   - one row per quota window: agent, plan, window length, a usage bar with the percentage, and the time until reset. The bar turns amber from 75 % and red from 90 % or when the limit is reached;
   - tokens for the last 24 hours;
   - the router's suggested agent;
   - problems in plain words, for example "Codex not found. Install the desktop app or CLI."
-- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Show Claude plan usage, Start with Windows (Start at login on Linux), Settings…, About, Quit.
+- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Show Claude plan usage, Always on top, Start with Windows (Start at login on Linux), Settings…, About, Quit.
 - English and Traditional Chinese, chosen from the system UI language or in Settings → General. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilotTray.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
 
 ## Settings
@@ -19,17 +19,32 @@
 
 Where a setting is stored decides how it is changed:
 
-- **Shared with the CLI and the macOS app** (Claude plan usage, agent logs, quota router mode, per-task rules, orchestrator): the tray runs `quotapilot config ...` and then reads `quotapilot config` back, so the window always shows the stored value and the card refreshes. The tray never writes the CLI's settings file and has no network code for this. The orchestrator control is enabled only when the installed `quotapilot` prints an `orchestrator:` line (newer CLI).
-- **Tray only** (language, refresh interval, energy saver): `tray-settings.json` under `%LOCALAPPDATA%\QuotaPilot` (Linux: `~/.local/share/QuotaPilot`). The refresh interval is a whole number between 30 seconds and 24 hours; an invalid value is put back and the error stays visible until the next valid edit. Energy saver refreshes at most every 120 s, as on macOS. A new language rebuilds the menu, card and Settings window at once.
+- **Shared with the CLI and the macOS app** (Claude plan usage, agent logs, quota router mode, per-task rules): the tray runs `quotapilot config ...` and then reads `quotapilot config` back, so the window always shows the stored value and the card refreshes. The tray never writes the CLI's settings file and has no network code for this.
+- **Tray only** (language, refresh interval, energy saver, always on top, card position, collapsed, card style, windows to show, order and pin, colors): `tray-settings.json` under `%LOCALAPPDATA%\QuotaPilot` (Linux: `~/.local/share/QuotaPilot`). The refresh interval is a whole number between 30 seconds and 24 hours; an invalid value is put back and the error stays visible until the next valid edit. Energy saver refreshes at most every 120 s, as on macOS. A new language rebuilds the menu, card and Settings window at once.
 - **Start at login**: the existing autostart entry (registry value or `.desktop` file).
 
 | Tab | Available now | Disabled (no backing yet) |
 | --- | --- | --- |
 | General | language, refresh interval, open at login, energy saver | automatic update checks, quota alerts |
-| Card | read-only look at what the tray card shows (Bars style, every window) | card style, windows to show, order and pin, fields, system readings, colors |
-| Agents | detected agents, Claude plan usage, quota router mode, per-task rules, orchestrator, connection guide link | connect Antigravity / DeepSeek, connect agents automatically, auto-continue, import other agents |
+| Card | card style (Detailed, Compact, Bars), show multiple quotas and which windows, quota order and pinned agent, custom text and background colors (hex fields with a swatch), live preview | card fields (reset time, rate, tokens, model, effort, total) and system readings (CPU, GPU, temperature, memory, disk) |
+| Agents | detected agents, Claude plan usage, quota router mode, per-task rules, connection guide link | connect Antigravity / DeepSeek, connect agents automatically, auto-continue, import other agents |
 | Privacy & sharing | agent logs, preview of what a share would send (`quotapilot share --json`, sends nothing) | daily sharing, what to share, delete shared stats (use `quotapilot share --forget` in a terminal) |
 | Advanced | Local models… (opens `quotapilot local` in a terminal) | usage-speed interval and unit, export usage events |
+
+## Always on top, position, collapse
+
+Same as the macOS card. **Always on top** is in the tray menu (macOS wording; it is only in the menu there too) and is **on by default**, so the card is visible from the first launch:
+
+- the card stays above other windows, is not in the taskbar and does not take focus when it appears;
+- drag it by its background; the position is remembered in `tray-settings.json` and pulled back onto a visible screen on the next start (a removed monitor does not strand it);
+- the `–` button collapses it to the title row (first window and its percentage, `⌄` expands) and the state is remembered; the right edge stays where it was;
+- a click on the tray icon hides or shows it.
+
+With the item off the card is a popup near the tray that hides when it loses focus, as in 0.9.11. On Linux "always on top" is a hint to the window manager (some Wayland compositors ignore it and do not let a program place a window).
+
+### Card styles
+
+Settings → Card → Card style, as on macOS: **Detailed** (the first window large with a bar and its reset line; with "Show multiple quotas" the other windows follow as compact lines), **Compact** (one line per agent: `Claude  5h 24% ↻2h10m  wk 95% ↻4h5m`) and **Bars** (default in the tray; one bar per limit). The window ticks choose which windows show (nothing ticked shows all), the order is as detected, most used, resets soonest or by name with an optional pinned agent first, and Colors → Custom sets text and background. The card redraws at once.
 
 ## How it works
 

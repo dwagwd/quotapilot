@@ -118,6 +118,69 @@ public class RenderTests
     }
 
     [AvaloniaTheory]
+    [InlineData("bars", false, false, "en")]
+    [InlineData("compact", false, false, "en")]
+    [InlineData("detailed", false, false, "en")]
+    [InlineData("bars", false, false, "zh")]
+    [InlineData("compact", false, false, "zh")]
+    [InlineData("detailed", false, false, "zh")]
+    [InlineData("detailed", true, false, "en")]
+    [InlineData("bars", true, false, "zh")]
+    [InlineData("compact", false, true, "en")]
+    public void RendersEachCardStyleToPng(string style, bool collapsed, bool custom, string lang)
+    {
+        var loc = lang == "zh" ? Zh : En;
+        var options = new CardOptions { Style = style, Collapsed = collapsed, CustomColors = custom, TextColor = "#102030", BackgroundColor = "#E8D9A0", Multiple = style == "detailed", Sort = "mostUsed" };
+        var view = new CardView(CardModel.From(Load("ok.json"), Now, loc, null, options), loc);
+        var window = new Window
+        {
+            Content = view, SizeToContent = SizeToContent.WidthAndHeight, RequestedThemeVariant = ThemeVariant.Dark,
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2B3A55")),
+        };
+        window.Show();
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        var name = $"card-style-{style}{(collapsed ? "-collapsed" : "")}{(custom ? "-custom" : "")}-{lang}.png";
+        frame!.Save(Path.Combine(OutDir(), name));
+        Assert.Equal((int)options.Width, frame.PixelSize.Width);
+        Assert.True(collapsed ? frame.PixelSize.Height < 60 : frame.PixelSize.Height > 90, $"{name} height {frame.PixelSize.Height}");
+        // The collapsed card is just the title row, with the first window's percentage.
+        var texts = view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        if (collapsed) { Assert.Contains(texts, t => t is not null && t.StartsWith("Codex 92%")); Assert.DoesNotContain(texts, t => t == "5h"); }
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("detailed", "en")]
+    [InlineData("compact", "zh")]
+    public void SettingsCardTabAppliesTheChosenOptions(string style, string lang)
+    {
+        var loc = lang == "zh" ? Zh : En;
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var model = new SettingsModel(new FakeCli(), new FakeAutostart(), loc,
+                new TraySettings { Language = lang == "zh" ? "zh-Hant" : "en", CardStyle = style, CustomColors = true, QuotaSort = "mostUsed", PinnedProvider = "claude", WindowIds = ["codex:primary", "claude:five_hour:primary"] },
+                Path.Combine(dir, "tray-settings.json")) { Status = Load("ok.json") };
+            var window = new SettingsWindow(model, 1) { Height = 960 };
+            window.Show();
+            window.UpdateLayout();
+            var combos = window.GetVisualDescendants().OfType<ComboBox>().ToList();
+            Assert.All(combos.Take(3), c => Assert.True(c.IsEnabled));
+            Assert.Equal(Array.IndexOf(CardOptions.Styles, style), combos[0].SelectedIndex);
+            // Display-only options are live, so their "not available" note must not claim otherwise.
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is { } x && x.Contains("Bars style and shows every"));
+            var frame = window.CaptureRenderedFrame();
+            frame!.Save(Path.Combine(OutDir(), $"settings-card-{style}-{lang}.png"));
+            // Changing the style in the window reaches the model at once.
+            combos[0].SelectedIndex = 2;
+            Assert.Equal("bars", model.Tray.CardStyle);
+            window.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [AvaloniaTheory]
     [InlineData(1.25, "en")]
     [InlineData(1.5, "en")]
     [InlineData(1.25, "zh")]

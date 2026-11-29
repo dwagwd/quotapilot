@@ -2,24 +2,51 @@ namespace QuotaPilotTray.Core;
 
 /// <summary>One quota window. <c>Agent</c>, <c>Plan</c>, <c>Tag</c> and <c>Compact</c> feed the macOS-style bar rows ("5h", "7% ↻4h42m").</summary>
 public sealed record WindowRow(string Title, string Percent, double Fraction, Severity Severity, string ResetLine,
-                               string Agent = "", string? Plan = null, string Tag = "?", string Compact = "");
+                               string Agent = "", string? Plan = null, string Tag = "?", string Compact = "",
+                               string Id = "", string Provider = "", double? Used = null, double? ResetsAt = null, int? DurationMins = null);
+
+/// <summary>One agent's windows, in display order. <c>Line</c> is the compact one-line text ("Claude  5h 24% ↻2h10m  wk 95% ↻4h5m").</summary>
+public sealed record CardGroup(string Provider, string Name, string? Plan, IReadOnlyList<WindowRow> Rows, string Line);
 
 /// <summary>Everything the card shows, already formatted; the view only draws it.</summary>
 public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine, string? RouterLine, IReadOnlyList<string> Errors,
-                               string StatusLine, string Title, string? HeaderLine = null)
+                               string StatusLine, string Title, string? HeaderLine = null,
+                               IReadOnlyList<CardGroup>? GroupList = null, CardOptions? Opts = null)
 {
+    public CardOptions Options => Opts ?? new CardOptions();
+    /// <summary>Rows grouped by agent in display order (every row when the model was built without options).</summary>
+    public IReadOnlyList<CardGroup> Groups => GroupList ?? Rows.GroupBy(r => r.Agent).Select(g => new CardGroup(g.First().Provider, g.Key, g.First().Plan, g.ToList(), CompactLine(g.Key, g))).ToList();
+    /// <summary>The window the Detailed style shows large: the first one in display order.</summary>
+    public WindowRow? Primary => Groups.FirstOrDefault()?.Rows.FirstOrDefault();
+    /// <summary>Detailed style with "multiple quotas": the other windows, one compact line per agent.</summary>
+    public IReadOnlyList<string> ExtraLines
+    {
+        get
+        {
+            if (!Options.Multiple || Primary is not { } p) return [];
+            return Groups.Select(g => (g, rows: g.Rows.Where(r => r != p).ToList())).Where(x => x.rows.Count > 0)
+                         .Select(x => CompactLine(x.g.Name, x.rows)).ToList();
+        }
+    }
+
+    public static string CompactLine(string name, IEnumerable<WindowRow> rows) =>
+        name + "  " + string.Join("  ", rows.Select(r => r.Tag + " " + (string.IsNullOrEmpty(r.Compact) ? r.Percent : r.Compact)));
+
+    public CardModel WithOptions(CardOptions o) => this with { Opts = o };
+
     public static CardModel Loading(Loc loc) =>
         new([], null, null, [], loc["card.loading"], loc["app.name"]);
 
     /// <summary>A failed read; keeps the last good snapshot visible when there is one.</summary>
-    public static CardModel Failed(string message, StatusSnapshot? last, double now, Loc loc)
+    public static CardModel Failed(string message, StatusSnapshot? last, double now, Loc loc, CardOptions? options = null)
     {
-        var baseModel = last is null ? Loading(loc) with { StatusLine = "" } : From(last, now, loc);
+        var baseModel = last is null ? Loading(loc) with { StatusLine = "", Opts = options } : From(last, now, loc, null, options);
         return baseModel with { Errors = [message, .. baseModel.Errors] };
     }
 
-    public static CardModel From(StatusSnapshot s, double now, Loc loc, double? readAt = null)
+    public static CardModel From(StatusSnapshot s, double now, Loc loc, double? readAt = null, CardOptions? options = null)
     {
+        options ??= new CardOptions();
         var rows = s.Windows.Select(w =>
         {
             var parts = new List<string> { w.Name };
@@ -30,8 +57,11 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             if (w.LimitReached) reset = loc["card.limit"] + " · " + reset;
             var compact = percent + Format.ShortCountdown(w.ResetsAt, now);
             return new WindowRow(string.Join(" · ", parts), percent, Format.Fraction(w), Format.SeverityOf(w), reset,
-                                 w.Name, w.PlanName, Format.ShortWindow(w.WindowDurationMins, loc), compact);
+                                 w.Name, w.PlanName, Format.ShortWindow(w.WindowDurationMins, loc), compact,
+                                 w.Id, ProviderOf(w), w.UsedPercent, w.ResetsAt, w.WindowDurationMins);
         }).ToList();
+        var groups = Arrange(rows, options, now);
+        rows = groups.SelectMany(g => g.Rows).ToList();
 
         string? tokens = s.Tokens is { } t ? loc.Format("card.tokens", t.Hours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)) + ": " + Format.Compact(t.Total) : null;
 
@@ -54,6 +84,46 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         var status = rows.Count == 0 && errors.Count == 0 ? loc["card.noWindows"] : loc.Format("card.updated", time);
         // Card title as on macOS: "All agents 766.6M".
         string? header = s.Tokens is { } tt ? loc["card.allAgents"] + " " + Format.Compact(tt.Total) : null;
-        return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header);
+        return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header, groups, options);
+    }
+
+    static string ProviderOf(QuotaWindow w)
+    {
+        var i = w.Id.IndexOf(':');
+        return (i > 0 ? w.Id[..i] : w.Name).ToLowerInvariant();
+    }
+
+    /// <summary>Applies "which windows" (ticked ids; none ticked shows all), groups by agent, sorts windows by length and agents by the chosen order with the pinned agent first (macOS sortQuotaGroups).</summary>
+    public static IReadOnlyList<CardGroup> Arrange(IReadOnlyList<WindowRow> rows, CardOptions o, double now)
+    {
+        var present = rows.Select(r => r.Id).ToHashSet();
+        static string Prov(string id) { var i = id.IndexOf(':'); return i > 0 ? id[..i] : id; }
+        var staleProviders = o.WindowIds.Where(id => !present.Contains(id)).Select(Prov).ToHashSet();
+        staleProviders.ExceptWith(o.WindowIds.Where(present.Contains).Select(Prov));
+        var chosen = o.WindowIds.ToHashSet();
+        // A ticked window the backend no longer reports keeps all of that agent's current windows; nothing ticked shows every window.
+        var visible = o.WindowIds.Count == 0 ? rows.ToList() : rows.Where(r => chosen.Contains(r.Id) || staleProviders.Contains(r.Provider)).ToList();
+        var order = new List<string>();
+        var byAgent = new Dictionary<string, List<WindowRow>>();
+        foreach (var r in visible)
+        {
+            if (!byAgent.TryGetValue(r.Agent, out var list)) { byAgent[r.Agent] = list = []; order.Add(r.Agent); }
+            list.Add(r);
+        }
+        var groups = order.Select(k => byAgent[k].OrderBy(r => r.DurationMins ?? int.MaxValue).ToList()).ToList();
+
+        double MaxUsed(List<WindowRow> g) => g.Where(r => r.Used is { } u && double.IsFinite(u) && u is >= 0 and <= 100).Select(r => r.Used!.Value).DefaultIfEmpty(-1).Max();
+        double NextReset(List<WindowRow> g) => g.Where(r => r.ResetsAt is { } t && t > now).Select(r => r.ResetsAt!.Value).DefaultIfEmpty(double.PositiveInfinity).Min();
+        int PinRank(List<WindowRow> g) => o.Pinned.Length > 0 && g[0].Provider == o.Pinned ? 0 : 1;
+        var indexed = groups.Select((g, i) => (g, i)).ToList();
+        IOrderedEnumerable<(List<WindowRow> g, int i)> sorted = indexed.OrderBy(x => PinRank(x.g));
+        sorted = o.Sort switch
+        {
+            "mostUsed" => sorted.ThenByDescending(x => MaxUsed(x.g)),
+            "resetSoonest" => sorted.ThenBy(x => NextReset(x.g)),
+            "name" => sorted.ThenBy(x => x.g[0].Agent, StringComparer.CurrentCultureIgnoreCase),
+            _ => sorted,
+        };
+        return sorted.ThenBy(x => x.i).Select(x => new CardGroup(x.g[0].Provider, x.g[0].Agent, x.g[0].Plan, x.g, CompactLine(x.g[0].Agent, x.g))).ToList();
     }
 }

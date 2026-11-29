@@ -235,17 +235,35 @@ public sealed class SettingsWindow : Window
         finally { refreshCommitting = false; }
     }
 
+    ComboBox styleBox = new(), sortBox = new(), pinBox = new(), colorModeBox = new();
+    CheckBox multipleBox = new();
+    StackPanel windowList = new() { Spacing = 2, Margin = new Thickness(6) };
+    readonly ContentControl previewHost = new();
+    TextBox textHex = new(), backgroundHex = new();
+    Border textSwatch = new(), backgroundSwatch = new();
+    Control colorRow = new StackPanel();
+    string windowListKey = "";
+
+    static readonly string[] PinOptions = CardOptions.Pins;
+    static readonly Dictionary<string, string> ProviderNames = new() { ["codex"] = "Codex", ["claude"] = "Claude", ["antigravity"] = "Antigravity", ["cursor"] = "Cursor" };
+
     Control CardPage()
     {
-        var windows = model.Status?.Windows ?? [];
-        var list = new StackPanel { Spacing = 2, Margin = new Thickness(6) };
-        foreach (var w in windows)
-        {
-            var title = w.Name + (string.IsNullOrEmpty(w.PlanName) ? "" : " · " + w.PlanName) + (Format.DurationLabel(w.WindowDurationMins, loc) is { } d ? " · " + d : "");
-            list.Children.Add(Check(title, true, false));
-        }
-        var listBox = new Border { Height = 96, Width = ContentWidth, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = new ScrollViewer { Content = list }, HorizontalAlignment = HorizontalAlignment.Left };
+        styleBox = Combo(CardOptions.Styles.Select(x => loc["set.style." + x]), 0, 270);
+        styleBox.SelectionChanged += (_, _) => { if (!building && styleBox.SelectedIndex >= 0) model.SetCardStyle(CardOptions.Styles[styleBox.SelectedIndex]); };
+
+        multipleBox = Check(loc["set.multiple"], false);
+        multipleBox.IsCheckedChanged += (_, _) => { if (!building) model.SetMultipleQuotas(multipleBox.IsChecked == true); };
+
+        windowList = new StackPanel { Spacing = 2, Margin = new Thickness(6) };
+        windowListKey = "";
+        var listBox = new Border { Height = 96, Width = ContentWidth, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = new ScrollViewer { Content = windowList }, HorizontalAlignment = HorizontalAlignment.Left };
         Themed(listBox, Border.BorderBrushProperty, "QpBorder");
+
+        sortBox = Combo(CardOptions.Sorts.Select(x => loc["set.sort." + x]), 0, 150);
+        sortBox.SelectionChanged += (_, _) => { if (!building && sortBox.SelectedIndex >= 0) model.SetQuotaSort(CardOptions.Sorts[sortBox.SelectedIndex]); };
+        pinBox = Combo(PinOptions.Select(x => x.Length == 0 ? loc["set.pinNone"] : loc["set.pinFirst"] + " " + ProviderNames[x]), 0, 150);
+        pinBox.SelectionChanged += (_, _) => { if (!building && pinBox.SelectedIndex >= 0) model.SetPinnedProvider(PinOptions[pinBox.SelectedIndex]); };
 
         var fields = new UniformGrid { Columns = 4, Width = ContentWidth, HorizontalAlignment = HorizontalAlignment.Left };
         foreach (var f in new[] { "countdown", "quotaRate", "tokens", "outputSpeed", "model", "effort", "total" })
@@ -255,52 +273,97 @@ public sealed class SettingsWindow : Window
         foreach (var f in new[] { "cpu", "gpu", "temperature", "memory", "disk" }) system.Children.Add(Check(loc["set.system." + f], false, false));
         system.Children.Add(Combo(["°C", "°F"], 0, 64, false));
 
+        colorModeBox = Combo([loc["set.colorSystem"], loc["set.colorCustom"]], 0, 130);
+        colorModeBox.SelectionChanged += (_, _) => { if (!building && colorModeBox.SelectedIndex >= 0) model.SetCustomColors(colorModeBox.SelectedIndex == 1); };
+        // A swatch plus a #RRGGBB field (Avalonia's color picker is a separate package; a hex field keeps the tray small).
+        Control ColorField(TextBox box, Border swatch, string labelKey)
+        {
+            box.Width = 96; box.MinHeight = 28; box.MaxLength = 7; Field(box);
+            swatch.Width = 24; swatch.Height = 24; swatch.CornerRadius = new CornerRadius(4); swatch.BorderThickness = new Thickness(1);
+            Themed(swatch, Border.BorderBrushProperty, "QpBorder");
+            ToolTip.SetTip(box, loc[labelKey]);
+            void Commit()
+            {
+                if (building) return;
+                var text = box.Text?.Trim() ?? "";
+                if (text.Length > 0 && text[0] != '#') text = "#" + text;
+                if (CardOptions.TryParseColor(text, out _)) model.SetColors(ReferenceEquals(box, textHex) ? text : null, ReferenceEquals(box, backgroundHex) ? text : null);
+                else Sync();
+            }
+            box.LostFocus += (_, _) => Commit();
+            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Text(loc[labelKey], "QpText", 13, wrap: false), swatch, box } };
+        }
+        colorRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 18,
+            Children = { ColorField(textHex, textSwatch, "set.textColor"), ColorField(backgroundHex, backgroundSwatch, "set.backgroundColor") },
+        };
+
         return Page([
             Note(loc["set.gap.card"]),
-            Row(loc["set.cardStyle"], Combo([loc["set.style.bars"]], 0, 270, false)),
-            CardPreview(),
-            Check(loc["set.multiple"], true, false),
+            Row(loc["set.cardStyle"], styleBox),
+            previewHost,
+            multipleBox,
             listBox,
             Note(loc["set.selectionHint"]),
-            Row(loc["set.quotaSort"], Combo([loc["set.sort.detected"]], 0, 150, false), Combo([loc["set.pinNone"]], 0, 150, false)),
+            Row(loc["set.quotaSort"], sortBox, pinBox),
             Heading(loc["set.cardFields"]), fields,
             Heading(loc["set.systemFields"]), system,
-            Row(loc["set.colorMode"], Combo([loc["set.colorSystem"]], 0, 130, false)),
+            Row(loc["set.colorMode"], colorModeBox),
+            colorRow,
         ]);
     }
 
-    /// <summary>A small stand-in for the card (the Bars style), as the macOS preview draws one.</summary>
-    Control CardPreview()
+    /// <summary>Syncs the display-only card options from the model (called inside Sync, so handlers are muted).</summary>
+    void SyncCard()
     {
-        Control Bar(string tag, double fraction, string percent)
+        var t = model.Tray;
+        styleBox.SelectedIndex = Math.Max(0, Array.IndexOf(CardOptions.Styles, t.CardStyle));
+        multipleBox.IsChecked = t.MultipleQuotas;
+        sortBox.SelectedIndex = Math.Max(0, Array.IndexOf(CardOptions.Sorts, t.QuotaSort));
+        pinBox.SelectedIndex = Math.Max(0, Array.IndexOf(PinOptions, t.PinnedProvider));
+        colorModeBox.SelectedIndex = t.CustomColors ? 1 : 0;
+        colorRow.IsVisible = t.CustomColors;
+        if (!textHex.IsFocused) textHex.Text = t.TextColor;
+        if (!backgroundHex.IsFocused) backgroundHex.Text = t.BackgroundColor;
+        CardOptions.TryParseColor(t.TextColor, out var tc);
+        CardOptions.TryParseColor(t.BackgroundColor, out var bc);
+        textSwatch.Background = new SolidColorBrush(Color.FromRgb(tc.R, tc.G, tc.B));
+        backgroundSwatch.Background = new SolidColorBrush(Color.FromRgb(bc.R, bc.G, bc.B));
+
+        // The list of windows follows the latest reading; nothing ticked means every window shows (all boxes ticked).
+        var windows = model.Status?.Windows ?? [];
+        var key = string.Join("|", windows.Select(w => w.Id)) + "#" + string.Join("|", t.WindowIds) + "#" + loc.Language;
+        if (key != windowListKey)
         {
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,48"), Height = 20 };
-            grid.Children.Add(Text(tag, "QpText", 12, wrap: false));
-            var bar = new Grid { Height = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), ColumnDefinitions = new ColumnDefinitions { new(fraction, GridUnitType.Star), new(1 - fraction, GridUnitType.Star) } };
-            var track = new Border { CornerRadius = new CornerRadius(2.5) };
-            Themed(track, Border.BackgroundProperty, "QpTrack");
-            Grid.SetColumnSpan(track, 2);
-            bar.Children.Add(track);
-            var fill = new Border { CornerRadius = new CornerRadius(2.5) };
-            Themed(fill, Border.BackgroundProperty, "QpFill");
-            bar.Children.Add(fill);
-            Grid.SetColumn(bar, 1);
-            grid.Children.Add(bar);
-            var p = Text(percent, "QpText", 12, wrap: false);
-            Grid.SetColumn(p, 2);
-            grid.Children.Add(p);
-            return grid;
+            windowListKey = key;
+            windowList.Children.Clear();
+            foreach (var w in windows)
+            {
+                var title = w.Name + (string.IsNullOrEmpty(w.PlanName) ? "" : " · " + w.PlanName) + (Format.DurationLabel(w.WindowDurationMins, loc) is { } d ? " · " + d : "");
+                var box = Check(title, t.WindowIds.Length == 0 || t.WindowIds.Contains(w.Id), true);
+                var id = w.Id;
+                box.IsCheckedChanged += (_, _) => { if (!building) model.SetWindowTicked(id, box.IsChecked == true); };
+                windowList.Children.Add(box);
+            }
         }
-        var stack = new StackPanel { Spacing = 1 };
-        stack.Children.Add(Text("Codex", "QpText", 13, FontWeight.Bold, wrap: false));
-        stack.Children.Add(Bar("5h", 0.42, "42%"));
-        stack.Children.Add(Text("Claude", "QpText", 13, FontWeight.Bold, wrap: false));
-        stack.Children.Add(Bar("5h", 0.18, "18%"));
-        var card = new Border { Width = ContentWidth, Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = stack, HorizontalAlignment = HorizontalAlignment.Left };
-        Themed(card, Border.BackgroundProperty, "QpBg");
-        Themed(card, Border.BorderBrushProperty, "QpBorder");
-        ToolTip.SetTip(card, loc["set.preview"]);
-        return card;
+        previewHost.Content = CardPreview(t);
+    }
+
+    /// <summary>A small stand-in for the card in the chosen style and colors, as the macOS preview draws one.</summary>
+    Control CardPreview(TraySettings t)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        QuotaWindow W(string id, string name, double used, int mins, double reset) => new(id, name, null, used, now + reset, mins, false);
+        var sample = new StatusSnapshot("", now,
+            [W("codex:primary", "Codex", 42, 300, 9000), W("codex:weekly", "Codex", 18, 10080, 300000), W("claude:primary", "Claude", 24, 300, 5000), W("claude:weekly", "Claude", 95, 10080, 150000)],
+            null, null, new Dictionary<string, string>());
+        // Collapsed is a state of the real card, not a style: the preview always shows the expanded card.
+        var options = CardOptions.From(t) with { Collapsed = false, WindowIds = [] };
+        var view = new CardView(CardModel.From(sample, now, loc, null, options), loc) { HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false };
+        ToolTip.SetTip(previewHost, loc["set.preview"]);
+        return view;
     }
 
     Control AgentRow(string name, TextBlock detail, Control? button = null)
@@ -457,6 +520,7 @@ public sealed class SettingsWindow : Window
             refreshUnit.SelectedIndex = Math.Max(0, Array.IndexOf(TraySettings.Units, model.Tray.RefreshUnit));
             loginBox.IsChecked = model.AutostartEnabled;
             ecoBox.IsChecked = model.Tray.EnergySaver;
+            SyncCard();
 
             claudeBox.IsEnabled = cliOk; claudeBox.IsChecked = cli?.ClaudePlan ?? false;
             logsBox.IsEnabled = cliOk; logsBox.IsChecked = cli?.AgentLogs ?? false;

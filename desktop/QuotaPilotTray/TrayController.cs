@@ -25,8 +25,9 @@ public sealed class TrayController : IDisposable
     readonly CardWindow card;
     NativeMenuItem autostartItem = null!;
     NativeMenuItem claudeItem = null!;
+    NativeMenuItem onTopItem = null!;
     readonly DispatcherTimer timer;
-    SettingsModel? settingsModel;
+    SettingsModel settingsModel;
     SettingsWindow? settingsWindow;
     StatusSnapshot? last;
     DateTime lastFetch = DateTime.MinValue;
@@ -38,10 +39,13 @@ public sealed class TrayController : IDisposable
         this.source = source; this.autostart = autostart; this.loc = loc;
         this.cliConfig = cliConfig ?? new CliConfigClient();
         this.settingsPath = settingsPath;
-        prefs = traySettings ?? TraySettings.Load(settingsPath);
+        settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
         card = new CardWindow(loc);
         card.RefreshRequested += () => _ = RefreshAsync();
-        card.SetModel(CardModel.Loading(loc));
+        card.CollapseRequested += () => settingsModel.SetCollapsed(!settingsModel.Tray.Collapsed);
+        card.Moved += p => settingsModel.SetCardPosition(p.X, p.Y);
+        ApplyOverlay();
+        card.SetModel(CardModel.Loading(loc).WithOptions(CardOptions.From(prefs)));
 
         var assembly = typeof(TrayController).Assembly.GetName().Name;
         tray = new TrayIcon
@@ -59,7 +63,11 @@ public sealed class TrayController : IDisposable
         _ = FirstRefreshAsync(showCardAfterFirstRead);
     }
 
-    TraySettings prefs;
+    TraySettings prefs => settingsModel.Tray;
+    CardOptions CardOpts => CardOptions.From(prefs);
+
+    void ApplyOverlay() =>
+        card.SetOverlay(prefs.AlwaysOnTop, prefs.CardX is { } x && prefs.CardY is { } y ? new PixelPoint(x, y) : null);
 
     NativeMenu BuildMenu()
     {
@@ -75,13 +83,15 @@ public sealed class TrayController : IDisposable
         autostartItem.Click += (_, _) => ToggleAutostart();
         claudeItem = new NativeMenuItem(loc["menu.claudePlan"]) { ToggleType = NativeMenuItemToggleType.CheckBox };
         claudeItem.Click += (_, _) => _ = SetClaudePlanAsync(!claudeItem.IsChecked);
+        onTopItem = new NativeMenuItem(loc["menu.alwaysOnTop"]) { ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = prefs.AlwaysOnTop };
+        onTopItem.Click += (_, _) => settingsModel.SetAlwaysOnTop(!settingsModel.Tray.AlwaysOnTop);
         var settings = new NativeMenuItem(loc["menu.settings"]);
         settings.Click += (_, _) => OpenSettings();
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, autostartItem, new NativeMenuItemSeparator(), settings, about, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, onTopItem, autostartItem, new NativeMenuItemSeparator(), settings, about, quit }) menu.Items.Add(item);
         claudeItem.IsChecked = claudeChecked; claudeItem.IsEnabled = claudeKnown;
         return menu;
     }
@@ -92,7 +102,6 @@ public sealed class TrayController : IDisposable
     public void OpenSettings(int tab = 0)
     {
         if (settingsWindow is { } open) { open.Activate(); return; }
-        settingsModel ??= CreateSettingsModel();
         _ = settingsModel.ReloadAsync();
         settingsModel.Status = last;
         settingsWindow = new SettingsWindow(settingsModel, tab);
@@ -101,14 +110,19 @@ public sealed class TrayController : IDisposable
         settingsWindow.Activate();
     }
 
-    SettingsModel CreateSettingsModel()
+    SettingsModel CreateSettingsModel(TraySettings initial)
     {
-        var model = new SettingsModel(cliConfig, autostart, loc, prefs, settingsPath);
+        var model = new SettingsModel(cliConfig, autostart, loc, initial, settingsPath);
         model.LanguageChanged += () => Dispatcher.UIThread.Post(() => ApplyLanguage(model.Loc));
         model.TrayChanged += () => Dispatcher.UIThread.Post(() =>
         {
-            prefs = model.Tray;
-            timer.Interval = prefs.EffectiveInterval;
+            timer.Interval = model.Tray.EffectiveInterval;
+            onTopItem.IsChecked = model.Tray.AlwaysOnTop;
+            var wasOverlay = card.Overlay;
+            ApplyOverlay();
+            // Switching it on shows the card (the person just asked for it to stay); the card re-renders at once with the new options.
+            Render();
+            if (model.Tray.AlwaysOnTop && !wasOverlay) card.Present();
         });
         model.CardRefreshNeeded += () => Dispatcher.UIThread.Post(() =>
         {
@@ -123,7 +137,6 @@ public sealed class TrayController : IDisposable
     void ApplyLanguage(Loc next)
     {
         loc = next;
-        prefs = settingsModel?.Tray ?? prefs;
         tray.Menu = BuildMenu();
         card.SetLoc(next);
         // Show the new language at once from the last reading; a fetch may be in flight or far away.
@@ -131,19 +144,24 @@ public sealed class TrayController : IDisposable
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
-            card.SetModel(CardModel.From(snapshot, now, loc));
         }
-        else
-        {
-            tray.ToolTipText = loc["tip.none"];
-            card.SetModel(CardModel.Loading(loc));
-        }
+        else tray.ToolTipText = loc["tip.none"];
+        Render();
         _ = RefreshAsync();
+    }
+
+    /// <summary>Draws the card from the last reading with the current card options (also used when only an option changed).</summary>
+    void Render()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        card.SetModel(last is { } snapshot ? CardModel.From(snapshot, now, loc, null, CardOpts) : CardModel.Loading(loc).WithOptions(CardOpts));
     }
 
     async Task FirstRefreshAsync(bool showCard)
     {
         card.KeepOpen = showCard;
+        // As on macOS the card is there from the start when "Always on top" is on (it is on by default), so first-time users see it.
+        if (showCard || prefs.AlwaysOnTop) card.Present();
         await RefreshAsync();
         if (showCard && !card.IsVisible) card.Toggle();
         await AskClaudePlanOnceAsync();
@@ -173,7 +191,7 @@ public sealed class TrayController : IDisposable
         try
         {
             if (await ClaudePlan.SetAsync(CliRunner.Locate(), on)) { claudeItem.IsChecked = on; claudeChecked = on; }
-            if (settingsModel is not null) await settingsModel.ReloadAsync();
+            await settingsModel.ReloadAsync();
             await RefreshAsync();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
@@ -192,8 +210,8 @@ public sealed class TrayController : IDisposable
     {
         var problem = Shell.OpenStats(CliRunner.Locate());
         if (problem is null) return;
-        card.SetModel(CardModel.Failed(loc[problem], last, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), loc));
-        if (!card.IsVisible) card.Toggle();
+        card.SetModel(CardModel.Failed(loc[problem], last, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), loc, CardOpts));
+        if (!card.IsVisible) card.Present();
     }
 
     void ToggleAutostart()
@@ -218,14 +236,14 @@ public sealed class TrayController : IDisposable
                 try
                 {
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
-                    card.SetModel(CardModel.From(snapshot, now, loc));
                     last = snapshot;
-                    if (settingsModel is not null) { settingsModel.Status = snapshot; settingsModel.NotifyChanged(); }
+                    card.SetModel(CardModel.From(snapshot, now, loc, null, CardOpts));
+                    settingsModel.Status = snapshot; settingsModel.NotifyChanged();
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     tray.ToolTipText = loc["tip.error"];
-                    card.SetModel(CardModel.Failed(loc.Format("err.cliFailed", e.Message), last, now, loc));
+                    card.SetModel(CardModel.Failed(loc.Format("err.cliFailed", e.Message), last, now, loc, CardOpts));
                 }
             }
             else
@@ -233,7 +251,7 @@ public sealed class TrayController : IDisposable
                 var message = loc[result.ErrorKey ?? "err.cliBadOutput"];
                 if (result.ErrorKey == "err.cliFailed") message = loc.Format("err.cliFailed", result.ErrorDetail ?? "");
                 tray.ToolTipText = loc["tip.error"];
-                card.SetModel(CardModel.Failed(message, last, now, loc));
+                card.SetModel(CardModel.Failed(message, last, now, loc, CardOpts));
             }
         }
         finally { fetching = false; }

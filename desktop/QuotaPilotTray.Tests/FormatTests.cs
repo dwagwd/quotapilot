@@ -97,7 +97,33 @@ public class FormatTests
     {
         Assert.Equal("Codex not found. Install the desktop app or CLI.", Format.ErrorText("codex", "clientMissing", En));
         Assert.Equal("找不到 Codex，請先安裝桌面 App 或 CLI。", Format.ErrorText("codex", "clientMissing", Zh));
-        Assert.Equal("Claude: somethingNew", Format.ErrorText("claude", "somethingNew", En));
+        Assert.Equal("Claude: something went wrong (somethingNew). Try refreshing.", Format.ErrorText("claude", "somethingNew", En));
+        Assert.Contains("claude", Format.ErrorText("claude", "claudeLoginMissing", En));
+        Assert.DoesNotContain("claudeLoginMissing", Format.ErrorText("claude", "claudeLoginMissing", Zh));
+    }
+
+    static string FindRepoRoot()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "Sources", "QuotaPilotCLI"))) d = d.Parent;
+        return d?.FullName ?? throw new DirectoryNotFoundException("repo root");
+    }
+
+    [Fact]
+    public void EveryCliErrorKeyHasTrayText()
+    {
+        var root = FindRepoRoot();
+        var keys = new HashSet<string>();
+        var rx = new System.Text.RegularExpressions.Regex("(?:return \\(\\[\\], |fail\\(|failure ?= ?|case \\.[a-z]+: return \\(\\[\\], )\"([A-Za-z]+)\"");
+        foreach (var f in new[] { "Sources/QuotaPilotCLI/main.swift", "Sources/UsageTransport/Client.swift" })
+            foreach (System.Text.RegularExpressions.Match m in rx.Matches(File.ReadAllText(Path.Combine(root, f)))) keys.Add(m.Groups[1].Value);
+        foreach (var k in new[] { "claudeLoginMissing", "claudeLoginExpired", "claudeLoginNeedsAccessCLI", "claudePlanUnavailable", "timeout", "clientMissing" }) keys.Add(k);
+        var text = File.ReadAllText(Path.Combine(root, "Sources/QuotaPilotCLI/main.swift"));
+        foreach (System.Text.RegularExpressions.Match m in new System.Text.RegularExpressions.Regex("\\? \"(claude[A-Za-z]+)\" :").Matches(text)) keys.Add(m.Groups[1].Value);
+        Assert.True(keys.Count >= 10, string.Join(",", keys));
+        foreach (var k in keys)
+            foreach (var loc in new[] { En, Zh })
+                Assert.True(loc.Has("err." + k), "missing err." + k);
     }
 
     [Theory]

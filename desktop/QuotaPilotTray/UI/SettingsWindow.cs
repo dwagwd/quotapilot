@@ -35,13 +35,11 @@ public sealed class SettingsWindow : Window
     ComboBox languageBox = new(); TextBox refreshBox = new(); ComboBox refreshUnit = new();
     CheckBox loginBox = new(), ecoBox = new();
     // Agents
-    CheckBox claudeBox = new(); ComboBox modeBox = new(); ComboBox orchestratorBox = new();
+    CheckBox claudeBox = new(); ComboBox modeBox = new();
     readonly Dictionary<string, ComboBox> ruleBoxes = new();
     readonly List<string> modeValues = [];
     readonly Dictionary<string, List<string>> ruleValues = new();
-    readonly List<string> orchestratorValues = [];
     TextBlock codexState = new(), claudeState = new();
-    Control orchestratorNote = new TextBlock();
     // Privacy
     CheckBox logsBox = new();
     bool refreshCommitting, forceRefreshText;
@@ -54,7 +52,8 @@ public sealed class SettingsWindow : Window
         Width = WindowWidth; Height = WindowHeight; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         RequestedThemeVariant = ThemeVariant.Dark;
-        this.Bind(BackgroundProperty, this.GetResourceObservable("QpBg"));
+        this.Bind(BackgroundProperty, this.GetResourceObservable("QpWinBg"));
+        TransparencyLevelHint = [WindowTransparencyLevel.None];
         KeyDown += (_, e) => { if (e.Key == Key.Escape && !e.Handled) Close(); };
         errorLabel.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("QpDanger"));
 
@@ -79,7 +78,7 @@ public sealed class SettingsWindow : Window
         return t;
     }
 
-    Control Note(string text, double size = 11) { var t = Text(text, "QpMuted", size); t.Width = ContentWidth; t.HorizontalAlignment = HorizontalAlignment.Left; return t; }
+    Control Note(string text, double size = 11) { var t = Text(text, "QpMuted", size); t.Width = ContentWidth; t.TextTrimming = TextTrimming.None; t.HorizontalAlignment = HorizontalAlignment.Left; return t; }
     Control Heading(string text) { var t = Text(text, "QpText", 12, FontWeight.SemiBold); t.Margin = new Thickness(0, 6, 0, 0); return t; }
 
     CheckBox Check(string text, bool on, bool enabled = true)
@@ -90,9 +89,18 @@ public sealed class SettingsWindow : Window
         return new CheckBox { Content = label, IsChecked = on, IsEnabled = enabled, Opacity = enabled ? 1 : 0.5, MaxWidth = ContentWidth, VerticalAlignment = VerticalAlignment.Center };
     }
 
+    /// <summary>Opaque field colors: Fluent's own field fills are translucent and vanish on a light desktop.</summary>
+    void Field(Control c)
+    {
+        Themed(c, TemplatedControl.BackgroundProperty, "QpField");
+        Themed(c, TemplatedControl.BorderBrushProperty, "QpFieldBorder");
+        Themed(c, TemplatedControl.ForegroundProperty, "QpText");
+    }
+
     ComboBox Combo(IEnumerable<string> items, int selected, double width, bool enabled = true)
     {
         var box = new ComboBox { ItemsSource = items.ToList(), SelectedIndex = Math.Max(0, selected), Width = width, IsEnabled = enabled, MinHeight = 28 };
+        Field(box);
         return box;
     }
 
@@ -132,7 +140,7 @@ public sealed class SettingsWindow : Window
         {
             builtLanguage = loc.Language;
             Title = loc["set.title"];
-            ruleBoxes.Clear(); modeValues.Clear(); ruleValues.Clear(); orchestratorValues.Clear();
+            ruleBoxes.Clear(); modeValues.Clear(); ruleValues.Clear();
 
             tabBar.Children.Clear();
             for (var i = 0; i < TabKeys.Length; i++)
@@ -186,6 +194,7 @@ public sealed class SettingsWindow : Window
         };
 
         refreshBox = new TextBox { Width = 70, TextAlignment = TextAlignment.Right, MinHeight = 28 };
+        Field(refreshBox);
         // Only the person's own editing clears the error (TextChanged is also raised when the revert puts the stored value back).
         refreshBox.GotFocus += (_, _) => model.ClearIntervalError();
         refreshBox.TextInput += (_, _) => model.ClearIntervalError();
@@ -318,6 +327,7 @@ public sealed class SettingsWindow : Window
         };
 
         modeBox = new ComboBox { Width = 200, MinHeight = 28 };
+        Field(modeBox);
         foreach (var m in CliConfig.Modes) { modeValues.Add(m); }
         modeBox.ItemsSource = CliConfig.Modes.Select(m => loc["set.router." + m]).ToList();
         modeBox.SelectionChanged += (_, _) =>
@@ -344,15 +354,6 @@ public sealed class SettingsWindow : Window
             rules.Add(Row(loc["set.task." + t], box));
         }
 
-        orchestratorValues.AddRange(CliConfig.Orchestrators);
-        orchestratorBox = Combo(orchestratorValues.Select(OrchestratorLabel), 0, 200);
-        orchestratorBox.SelectionChanged += (_, _) =>
-        {
-            if (building || orchestratorBox.SelectedIndex < 0 || orchestratorBox.SelectedIndex >= orchestratorValues.Count) return;
-            var agent = orchestratorValues[orchestratorBox.SelectedIndex];
-            if (model.Cli?.Orchestrator != agent) _ = model.SetOrchestratorAsync(agent);
-        };
-
         var antigravity = Detail(loc["set.gap"]);
         var deepSeek = Detail(loc["set.gap"] + " " + loc["set.deepSeekNote"]);
         var guide = SmallButton(loc["set.bridgeHelp"], () => Shell.OpenUrl(ProvidersGuide));
@@ -374,9 +375,6 @@ public sealed class SettingsWindow : Window
             Heading(loc["set.taskRules"]),
         };
         rows.AddRange(rules);
-        rows.Add(Row(loc["set.orchestrator"], orchestratorBox));
-        orchestratorNote = Note(loc["set.gap.orchestrator"]);
-        rows.Add(orchestratorNote);
         return Page(rows);
     }
 
@@ -481,15 +479,6 @@ public sealed class SettingsWindow : Window
                 }
                 box.SelectedIndex = cli is null ? 0 : values.IndexOf(cli.RuleFor(task));
             }
-            if (cli?.Orchestrator is { } stored && !orchestratorValues.Contains(stored))
-            {
-                orchestratorValues.Add(stored);
-                orchestratorBox.ItemsSource = orchestratorValues.Select(OrchestratorLabel).ToList();
-            }
-            orchestratorBox.IsEnabled = cli?.OrchestratorSupported == true;
-            orchestratorNote.IsVisible = cli?.OrchestratorSupported != true;
-            orchestratorBox.SelectedIndex = cli?.Orchestrator is { } o ? orchestratorValues.IndexOf(o) : 0;
-
             var tokens = loc[cli?.AgentLogs == true ? "set.agentTokensAuto" : "set.agentLogsOff"];
             codexState.Text = JoinState(AgentState("codex"), tokens);
             var claudeQuota = AgentState("claude");
@@ -502,7 +491,6 @@ public sealed class SettingsWindow : Window
     }
 
     string AssigneeLabel(string a) => a == "auto" ? loc["set.assignee.auto"] : loc.Has("agent." + a) ? loc["agent." + a] : a;
-    string OrchestratorLabel(string o) => o == "none" ? loc["set.orchestrator.none"] : loc.Has("agent." + o) ? loc["agent." + o] : o;
 
     static string JoinState(params string[] parts) => string.Join(" · ", parts.Where(p => p.Length > 0));
 

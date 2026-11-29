@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
+using Avalonia.Media;
 using QuotaPilotTray.Core;
 using QuotaPilotTray.UI;
 using Xunit;
@@ -113,6 +115,52 @@ public class RenderTests
             window.Close();
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1.25, "en")]
+    [InlineData(1.5, "en")]
+    [InlineData(1.25, "zh")]
+    [InlineData(1.5, "zh")]
+    public void SettingsTabsStayReadableAtWindowsLikeTextScale(double scale, string lang)
+    {
+        var loc = lang == "zh" ? Zh : En;
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cfg = new CliConfig(true, true, "preferCodex", new Dictionary<string, string> { ["web"] = "codex", ["review"] = "codex", ["plan"] = "claude", ["implement"] = "auto" }, "claude");
+            var model = new SettingsModel(new FakeCli { Config = cfg }, new FakeAutostart(), loc,
+                new TraySettings { Language = lang == "zh" ? "zh-Hant" : "en" }, Path.Combine(dir, "tray-settings.json")) { Status = Load("ok.json"), ClaudeInstalled = true };
+            model.ReloadAsync().GetAwaiter().GetResult();
+            for (var tab = 0; tab < 5; tab++)
+            {
+                var window = new SettingsWindow(model, tab) { Height = 1200 };
+                window.Show();
+                window.FontSize = 13 * scale;
+                window.UpdateLayout();
+                foreach (var t in window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsVisible && t.TextWrapping == Avalonia.Media.TextWrapping.Wrap && !string.IsNullOrEmpty(t.Text)))
+                    Assert.True(t.Bounds.Width <= SettingsWindow.ContentWidth + 1 && t.DesiredSize.Height >= t.FontSize, $"clipped: {t.Text}");
+                if (tab == 0)
+                    foreach (var f in window.GetVisualDescendants().OfType<TextBox>().Cast<Control>().Concat(window.GetVisualDescendants().OfType<ComboBox>()))
+                        Assert.True(f.Bounds.Width > 40 && f.Bounds.Height > 16, "field not laid out");
+                Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is { } x && (x.Contains("HKCU") || x == loc["set.orchestrator"]));
+                var frame = window.CaptureRenderedFrame();
+                frame!.Save(Path.Combine(OutDir(), $"settings-{tab + 1}-{lang}-scale{scale.ToString(System.Globalization.CultureInfo.InvariantCulture)}.png"));
+                window.Close();
+            }
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [AvaloniaFact]
+    public void SettingsWindowBackgroundIsOpaque()
+    {
+        var model = new SettingsModel(new FakeCli(), new FakeAutostart(), En, new TraySettings(), Path.Combine(Path.GetTempPath(), "qp-" + Guid.NewGuid().ToString("N"), "t.json"));
+        var window = new SettingsWindow(model, 0);
+        window.Show();
+        Assert.Equal(255, ((Avalonia.Media.ISolidColorBrush)window.Background!).Color.A);
+        Assert.Equal([Avalonia.Controls.WindowTransparencyLevel.None], window.TransparencyLevelHint);
+        window.Close();
     }
 
     [AvaloniaFact]

@@ -224,6 +224,17 @@ public sealed class Loc
         ["set.confirm.continue"] = "Continue",
         ["set.confirm.cancel"] = "Cancel",
         ["set.close"] = "Close",
+        // Uninstall (menu item and dialogs).
+        ["menu.uninstall"] = "Uninstall QuotaPilot…",
+        ["uninstall.title"] = "Uninstall QuotaPilot?",
+        ["uninstall.note"] = "This removes QuotaPilot's settings and history, its start-at-login entry, and the changes it made to Claude Code, Codex and Antigravity (edited files are backed up first). The program folder itself is not deleted: you can delete it afterwards.",
+        ["uninstall.note.installer"] = "This runs the QuotaPilot uninstaller: it removes the program, its Start menu entry, the start-with-Windows entry, settings and history, and the changes QuotaPilot made to Claude Code, Codex and Antigravity (edited files are backed up first).",
+        ["uninstall.yes"] = "Uninstall",
+        ["uninstall.no"] = "Cancel",
+        ["uninstall.done.title"] = "QuotaPilot was uninstalled",
+        ["uninstall.done.note"] = "Settings and connections are removed. You can now delete the folder {0}. QuotaPilot closes when you close this window.",
+        ["uninstall.failed.title"] = "Uninstall did not finish",
+        ["uninstall.failed.note"] = "Some items could not be removed. Details are below; you can also run quotapilot uninstall in a terminal.",
     };
 
     static Dictionary<string, string> ZhHant => new()
@@ -412,5 +423,16 @@ public sealed class Loc
         ["set.confirm.continue"] = "繼續",
         ["set.confirm.cancel"] = "取消",
         ["set.close"] = "關閉",
+        // 解除安裝（選單項目與對話框）。
+        ["menu.uninstall"] = "解除安裝 QuotaPilot…",
+        ["uninstall.title"] = "要解除安裝 QuotaPilot 嗎？",
+        ["uninstall.note"] = "這會移除 QuotaPilot 的設定與紀錄、開機自動啟動項目，以及它對 Claude Code、Codex 與 Antigravity 所做的修改（修改前會先備份檔案）。程式所在的資料夾不會被刪除，之後可自行刪除。",
+        ["uninstall.note.installer"] = "這會執行 QuotaPilot 的解除安裝程式：移除程式、開始功能表項目、開機自動啟動項目、設定與紀錄，以及 QuotaPilot 對 Claude Code、Codex 與 Antigravity 所做的修改（修改前會先備份檔案）。",
+        ["uninstall.yes"] = "解除安裝",
+        ["uninstall.no"] = "取消",
+        ["uninstall.done.title"] = "QuotaPilot 已解除安裝",
+        ["uninstall.done.note"] = "設定與連線已移除。現在可以刪除資料夾 {0}。關閉此視窗後 QuotaPilot 會結束。",
+        ["uninstall.failed.title"] = "解除安裝未完成",
+        ["uninstall.failed.note"] = "有些項目無法移除。詳情如下；也可以在終端機執行 quotapilot uninstall。",
     };
 }

@@ -79,9 +79,11 @@ public sealed class TrayController : IDisposable
         settings.Click += (_, _) => OpenSettings();
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
+        var uninstall = new NativeMenuItem(loc["menu.uninstall"]);
+        uninstall.Click += (_, _) => AskUninstall();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, autostartItem, new NativeMenuItemSeparator(), settings, about, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, autostartItem, new NativeMenuItemSeparator(), settings, about, uninstall, quit }) menu.Items.Add(item);
         claudeItem.IsChecked = claudeChecked; claudeItem.IsEnabled = claudeKnown;
         return menu;
     }
@@ -237,6 +239,42 @@ public sealed class TrayController : IDisposable
             }
         }
         finally { fetching = false; }
+    }
+
+    /// <summary>Asks, then removes everything QuotaPilot created: through the installer's uninstaller when installed with it, else with <c>quotapilot uninstall --yes</c>.</summary>
+    void AskUninstall()
+    {
+        var uninstaller = TrayUninstall.FindInstallerUninstaller(TrayUninstall.AppDirectory);
+        new ConsentWindow(loc, "uninstall.title", uninstaller is null ? "uninstall.note" : "uninstall.note.installer", "uninstall.yes", "uninstall.no",
+            yes => { if (yes) _ = UninstallAsync(uninstaller); }).Show();
+    }
+
+    async Task UninstallAsync(string? uninstaller)
+    {
+        // Nothing may write the settings folder again while it is removed.
+        timer.Stop();
+        for (var i = 0; fetching && i < 100; i++) await Task.Delay(100);
+        if (uninstaller is not null)
+        {
+            if (TrayUninstall.StartInstallerUninstaller(uninstaller)) { Quit(); return; }
+            timer.Start();
+            ShowUninstallResult(false, loc.Format("err.cliFailed", uninstaller));
+            return;
+        }
+        var cli = CliRunner.Locate();
+        if (cli is null) { timer.Start(); ShowUninstallResult(false, loc["err.cliMissing"]); return; }
+        var result = await TrayUninstall.RunCliAsync(cli);
+        ShowUninstallResult(result.Ok, result.Output);
+        if (!result.Ok) timer.Start();
+    }
+
+    void ShowUninstallResult(bool ok, string output)
+    {
+        var folder = TrayUninstall.AppDirectory ?? "";
+        var window = new TextWindow(loc, loc[ok ? "uninstall.done.title" : "uninstall.failed.title"],
+            ok ? loc.Format("uninstall.done.note", folder) : loc["uninstall.failed.note"], output);
+        if (ok) window.Closed += (_, _) => Quit();
+        window.Show();
     }
 
     void Quit()

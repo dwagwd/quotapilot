@@ -180,6 +180,23 @@ public class RenderTests
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
+    [AvaloniaFact]
+    public void SavedCardPositionSurvivesShow()
+    {
+        var card = new CardWindow(En);
+        card.SetModel(CardModel.From(Load("ok.json"), Now, En));
+        card.SetOverlay(true, new PixelPoint(40, 60));
+        card.Present();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(new PixelPoint(40, 60), card.Position);
+        // A setting change that does not switch the mode does not move it.
+        card.Position = new PixelPoint(300, 300);
+        card.SetOverlay(true, new PixelPoint(40, 60));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(new PixelPoint(300, 300), card.Position);
+        card.Close();
+    }
+
     [AvaloniaTheory]
     [InlineData(1.25, "en")]
     [InlineData(1.5, "en")]

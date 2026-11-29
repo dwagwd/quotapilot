@@ -288,7 +288,7 @@ public sealed class SettingsWindow : Window
                 var text = box.Text?.Trim() ?? "";
                 if (text.Length > 0 && text[0] != '#') text = "#" + text;
                 if (CardOptions.TryParseColor(text, out _)) model.SetColors(ReferenceEquals(box, textHex) ? text : null, ReferenceEquals(box, backgroundHex) ? text : null);
-                else Sync();
+                else box.Text = ReferenceEquals(box, textHex) ? model.Tray.TextColor : model.Tray.BackgroundColor;
             }
             box.LostFocus += (_, _) => Commit();
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };

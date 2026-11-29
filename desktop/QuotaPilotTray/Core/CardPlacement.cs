@@ -19,11 +19,12 @@ public static class CardPlacement
     /// The position that keeps the whole card inside the working area it overlaps most (the first area when it overlaps none),
     /// like the macOS visibleOrigin. A card larger than the area is put at the area's top-left corner.
     /// </summary>
-    public static (int X, int Y) Clamp(int x, int y, int width, int height, IReadOnlyList<PixelArea> areas)
+    public static (int X, int Y) Clamp(int x, int y, int width, int height, IReadOnlyList<PixelArea> areas, PixelArea? primary = null)
     {
         if (areas.Count == 0) return (x, y);
-        var best = areas[0];
-        long bestOverlap = -1;
+        // A spot that overlaps no screen goes to the primary one.
+        var best = primary ?? areas[0];
+        long bestOverlap = 0;
         foreach (var a in areas)
         {
             var o = a.IntersectionWith(x, y, width, height);

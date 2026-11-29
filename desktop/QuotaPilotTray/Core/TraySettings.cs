@@ -73,7 +73,12 @@ public sealed record TraySettings
         {
             path ??= DefaultPath;
             if (!File.Exists(path)) return new TraySettings();
-            var raw = JsonSerializer.Deserialize<TraySettings>(File.ReadAllText(path)) ?? new TraySettings();
+            // A card position outside the int range must not reset the whole file: drop just those two values first.
+            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) as System.Text.Json.Nodes.JsonObject;
+            if (node is null) return new TraySettings();
+            foreach (var key in new[] { nameof(CardX), nameof(CardY) })
+                if (node[key] is { } v && !(v is System.Text.Json.Nodes.JsonValue jv && jv.TryGetValue<int>(out _))) node.Remove(key);
+            var raw = node.Deserialize<TraySettings>() ?? new TraySettings();
             return raw.Sanitized();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)

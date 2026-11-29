@@ -215,3 +215,39 @@ public class CardOptionsTests : IDisposable
         Assert.True(o.CustomColors);
     }
 }
+
+public class ReviewFixTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), "qp-rev-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void AllUnknownTickedWindowsFallBackToAllRows()
+    {
+        var m = CardModel.From(TestSupport.Load("ok.json"), TestSupport.Now, TestSupport.En, null, new CardOptions { WindowIds = ["gone:1", "gone:2"] });
+        Assert.Equal(4, m.Rows.Count);
+    }
+
+    [Fact]
+    public void NoOverlapFallsBackToThePrimaryScreen()
+    {
+        var left = new PixelArea(-1920, 0, 1920, 1040);
+        var main = new PixelArea(0, 0, 1920, 1040);
+        Assert.Equal((1600, 840), CardPlacement.Clamp(9000, 9000, 320, 200, [left, main], main));
+        Assert.Equal((-1920, 100), CardPlacement.Clamp(-2000, 100, 320, 200, [left, main], main)); // overlaps the left monitor at negative X
+        Assert.Equal((0, 0), CardPlacement.Clamp(5, 5, 4000, 3000, [main], main)); // larger than the area
+    }
+
+    [Fact]
+    public void OutOfRangePositionKeepsTheOtherSettings()
+    {
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "t.json");
+        File.WriteAllText(path, """{"Language":"zh-Hant","RefreshValue":5,"RefreshUnit":"minutes","CardX":99999999999,"CardY":4,"CardStyle":"compact"}""");
+        var s = TraySettings.Load(path);
+        Assert.Equal("zh-Hant", s.Language);
+        Assert.Equal(5, s.RefreshValue);
+        Assert.Equal("compact", s.CardStyle);
+        Assert.Null(s.CardX);
+    }
+}

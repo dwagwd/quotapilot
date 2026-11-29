@@ -103,6 +103,8 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         var chosen = o.WindowIds.ToHashSet();
         // A ticked window the backend no longer reports keeps all of that agent's current windows; nothing ticked shows every window.
         var visible = o.WindowIds.Count == 0 ? rows.ToList() : rows.Where(r => chosen.Contains(r.Id) || staleProviders.Contains(r.Provider)).ToList();
+        // Ticked ids that match nothing (an agent that went away) must not leave an empty card.
+        if (visible.Count == 0 && rows.Count > 0) visible = rows.ToList();
         var order = new List<string>();
         var byAgent = new Dictionary<string, List<WindowRow>>();
         foreach (var r in visible)

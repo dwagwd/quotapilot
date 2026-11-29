@@ -17,7 +17,7 @@ public sealed class CardWindow : Window
     Loc loc;
     PixelPoint? remembered;
     readonly DispatcherTimer moveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    bool placing;
+    bool placing, dragging;
     /// <summary>Do not hide when focus is lost (the --show-card screenshot mode).</summary>
     public bool KeepOpen { get; set; }
     /// <summary>Overlay mode: always visible, topmost, draggable.</summary>
@@ -48,12 +48,16 @@ public sealed class CardWindow : Window
         {
             if (Overlay && !e.Handled && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             {
-                try { BeginMoveDrag(e); } catch (InvalidOperationException) { }
+                // Only moves during a real drag are the person's; the OS also reports moves caused by our own placement.
+                dragging = true;
+                try { BeginMoveDrag(e); } catch (InvalidOperationException) { dragging = false; }
             }
         };
+        PointerReleased += (_, _) => dragging = false;
+        PointerCaptureLost += (_, _) => dragging = false;
         PositionChanged += (_, e) =>
         {
-            if (placing || !IsVisible || !Overlay) return;
+            if (placing || !dragging || !IsVisible || !Overlay) return;
             remembered = e.Point;
             moveTimer.Stop(); moveTimer.Start();
         };
@@ -70,11 +74,13 @@ public sealed class CardWindow : Window
     /// <summary>Applies the Always on top choice. Overlay: the card stays; popup: it hides on focus loss.</summary>
     public void SetOverlay(bool on, PixelPoint? savedPosition)
     {
+        var changed = Overlay != on;
         Overlay = on;
         ShowActivated = !on;
         Topmost = true;
         remembered = savedPosition ?? remembered;
-        if (on && IsVisible) Dispatcher.UIThread.Post(() => Place(keepRight: false), DispatcherPriority.Background);
+        // Only a real change of mode moves the card; other setting changes must not make it jump.
+        if (changed && on && IsVisible) Dispatcher.UIThread.Post(() => Place(keepRight: false), DispatcherPriority.Background);
     }
 
     /// <summary>A new interface language: the title and the next view use the new strings.</summary>
@@ -92,10 +98,11 @@ public sealed class CardWindow : Window
         model = next;
         if (IsVisible)
         {
+            var sized = Bounds.Width > 0;
             var right = Position.X + (int)(Bounds.Width * RenderScaling);
             Rebuild();
-            // A different width keeps the right edge where it was (macOS keeps the corner in place).
-            if (widthChanged) Dispatcher.UIThread.Post(() => Place(keepRight: true, right), DispatcherPriority.Background);
+            // A different width keeps the right edge where it was (macOS keeps the corner in place); not before the window has a size.
+            if (widthChanged && sized) Dispatcher.UIThread.Post(() => Place(keepRight: true, right), DispatcherPriority.Background);
         }
         else stale = true;
     }
@@ -123,22 +130,37 @@ public sealed class CardWindow : Window
     {
         if (stale || Content is null) Rebuild();
         if (IsVisible) { if (!Overlay) Activate(); return; }
+        // A saved position is applied before the window is shown so the OS's first position is never mistaken for it.
+        if (Overlay && remembered is { } saved) { placing = true; Position = ClampedSaved(saved); placing = false; }
         Show();
         if (!Overlay) Activate();
         Dispatcher.UIThread.Post(() => Place(keepRight: false), DispatcherPriority.Background);
     }
 
+    PixelPoint ClampedSaved(PixelPoint saved)
+    {
+        var scale = Screens.Primary?.Scaling ?? 1;
+        var w = (int)Math.Ceiling((model?.Options.Width ?? CardView.CardWidth) * scale);
+        var h = Bounds.Height > 0 ? (int)Math.Ceiling(Bounds.Height * RenderScaling) : (int)(160 * scale);
+        var (x, y) = CardPlacement.Clamp(saved.X, saved.Y, w, h, Areas(), PrimaryArea());
+        return new PixelPoint(x, y);
+    }
+
+    List<PixelArea> Areas() => Screens.All.Select(s => new PixelArea(s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height)).ToList();
+    PixelArea? PrimaryArea() => Screens.Primary is { } p ? new PixelArea(p.WorkingArea.X, p.WorkingArea.Y, p.WorkingArea.Width, p.WorkingArea.Height) : null;
+
     void Place(bool keepRight, int right = 0)
     {
-        var areas = Screens.All.Select(s => new PixelArea(s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height)).ToList();
+        dragging = false;
+        var areas = Areas();
         var primary = Screens.Primary ?? Screens.All.FirstOrDefault();
         if (primary is null || areas.Count == 0) return;
         var scale = RenderScaling;
         var w = (int)Math.Ceiling(Bounds.Width * scale);
         var h = (int)Math.Ceiling(Bounds.Height * scale);
         (int X, int Y) spot;
-        if (keepRight) spot = CardPlacement.Clamp(right - w, Position.Y, w, h, areas);
-        else if (Overlay && remembered is { } saved) spot = CardPlacement.Clamp(saved.X, saved.Y, w, h, areas);
+        if (keepRight) spot = CardPlacement.Clamp(right - w, Position.Y, w, h, areas, PrimaryArea());
+        else if (Overlay && remembered is { } saved) spot = CardPlacement.Clamp(saved.X, saved.Y, w, h, areas, PrimaryArea());
         else
         {
             var a = primary.WorkingArea;

@@ -13,8 +13,9 @@ People on Linux and Windows get the same three things Mac users get, with the sa
 ## What exists today (0.6.8)
 
 The `quotapilot` command-line tool is built for Linux x64, Linux ARM64 and Windows x64 by the release workflow and
-attached to every GitHub release. On Windows, extract everything from `quotapilot-windows-x64.zip` into one folder
-and keep `quotapilot.exe`, the bundled DLLs, and the license files together.
+attached to every GitHub release. On Windows, run `QuotaPilot-Setup-x64.exe` (per user, no administrator rights), or extract everything from `quotapilot-windows-x64.zip`
+into one folder: `QuotaPilot.exe` (tray app) at the top, `quotapilot.exe` with its bundled DLLs in `cli\`, and the license files. Keep that layout.
+`quotapilot uninstall` removes everything QuotaPilot created on Linux, Windows and macOS (see [desktop-tray.md](desktop-tray.md#uninstall)).
 See the [Code signing policy](code-signing-policy.md).
 
 The CLI does everything except draw a desktop card:

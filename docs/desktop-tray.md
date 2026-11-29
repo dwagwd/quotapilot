@@ -10,8 +10,8 @@
   - tokens for the last 24 hours;
   - the router's suggested agent;
   - problems in plain words, for example "Codex not found. Install the desktop app or CLI."
-- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Show Claude plan usage, Start with Windows (Start at login on Linux), Settings…, About, Quit.
-- English and Traditional Chinese, chosen from the system UI language or in Settings → General. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilotTray.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
+- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Show Claude plan usage, Start with Windows (Start at login on Linux), Settings…, About, Uninstall QuotaPilot…, Quit.
+- English and Traditional Chinese, chosen from the system UI language or in Settings → General. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilot.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
 
 ## Settings
 
@@ -33,18 +33,27 @@ Where a setting is stored decides how it is changed:
 
 ## How it works
 
-The app does not read quota itself. Every 60 seconds, and when the card opens or you press Refresh, it runs the `quotapilot` command found next to it (otherwise on `PATH`) with `status --json` and draws the result. Numbers and routing are therefore the same as in the CLI and the macOS app. A failed read keeps the last good rows on the card and adds a line saying what went wrong.
+The app does not read quota itself. Every 60 seconds, and when the card opens or you press Refresh, it runs the `quotapilot` command found next to it, in its `cli\` folder, or else on `PATH` with `status --json` and draws the result. Numbers and routing are therefore the same as in the CLI and the macOS app. A failed read keeps the last good rows on the card and adds a line saying what went wrong.
 
 `Core/` holds the CLI runner, the JSON model, formatting and strings (no UI code, unit tested). `UI/` holds the views. `TrayController` ties them together; later windows share its CLI client and `Loc` strings.
 
 ## Privacy
 
-The tray app makes no network requests and has no network code. It only starts the `quotapilot` command beside it (never itself: the tray exe is named `QuotaPilotTray.exe` so it cannot collide with `quotapilot.exe` on case-insensitive Windows file systems) and, on request, a terminal or your browser (About links). What the command itself reads and sends is described in [PRIVACY.md](../PRIVACY.md). "Start with Windows" writes one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; on Linux it writes `~/.config/autostart/quotapilot-tray.desktop`. Turning the option off removes it.
+The tray app makes no network requests and has no network code. It only starts the `quotapilot` command beside it (never itself: in the Windows zip and installer the command-line tool lives in a `cli\` folder because `QuotaPilot.exe` and `quotapilot.exe` would be the same name on a case-insensitive file system) and, on request, a terminal or your browser (About links). What the command itself reads and sends is described in [PRIVACY.md](../PRIVACY.md). "Start with Windows" writes one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; on Linux it writes `~/.config/autostart/quotapilot-tray.desktop`. Turning the option off removes it.
 
 ## Install
 
-- **Windows**: extract `quotapilot-windows-x64.zip` into one folder and double-click `QuotaPilotTray.exe`. `quotapilot.exe` in the same folder is the command-line tool. The exe is not signed yet (SignPath application in progress), so SmartScreen may ask for confirmation.
+- **Windows, installer (recommended)**: run `QuotaPilot-Setup-x64.exe` from the release page. It installs for your user only (no administrator rights) into `%LOCALAPPDATA%\Programs\QuotaPilot`, adds a Start menu entry and optionally starts QuotaPilot when you sign in, and appears in Settings > Apps.
+- **Windows, zip**: extract `quotapilot-windows-x64.zip` into a folder and double-click `QuotaPilot.exe`. The command-line tool and its DLLs are in the `cli\` folder (`cli\quotapilot.exe`). Neither is signed yet (SignPath application in progress), so SmartScreen may ask for confirmation.
 - **Linux**: the release tarball does not include the tray app yet (planned). Build it with the .NET 8 SDK: `dotnet publish desktop/QuotaPilotTray -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`, and put `quotapilot` (from the CLI archive) next to the result `QuotaPilotTray`. GNOME shows tray icons only with an AppIndicator extension; KDE, XFCE and others work out of the box. The runtime needs `libicu`.
+
+## Uninstall
+
+Every route removes the same things, and nothing is left behind except the files you made yourself:
+
+- **Windows, installer**: Settings > Apps > Installed apps > QuotaPilot > Uninstall (or **Uninstall QuotaPilot…** in the tray menu, which starts the same uninstaller). It first runs `cli\quotapilot.exe uninstall --yes`, then deletes the program files, the Start menu entry and its own Settings > Apps entry. `unins000.exe /KEEPDATA` (in the install folder) keeps your settings and history.
+- **Windows zip and Linux**: **Uninstall QuotaPilot…** in the tray menu asks once, runs `quotapilot uninstall --yes`, shows what was removed and tells you the folder can now be deleted; or run `quotapilot uninstall` in a terminal (it lists, then asks; `--dry-run` only lists, `--keep-data` keeps settings and history). Then delete the folder you extracted.
+- What `quotapilot uninstall` removes: `%LOCALAPPDATA%\QuotaPilot` (Linux: `~/.local/state/quotapilot` and `~/.local/share/QuotaPilot`), the `QuotaPilot` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (Linux: `~/.config/autostart/quotapilot-tray.desktop`), and the changes made to Claude Code, Codex and Antigravity: the status line is put back to the command you had before the bridge, skills QuotaPilot generated are deleted, and the `claude-tools` MCP entry QuotaPilot added to `~/.codex/config.toml` is removed. Only QuotaPilot's own entries are touched; each edited file is first copied to `<name>.quotapilot-uninstall-backup-<time>`. Exit codes: 0 done (or nothing to do), 1 a step failed, 2 not confirmed (no `--yes` and no terminal), 4 you answered no.
 
 ## Build and test
 

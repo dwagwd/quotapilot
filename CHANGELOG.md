@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Complete uninstall on every system.** `quotapilot uninstall [--keep-data] [--dry-run] [--yes] [--json]` lists, then removes, everything QuotaPilot created: settings, history and the shared-stats id, caches, the start-at-login entry (Windows `Run` value, Linux autostart file, macOS login item and LaunchAgents), saved keys in the macOS keychain, and the changes it made to other tools: the Claude Code and Antigravity status line goes back to the command you had before the bridge, skills QuotaPilot generated are removed, and so is the `claude-tools` MCP entry in Codex's `config.toml`. Only QuotaPilot's own entries are touched, each edited file is copied to `<name>.quotapilot-uninstall-backup-<time>` first, and the bridge scripts are kept if a revert fails. Asks first on a terminal (`--yes` to skip, `--dry-run` to only list). Exit codes: 0 done, 1 a step failed, 2 not confirmed, 4 declined.
+- macOS: **Uninstall QuotaPilot…** in the menu (all ten languages) shows what will be removed, runs the same cleanup, moves the app to the Trash and removes a `~/.local/bin/quotapilot` link that points into it. A Homebrew install gets the cleanup and the command `brew uninstall dwagwd/quotapilot/quotapilot` instead of being trashed.
+- Windows: a per-user installer, `QuotaPilot-Setup-x64.exe` (no administrator rights, Inno Setup), with a Start menu entry, an optional "start at sign-in" and an entry in Settings > Apps whose uninstaller first runs `quotapilot uninstall --yes` and then removes the files. Its SHA-256 is in `SHA256SUMS.txt`. The zip has the same layout now: `QuotaPilot.exe` (the tray app) at the top and the command-line tool with its DLLs in `cli\`.
+- Windows and Linux tray: **Uninstall QuotaPilot…** in the menu runs the installer's uninstaller, or `quotapilot uninstall --yes`, then tells you the folder can be deleted.
+- The Windows clean-install check now installs and uninstalls silently and fails if any file, `Run` value, Settings > Apps entry or changed setting is left behind.
+
 ## 0.9.11
 
 - Windows and Linux tray: new **Settings…** window with the same five tabs and wording as the macOS one (General, Card, Agents, Privacy & sharing, Advanced). Changes apply at once and turning on Claude plan usage or agent logs asks first. Language (follow system, English, 繁體中文), refresh interval, energy saver and start at login work now; Claude plan usage, agent logs, quota router mode, per-task rules and orchestrator are changed through `quotapilot config` and read back so the window shows the stored value. Options without a backing yet (card layout, sharing, usage-speed, update checks and others) are shown disabled with a note. Details in docs/desktop-tray.md.

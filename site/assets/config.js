@@ -18,7 +18,7 @@ window.SITE_CONFIG = {
       linux: ['curl -fsSL "https://github.com/dwagwd/quotapilot/releases/latest/download/quotapilot-linux-$(uname -m | sed \'s/x86_64/x64/;s/aarch64/arm64/\').tar.gz" | tar xz quotapilot', './quotapilot status'],
       windows: [
         'iwr "https://github.com/dwagwd/quotapilot/releases/latest/download/QuotaPilot-Setup-x64.exe" -OutFile QuotaPilot-Setup-x64.exe',
-        ".\\QuotaPilot-Setup-x64.exe",
+        "Start-Process .\\QuotaPilot-Setup-x64.exe -Wait",
         '& "$env:LOCALAPPDATA\\Programs\\QuotaPilot\\cli\\quotapilot.exe" status'
       ]
     },

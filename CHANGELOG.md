@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Windows and Linux tray: the same ten languages as the macOS app (English, 繁體中文, 简体中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano), in the tray menu, card, About and Settings. The strings are generated from the macOS tables, so wording stays identical on every system; Settings → General lists each language by its own name plus Follow system.
 - Windows and Linux tray card: new **Always on top** item in the tray menu (macOS wording, on by default). The card stays visible above other windows without taking focus, can be dragged, remembers its position (pulled back onto a visible screen if a monitor was removed) and collapses with the `–` button to a title row, as on macOS. Off keeps the popup that hides when it loses focus.
 - Tray Settings → Card now works for the display-only options: card style (Detailed, Compact, Bars), show multiple quotas and which windows, quota order and pinned agent, custom text and background colors, with a live preview. Card fields and system readings are still disabled.
 - Tray card never shows raw error keys such as `claudeLoginMissing`: every error the CLI reports has plain wording in English and Traditional Chinese, and an unknown one gets a readable sentence with the key in brackets.

@@ -79,6 +79,9 @@ public struct L10n {
         for (key, values) in settingsTranslations {
             result[key, default: [:]].merge(values) { _, new in new }
         }
+        for (key, values) in trayTranslations {
+            result[key, default: [:]].merge(values) { _, new in new }
+        }
         return result
     }()
     private static let baseTable: [String: [String: String]] = [

@@ -4,9 +4,9 @@ name: Desktop
 on:
   push:
     branches: ["**"]
-    paths: ["desktop/**", ".github/workflows/desktop.yml", "VERSION"]
+    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", ".github/workflows/desktop.yml", "VERSION"]
   pull_request:
-    paths: ["desktop/**", ".github/workflows/desktop.yml", "VERSION"]
+    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", ".github/workflows/desktop.yml", "VERSION"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +30,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Tray strings are up to date with the macOS tables
+        shell: bash
+        run: python3 scripts/export-tray-strings.py --check || python scripts/export-tray-strings.py --check
       - name: Test
         shell: bash
         run: dotnet test desktop/QuotaPilotTray.Tests -c Release

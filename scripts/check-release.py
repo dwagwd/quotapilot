@@ -94,4 +94,6 @@ else:
         print(f"Notice: tag v{version} is not present locally and origin could not be queried; cannot verify the formula revision.")
     elif revision != PLACEHOLDER_REVISION:
         print(f"Notice: tag v{version} does not exist locally or on origin; cannot verify the formula revision.")
+# The tray app's string tables are generated from the macOS Swift tables; a stale file would ship wrong or missing text.
+subprocess.run(["python3", str(ROOT / "scripts" / "export-tray-strings.py"), "--check"], check=True)
 print(f"Release hygiene passed ({len(public_files())} source files, version {version}).")

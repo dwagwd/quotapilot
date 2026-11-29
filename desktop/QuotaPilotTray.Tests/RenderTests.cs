@@ -198,6 +198,38 @@ public class RenderTests
     }
 
     [AvaloniaTheory]
+    [InlineData("ja")]
+    [InlineData("de")]
+    [InlineData("zh-Hans")]
+    [InlineData("ko")]
+    [InlineData("pt-BR")]
+    public void RendersCardAndSettingsGeneralInOtherLanguages(string lang)
+    {
+        var loc = new Loc(lang);
+        var model = CardModel.From(Load("ok.json"), Now, loc, null, new CardOptions { Style = "detailed", Multiple = true });
+        var window = new Window { Content = new CardView(model, loc), Width = CardView.CardWidth, SizeToContent = SizeToContent.Height, RequestedThemeVariant = ThemeVariant.Dark,
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2B3A55")) };
+        window.Show();
+        window.CaptureRenderedFrame()!.Save(Path.Combine(OutDir(), $"card-lang-{lang}.png"));
+        window.Close();
+
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var sm = new SettingsModel(new FakeCli(), new FakeAutostart(), loc, new TraySettings { Language = lang }, Path.Combine(dir, "tray-settings.json")) { Status = Load("ok.json") };
+            var sw = new SettingsWindow(sm, 0) { Height = 640 };
+            sw.Show();
+            sw.UpdateLayout();
+            var combo = sw.GetVisualDescendants().OfType<ComboBox>().First();
+            Assert.Equal(11, combo.ItemCount); // follow system + the ten languages
+            Assert.Equal(Array.IndexOf(TraySettings.Languages, lang), combo.SelectedIndex);
+            sw.CaptureRenderedFrame()!.Save(Path.Combine(OutDir(), $"settings-1-general-{lang}.png"));
+            sw.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [AvaloniaTheory]
     [InlineData(1.25, "en")]
     [InlineData(1.5, "en")]
     [InlineData(1.25, "zh")]

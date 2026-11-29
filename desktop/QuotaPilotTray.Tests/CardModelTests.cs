@@ -41,7 +41,7 @@ public class CardModelTests
         Assert.StartsWith("Limit reached · resets in", m.Rows[0].ResetLine);
         Assert.Equal("—", m.Rows[1].Percent);
         Assert.Equal(Severity.Unknown, m.Rows[1].Severity);
-        Assert.Equal("reset time unknown", m.Rows[1].ResetLine);
+        Assert.Equal("Reset time unknown", m.Rows[1].ResetLine);
         Assert.Equal("No agent has room right now", m.RouterLine);
         Assert.Equal("Claude: something went wrong (somethingNew). Try refreshing.", m.Errors[0]);
     }

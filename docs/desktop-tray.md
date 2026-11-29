@@ -11,7 +11,7 @@
   - the router's suggested agent;
   - problems in plain words, for example "Codex not found. Install the desktop app or CLI."
 - **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Show Claude plan usage, Always on top, Start with Windows (Start at login on Linux), Settings…, About, Quit.
-- English and Traditional Chinese, chosen from the system UI language or in Settings → General. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilotTray.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
+- The same ten languages as the macOS app (English, 繁體中文, 简体中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano), chosen from the system UI language or in Settings → General. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilotTray.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
 
 ## Settings
 
@@ -45,6 +45,10 @@ With the item off the card is a popup near the tray that hides when it loses foc
 ### Card styles
 
 Settings → Card → Card style, as on macOS: **Detailed** (the first window large with a bar and its reset line; with "Show multiple quotas" the other windows follow as compact lines), **Compact** (one line per agent: `Claude  5h 24% ↻2h10m  wk 95% ↻4h5m`) and **Bars** (default in the tray; one bar per limit). The window ticks choose which windows show (nothing ticked shows all), the order is as detected, most used, resets soonest or by name with an optional pinned agent first, and Colors → Custom sets text and background. The card redraws at once.
+
+### Languages
+
+The tray has no string tables of its own. `scripts/export-tray-strings.py` reads the macOS Swift tables (`Sources/UsageCore/*Localization.swift`) and writes `desktop/QuotaPilotTray/Core/Strings.generated.cs`; `desktop/tray-strings.map.json` says which macOS key each tray key takes its text from. Strings only the tray needs (Windows wording, tray menu, tray-only notes) live in `Sources/UsageCore/TrayLocalization.swift` in all ten languages, so macOS stays the single source. After changing any of those files run `python3 scripts/export-tray-strings.py`; `--check` (run by the Desktop workflow, `scripts/check-release.py` and a unit test) fails when the generated file is stale. The system language maps as on macOS: zh-TW/HK/MO/Hant to Traditional, other zh to Simplified, any pt to Brazilian Portuguese, and ja, ko, es, fr, de, it by language; anything else is English.
 
 ## How it works
 

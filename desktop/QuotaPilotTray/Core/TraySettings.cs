@@ -10,7 +10,7 @@ namespace QuotaPilotTray.Core;
 public sealed record TraySettings
 {
     public const string FollowSystem = "system";
-    public static readonly string[] Languages = [FollowSystem, "en", "zh-Hant"];
+    public static readonly string[] Languages = [FollowSystem, "en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it"];
     public static readonly string[] Units = ["seconds", "minutes", "hours"];
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan MaxInterval = TimeSpan.FromHours(24);

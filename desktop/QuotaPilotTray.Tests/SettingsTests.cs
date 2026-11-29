@@ -109,7 +109,7 @@ public class TraySettingsTests : IDisposable
     public void InvalidStoredValuesFallBackFieldByField()
     {
         Directory.CreateDirectory(dir);
-        File.WriteAllText(File_, "{\"Language\":\"fr\",\"RefreshValue\":0,\"RefreshUnit\":\"weeks\",\"EnergySaver\":true}");
+        File.WriteAllText(File_, "{\"Language\":\"xx\",\"RefreshValue\":0,\"RefreshUnit\":\"weeks\",\"EnergySaver\":true}");
         var s = TraySettings.Load(File_);
         Assert.Equal("system", s.Language);
         Assert.Equal(1, s.RefreshValue);

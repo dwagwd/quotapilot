@@ -29,7 +29,7 @@ public class FormatTests
     {
         Assert.Null(Format.Countdown(null, Now, En));
         Assert.Null(Format.Countdown(Now - 5, Now, En));
-        Assert.Equal("reset time unknown", Format.ResetLine(null, Now, En));
+        Assert.Equal("Reset time unknown", Format.ResetLine(null, Now, En));
         Assert.Equal("resetting now", Format.ResetLine(Now - 5, Now, En));
         Assert.Equal("resets in 45m", Format.ResetLine(Now + 2700, Now, En));
     }
@@ -130,9 +130,19 @@ public class FormatTests
     [InlineData("zh-TW", "zh-Hant")]
     [InlineData("zh-HK", "zh-Hant")]
     [InlineData("zh-Hant-TW", "zh-Hant")]
-    [InlineData("zh-CN", "en")]
+    [InlineData("zh-CN", "zh-Hans")]
+    [InlineData("zh-SG", "zh-Hans")]
+    [InlineData("zh-Hans-CN", "zh-Hans")]
+    [InlineData("pt-BR", "pt-BR")]
+    [InlineData("pt-PT", "pt-BR")]
+    [InlineData("ja-JP", "ja")]
+    [InlineData("ko-KR", "ko")]
+    [InlineData("es-MX", "es")]
+    [InlineData("fr-CA", "fr")]
+    [InlineData("it-IT", "it")]
+    [InlineData("ru-RU", "en")]
     [InlineData("en-US", "en")]
-    [InlineData("de-DE", "en")]
+    [InlineData("de-DE", "de")]
     public void LanguageFollowsSystem(string culture, string expected) =>
         Assert.Equal(expected, Loc.LanguageFor(new CultureInfo(culture)));
 

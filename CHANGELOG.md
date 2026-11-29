@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.12
 
 - Windows tray (the same code builds for Linux from source): **quota alerts** and **automatic update checks** now work (Settings → General, macOS wording and rules). Alerts: one notification per window and reset cycle at 90% used or when the observed pace would run the quota out before it resets; Windows shows a notification-area balloon (toast), Linux uses `notify-send`, a click shows the card. Update checks are on by default as on macOS: one request a day to the GitHub releases API for the latest version number, a notification once per new version linking to the release page. See PRIVACY.md and docs/desktop-tray.md.
 - Windows tray: the same ten languages as the macOS app (English, 繁體中文, 简体中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano), in the tray menu, card, About and Settings. The strings are generated from the macOS tables, so wording stays identical on every system; Settings → General lists each language by its own name plus Follow system.

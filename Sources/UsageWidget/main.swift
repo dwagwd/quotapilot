@@ -54,21 +54,24 @@ final class ColorOverlay: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 final class CardBackground: NSVisualEffectView {
-    private var dragStart: NSPoint?
-    private var originalOrigin: NSPoint?
-    override var mouseDownCanMoveWindow: Bool { false }
+    override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// Real controls (title, gear, fold, other buttons/popups) keep their clicks; everything else on the card
+    /// (labels, progress bars, blank space) reports this background as the hit view so a press there drags the card.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        var view: NSView? = hit
+        while let current = view, current !== self {
+            if current is NSButton || current is NSPopUpButton { return hit }
+            view = current.superview
+        }
+        return self
+    }
     override func mouseDown(with event: NSEvent) {
-        dragStart = window?.convertPoint(toScreen: event.locationInWindow)
-        originalOrigin = window?.frame.origin
+        // Native window drag: tracked by the window server, so it follows the cursor without the lag of
+        // setFrameOrigin from mouseDragged. windowDidMove still fires and saves the position.
+        window?.performDrag(with: event)
     }
-    override func mouseDragged(with event: NSEvent) {
-        guard let window, let dragStart, let originalOrigin else { return }
-        let point = window.convertPoint(toScreen: event.locationInWindow)
-        window.setFrameOrigin(NSPoint(x: originalOrigin.x+point.x-dragStart.x,
-                                      y: originalOrigin.y+point.y-dragStart.y))
-    }
-    override func mouseUp(with event: NSEvent) { dragStart = nil; originalOrigin = nil }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {

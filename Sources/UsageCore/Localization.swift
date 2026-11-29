@@ -113,7 +113,7 @@ public struct L10n {
         "pin": ["en": "Always on top", "zh-Hant": "保持置頂", "zh-Hans": "保持置顶"],
         "quit": ["en": "Quit QuotaPilot", "zh-Hant": "退出 QuotaPilot", "zh-Hans": "退出 QuotaPilot"],
         "selectWindow": ["en": "Select quota window", "zh-Hant": "選擇額度窗口", "zh-Hans": "选择额度窗口"],
-        "dragHint": ["en": "Click to switch quota; drag blank space to move.", "zh-Hant": "點擊切換額度；拖曳空白處移動。", "zh-Hans": "点击切换额度；拖动空白处移动。"],
+        "dragHint": ["en": "Click to switch quota; drag anywhere else on the card to move.", "zh-Hant": "點擊切換額度；拖曳卡片其他位置即可移動。", "zh-Hans": "点击切换额度；拖动卡片其他位置即可移动。"],
         "collapse": ["en": "Collapse", "zh-Hant": "收合", "zh-Hans": "收起"],
         "expand": ["en": "Expand", "zh-Hant": "展開", "zh-Hans": "展开"],
         "used": ["en": "Used", "zh-Hant": "已用", "zh-Hans": "已用"],

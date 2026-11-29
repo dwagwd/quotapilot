@@ -85,6 +85,8 @@ public protocol UninstallSystem {
     func loginItemEnabled() -> Bool
     func removeLoginItem() -> Bool
     func unloadLaunchAgent(_ plist: String)
+    /// macOS: the menu bar app is running (the command-line tool then refuses: the app would write its files again).
+    func appIsRunning() -> Bool
 }
 
 public struct UninstallContext {
@@ -104,6 +106,14 @@ public struct UninstallContext {
                 clock: @escaping () -> Date = { Date() }) {
         self.home = home; self.environment = environment; self.platform = platform; self.keepData = keepData
         self.system = system; self.executablePath = executablePath; self.clock = clock
+    }
+}
+
+extension UninstallContext {
+    /// A context confined to `home`: no inherited XDG, LOCALAPPDATA, APPDATA, CODEX_HOME or CLAUDE_CONFIG_DIR, and no preferences,
+    /// keychain, registry or login item. `quotapilot uninstall` uses it when `QUOTAPILOT_HOME` is set.
+    public static func isolated(home: URL, keepData: Bool = false, executablePath: String? = nil) -> UninstallContext {
+        UninstallContext(home: home, environment: [:], platform: .current, keepData: keepData, system: IsolatedUninstallSystem(), executablePath: executablePath)
     }
 }
 
@@ -151,8 +161,37 @@ public enum Uninstaller {
         }
     }
 
-    static func claudeSettings(_ c: UninstallContext) -> URL { c.home.appendingPathComponent(".claude/settings.json") }
-    static func antigravitySettings(_ c: UninstallContext) -> URL { c.home.appendingPathComponent(".gemini/antigravity-cli/settings.json") }
+    static func claudeConfigDirectories(_ c: UninstallContext) -> [URL] {
+        var dirs = [c.home.appendingPathComponent(".claude", isDirectory: true)]
+        if let custom = c.environment["CLAUDE_CONFIG_DIR"], !custom.isEmpty { dirs.append(URL(fileURLWithPath: custom, isDirectory: true)) }
+        return dirs
+    }
+    /// Files whose `statusLine` the bridge installer may have written: Claude Code's user settings (also `settings.local.json`
+    /// and `CLAUDE_CONFIG_DIR`) and Antigravity's.
+    static func statusLineFiles(_ c: UninstallContext) -> [(provider: String, file: URL)] {
+        var result: [(String, URL)] = []
+        for dir in claudeConfigDirectories(c) {
+            for name in ["settings.json", "settings.local.json"] { result.append(("claude", dir.appendingPathComponent(name))) }
+        }
+        let antigravity = c.home.appendingPathComponent(".gemini/antigravity-cli", isDirectory: true)
+        for name in ["settings.json", "settings.local.json"] { result.append(("antigravity", antigravity.appendingPathComponent(name))) }
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.1.path).inserted }.map { (provider: $0.0, file: $0.1) }
+    }
+    /// Every folder the bridge installer has ever put scripts in (the legacy one is from before the rename).
+    static func bridgeDirectories(_ c: UninstallContext) -> [URL] {
+        [stateDirectory(c).appendingPathComponent("bridges", isDirectory: true),
+         c.home.appendingPathComponent("Library/Application Support/QuotaPilot/bridges", isDirectory: true),
+         c.home.appendingPathComponent("Library/Application Support/CodexUsageWidget/bridges", isDirectory: true)]
+    }
+    static func caseInsensitive(_ c: UninstallContext) -> Bool { c.platform != .linux }
+    static func normalized(_ path: String, _ insensitive: Bool) -> String {
+        let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+        let text = url.path.replacingOccurrences(of: "\\", with: "/")
+        return insensitive ? text.lowercased() : text
+    }
+    static func samePath(_ a: String, _ b: String, _ c: UninstallContext) -> Bool { normalized(a, caseInsensitive(c)) == normalized(b, caseInsensitive(c)) }
+
     static func codexHome(_ c: UninstallContext) -> URL {
         if let custom = c.environment["CODEX_HOME"], !custom.isEmpty { return URL(fileURLWithPath: custom, isDirectory: true) }
         return c.home.appendingPathComponent(".codex", isDirectory: true)
@@ -183,23 +222,36 @@ public enum Uninstaller {
         func exists(_ url: URL) -> Bool { (try? url.checkResourceIsReachable()) == true || isSymlink(url) }
 
         // 1. Changes made to other tools. These come first: the bridge scripts they point to are deleted later.
-        for (provider, file) in [("claude", claudeSettings(c)), ("antigravity", antigravitySettings(c))] {
-            if ourStatusLineCommand(in: file) != nil {
-                let name = provider == "claude" ? "Claude Code" : "Antigravity"
+        for (provider, file) in statusLineFiles(c) {
+            let name = provider == "claude" ? "Claude Code" : "Antigravity"
+            switch statusLineOwnership(file, c) {
+            case .ours:
                 steps.append(UninstallStep(kind: .revertStatusLine, category: .agents,
                                            title: "\(name): put the status line back as it was (\(file.path))", path: file.path, target: provider))
+            case .lookalike:
+                steps.append(UninstallStep(kind: .note, category: .notes,
+                                           title: "\(file.path): the status line mentions a bridge folder but is not a script QuotaPilot installed; left as it is."))
+            case .none: break
             }
         }
         var seenSkills = Set<String>()
         for dir in skillDirectories(c) where seenSkills.insert(dir.path).inserted {
-            if ownsSkill(dir) {
+            guard ownsSkill(dir) else { continue }
+            if isSymlink(dir) || isSymlink(dir.appendingPathComponent("SKILL.md")) {
+                steps.append(UninstallStep(kind: .note, category: .notes, title: "\(dir.path) is a symbolic link to a skill with QuotaPilot's marker; left alone, delete it yourself if you want it gone."))
+            } else {
                 steps.append(UninstallStep(kind: .removeSkill, category: .agents, title: "Skill made by QuotaPilot: \(dir.path)", path: dir.path))
             }
         }
         let codexConfig = codexHome(c).appendingPathComponent("config.toml")
-        if codexConfigHasOurMCP(codexConfig) {
+        switch codexMCPState(codexConfig) {
+        case .ours:
             steps.append(UninstallStep(kind: .removeCodexMCP, category: .agents,
                                        title: "Codex: remove the `\(mcpName)` MCP server QuotaPilot added (\(codexConfig.path))", path: codexConfig.path))
+        case .unrecognized:
+            steps.append(UninstallStep(kind: .note, category: .notes,
+                                       title: "\(codexConfig.path) has a `\(mcpName)` entry in a form QuotaPilot did not write; left as it is (remove it with `codex mcp remove \(mcpName)`)."))
+        case .absent: break
         }
 
         // 2. Start at login / autostart.
@@ -237,13 +289,15 @@ public enum Uninstaller {
         }
 
         // 3. Bridge scripts. Not "data": they belong to the connections reverted above, so they go even with --keep-data.
-        // The bridge installer always wrote under Library/Application Support, whatever the platform.
-        let bridgeDirs = [stateDirectory(c).appendingPathComponent("bridges", isDirectory: true),
-                          c.home.appendingPathComponent("Library/Application Support/QuotaPilot/bridges", isDirectory: true),
-                          c.home.appendingPathComponent("Library/Application Support/CodexUsageWidget/bridges", isDirectory: true)]
         var seen = Set<String>()
-        for dir in bridgeDirs where seen.insert(dir.path).inserted && exists(dir) {
+        var hasBridges = false
+        for dir in bridgeDirectories(c) where seen.insert(dir.path).inserted && exists(dir) {
+            hasBridges = true
             steps.append(UninstallStep(kind: .removePath, category: .agents, title: "Status-line bridge scripts \(dir.path)", path: dir.path, target: "bridges"))
+        }
+        if hasBridges {
+            steps.append(UninstallStep(kind: .note, category: .notes,
+                                       title: "Per-project .claude/settings*.json files in your repositories may still point at the removed bridge scripts (look for `bridges/claude-statusline.py`)."))
         }
 
         // 4. Data and settings.
@@ -297,24 +351,20 @@ public enum Uninstaller {
 
     public static func run(_ steps: [UninstallStep], _ c: UninstallContext, progress: ((UninstallOutcome) -> Void)? = nil) -> [UninstallOutcome] {
         var outcomes: [UninstallOutcome] = []
-        var revertFailed = false
+        var protectBridges = false
         for step in steps {
             var outcome: UninstallOutcome
             switch step.kind {
             case .revertStatusLine:
                 outcome = revertStatusLine(step, c)
-                if outcome.status == .failed { revertFailed = true }
+                // A status line still runs a bridge script: no bridge folder may be deleted, wherever it is.
+                if outcome.status == .failed { protectBridges = true }
             case .removeCodexMCP: outcome = removeCodexMCP(step, c)
-            case .removeSkill: outcome = removeSkill(step)
-            case .removePath:
-                if step.target == "bridges", revertFailed {
-                    outcome = UninstallOutcome(step: step, status: .skipped, detail: "kept: a status line still points to these scripts", backup: nil)
-                } else if step.target == "state", revertFailed {
-                    outcome = removeStateKeepingBridges(step)
-                } else { outcome = removePath(step, home: c.home) }
+            case .removeSkill: outcome = removeSkill(step, c)
+            case .removePath: outcome = removePath(step, c, protectBridges: protectBridges)
             case .removeLaunchAgent:
                 if let path = step.path { c.system.unloadLaunchAgent(path) }
-                outcome = removePath(step, home: c.home)
+                outcome = removePath(step, c, protectBridges: protectBridges)
             case .removeDefaults:
                 outcome = flag(step, c.system.removeDefaultsDomain(step.target ?? ""))
             case .removeKeychain:
@@ -342,37 +392,44 @@ public enum Uninstaller {
         (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
     }
 
-    /// Never remove the home folder, a parent of it, or a top-level folder.
-    public static func isSafeToRemove(_ path: String, home: URL) -> Bool {
-        let standard = URL(fileURLWithPath: path).standardizedFileURL.path
-        let homePath = home.standardizedFileURL.path
+    /// Never remove the home folder, a parent of it, or a top-level folder. `caseInsensitive` for Windows and macOS file systems.
+    public static func isSafeToRemove(_ path: String, home: URL, caseInsensitive: Bool = false) -> Bool {
+        func fold(_ text: String) -> String { caseInsensitive ? text.lowercased() : text }
+        let standard = fold(URL(fileURLWithPath: path).standardizedFileURL.path)
+        let homePath = fold(home.standardizedFileURL.path)
         if standard == homePath || homePath.hasPrefix(standard + "/") { return false }
         return URL(fileURLWithPath: standard).pathComponents.count >= 3
     }
 
-    static func removePath(_ step: UninstallStep, home: URL) -> UninstallOutcome {
-        guard let path = step.path else { return UninstallOutcome(step: step, status: .failed, detail: "no path", backup: nil) }
-        guard isSafeToRemove(path, home: home) else {
-            return UninstallOutcome(step: step, status: .failed, detail: "refused: unsafe path", backup: nil)
-        }
-        let url = URL(fileURLWithPath: path)
-        guard (try? url.checkResourceIsReachable()) == true || isSymlink(url) else {
-            return UninstallOutcome(step: step, status: .skipped, detail: "already gone", backup: nil)
-        }
-        do { try FileManager.default.removeItem(at: url); return UninstallOutcome(step: step, status: .done, detail: "", backup: nil) }
-        catch { return UninstallOutcome(step: step, status: .failed, detail: error.localizedDescription, backup: nil) }
+    /// True when the running program lives in `path` (deleting it would remove the tool that is doing the removing).
+    static func containsExecutable(_ path: String, _ c: UninstallContext) -> Bool {
+        guard let exe = c.executablePath, !exe.isEmpty else { return false }
+        let folder = normalized(path, caseInsensitive(c))
+        let program = normalized(exe, caseInsensitive(c))
+        return program == folder || program.hasPrefix(folder + "/")
     }
 
-    /// The state folder without its `bridges` folder, used when a status line still points at a bridge script.
-    static func removeStateKeepingBridges(_ step: UninstallStep) -> UninstallOutcome {
-        guard let path = step.path else { return UninstallOutcome(step: step, status: .failed, detail: "no path", backup: nil) }
+    static func removePath(_ step: UninstallStep, _ c: UninstallContext, protectBridges: Bool) -> UninstallOutcome {
+        func outcome(_ status: UninstallOutcome.Status, _ detail: String) -> UninstallOutcome { UninstallOutcome(step: step, status: status, detail: detail, backup: nil) }
+        guard let path = step.path else { return outcome(.failed, "no path") }
+        guard isSafeToRemove(path, home: c.home, caseInsensitive: caseInsensitive(c)) else { return outcome(.failed, "refused: unsafe path") }
+        let url = URL(fileURLWithPath: path)
+        guard (try? url.checkResourceIsReachable()) == true || isSymlink(url) else { return outcome(.skipped, "already gone") }
+        if containsExecutable(path, c) { return outcome(.skipped, "kept: it contains the program that is running; delete the folder yourself afterwards") }
         let fm = FileManager.default
-        var failure: String?
-        for name in (try? fm.contentsOfDirectory(atPath: path)) ?? [] where name != "bridges" {
-            do { try fm.removeItem(atPath: path + "/" + name) } catch { failure = error.localizedDescription }
+        if protectBridges {
+            let bridges = bridgeDirectories(c)
+            if bridges.contains(where: { samePath($0.path, path, c) }) { return outcome(.skipped, "kept: a status line still points to these scripts") }
+            if bridges.contains(where: { samePath($0.deletingLastPathComponent().path, path, c) }) {
+                var failure: String?
+                for name in (try? fm.contentsOfDirectory(atPath: path)) ?? [] where name.lowercased() != "bridges" {
+                    do { try fm.removeItem(atPath: path + "/" + name) } catch { failure = error.localizedDescription }
+                }
+                return outcome(failure == nil ? .done : .failed, failure ?? "kept the bridges folder: a status line still points to it")
+            }
         }
-        return UninstallOutcome(step: step, status: failure == nil ? .done : .failed,
-                                detail: failure ?? "kept the bridges folder", backup: nil)
+        do { try fm.removeItem(at: url); return outcome(.done, "") }
+        catch { return outcome(.failed, error.localizedDescription) }
     }
 
     // MARK: Skills
@@ -382,15 +439,21 @@ public enum Uninstaller {
         return text.contains(skillMarker)
     }
 
-    static func removeSkill(_ step: UninstallStep) -> UninstallOutcome {
-        guard let path = step.path else { return UninstallOutcome(step: step, status: .failed, detail: "no path", backup: nil) }
+    static func removeSkill(_ step: UninstallStep, _ c: UninstallContext) -> UninstallOutcome {
+        func outcome(_ status: UninstallOutcome.Status, _ detail: String, _ backup: String? = nil) -> UninstallOutcome { UninstallOutcome(step: step, status: status, detail: detail, backup: backup) }
+        guard let path = step.path else { return outcome(.failed, "no path") }
         let dir = URL(fileURLWithPath: path), fm = FileManager.default
-        guard ownsSkill(dir) else { return UninstallOutcome(step: step, status: .skipped, detail: "not made by QuotaPilot", backup: nil) }
+        guard !isSymlink(dir), !isSymlink(dir.appendingPathComponent("SKILL.md")) else { return outcome(.skipped, "symbolic link; left alone") }
+        guard ownsSkill(dir) else { return outcome(.skipped, "not made by QuotaPilot") }
         do {
+            // The file may have been edited since QuotaPilot wrote it: keep a copy beside the skills folder (not inside it, where it could load as a skill).
+            let stamp = Int(c.clock().timeIntervalSince1970 * 1000)
+            let copy = dir.deletingLastPathComponent().appendingPathComponent(dir.lastPathComponent + backupInfix + String(stamp))
+            try fm.copyItem(at: dir.appendingPathComponent("SKILL.md"), to: copy)
             try fm.removeItem(at: dir.appendingPathComponent("SKILL.md"))
-            if ((try? fm.contentsOfDirectory(atPath: path)) ?? []).isEmpty { try fm.removeItem(at: dir); return UninstallOutcome(step: step, status: .done, detail: "", backup: nil) }
-            return UninstallOutcome(step: step, status: .done, detail: "removed SKILL.md; kept other files you added in the folder", backup: nil)
-        } catch { return UninstallOutcome(step: step, status: .failed, detail: error.localizedDescription, backup: nil) }
+            if ((try? fm.contentsOfDirectory(atPath: path)) ?? []).isEmpty { try fm.removeItem(at: dir); return outcome(.done, "", copy.path) }
+            return outcome(.done, "removed SKILL.md; kept other files you added in the folder", copy.path)
+        } catch { return outcome(.failed, error.localizedDescription) }
     }
 
     // MARK: Status line
@@ -459,34 +522,42 @@ public enum Uninstaller {
 
     static func isBridgeCommand(_ command: String) -> Bool { bridgeMarkers.contains { command.contains($0) } }
 
+    enum Ownership { case ours, lookalike, none }
+
+    /// The script word of a status-line command when it is exactly what the bridge installer writes: `<provider>-statusline.py`
+    /// inside one of QuotaPilot's own bridge folders.
+    static func ourBridgeScript(command: String, _ c: UninstallContext) -> String? {
+        for word in shellWords(command) where word.range(of: #"[/\\]bridges[/\\](claude|antigravity)-statusline\.py$"#, options: .regularExpression) != nil {
+            let folder = URL(fileURLWithPath: word).deletingLastPathComponent().path
+            if bridgeDirectories(c).contains(where: { samePath($0.path, folder, c) }) { return word }
+        }
+        return nil
+    }
+
+    static func statusLineOwnership(_ file: URL, _ c: UninstallContext) -> Ownership {
+        guard let object = readJSONObject(file.resolvingSymlinksInPath()), let status = object["statusLine"] as? [String: Any],
+              let command = status["command"] as? String else { return .none }
+        if ourBridgeScript(command: command, c) != nil { return .ours }
+        return isBridgeCommand(command) ? .lookalike : .none
+    }
+
     static func readJSONObject(_ url: URL) -> [String: Any]? {
         guard let data = try? Data(contentsOf: url), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return object
     }
 
-    /// The status-line command in `file` when it runs a QuotaPilot bridge.
-    static func ourStatusLineCommand(in file: URL) -> String? {
-        guard let object = readJSONObject(file), let status = object["statusLine"] as? [String: Any],
-              let command = status["command"] as? String, isBridgeCommand(command) else { return nil }
-        return command
-    }
-
-    /// The bridge script a status-line command runs, and the command it forwarded to.
-    static func bridgeOriginal(command: String) -> (script: String?, original: PythonLiteral) {
-        let words = shellWords(command)
-        guard let script = words.first(where: { word in
-            word.range(of: #"[/\\]bridges[/\\][a-z0-9_-]+-statusline\.py$"#, options: .regularExpression) != nil
-        }) else { return (nil, .unparseable) }
-        guard let text = try? String(contentsOfFile: script, encoding: .utf8) else { return (script, .unparseable) }
+    /// The command a bridge script forwards to (`ORIGINAL = …`).
+    static func bridgeOriginal(script: String) -> PythonLiteral {
+        guard let text = try? String(contentsOfFile: script, encoding: .utf8) else { return .unparseable }
         // Current bridges store it as `ORIGINAL = …`; earlier ones inlined it as `if <literal>:`.
         for pattern in [#"(?m)^ORIGINAL = (.*)$"#, #"(?m)^if (.+):\s*$"#] {
             if let range = text.range(of: pattern, options: .regularExpression) {
                 let line = String(text[range])
                 let value = line.hasPrefix("ORIGINAL = ") ? String(line.dropFirst("ORIGINAL = ".count)) : String(line.dropFirst(3).dropLast(line.hasSuffix(":") ? 1 : 0))
-                return (script, parsePythonLiteral(value))
+                return parsePythonLiteral(value)
             }
         }
-        return (script, .unparseable)
+        return .unparseable
     }
 
     static func backup(_ file: URL, _ c: UninstallContext) throws -> String {
@@ -506,12 +577,13 @@ public enum Uninstaller {
     static func revertStatusLine(_ step: UninstallStep, _ c: UninstallContext) -> UninstallOutcome {
         func fail(_ message: String, backup: String? = nil) -> UninstallOutcome { UninstallOutcome(step: step, status: .failed, detail: message, backup: backup) }
         guard let path = step.path else { return fail("no path") }
-        let file = URL(fileURLWithPath: path)
+        // A dotfile manager may link the file elsewhere: back up and write the real file, keep the link.
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         guard var object = readJSONObject(file), var status = object["statusLine"] as? [String: Any],
-              let command = status["command"] as? String, isBridgeCommand(command) else {
+              let command = status["command"] as? String, let script = ourBridgeScript(command: command, c) else {
             return UninstallOutcome(step: step, status: .skipped, detail: "status line is not a QuotaPilot bridge (any more)", backup: nil)
         }
-        let (_, literal) = bridgeOriginal(command: command)
+        let literal = bridgeOriginal(script: script)
         var note = ""
         var restored: String?
         switch literal {
@@ -542,46 +614,55 @@ public enum Uninstaller {
 
     // MARK: Codex MCP
 
-    /// Line range of `[mcp_servers.claude-tools]` and its sub-tables in a TOML file.
-    static func mcpSection(in lines: [String]) -> Range<Int>? {
-        func header(_ line: String) -> String? {
-            let t = line.trimmingCharacters(in: .whitespaces)
-            guard t.hasPrefix("["), !t.hasPrefix("[["), let end = t.firstIndex(of: "]") else { return nil }
-            return String(t[t.index(after: t.startIndex)..<end]).replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: " ", with: "")
+    enum CodexMCPState: Equatable { case absent, ours(Range<Int>), unrecognized }
+
+    /// Recognises only the exact entry `codex mcp add claude-tools -- <claude> mcp serve` writes:
+    ///     [mcp_servers.claude-tools]
+    ///     command = "<path>"
+    ///     args = ["mcp", "serve"]
+    /// (blank lines and `#` comments allowed, LF or CRLF). Any other form that mentions the name is `unrecognized`.
+    static func codexMCPState(lines: [String]) -> CodexMCPState {
+        let cleaned = lines.map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+        let headers = ["[mcp_servers.\(mcpName)]", "[mcp_servers.\"\(mcpName)\"]"]
+        let mentions = cleaned.indices.filter { i in
+            let t = cleaned[i].trimmingCharacters(in: .whitespaces)
+            return !t.hasPrefix("#") && t.contains(mcpName)
         }
-        let name = "mcp_servers." + mcpName
-        guard let start = lines.firstIndex(where: { header($0) == name }) else { return nil }
+        if mentions.isEmpty { return .absent }
+        let starts = cleaned.indices.filter { headers.contains(cleaned[$0].trimmingCharacters(in: .whitespaces)) }
+        guard starts.count == 1, let start = starts.first, cleaned[start] == cleaned[start].trimmingCharacters(in: .whitespaces) else { return .unrecognized }
         var end = start + 1
-        while end < lines.count {
-            let t = lines[end].trimmingCharacters(in: .whitespaces)
-            if t.hasPrefix("[") {
-                guard let h = header(lines[end]), h.hasPrefix(name + ".") else { break }
-            }
+        var command = 0, args = 0
+        while end < cleaned.count {
+            let t = cleaned[end].trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("[") { break }
+            if t.isEmpty || t.hasPrefix("#") {
+            } else if t.range(of: #"^command = "([^"\\]|\\.)*"$"#, options: .regularExpression) != nil { command += 1 }
+            else if t == #"args = ["mcp", "serve"]"# { args += 1 }
+            else { return .unrecognized }
             end += 1
         }
-        return start..<end
+        // Every mention must be inside this section (the command line may contain the name only there).
+        guard command == 1, args == 1, mentions.allSatisfy({ $0 >= start && $0 < end }) else { return .unrecognized }
+        return .ours(start..<end)
     }
 
-    static func codexConfigHasOurMCP(_ file: URL) -> Bool {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
-        let lines = text.components(separatedBy: "\n")
-        guard let range = mcpSection(in: lines) else { return false }
-        let body = lines[range].joined(separator: "\n")
-        // `codex mcp add claude-tools -- <claude> mcp serve`: only that entry is ours.
-        return body.contains("\"mcp\"") && body.contains("\"serve\"")
+    static func codexMCPState(_ file: URL) -> CodexMCPState {
+        guard let text = try? String(contentsOf: file.resolvingSymlinksInPath(), encoding: .utf8) else { return .absent }
+        return codexMCPState(lines: text.components(separatedBy: "\n"))
     }
 
     static func removeCodexMCP(_ step: UninstallStep, _ c: UninstallContext) -> UninstallOutcome {
         func fail(_ message: String, backup: String? = nil) -> UninstallOutcome { UninstallOutcome(step: step, status: .failed, detail: message, backup: backup) }
         guard let path = step.path else { return fail("no path") }
-        let file = URL(fileURLWithPath: path)
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return fail("could not read \(path)") }
         var lines = text.components(separatedBy: "\n")
-        guard codexConfigHasOurMCP(file), var range = mcpSection(in: lines) else {
-            return UninstallOutcome(step: step, status: .skipped, detail: "no QuotaPilot MCP entry", backup: nil)
+        guard case .ours(var range) = codexMCPState(lines: lines) else {
+            return UninstallOutcome(step: step, status: .skipped, detail: "no QuotaPilot MCP entry in the form QuotaPilot writes", backup: nil)
         }
         // Take one blank separator line with it so the file does not grow gaps.
-        if range.upperBound < lines.count, lines[range.upperBound].trimmingCharacters(in: .whitespaces).isEmpty { range = range.lowerBound..<(range.upperBound + 1) }
+        if range.upperBound < lines.count, lines[range.upperBound].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { range = range.lowerBound..<(range.upperBound + 1) }
         let copy: String
         do { copy = try backup(file, c) } catch { return fail("could not back up \(path): \(error.localizedDescription)") }
         lines.removeSubrange(range)
@@ -614,6 +695,7 @@ public struct IsolatedUninstallSystem: UninstallSystem {
     public func loginItemEnabled() -> Bool { false }
     public func removeLoginItem() -> Bool { true }
     public func unloadLaunchAgent(_ plist: String) {}
+    public func appIsRunning() -> Bool { false }
 }
 
 public struct DefaultUninstallSystem: UninstallSystem {
@@ -702,6 +784,21 @@ public struct DefaultUninstallSystem: UninstallSystem {
     public func windowsInstallerEntryExists() -> Bool {
         #if os(Windows)
         return reg(["query", Self.uninstallKey]).code == 0
+        #else
+        return false
+        #endif
+    }
+
+    public func appIsRunning() -> Bool {
+        #if os(macOS)
+        let process = Process(), pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        process.arguments = ["-x", "QuotaPilot"]   // the app's executable; the command-line tool is lowercase
+        process.standardOutput = pipe; process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return false }
+        _ = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return process.terminationStatus == 0
         #else
         return false
         #endif

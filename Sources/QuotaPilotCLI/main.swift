@@ -788,7 +788,8 @@ USAGE
                                              (status line, skills, MCP entry; each edited file is backed up first).
                                              Lists the plan and asks first; --dry-run only lists; --keep-data keeps
                                              settings and history. Exit codes: 0 done (or nothing to do), 1 some step
-                                             failed, 2 not confirmed (no --yes and no terminal), 4 you answered no.
+                                             failed, 2 not confirmed (no --yes and no
+                                             terminal or answer), 3 the QuotaPilot app is running (macOS), 4 you answered no.
   quotapilot version
 
 On macOS the router mode and rules come from the QuotaPilot app when it is installed;
@@ -1013,11 +1014,12 @@ case "uninstall":
         fail("Unknown option \(argument) for uninstall\n\n" + usage, code: 2)
     }
     if words.count > 1 { fail("uninstall takes no arguments, only options\n\n" + usage, code: 2) }
-    // QUOTAPILOT_HOME (tests, trials) works on another home folder and leaves preferences, keychain and registry alone.
+    // QUOTAPILOT_HOME (tests, trials) works on another home folder only: no inherited XDG/LOCALAPPDATA/CODEX_HOME/CLAUDE_CONFIG_DIR
+    // and no preferences, keychain or registry access.
     let uninstallContext: UninstallContext = {
         let executable = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath().path
         if let other = ProcessInfo.processInfo.environment["QUOTAPILOT_HOME"], !other.isEmpty {
-            return UninstallContext(home: URL(fileURLWithPath: other, isDirectory: true), keepData: keepData, system: IsolatedUninstallSystem(), executablePath: executable)
+            return UninstallContext.isolated(home: URL(fileURLWithPath: other, isDirectory: true), keepData: keepData, executablePath: executable)
         }
         return UninstallContext(keepData: keepData, executablePath: executable)
     }()
@@ -1050,6 +1052,10 @@ case "uninstall":
         else { print("Nothing to remove."); for step in steps { print("Note: " + step.title) } }
         exit(0)
     }
+    // The running app would write its settings again right after they are removed.
+    if uninstallContext.system.appIsRunning() {
+        fail("The QuotaPilot app is running. Quit it first, or use its menu item \"Uninstall QuotaPilot…\", which does the same and also removes the app.", code: 3)
+    }
     if !assumeYes {
         #if !os(Windows)
         let interactive = isatty(0) != 0
@@ -1061,7 +1067,11 @@ case "uninstall":
         let note: (String) -> Void = { text in if wantsJSON { FileHandle.standardError.write(Data((text + "\n").utf8)) } else { print(text) } }
         note("quotapilot uninstall will remove:\n"); if !wantsJSON { printPlan() } else { for step in steps { note("  - " + step.title) } }
         FileHandle.standardError.write(Data("\nRemove all of this? [y/N] ".utf8))
-        guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased(), answer == "y" || answer == "yes" else {
+        // No input at all (end of file: a pipe, or a console that is not interactive) counts as "not confirmed", not as "no".
+        guard let reply = readLine() else {
+            FileHandle.standardError.write(Data("\nNot confirmed: no answer could be read. Nothing was changed; add --yes to apply the plan.\n".utf8)); exit(2)
+        }
+        guard ["y", "yes"].contains(reply.trimmingCharacters(in: .whitespaces).lowercased()) else {
             FileHandle.standardError.write(Data("Nothing was changed.\n".utf8)); exit(4)
         }
     }

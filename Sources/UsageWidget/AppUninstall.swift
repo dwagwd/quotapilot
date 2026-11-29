@@ -56,7 +56,8 @@ enum AppUninstaller {
             failure.informativeText = String(format: l.text("uninstallFailedBody"), remaining.map { "• " + $0.title }.joined(separator: "\n"))
             failure.addButton(withTitle: l.text("done"))
             failure.runModal()
-            return
+            // Timers and readers are already stopped, so the app cannot go on as it was.
+            exit(0)
         }
 
         if brew {
@@ -65,6 +66,16 @@ enum AppUninstaller {
             let done = NSAlert()
             done.messageText = l.text("uninstallBrewDoneTitle")
             done.informativeText = l.text("uninstallBrewDoneBody") + "\n\n" + brewCommand
+            done.addButton(withTitle: l.text("done"))
+            done.runModal()
+            exit(0)
+        }
+        // Only a real app bundle goes to the Trash (a build folder or loose binary must never).
+        guard Bundle.main.bundleURL.pathExtension == "app" else {
+            let done = NSAlert()
+            done.alertStyle = .warning
+            done.messageText = l.text("uninstallDoneTitle")
+            done.informativeText = String(format: l.text("uninstallTrashFailed"), "not running from a .app bundle")
             done.addButton(withTitle: l.text("done"))
             done.runModal()
             exit(0)

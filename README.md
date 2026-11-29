@@ -160,7 +160,7 @@ Every system has a complete uninstall that removes the program, its settings and
 
 - **macOS:** menu bar icon > **Uninstall QuotaPilot…**. It lists what will be removed, then removes it, moves the app to the Trash and quits. Installed with Homebrew? The same menu item removes settings and connections and gives you the last step: `brew uninstall dwagwd/quotapilot/quotapilot`.
 - **Windows:** Settings > Apps > Installed apps > QuotaPilot > Uninstall (installer), or the tray menu's **Uninstall QuotaPilot…**. With the zip, use the tray menu or `quotapilot uninstall`, then delete the folder.
-- **Linux (and any system):** `quotapilot uninstall` (lists first and asks; `--yes` skips the question, `--dry-run` only lists, `--keep-data` keeps settings and history, `--json` for scripts). Then delete the `quotapilot` binary and the tray folder if you have them. Exit codes: 0 done or nothing to do, 1 a step failed, 2 not confirmed, 4 declined.
+- **Linux (and any system):** `quotapilot uninstall` (lists first and asks; `--yes` skips the question, `--dry-run` only lists, `--keep-data` keeps settings and history, `--json` for scripts). Then delete the `quotapilot` binary and the tray folder if you have them. Exit codes: 0 done or nothing to do, 1 a step failed, 2 not confirmed, 3 the macOS app is running (quit it first), 4 declined. Anything QuotaPilot did not write itself (a status line that only looks like a bridge, a Codex `claude-tools` entry in another form, a symlinked skill) is left alone and reported; symlinked config files are edited where they really live.
 
 ## Status
 

@@ -70,7 +70,8 @@ Filename: "{app}\QuotaPilot.exe"; Description: "Start QuotaPilot"; Flags: nowait
 [Code]
 // Uninstall: first the command-line tool removes everything QuotaPilot created outside this folder (settings, history,
 // the start-with-Windows value, and the changes it made to Claude Code, Codex and Antigravity), then Inno Setup removes the files.
-// "unins000.exe /KEEPDATA" keeps settings and history.
+// If the tool fails, nothing is removed (silent run) or you are asked (normal run), so cli\quotapilot.exe stays available to finish the job.
+// "unins000.exe /KEEPDATA" keeps settings and history (windows-clean-test.yml checks that it survives the uninstaller's relaunch).
 function KeepData: Boolean;
 var
   I: Integer;
@@ -81,25 +82,31 @@ begin
       Result := True;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+function InitializeUninstall: Boolean;
 var
   Cli, Args: String;
   ResultCode: Integer;
+  Ran: Boolean;
 begin
-  if CurUninstallStep = usUninstall then
+  Result := True;
+  // The tray must not run (it would write its settings again) and must not hold its files.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM QuotaPilot.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Cli := ExpandConstant('{app}\cli\quotapilot.exe');
+  if not FileExists(Cli) then
+    Exit;
+  Args := 'uninstall --yes';
+  if KeepData then
+    Args := Args + ' --keep-data';
+  Ran := Exec(Cli, Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Log('quotapilot ' + Args + ' -> started=' + IntToStr(Ord(Ran)) + ' exit=' + IntToStr(ResultCode));
+  if (not Ran) or (ResultCode <> 0) then
   begin
-    // The tray must not run (it would write its settings again) and must not hold its files.
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM QuotaPilot.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Cli := ExpandConstant('{app}\cli\quotapilot.exe');
-    if FileExists(Cli) then
-    begin
-      Args := 'uninstall --yes';
-      if KeepData then
-        Args := Args + ' --keep-data';
-      if Exec(Cli, Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-        Log('quotapilot uninstall exited with ' + IntToStr(ResultCode))
-      else
-        Log('Could not start ' + Cli);
-    end;
+    if UninstallSilent then
+      Result := False
+    else
+      Result := MsgBox('QuotaPilot could not remove everything it set up (exit code ' + IntToStr(ResultCode) + ').' + #13#10 + #13#10 +
+        'Choose No to stop here: nothing else is removed, and you can run' + #13#10 + Cli + ' uninstall' + #13#10 +
+        'to see what is left and finish. Choose Yes to remove the program files anyway.',
+        mbError, MB_YESNO or MB_DEFBUTTON2) = IDYES;
   end;
 end;

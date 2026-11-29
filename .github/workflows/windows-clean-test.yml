@@ -235,15 +235,19 @@ jobs:
           $tray.Refresh()
           if ($tray.HasExited) { Fail "Installed QuotaPilot.exe exited (exit code $($tray.ExitCode))" }
 
-          # Things QuotaPilot would have created while in use, and things that belong to the user.
-          New-Item -ItemType Directory -Force -Path "$state\bridges", "$claude\skills\codex-review", "$claude\skills\my-own-skill", $codex | Out-Null
-          Set-Content -Encoding utf8 "$state\tray-settings.json" '{}'
-          Set-Content -Encoding utf8 "$state\bridges\claude-statusline.py" "import sys`nORIGINAL = 'echo kept'`n"
-          $settings = [ordered]@{ theme = 'dark'; statusLine = [ordered]@{ type = 'command'; command = "python '$state\bridges\claude-statusline.py'" } } | ConvertTo-Json -Depth 5
-          Set-Content -Encoding utf8 "$claude\settings.json" $settings
-          Set-Content -Encoding utf8 "$claude\skills\codex-review\SKILL.md" "---`nname: codex-review`n---`n<!-- installed by QuotaPilot -->`n"
-          Set-Content -Encoding utf8 "$claude\skills\my-own-skill\SKILL.md" "---`nname: my-own-skill`n---`nmine`n"
-          Set-Content -Encoding utf8 "$codex\config.toml" "model = `"gpt-6`"`n`n[mcp_servers.claude-tools]`ncommand = `"claude`"`nargs = [`"mcp`", `"serve`"]`n`n[mcp_servers.mine]`ncommand = `"mine`"`n"
+          function Seed-UserData {
+            # Things QuotaPilot would have created while in use, and things that belong to the user.
+            New-Item -ItemType Directory -Force -Path "$state\bridges", "$claude\skills\codex-review", "$claude\skills\my-own-skill", $codex | Out-Null
+            Set-Content -Encoding utf8 "$state\tray-settings.json" '{}'
+            Set-Content -Encoding utf8 "$state\cli-config.json" '{}'
+            Set-Content -Encoding utf8 "$state\bridges\claude-statusline.py" "import sys`nORIGINAL = 'echo kept'`n"
+            $settings = [ordered]@{ theme = 'dark'; statusLine = [ordered]@{ type = 'command'; command = "python '$state\bridges\claude-statusline.py'" } } | ConvertTo-Json -Depth 5
+            Set-Content -Encoding utf8 "$claude\settings.json" $settings
+            Set-Content -Encoding utf8 "$claude\skills\codex-review\SKILL.md" "---`nname: codex-review`n---`n<!-- installed by QuotaPilot -->`n"
+            Set-Content -Encoding utf8 "$claude\skills\my-own-skill\SKILL.md" "---`nname: my-own-skill`n---`nmine`n"
+            Set-Content -Encoding utf8 "$codex\config.toml" "model = `"gpt-6`"`n`n[mcp_servers.claude-tools]`ncommand = `"claude`"`nargs = [`"mcp`", `"serve`"]`n`n[mcp_servers.mine]`ncommand = `"mine`"`n"
+          }
+          Seed-UserData
 
           # Uninstall exactly as Settings > Apps does (its UninstallString), silently.
           $uninstallLog = Join-Path $work 'uninstall.log'
@@ -277,6 +281,31 @@ jobs:
             Fail ("Uninstall left things behind:`n - " + ($left -join "`n - "))
           }
           Write-Host 'Install and uninstall checks passed: no files, Run value, uninstall entry or settings left; connections reverted; user files intact.'
+
+          # Second round: /KEEPDATA must survive the uninstaller's relaunch. Settings and history stay; everything else goes.
+          Remove-Item -Recurse -Force "$claude\skills", "$claude\settings.json*", $codex -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=startup', "/LOG=$(Join-Path $work 'install2.log')" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Fail "Second install exited $($p.ExitCode)" }
+          Seed-UserData
+          $u = Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/KEEPDATA', "/LOG=$(Join-Path $work 'uninstall2.log')" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { Fail "Uninstaller with /KEEPDATA exited $($u.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path -LiteralPath $env:UNINSTALL_KEY) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 3
+          $left = New-Object System.Collections.Generic.List[string]
+          if (Test-Path -LiteralPath $app) { $left.Add("/KEEPDATA: program folder $app still exists") }
+          if (Test-Path -LiteralPath $env:UNINSTALL_KEY) { $left.Add('/KEEPDATA: uninstall registry entry is still there') }
+          if ((Get-ItemProperty -Path $env:RUN_KEY -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains 'QuotaPilot') { $left.Add('/KEEPDATA: Run value is still set') }
+          if (!(Test-Path -LiteralPath "$state\cli-config.json")) { $left.Add('/KEEPDATA did not reach the CLI: cli-config.json was removed') }
+          $kept = Get-Content -Raw "$claude\settings.json" | ConvertFrom-Json
+          if ($kept.statusLine.command -cne 'echo kept') { $left.Add("/KEEPDATA: status line is '$($kept.statusLine.command)', expected 'echo kept'") }
+          if ((Get-Content -Raw "$codex\config.toml") -match 'claude-tools') { $left.Add('/KEEPDATA: the claude-tools MCP entry is still in config.toml') }
+          if ($left.Count -gt 0) {
+            Get-Content (Join-Path $work 'uninstall2.log') -ErrorAction SilentlyContinue | Select-Object -Last 60
+            Fail ("/KEEPDATA uninstall: `n - " + ($left -join "`n - "))
+          }
+          Write-Host '/KEEPDATA checks passed: settings kept, program, Run value and connections removed.'
+          Remove-Item -Recurse -Force $state -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force "$claude\skills", "$claude\settings.json*", $codex -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

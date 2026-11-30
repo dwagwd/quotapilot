@@ -34,6 +34,10 @@ public sealed class TrayController : IDisposable
     readonly INotifier notifier;
     bool updateChecking;
     readonly DispatcherTimer timer;
+    readonly ISystemProbe probe = SystemProbes.Create();
+    readonly DispatcherTimer systemTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    SystemReading lastReading = new(null, null, null, null, null);
+    bool sampling;
     SettingsModel settingsModel;
     SettingsWindow? settingsWindow;
     StatusSnapshot? last;
@@ -72,10 +76,29 @@ public sealed class TrayController : IDisposable
         timer = new DispatcherTimer { Interval = prefs.EffectiveInterval };
         timer.Tick += (_, _) => _ = RefreshAsync();
         timer.Start();
+        systemTimer.Tick += (_, _) => _ = SampleSystemAsync();
+        systemTimer.Start();
         _ = FirstRefreshAsync(showCardAfterFirstRead);
     }
 
     TraySettings prefs => settingsModel.Tray;
+
+    /// <summary>The card model with the system readings line when any reading is selected (as on macOS).</summary>
+    CardModel WithSystem(CardModel m) =>
+        prefs.SystemFields.Length == 0 ? m : m.WithSystem(SystemLine.Format(lastReading, prefs.SystemFields, prefs.Fahrenheit));
+
+    /// <summary>Reads the system numbers off the UI thread, only while the card shows any of them, and redraws the card.</summary>
+    async Task SampleSystemAsync()
+    {
+        if (sampling || prefs.SystemFields.Length == 0) return;
+        sampling = true;
+        try
+        {
+            lastReading = await Task.Run(() => { try { return probe.Read(); } catch (Exception e) when (e is not OutOfMemoryException) { return new SystemReading(null, null, null, null, null); } });
+            if (card.IsVisible) Render();
+        }
+        finally { sampling = false; }
+    }
     CardOptions CardOpts => CardOptions.From(prefs);
 
     void ApplyOverlay() =>
@@ -169,7 +192,7 @@ public sealed class TrayController : IDisposable
     void Render()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        card.SetModel(last is { } snapshot ? CardModel.From(snapshot, now, loc, null, CardOpts) : CardModel.Loading(loc).WithOptions(CardOpts));
+        card.SetModel(WithSystem(last is { } snapshot ? CardModel.From(snapshot, now, loc, null, CardOpts) : CardModel.Loading(loc).WithOptions(CardOpts)));
     }
 
     async Task FirstRefreshAsync(bool showCard)
@@ -252,7 +275,7 @@ public sealed class TrayController : IDisposable
                 {
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
                     last = snapshot;
-                    card.SetModel(CardModel.From(snapshot, now, loc, null, CardOpts));
+                    card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));
                     // An alert or notifier problem must never turn a good reading into a read error.
                     try { CheckQuotaAlerts(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
                     settingsModel.Status = snapshot; settingsModel.NotifyChanged();

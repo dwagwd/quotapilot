@@ -37,6 +37,9 @@ public sealed record TraySettings
     public string QuotaSort { get; init; } = "detected";
     public string PinnedProvider { get; init; } = "";
     public bool CustomColors { get; init; }
+    /// <summary>System readings shown on the card (none by default) and the temperature unit, as on macOS.</summary>
+    public string[] SystemFields { get; init; } = [];
+    public bool Fahrenheit { get; init; }
     public string TextColor { get; init; } = CardOptions.DefaultText;
     public string BackgroundColor { get; init; } = CardOptions.DefaultBackground;
 
@@ -90,6 +93,13 @@ public sealed record TraySettings
         }
     }
 
+    /// <summary>Known system fields without repeats; the shared empty array when none (records compare arrays by reference).</summary>
+    static string[] KnownFields(string[]? fields)
+    {
+        var known = (fields ?? []).Where(f => Array.IndexOf(SystemLine.Fields, f) >= 0).Distinct().ToArray();
+        return known.Length == 0 ? [] : known;
+    }
+
     TraySettings Sanitized()
     {
         var language = Languages.Contains(Language) ? Language : FollowSystem;
@@ -103,6 +113,7 @@ public sealed record TraySettings
             CardY = CardX is not null && CardY is not null && Math.Abs((long)CardX) < 100000 && Math.Abs((long)CardY) < 100000 ? CardY : null,
             CardStyle = CardOptions.Styles.Contains(CardStyle) ? CardStyle : "bars",
             WindowIds = (WindowIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(64).ToArray(),
+            SystemFields = KnownFields(SystemFields),
             QuotaSort = CardOptions.Sorts.Contains(QuotaSort) ? QuotaSort : "detected",
             PinnedProvider = CardOptions.Pins.Contains(PinnedProvider) ? PinnedProvider : "",
             TextColor = CardOptions.TryParseColor(TextColor, out _) ? TextColor.ToUpperInvariant() : CardOptions.DefaultText,

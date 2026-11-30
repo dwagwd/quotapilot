@@ -117,6 +117,28 @@ public class RenderTests
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
+    [AvaloniaTheory]
+    [InlineData("bars")]
+    [InlineData("detailed")]
+    public void RendersCardWithSystemReadings(string style)
+    {
+        var options = new CardOptions { Style = style, SystemFields = SystemLine.Fields, Multiple = style == "detailed" };
+        var line = SystemLine.Format(new SystemReading(54, 8, null, 78, 96), options.SystemFields, false);
+        var view = new CardView(CardModel.From(Load("ok.json"), Now, En, null, options).WithSystem(line), En);
+        var window = new Window
+        {
+            Content = view, SizeToContent = SizeToContent.WidthAndHeight, RequestedThemeVariant = ThemeVariant.Dark,
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2B3A55")),
+        };
+        window.Show();
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        var path = Path.Combine(OutDir(), $"card-system-{style}-en.png");
+        frame!.Save(path);
+        Assert.True(new FileInfo(path).Length > 3000);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void RendersAgentsTabWithEveryDetectedAgent()
     {

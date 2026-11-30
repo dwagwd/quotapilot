@@ -219,6 +219,7 @@
  "set.style.bars": "style.bars",
  "set.style.compact": "style.compact",
  "set.style.detailed": "style.detailed",
+ "set.system.noTemperature": "tray.set.system.noTemperature",
  "set.system.cpu": "system.cpu",
  "set.system.disk": "system.disk",
  "set.system.gpu": "system.gpu",

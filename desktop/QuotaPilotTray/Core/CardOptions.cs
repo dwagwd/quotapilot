@@ -21,11 +21,13 @@ public sealed record CardOptions
     public string TextColor { get; init; } = DefaultText;
     public string BackgroundColor { get; init; } = DefaultBackground;
     public bool Collapsed { get; init; }
+    public IReadOnlyList<string> SystemFields { get; init; } = [];
+    public bool Fahrenheit { get; init; }
 
     public static CardOptions From(TraySettings s) => new()
     {
         Style = s.CardStyle, Multiple = s.MultipleQuotas, WindowIds = s.WindowIds, Sort = s.QuotaSort, Pinned = s.PinnedProvider,
-        CustomColors = s.CustomColors, TextColor = s.TextColor, BackgroundColor = s.BackgroundColor, Collapsed = s.Collapsed,
+        SystemFields = s.SystemFields, Fahrenheit = s.Fahrenheit, CustomColors = s.CustomColors, TextColor = s.TextColor, BackgroundColor = s.BackgroundColor, Collapsed = s.Collapsed,
     };
 
     /// <summary>Width of the card in device-independent pixels (macOS: compact is wider than detailed and bars; collapsed is a short title row).</summary>

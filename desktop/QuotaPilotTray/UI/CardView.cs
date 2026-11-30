@@ -120,6 +120,14 @@ public sealed class CardView : UserControl
         else if (options.Style == "compact") AddCompact(stack, m);
         else AddBars(stack, m);
 
+        if (m.SystemText is not null)
+        {
+            // As on macOS: one muted line of readings under the quotas.
+            var system = Text(m.SystemText, "QpMuted", 11, mono: true);
+            system.Margin = new Thickness(0, 6, 0, 0);
+            stack.Children.Add(system);
+        }
+
         if (m.RouterLine is not null || m.Rows.Count == 0)
         {
             var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 8, 0, 0) };

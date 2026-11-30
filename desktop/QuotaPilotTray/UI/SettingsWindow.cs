@@ -43,6 +43,8 @@ public sealed class SettingsWindow : Window
     TextBlock codexState = new(), claudeState = new();
     TextBlock routerNote = new();
     TextBlock codexWhere = new(), claudeWhere = new();
+    readonly Dictionary<string, CheckBox> systemBoxes = new();
+    ComboBox temperatureUnitBox = new();
     Button copyDiagnosticsButton = new(), autoDetectButton = new();
     // Privacy
     CheckBox logsBox = new();
@@ -277,8 +279,20 @@ public sealed class SettingsWindow : Window
             fields.Children.Add(Check(loc["set.field." + f], f == "countdown", false));
 
         var system = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        foreach (var f in new[] { "cpu", "gpu", "temperature", "memory", "disk" }) system.Children.Add(Check(loc["set.system." + f], false, false));
-        system.Children.Add(Combo(["°C", "°F"], 0, 64, false));
+        systemBoxes.Clear();
+        foreach (var f in SystemLine.Fields)
+        {
+            // Temperature is offered only where an ordinary user can read it (not on Windows): the option is hidden, with a note.
+            if (f == "temperature" && !model.TemperatureSupported) continue;
+            var field = f;
+            var box = Check(loc["set.system." + f], false);
+            box.IsCheckedChanged += (_, _) => { if (!building) model.SetSystemField(field, box.IsChecked == true); };
+            systemBoxes[f] = box;
+            system.Children.Add(box);
+        }
+        temperatureUnitBox = Combo(["°C", "°F"], 0, 64, model.TemperatureSupported);
+        temperatureUnitBox.SelectionChanged += (_, _) => { if (!building && temperatureUnitBox.SelectedIndex >= 0) model.SetFahrenheit(temperatureUnitBox.SelectedIndex == 1); };
+        if (model.TemperatureSupported) system.Children.Add(temperatureUnitBox);
 
         colorModeBox = Combo([loc["set.colorSystem"], loc["set.colorCustom"]], 0, 130);
         colorModeBox.SelectionChanged += (_, _) => { if (!building && colorModeBox.SelectedIndex >= 0) model.SetCustomColors(colorModeBox.SelectedIndex == 1); };
@@ -317,6 +331,7 @@ public sealed class SettingsWindow : Window
             Row(loc["set.quotaSort"], sortBox, pinBox),
             Heading(loc["set.cardFields"]), fields,
             Heading(loc["set.systemFields"]), system,
+            model.TemperatureSupported ? new StackPanel() : Note(loc["set.system.noTemperature"]),
             Row(loc["set.colorMode"], colorModeBox),
             colorRow,
         ]);
@@ -328,6 +343,8 @@ public sealed class SettingsWindow : Window
         var t = model.Tray;
         styleBox.SelectedIndex = Math.Max(0, Array.IndexOf(CardOptions.Styles, t.CardStyle));
         multipleBox.IsChecked = t.MultipleQuotas;
+        foreach (var (field, box) in systemBoxes) box.IsChecked = t.SystemFields.Contains(field);
+        temperatureUnitBox.SelectedIndex = t.Fahrenheit ? 1 : 0;
         sortBox.SelectedIndex = Math.Max(0, Array.IndexOf(CardOptions.Sorts, t.QuotaSort));
         pinBox.SelectedIndex = Math.Max(0, Array.IndexOf(PinOptions, t.PinnedProvider));
         colorModeBox.SelectedIndex = t.CustomColors ? 1 : 0;

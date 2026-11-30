@@ -92,3 +92,7 @@ The tests include a headless Avalonia rendering of the card for several fixtures
 - The card opens at the bottom right of the primary screen's work area rather than exactly at the icon.
 - No notifications, statistics window or card styles yet. Settings covers what the CLI already stores; the disabled options in the table above come with later milestones.
 - Linux packaging and Windows code signing are open.
+
+## System readings on the card
+
+Settings → Card → "System readings on the card" adds one muted line under the quotas. CPU and memory come from the operating system's own counters, disk is the used share of the system drive, and GPU is the busiest engine of the "GPU Engine" performance counters on Windows (AMD `gpu_busy_percent` on Linux; other Linux GPUs show "—"). Temperature is offered only where an ordinary user can read it (Linux `thermal_zone`/`hwmon`); on Windows it is hidden. Readings are taken every 5 seconds while a reading is selected, and nothing is sampled when none is.

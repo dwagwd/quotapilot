@@ -14,6 +14,9 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
                                IReadOnlyList<CardGroup>? GroupList = null, CardOptions? Opts = null)
 {
     public CardOptions Options => Opts ?? new CardOptions();
+    /// <summary>The system readings line (<c>CPU 54% · RAM 78%</c>); null when no reading is selected.</summary>
+    public string? SystemText { get; init; }
+    public CardModel WithSystem(string? text) => this with { SystemText = string.IsNullOrEmpty(text) ? null : text };
     /// <summary>Rows grouped by agent in display order (every row when the model was built without options).</summary>
     public IReadOnlyList<CardGroup> Groups => GroupList ?? Rows.GroupBy(r => r.Agent).Select(g => new CardGroup(g.First().Provider, g.Key, g.First().Plan, g.ToList(), CompactLine(g.Key, g))).ToList();
     /// <summary>The window the Detailed style shows large: the first one in display order.</summary>

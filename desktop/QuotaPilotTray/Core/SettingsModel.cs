@@ -165,6 +165,16 @@ public sealed class SettingsModel
     public void SetMultipleQuotas(bool on) => Update(t => t with { MultipleQuotas = on });
     public void SetQuotaSort(string sort) => Update(t => t with { QuotaSort = CardOptions.Sorts.Contains(sort) ? sort : t.QuotaSort });
     public void SetPinnedProvider(string provider) => Update(t => t with { PinnedProvider = CardOptions.Pins.Contains(provider) ? provider : t.PinnedProvider });
+    /// <summary>Whether this system has a temperature an ordinary user can read; when not, the option is hidden.</summary>
+    public bool TemperatureSupported { get; set; } = SystemProbes.TemperatureSupportedOnThisSystem;
+    public void SetSystemField(string field, bool on) => Update(t =>
+    {
+        if (Array.IndexOf(SystemLine.Fields, field) < 0) return t;
+        var set = t.SystemFields.Where(f => f != field).ToList();
+        if (on) set.Add(field);
+        return t with { SystemFields = SystemLine.Fields.Where(set.Contains).ToArray() };
+    });
+    public void SetFahrenheit(bool on) => Update(t => t with { Fahrenheit = on });
     public void SetCustomColors(bool on) => Update(t => t with { CustomColors = on });
     public void SetColors(string? text, string? background) => Update(t => t with
     {

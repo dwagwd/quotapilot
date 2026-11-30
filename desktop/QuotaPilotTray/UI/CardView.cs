@@ -120,6 +120,13 @@ public sealed class CardView : UserControl
         else if (options.Style == "compact") AddCompact(stack, m);
         else AddBars(stack, m);
 
+        foreach (var apiLine in m.ApiLines)
+        {
+            var api = Text(apiLine, "QpMuted", 11, wrap: false);
+            api.Margin = new Thickness(0, 6, 0, 0);
+            stack.Children.Add(api);
+        }
+
         if (m.SystemText is not null)
         {
             // As on macOS: one muted line of readings under the quotas.

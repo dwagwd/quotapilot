@@ -159,7 +159,7 @@ func speedText() -> [String] {
 /// Log reading state kept across refreshes. A one-shot command reads once; `watch` keeps the scanner and ledger, so
 /// every refresh after the first reads only the bytes appended since the last one.
 final class TokenState {
-    let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: loadSettings().agentOverrides))
+    lazy var scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: loadSettings().agentOverrides))
     var ledger = AgentTokenLedger()
     var samples: [OutputSpeedSample] = []
 }
@@ -319,6 +319,67 @@ func routerObject(_ snapshot: Snapshot) -> [String: Any] {
             "agents": decision.agents.map { ["provider": $0.provider, "headroom": $0.headroom, "limitingWindow": $0.limitingWindow ?? NSNull(), "resetsAt": $0.resetsAt ?? NSNull()] as [String: Any] }]
 }
 
+// MARK: API usage (admin keys, off by default)
+
+let apiUsageService = ApiUsageService(store: SecretStores.platform(), http: OfficialHostHTTP())
+let apiUsageCache = ApiUsageCache(directory: stateDirectory)
+
+/// `status --json`: numbers only, never a key; only when the person turned the feature on.
+func apiUsageObject(_ settings: WidgetSettings) -> [String: Any]? {
+    guard settings.apiUsageEnabled else { return nil }
+    let summaries = apiUsageCache.refresh(service: apiUsageService)
+    return ["enabled": true, "providers": summaries.map { $0.jsonObject() }]
+}
+
+func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
+    func provider(_ name: String?) -> ApiUsageProvider {
+        guard let name, let p = ApiUsageProvider(rawValue: name.lowercased()) else { fail("Choose a provider: openai or anthropic.", code: 2) }
+        return p
+    }
+    switch args.first {
+    case "key":
+        switch args.dropFirst().first {
+        case "set":
+            let p = provider(args.dropFirst(2).first)
+            // A key on the command line would end up in shell history and process lists.
+            guard args.count == 4, args[3] == "--stdin" else { fail("Give the key on standard input: quotapilot api-usage key set \(p.rawValue) --stdin  (a key is never accepted as an argument).", code: 2) }
+            let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+            switch apiUsageService.setKey(input, for: p) {
+            case .stored: print("\(p.displayName) key stored in the system secret store (\(apiUsageService.maskedKey(for: p) ?? "")).")
+            case .invalid: fail("That does not look like an API key (20 to 400 visible characters, no spaces). Nothing was stored.", code: 2)
+            case .storeUnavailable: fail("No system secret store is available on this computer (macOS Keychain, Windows Credential Manager, or secret-tool on Linux), so the key was not stored.", code: 3)
+            case .failed: fail("The system secret store refused the key. Nothing was stored.", code: 3)
+            }
+            exit(0)
+        case "delete":
+            let p = provider(args.dropFirst(2).first)
+            _ = apiUsageService.deleteKey(for: p)
+            var cached = apiUsageCache.load(); cached.removeAll { $0.provider == p.rawValue }; apiUsageCache.save(cached)
+            print("\(p.displayName) key deleted."); exit(0)
+        default:
+            let rows = ApiUsageProvider.allCases.map { p -> [String: Any] in
+                ["id": p.rawValue, "name": p.displayName, "hasKey": apiUsageService.hasKey(for: p), "masked": apiUsageService.maskedKey(for: p) ?? NSNull()]
+            }
+            let object: [String: Any] = ["enabled": settings.apiUsageEnabled, "storeAvailable": apiUsageService.store.isAvailable, "providers": rows]
+            if wantsJSON { printJSON(object) } else {
+                print("API usage: " + (settings.apiUsageEnabled ? "on" : "off") + " · secret store: " + (apiUsageService.store.isAvailable ? "available" : "NOT available (keys are refused)"))
+                for p in ApiUsageProvider.allCases { print("  \(p.displayName): " + (apiUsageService.maskedKey(for: p) ?? "no key")) }
+            }
+            exit(0)
+        }
+    default:
+        guard settings.apiUsageEnabled else {
+            print("API usage is off. It reads usage and cost with an organization admin key, which is high-privilege: create a separate key used only for reading usage.\nTurn it on with: quotapilot config api-usage on")
+            exit(0)
+        }
+        let summaries = apiUsageCache.refresh(service: apiUsageService, force: args.contains("--refresh"))
+        if wantsJSON { printJSON(["enabled": true, "providers": summaries.map { $0.jsonObject() }]) }
+        else if summaries.isEmpty { print("No key stored. Add one with: quotapilot api-usage key set <openai|anthropic> --stdin") }
+        else { for s in summaries { print(s.line()) } }
+        exit(0)
+    }
+}
+
 func statusObject(_ snapshot: Snapshot) -> [String: Any] {
     let total = snapshot.tokens.values.reduce(into: TokenBreakdown()) { $0.add($1) }
     return [
@@ -329,6 +390,7 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         },
         "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
+        "apiUsage": apiUsageObject(snapshot.settings) ?? NSNull(),
         "models": Dictionary(uniqueKeysWithValues: modelTracker.current.map { ($0.key, ["model": $0.value.model, "effort": $0.value.effort ?? NSNull(), "at": $0.value.at] as [String: Any]) }),
         "reroutes": modelTracker.reroutes.map { ["provider": $0.provider, "at": $0.timestamp, "from": $0.fromModel ?? NSNull(), "to": $0.model, "reason": $0.reason ?? NSNull()] as [String: Any] }
     ]
@@ -369,6 +431,7 @@ func renderText(_ snapshot: Snapshot) -> String {
         let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskAssignments, preference: preference, items: snapshot.windows, now: snapshot.now, known: known)
         return kind.rawValue + "→" + (pick.agent ?? "none") + (pick.reason == "ruleLowQuota" ? "*" : "")
     }.joined(separator: "  ") + "   (* quota fallback)")
+    if snapshot.settings.apiUsageEnabled { for summary in apiUsageCache.refresh(service: apiUsageService) { lines.append("API · " + summary.line()) } }
     return lines.joined(separator: "\n")
 }
 
@@ -788,6 +851,10 @@ USAGE
   quotapilot config <codex-home|codex-path|claude-home> <PATH|auto>
                                              Tell QuotaPilot where Codex / Claude Code keep their data, or where codex is, when
                                              automatic detection misses it (Settings → Agents has buttons for this)
+  quotapilot api-usage [--json] [--refresh]  OpenAI / Anthropic API usage and cost (admin key; off until you turn it on)
+  quotapilot api-usage key <set <openai|anthropic> --stdin | delete <provider> | status [--json]>
+                                             The key goes to the system secret store only, never to a file
+  quotapilot config api-usage <on|off>
   quotapilot doctor [--json]                 Where Codex and Claude Code were searched for and what was found (paths only)
   quotapilot share [--hours N] [--only speed,promptCache,quota,limitEvents,localRuns] [--json] [--yes] | --forget
                                              Preview anonymous speed and quota numbers and, only if
@@ -1007,6 +1074,9 @@ case "config":
         if rest[0] == "claude-plan" { settings.claudePlanEnabled = rest[1] == "on" }
         else { settings.agentLogsEnabled = rest[1] == "on" }
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "api-usage":
+        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config api-usage <on|off>", code: 2) }
+        settings.apiUsageEnabled = rest[1] == "on"; saveCLISettings(settings); print("api-usage = \(rest[1])")
     case "codex-home", "codex-path", "claude-home":
         guard rest.count >= 2 else { fail("usage: quotapilot config \(rest[0]) <PATH|auto>", code: 2) }
         // The path may contain spaces: everything after the key.
@@ -1042,6 +1112,7 @@ case "config":
     default:
         print("claude-plan: " + (settings.claudePlanEnabled ? "on" : "off"))
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
+        print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("mode: " + settings.routerPreference.raw)
         print("codex-home: " + (settings.agentOverrides.codexHome ?? "auto"))
         print("codex-path: " + (settings.agentOverrides.codexPath ?? "auto"))
@@ -1051,6 +1122,8 @@ case "config":
         print("(macOS: the QuotaPilot app's settings take precedence when it is installed)")
         #endif
     }
+case "api-usage":
+    apiUsageCommand(Array(arguments.drop { $0 != "api-usage" }.dropFirst()), settings: loadSettings())
 case "doctor":
     let report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: loadSettings().agentOverrides)
     if wantsJSON { printJSON(report.json()) } else { print(report.text()) }

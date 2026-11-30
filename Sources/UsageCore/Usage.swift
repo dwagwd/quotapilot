@@ -210,6 +210,9 @@ public struct WidgetSettings: Codable, Equatable {
         get { AgentOverrides(codexHome: codexHome, codexPath: codexPath, claudeHome: claudeHome) }
         set { codexHome = newValue.codexHome; codexPath = newValue.codexPath; claudeHome = newValue.claudeHome }
     }
+    /// API usage and cost through admin keys (see ApiUsage.swift); off unless the user turned it on. Keys are never stored here.
+    public var apiUsage: Bool? = nil
+    public var apiUsageEnabled: Bool { get { apiUsage ?? false } set { apiUsage = newValue } }
     public var routerMode: RouterMode? = nil
     /// "<agent> first" for an agent other than Codex and Claude (e.g. `antigravity`). Older apps ignore this key and
     /// see `routerMode` = auto, so they never fail to read settings written by this version.

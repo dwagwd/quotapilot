@@ -106,12 +106,12 @@ public enum AgentLocator {
     }
 
     /// Counts files matching `matches` below `root`, at most `depth` folders deep, stopping at `fileCap`.
-    static func countFiles(under root: String, windows: Bool, fs: LocatorFileSystem, depth: Int, matches: (String) -> Bool) -> Int {
+    static func countFiles(under root: String, windows: Bool, fs: LocatorFileSystem, depth: Int, limit: Int = fileCap, matches: (String) -> Bool) -> Int {
         var count = 0
         func walk(_ dir: String, _ left: Int) {
-            guard count < fileCap else { return }
+            guard count < limit else { return }
             for entry in fs.entries(dir) {
-                if count >= fileCap { return }
+                if count >= limit { return }
                 if entry.isDirectory { if left > 0 { walk(join(dir, entry.name, windows: windows), left - 1) } }
                 else if matches(entry.name) { count += 1 }
             }
@@ -135,7 +135,7 @@ public enum AgentLocator {
     }
 
     public static func codexData(environment e: [String: String], home: String, overrides: AgentOverrides = .none,
-                                 fs: LocatorFileSystem = .real, windows: Bool = isWindowsHost) -> DataLocation {
+                                 fs: LocatorFileSystem = .real, windows: Bool = isWindowsHost, countLimit: Int = fileCap) -> DataLocation {
         var candidates: [(String, String)] = []
         if let chosen = overrides.codexHome { candidates.append((chosen, "chosen")) }
         if let custom = env(e, "CODEX_HOME") { candidates.append((custom, "CODEX_HOME")) }
@@ -151,11 +151,11 @@ public enum AgentLocator {
                 }
             }
         }
-        return resolve(candidates, subfolder: "sessions", windows: windows, fs: fs, depth: 4) { $0.hasPrefix("rollout-") && $0.hasSuffix(".jsonl") }
+        return resolve(candidates, subfolder: "sessions", windows: windows, fs: fs, depth: 4, limit: countLimit) { $0.hasPrefix("rollout-") && $0.hasSuffix(".jsonl") }
     }
 
     public static func claudeData(environment e: [String: String], home: String, overrides: AgentOverrides = .none,
-                                  fs: LocatorFileSystem = .real, windows: Bool = isWindowsHost) -> DataLocation {
+                                  fs: LocatorFileSystem = .real, windows: Bool = isWindowsHost, countLimit: Int = fileCap) -> DataLocation {
         var candidates: [(String, String)] = []
         if let chosen = overrides.claudeHome { candidates.append((chosen, "chosen")) }
         if let custom = env(e, "CLAUDE_CONFIG_DIR") { candidates.append((custom, "CLAUDE_CONFIG_DIR")) }
@@ -165,15 +165,15 @@ public enum AgentLocator {
             let local = env(e, "LOCALAPPDATA") ?? join(home, "AppData", "Local", windows: true)
             candidates += [(join(appData, "Claude", windows: true), "AppData"), (join(local, "Claude", windows: true), "LocalAppData")]
         }
-        return resolve(candidates, subfolder: "projects", windows: windows, fs: fs, depth: 3) { $0.hasSuffix(".jsonl") }
+        return resolve(candidates, subfolder: "projects", windows: windows, fs: fs, depth: 3, limit: countLimit) { $0.hasSuffix(".jsonl") }
     }
 
-    private static func resolve(_ candidates: [(String, String)], subfolder: String, windows: Bool, fs: LocatorFileSystem, depth: Int,
+    private static func resolve(_ candidates: [(String, String)], subfolder: String, windows: Bool, fs: LocatorFileSystem, depth: Int, limit: Int,
                                 matches: (String) -> Bool) -> DataLocation {
         var seen = Set<String>(), searched: [LocatedFolder] = []
         for (path, source) in candidates where seen.insert(windows ? path.lowercased() : path).inserted {
             let exists = fs.exists(path)
-            let files = exists ? countFiles(under: join(path, subfolder, windows: windows), windows: windows, fs: fs, depth: depth, matches: matches) : 0
+            let files = exists ? countFiles(under: join(path, subfolder, windows: windows), windows: windows, fs: fs, depth: depth, limit: limit, matches: matches) : 0
             searched.append(LocatedFolder(path: path, source: source, exists: exists, files: files))
         }
         // A folder the user chose is trusted even before it has logs; otherwise the first one with logs, then the first that exists.
@@ -225,8 +225,8 @@ extension AgentLogScanner {
     /// The log sources with the folders the locator finds (or the user chose) in place of the fixed `~/.codex` and `~/.claude`.
     public static func defaultSources(home: URL, overrides: AgentOverrides, environment: [String: String] = ProcessInfo.processInfo.environment,
                                       fs: LocatorFileSystem = .real) -> [Source] {
-        let codex = AgentLocator.codexData(environment: environment, home: home.path, overrides: overrides, fs: fs)
-        let claude = AgentLocator.claudeData(environment: environment, home: home.path, overrides: overrides, fs: fs)
+        let codex = AgentLocator.codexData(environment: environment, home: home.path, overrides: overrides, fs: fs, countLimit: 1)
+        let claude = AgentLocator.claudeData(environment: environment, home: home.path, overrides: overrides, fs: fs, countLimit: 1)
         var sources = defaultSources(home: home)
         sources[0] = Source(provider: "codex", root: URL(fileURLWithPath: codex.root, isDirectory: true), parse: AgentLogParser.codexEvent,
                             parseModel: AgentLogParser.codexModelEvent)

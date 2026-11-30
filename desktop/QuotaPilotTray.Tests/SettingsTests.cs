@@ -159,6 +159,15 @@ sealed class FakeCli : ICliConfig
     public CliWriteResult NextResult = new(true);
     public string? ShareOutput = "[]";
     public string? DoctorJson, DoctorText;
+    /// <summary>What the CLI says about API keys; Inputs records what was written to standard input (the test checks no key is in Writes).</summary>
+    public string ApiKeyJson = "{\"enabled\":false,\"storeAvailable\":true,\"providers\":[{\"id\":\"openai\",\"name\":\"OpenAI\",\"hasKey\":false,\"masked\":null},{\"id\":\"anthropic\",\"name\":\"Anthropic\",\"hasKey\":false,\"masked\":null}]}";
+    public List<string> Inputs = [];
+    public Func<IReadOnlyList<string>, string, CliWriteResult>? OnInput;
+    public Task<CliWriteResult> RunWithInputAsync(IReadOnlyList<string> args, string input)
+    {
+        Writes.Add("input:" + string.Join(' ', args)); Inputs.Add(input);
+        return Task.FromResult(OnInput?.Invoke(args, input) ?? new CliWriteResult(true));
+    }
 
     public Task<CliConfig?> ReadAsync() => Task.FromResult(Config);
     public Task<CliWriteResult> WriteAsync(IReadOnlyList<string> args)
@@ -176,11 +185,12 @@ sealed class FakeCli : ICliConfig
             case "codex-home": Config = c with { CodexHome = args[1] == "auto" ? null : args[1] }; break;
             case "codex-path": Config = c with { CodexPath = args[1] == "auto" ? null : args[1] }; break;
             case "claude-home": Config = c with { ClaudeHome = args[1] == "auto" ? null : args[1] }; break;
+            case "api-usage": Config = c with { ApiUsage = args[1] == "on" }; break;
         }
         return Task.FromResult(NextResult);
     }
     public Task<string?> RunAsync(IReadOnlyList<string> args) =>
-        Task.FromResult(args[0] == "doctor" ? (args.Contains("--json") ? DoctorJson : DoctorText) : ShareOutput);
+        Task.FromResult(args[0] == "doctor" ? (args.Contains("--json") ? DoctorJson : DoctorText) : args[0] == "api-usage" ? ApiKeyJson : ShareOutput);
 }
 
 sealed class FlakyCli(FakeCli inner) : ICliConfig
@@ -189,6 +199,7 @@ sealed class FlakyCli(FakeCli inner) : ICliConfig
     public Task<CliConfig?> ReadAsync() => FailReads ? Task.FromResult<CliConfig?>(null) : inner.ReadAsync();
     public Task<CliWriteResult> WriteAsync(IReadOnlyList<string> args) => inner.WriteAsync(args);
     public Task<string?> RunAsync(IReadOnlyList<string> args) => inner.RunAsync(args);
+    public Task<CliWriteResult> RunWithInputAsync(IReadOnlyList<string> args, string input) => inner.RunWithInputAsync(args, input);
 }
 
 sealed class FakeAutostart : IAutostart

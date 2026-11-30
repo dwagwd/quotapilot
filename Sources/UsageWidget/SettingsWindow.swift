@@ -410,12 +410,77 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let guide = button(l.text("bridgeHelp"), #selector(connectionGuide))
         let bridgeRow = NSStackView(views: [check(bridges, "bridges", on: settings.options.bridges), guide])
         bridgeRow.orientation = .horizontal; bridgeRow.spacing = 12; bridgeRow.alignment = .centerY
+        rows.append(contentsOf: apiUsageRows(small: { small($0, $1, id: $2) }))
         rows.append(contentsOf: [check(autoConnect, "autoConnect", on: settings.autoConnectEnabled, help: l.text("autoConnectHelp"), action: #selector(consentToggled(_:)), id: "autoConnect"),
                                  check(claudePlan, "consentClaudePlan", on: settings.claudePlanEnabled, help: l.text("consentClaudePlanNote"), action: #selector(consentToggled(_:)), id: "claudePlan"),
                                  check(autoContinue, "autoContinue", on: settings.autoContinueEnabled, help: l.text("autoContinueHelp")),
                                  bridgeRow,
                                  note(String(format: l.text("routingInMenu"), l.text("agentCollaboration")))])
         return page(rows)
+    }
+
+    // MARK: API usage and cost (admin keys)
+
+    private let apiService = ApiUsageService(store: SecretStores.platform(), http: OfficialHostHTTP())
+    private let apiEnable = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+
+    private func apiUsageRows(small: (String, Selector, String) -> NSButton) -> [NSView] {
+        apiEnable.title = l.text("api.enable"); apiEnable.state = settings.apiUsageEnabled ? .on : .off
+        apiEnable.target = self; apiEnable.action = #selector(apiEnableClicked(_:))
+        var rows: [NSView] = [heading("api.title"), apiEnable, note(l.text("api.warning"))]
+        if !apiService.store.isAvailable { rows.append(note(l.text("api.storeUnavailable"))) }
+        for provider in ApiUsageProvider.allCases {
+            let name = NSTextField(labelWithString: provider.displayName); name.font = .systemFont(ofSize: 13, weight: .medium)
+            let masked = NSTextField(labelWithString: apiService.maskedKey(for: provider) ?? l.text("api.noKey"))
+            masked.font = .monospacedSystemFont(ofSize: 12, weight: .regular); masked.textColor = .secondaryLabelColor
+            let set = small(l.text("api.setKey"), #selector(apiSetKey(_:)), provider.rawValue); set.isEnabled = settings.apiUsageEnabled && apiService.store.isAvailable
+            let delete = small(l.text("api.deleteKey"), #selector(apiDeleteKey(_:)), provider.rawValue); delete.isEnabled = apiService.hasKey(for: provider)
+            rows.append(row([name, masked, set, delete]))
+        }
+        return rows
+    }
+
+    /// Turning it on asks first: admin keys are high-privilege.
+    @objc private func apiEnableClicked(_ sender: NSButton) {
+        var next = settings
+        if sender.state == .on {
+            let alert = NSAlert()
+            alert.messageText = l.text("api.title"); alert.informativeText = l.text("api.warning")
+            alert.addButton(withTitle: l.text("apply")); alert.addButton(withTitle: l.text("cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { sender.state = .off; return }
+            next.apiUsageEnabled = true
+        } else { next.apiUsageEnabled = false }
+        settings = next; applySettings(next); buildTabs()
+    }
+
+    @objc private func apiSetKey(_ sender: NSButton) {
+        guard let provider = sender.identifier.flatMap({ ApiUsageProvider(rawValue: $0.rawValue) }) else { return }
+        let alert = NSAlert()
+        alert.messageText = provider.displayName + " · " + l.text("api.title")
+        alert.informativeText = l.text("api.keyPrompt").replacingOccurrences(of: "{0}", with: provider.displayName)
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        alert.accessoryView = field
+        alert.addButton(withTitle: l.text("api.save")); alert.addButton(withTitle: l.text("cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let result = apiService.setKey(field.stringValue, for: provider)
+        field.stringValue = ""
+        switch result {
+        case .stored: break
+        case .invalid: showNotice(l.text("api.invalidKey"))
+        case .storeUnavailable: showNotice(l.text("api.storeUnavailable"))
+        case .failed: showNotice(l.text("api.storeUnavailable"))
+        }
+        applySettings(settings); buildTabs()
+    }
+
+    @objc private func apiDeleteKey(_ sender: NSButton) {
+        guard let provider = sender.identifier.flatMap({ ApiUsageProvider(rawValue: $0.rawValue) }) else { return }
+        _ = apiService.deleteKey(for: provider)
+        applySettings(settings); buildTabs()
+    }
+
+    private func showNotice(_ text: String) {
+        let alert = NSAlert(); alert.messageText = text; alert.addButton(withTitle: l.text("cancel")); alert.runModal()
     }
 
     private func row(_ views: [NSView]) -> NSView {

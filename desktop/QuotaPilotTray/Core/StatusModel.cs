@@ -15,7 +15,8 @@ public sealed record RouterInfo(string? Agent, string? Reason, IReadOnlyList<Rou
 
 /// <summary>The parts of <c>status --json</c> the tray shows. Everything else in the output is ignored.</summary>
 public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOnlyList<QuotaWindow> Windows,
-                                    TokenTotals? Tokens, RouterInfo? Router, IReadOnlyDictionary<string, string> Errors);
+                                    TokenTotals? Tokens, RouterInfo? Router, IReadOnlyDictionary<string, string> Errors,
+                                    IReadOnlyList<ApiUsageLine>? Api = null);
 
 public static class StatusParser
 {
@@ -75,7 +76,7 @@ public static class StatusParser
                 foreach (var p in e.EnumerateObject())
                     if (p.Value.ValueKind == JsonValueKind.String) errors[p.Name] = p.Value.GetString() ?? "";
 
-            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors);
+            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root));
         }
     }
 

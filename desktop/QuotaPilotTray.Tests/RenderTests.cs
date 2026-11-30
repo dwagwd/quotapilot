@@ -162,6 +162,26 @@ public class RenderTests
     }
 
     [AvaloniaFact]
+    public void RendersApiUsageSectionWithMaskedKey()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cfg = new CliConfig(true, true, "auto", new Dictionary<string, string>(), null) { ApiUsage = true };
+            var cli = new FakeCli { Config = cfg, ApiKeyJson = "{\"enabled\":true,\"storeAvailable\":true,\"providers\":[{\"id\":\"openai\",\"name\":\"OpenAI\",\"hasKey\":true,\"masked\":\"••••cdef\"},{\"id\":\"anthropic\",\"name\":\"Anthropic\",\"hasKey\":false,\"masked\":null}]}" };
+            var model = new SettingsModel(cli, new FakeAutostart(), En, new TraySettings { Language = "en" }, Path.Combine(dir, "tray-settings.json")) { Status = Load("ok.json"), ClaudeInstalled = true };
+            model.ReloadAsync().GetAwaiter().GetResult();
+            var window = new SettingsWindow(model, 2) { Height = 1100 };
+            window.Show();
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            frame!.Save(Path.Combine(OutDir(), "settings-agents-api-usage-en.png"));
+            window.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [AvaloniaFact]
     public void RendersAgentsTabWithEveryDetectedAgent()
     {
         var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));

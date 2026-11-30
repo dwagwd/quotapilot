@@ -59,9 +59,52 @@ public sealed class SettingsModel
     public async Task ReloadAsync()
     {
         await gate.WaitAsync().ConfigureAwait(false);
-        try { await ReadCliAsync().ConfigureAwait(false); await ReadDoctorAsync().ConfigureAwait(false); }
+        try { await ReadCliAsync().ConfigureAwait(false); await ReadDoctorAsync().ConfigureAwait(false); await ReadApiKeysAsync().ConfigureAwait(false); }
         finally { gate.Release(); }
         Changed?.Invoke();
+    }
+
+    /// <summary>The system secret store and the masked keys (<c>api-usage key status --json</c>); null until read or when the CLI has no such command.</summary>
+    public ApiKeyStatus? ApiKeys { get; private set; }
+    /// <summary>Set after a key action: a short, key-free message for the user (the window shows it under the section).</summary>
+    public string? ApiMessage { get; private set; }
+
+    async Task ReadApiKeysAsync()
+    {
+        var found = ApiKeyStatus.Parse(await cli.RunAsync(["api-usage", "key", "status", "--json"]).ConfigureAwait(false));
+        if (found is not null) ApiKeys = found;
+    }
+
+    /// <summary>The API usage switch. Off by default; the window asks for confirmation before it is turned on.</summary>
+    public Task<bool> SetApiUsageAsync(bool on) => WriteCliAsync("api-usage", on ? "on" : "off");
+
+    /// <summary>
+    /// Stores an admin key through <c>quotapilot api-usage key set … --stdin</c>: the key travels on standard input, is never put on a command line,
+    /// is not kept by the tray, and no message shown afterwards can contain it.
+    /// </summary>
+    public async Task<bool> SetApiKeyAsync(string provider, string key)
+    {
+        var result = await cli.RunWithInputAsync(["api-usage", "key", "set", provider, "--stdin"], key).ConfigureAwait(false);
+        ApiMessage = result.Ok ? null : Loc[result.Detail is { } d && d.Contains("secret store", StringComparison.OrdinalIgnoreCase) ? "set.api.storeUnavailable"
+                                              : result.ErrorKey == "err.cliFailed" ? "set.api.invalidKey" : (result.ErrorKey ?? "err.cliFailed")];
+        await gate.WaitAsync().ConfigureAwait(false);
+        try { await ReadApiKeysAsync().ConfigureAwait(false); }
+        finally { gate.Release(); }
+        Changed?.Invoke();
+        CardRefreshNeeded?.Invoke();
+        return result.Ok;
+    }
+
+    public async Task<bool> DeleteApiKeyAsync(string provider)
+    {
+        var result = await cli.RunWithInputAsync(["api-usage", "key", "delete", provider], "").ConfigureAwait(false);
+        ApiMessage = null;
+        await gate.WaitAsync().ConfigureAwait(false);
+        try { await ReadApiKeysAsync().ConfigureAwait(false); }
+        finally { gate.Release(); }
+        Changed?.Invoke();
+        CardRefreshNeeded?.Invoke();
+        return result.Ok;
     }
 
     async Task ReadDoctorAsync()

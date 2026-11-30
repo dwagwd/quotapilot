@@ -16,6 +16,9 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
     public CardOptions Options => Opts ?? new CardOptions();
     /// <summary>The system readings line (<c>CPU 54% · RAM 78%</c>); null when no reading is selected.</summary>
     public string? SystemText { get; init; }
+    /// <summary>API usage and cost lines (<c>OpenAI $1.23 today · $8.90 7 d</c>); empty unless the person turned the feature on.</summary>
+    public IReadOnlyList<string> ApiLines { get; init; } = [];
+    public CardModel WithApi(IReadOnlyList<string> lines) => this with { ApiLines = lines };
     public CardModel WithSystem(string? text) => this with { SystemText = string.IsNullOrEmpty(text) ? null : text };
     /// <summary>Rows grouped by agent in display order (every row when the model was built without options).</summary>
     public IReadOnlyList<CardGroup> Groups => GroupList ?? Rows.GroupBy(r => r.Agent).Select(g => new CardGroup(g.First().Provider, g.Key, g.First().Plan, g.ToList(), CompactLine(g.Key, g))).ToList();
@@ -87,7 +90,10 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         var status = rows.Count == 0 && errors.Count == 0 ? loc["card.noWindows"] : loc.Format("card.updated", time);
         // Card title as on macOS: "All agents 766.6M".
         string? header = s.Tokens is { } tt ? loc["card.allAgents"] + " " + Format.Compact(tt.Total) : null;
-        return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header, groups, options);
+        return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header, groups, options)
+        {
+            ApiLines = (s.Api ?? []).Select(a => ApiUsageFormat.Line(a, loc)).ToList(),
+        };
     }
 
     static string ProviderOf(QuotaWindow w)

@@ -107,6 +107,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var todayCostItem: NSMenuItem?
     private var todayCostMinute: Double?
     private var deepSeekBalances: [DeepSeekBalance] = []
+    // API usage and cost through admin keys (off by default); the keys live in the Keychain only.
+    private let apiUsageService = ApiUsageService(store: SecretStores.platform(), http: OfficialHostHTTP())
+    private var apiSummaries: [ApiUsageSummary] = []
+    private var apiFetching = false
+    private var apiTimer: Timer?
     private var deepSeekError = false
     private var deepSeekTick: Timer?
     private var autoConnectTick: Timer?
@@ -432,6 +437,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         RunLoop.main.add(daily, forMode: .common); dailyTick = daily
         requestAlertAuthorizationIfNeeded()
+        refreshApiUsage()
+        apiTimer = Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in self?.refreshApiUsage() }
         client.overrides = settings.agentOverrides
         agentScanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides))
         client.onResult = { [weak self] response, account in self?.received(response, account: account) }
@@ -1202,6 +1209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         for balance in deepSeekBalances { lines.append(l.text("deepSeekBalance") + ": " + l.number(balance.total, decimals: 2) + " " + balance.currency) }
         if deepSeekError { lines.append(l.text("deepSeekError")) }
+        for summary in apiSummaries { lines.append("API · " + apiLine(summary)) }
         let decision = routerDecision
         lines.append(l.text("suggestedAgent") + " (" + routerLabel(settings.routerPreference) + "): "
             + (decision.agent.map(providerName) ?? l.text("routerNone"))
@@ -1527,6 +1535,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         AgentRouter.decide(preference: settings.routerPreference, items: items, now: Date().timeIntervalSince1970)
     }
 
+    /// Reads API usage and cost at most every 15 minutes (or at once when a key was just added), off the main thread.
+    private func refreshApiUsage() {
+        guard settings.apiUsageEnabled else { apiSummaries = []; return }
+        guard !apiFetching else { return }
+        apiFetching = true
+        let service = apiUsageService, cache = ApiUsageCache(directory: support)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = cache.refresh(service: service)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.apiFetching = false
+                self.apiSummaries = self.settings.apiUsageEnabled ? result : []
+                self.render(); self.writeStatus()
+            }
+        }
+    }
+
+    private func apiLine(_ s: ApiUsageSummary) -> String {
+        let name = ApiUsageProvider(rawValue: s.provider)?.displayName ?? s.provider
+        if let error = s.error { return name + ": " + l.text(ApiUsageSummary.errorKey(error)) }
+        func money(_ t: ApiUsageTotals) -> String { t.costUSD.map { String(format: "$%.2f", $0) } ?? "—" }
+        return name + " " + money(s.today) + " " + l.text("api.today") + " · " + money(s.last7Days) + " " + l.text("api.days7")
+    }
+
     /// Agents seen from token logs or a balance (no quota windows): routable only when a rule or "first" names them.
     private func routerKnown(now: Double) -> Set<String> {
         var known = Set(agentLedger.summary(since: now - settings.lookback, now: now).keys)
@@ -1844,7 +1876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             self.requestAlertAuthorizationIfNeeded()
             if !next.claudePlanEnabled { self.claudeLoginCache.forget(); self.claudePlanError = nil }
             self.applyLocalSettings(); self.ingestLocalEvents()
-            self.scanAgentLogs(); self.backfillStats(); self.autoConnectAgents(); self.refreshClaudePlan(); self.restartSystemTimer()
+            self.scanAgentLogs(); self.backfillStats(); self.autoConnectAgents(); self.refreshClaudePlan(); self.restartSystemTimer(); self.refreshApiUsage()
             self.client.pollInterval = next.options.energySaver ? 120 : 60
             self.startUITimer(); self.reloadBridges(); self.rebuildItems()
             self.defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
@@ -2598,6 +2630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             return (kind.rawValue, ["agent": pick.agent ?? NSNull(), "reason": pick.reason, "rule": settings.taskAssignments[kind] ?? "auto"] as [String: Any])
         })
         data["router"] = router
+        if settings.apiUsageEnabled { data["apiUsage"] = apiSummaries.map { $0.jsonObject() } }
         data["suggestedAgent"] = decision.agent
         data["autoContinueBlocked"] = autoContinuePlanner.isBlocked
         if let last = lastAutoContinue {

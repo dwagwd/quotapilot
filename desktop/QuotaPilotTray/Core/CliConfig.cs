@@ -15,6 +15,8 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
     public static readonly string[] Orchestrators = ["none", "codex", "claude"];
 
     /// <summary>Folders and program the person chose by hand (null = automatic detection); null too when this CLI does not know them.</summary>
+    /// <summary>API usage and cost switch (<c>api-usage: on</c>); off by default and when this CLI does not know it.</summary>
+    public bool ApiUsage { get; init; }
     public string? CodexHome { get; init; }
     public string? CodexPath { get; init; }
     public string? ClaudeHome { get; init; }
@@ -30,7 +32,7 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
     public static CliConfig? Parse(string output)
     {
         bool? claude = null, logs = null;
-        string? mode = null, orchestrator = null, codexHome = null, codexPath = null, claudeHome = null;
+        bool apiUsage = false; string? mode = null, orchestrator = null, codexHome = null, codexPath = null, claudeHome = null;
         var rules = new Dictionary<string, string>();
         foreach (var raw in output.Split('\n', StringSplitOptions.TrimEntries))
         {
@@ -44,6 +46,7 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
                 case "agent-logs": logs = value.Split(' ')[0] == "on"; break;
                 case "mode": if (value.Length > 0) mode = value.Split(' ')[0]; break;
                 // Paths can contain spaces: the whole value, and "auto" means nothing was chosen.
+                case "api-usage": apiUsage = value.Split(' ')[0] == "on"; break;
                 case "codex-home": codexHome = value is "" or "auto" ? null : value; break;
                 case "codex-path": codexPath = value is "" or "auto" ? null : value; break;
                 case "claude-home": claudeHome = value is "" or "auto" ? null : value; break;
@@ -59,7 +62,7 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
             }
         }
         if (claude is null && logs is null && mode is null && rules.Count == 0) return null;
-        return new CliConfig(claude ?? false, logs ?? false, mode ?? "auto", rules, orchestrator) { CodexHome = codexHome, CodexPath = codexPath, ClaudeHome = claudeHome };
+        return new CliConfig(claude ?? false, logs ?? false, mode ?? "auto", rules, orchestrator) { ApiUsage = apiUsage, CodexHome = codexHome, CodexPath = codexPath, ClaudeHome = claudeHome };
     }
 }
 
@@ -74,6 +77,8 @@ public interface ICliConfig
     Task<CliWriteResult> WriteAsync(IReadOnlyList<string> args);
     /// <summary>Runs another read-only <c>quotapilot</c> command and returns its output (null when it cannot be run).</summary>
     Task<string?> RunAsync(IReadOnlyList<string> args);
+    /// <summary>Runs a <c>quotapilot</c> command and writes <paramref name="input"/> to its standard input (an API key never goes on a command line).</summary>
+    Task<CliWriteResult> RunWithInputAsync(IReadOnlyList<string> args, string input);
 }
 
 public sealed class CliConfigClient(Func<string?> locate) : ICliConfig
@@ -98,6 +103,19 @@ public sealed class CliConfigClient(Func<string?> locate) : ICliConfig
         {
             var line = (r.Stderr + "\n" + r.Stdout).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
             return new CliWriteResult(false, "err.cliFailed", line ?? $"exit {r.Code}");
+        }
+        return new CliWriteResult(true);
+    }
+
+    public async Task<CliWriteResult> RunWithInputAsync(IReadOnlyList<string> args, string input)
+    {
+        if (locate() is not { } cli) return new CliWriteResult(false, "err.cliMissing");
+        var r = await CliRunner.RunAsync(cli, args, Timeout, CancellationToken.None, input).ConfigureAwait(false);
+        if (r.TimedOut) return new CliWriteResult(false, "err.cliTimeout");
+        if (r.Code != 0)
+        {
+            var line = (r.Stderr + "\n" + r.Stdout).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            return new CliWriteResult(false, "err.cliFailed", KeyRedactor.Clean(line ?? $"exit {r.Code}", input));
         }
         return new CliWriteResult(true);
     }

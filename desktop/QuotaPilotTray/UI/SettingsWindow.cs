@@ -43,6 +43,8 @@ public sealed class SettingsWindow : Window
     TextBlock codexState = new(), claudeState = new();
     TextBlock routerNote = new();
     TextBlock codexWhere = new(), claudeWhere = new();
+    CheckBox apiBox = new(); TextBlock apiMessage = new();
+    readonly Dictionary<string, (TextBlock Masked, Button Set, Button Delete, TextBox Entry, Button Save)> apiRows = new();
     readonly Dictionary<string, CheckBox> systemBoxes = new();
     ComboBox temperatureUnitBox = new();
     Button copyDiagnosticsButton = new(), autoDetectButton = new();
@@ -451,6 +453,7 @@ public sealed class SettingsWindow : Window
         var deepSeek = Detail(loc["set.gap"] + " " + loc["set.deepSeekNote"]);
         var guide = SmallButton(loc["set.bridgeHelp"], () => Shell.OpenUrl(ProvidersGuide));
 
+        var apiSection = ApiSection();
         var rows = new List<Control>
         {
             Heading(loc["set.agentsDetected"]),
@@ -477,6 +480,7 @@ public sealed class SettingsWindow : Window
         };
         rows.AddRange(rules);
         rows.Add(routerNote);
+        rows.AddRange(apiSection);
         return Page(rows);
     }
 
@@ -500,6 +504,48 @@ public sealed class SettingsWindow : Window
             Note(loc["set.gap.share"]),
             Heading(loc["set.shareKinds"]), kinds, buttons,
         ]);
+    }
+
+    /// <summary>API usage and cost with admin keys: off by default, a consent step before it is turned on, masked keys and a one-click delete.</summary>
+    List<Control> ApiSection()
+    {
+        apiRows.Clear();
+        apiBox = Check(loc["set.api.enable"], false);
+        apiBox.IsCheckedChanged += (_, _) =>
+        {
+            if (building) return;
+            if (apiBox.IsChecked != true) { _ = model.SetApiUsageAsync(false); return; }
+            // High-privilege keys: the person has to read the warning and agree before anything is switched on.
+            Confirm("set.api.title", "set.api.warning", yes => { if (yes) _ = model.SetApiUsageAsync(true); else Sync(); });
+        };
+        apiMessage = Text("", "QpDanger", 11);
+        apiMessage.Width = ContentWidth;
+        var list = new List<Control> { Heading(loc["set.api.title"]), apiBox, Note(loc["set.api.warning"]) };
+        foreach (var (id, name) in new[] { ("openai", "OpenAI"), ("anthropic", "Anthropic") })
+        {
+            var provider = id;
+            var masked = Text("", "QpMuted", 12, wrap: false);
+            var entry = new TextBox { PasswordChar = '•', Width = 230, MinHeight = 28, IsVisible = false, Watermark = loc.Format("set.api.keyPrompt", name) };
+            Field(entry);
+            var save = SmallButton(loc["set.api.save"], () => { });
+            save.IsVisible = false;
+            var set = SmallButton(loc["set.api.setKey"], () => { entry.IsVisible = true; save.IsVisible = true; entry.Focus(); });
+            var delete = SmallButton(loc["set.api.deleteKey"], () => _ = model.DeleteApiKeyAsync(provider));
+            async Task Submit()
+            {
+                var key = entry.Text ?? "";
+                entry.Text = "";          // the typed key is not kept anywhere in the window
+                entry.IsVisible = false; save.IsVisible = false;
+                if (key.Length > 0) await model.SetApiKeyAsync(provider, key);
+            }
+            save.Click += (_, _) => _ = Submit();
+            entry.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = Submit(); };
+            apiRows[id] = (masked, set, delete, entry, save);
+            list.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Text(name, "QpText", 13, FontWeight.Medium, wrap: false), masked, set, delete } });
+            list.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { entry, save } });
+        }
+        list.Add(apiMessage);
+        return list;
     }
 
     async Task ChooseFolderAsync(string key)
@@ -624,6 +670,16 @@ public sealed class SettingsWindow : Window
                 box.SelectedIndex = cli is null ? 0 : Math.Max(0, values.IndexOf(cli.RuleFor(task)));
             }
             routerNote.Text = RouterOptions.HasAgentWithoutQuota(model.Status) ? loc["set.router.noQuotaNote"] : "";
+            var apiKeys = model.ApiKeys;
+            apiBox.IsEnabled = cliOk; apiBox.IsChecked = cli?.ApiUsage ?? false;
+            foreach (var (id, row) in apiRows)
+            {
+                var info = apiKeys?.Providers.FirstOrDefault(p => p.Id == id);
+                row.Masked.Text = info?.Masked ?? loc["set.api.noKey"];
+                row.Set.IsEnabled = cliOk && cli!.ApiUsage && apiKeys?.StoreAvailable != false;
+                row.Delete.IsEnabled = info?.HasKey == true;
+            }
+            apiMessage.Text = apiKeys is { StoreAvailable: false } ? loc["set.api.storeUnavailable"] : model.ApiMessage ?? "";
             var doctor = model.Doctor;
             codexWhere.Text = doctor is null && model.CliReadFailed ? "" : WhereText(doctor?.CodexProgram, doctor?.CodexData, true);
             claudeWhere.Text = doctor is null && model.CliReadFailed ? "" : WhereText(null, doctor?.ClaudeData, false);

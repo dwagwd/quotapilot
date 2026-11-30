@@ -74,7 +74,7 @@ public sealed class CliRunner : IStatusSource
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
 
     public static async Task<(int Code, string Stdout, string Stderr, bool TimedOut)> RunAsync(
-        string exe, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct)
+        string exe, IEnumerable<string> args, TimeSpan timeout, CancellationToken ct, string? input = null)
     {
         var info = new ProcessStartInfo(exe)
         {
@@ -88,6 +88,11 @@ public sealed class CliRunner : IStatusSource
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             return (-1, "", e.Message, false);
+        }
+        if (input is not null)
+        {
+            try { await process.StandardInput.WriteAsync(input).ConfigureAwait(false); }
+            catch (IOException) { }
         }
         process.StandardInput.Close();
         var stdout = process.StandardOutput.ReadToEndAsync(ct);

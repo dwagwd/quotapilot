@@ -117,6 +117,30 @@ public class RenderTests
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 
+    [AvaloniaFact]
+    public void RendersAgentsTabWithEveryDetectedAgent()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cfg = new CliConfig(true, true, "prefer:antigravity",
+                new Dictionary<string, string> { ["web"] = "gemini", ["review"] = "antigravity", ["plan"] = "grok", ["implement"] = "auto" }, "claude");
+            var model = new SettingsModel(new FakeCli { Config = cfg }, new FakeAutostart(), En,
+                new TraySettings { Language = "en" }, Path.Combine(dir, "tray-settings.json"))
+            { Status = Load("multi-agent.json"), ClaudeInstalled = true };
+            model.ReloadAsync().GetAwaiter().GetResult();
+            var window = new SettingsWindow(model, 2) { Height = 960 };
+            window.Show();
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            var path = Path.Combine(OutDir(), "settings-3-agents-multi-en.png");
+            frame!.Save(path);
+            Assert.True(new FileInfo(path).Length > 8000, "PNG looks blank: " + path);
+            window.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
     [AvaloniaTheory]
     [InlineData("bars", false, false, "en")]
     [InlineData("compact", false, false, "en")]

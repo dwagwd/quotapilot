@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Quota router for every detected agent, not only Codex and Claude.** Settings → Agents (macOS Agent collaboration window, CLI and the Windows/Linux tray) now build the router dropdowns from the agents QuotaPilot detects. "Quota router": Automatic plus "<Agent> first" for every agent that has quota windows (Codex, Claude, Antigravity, Cursor, ...). The per-task rules (web, review, plan, implement): Automatic or any detected agent, including those with token logs or a balance only (Gemini, Grok, DeepSeek, ...), which Automatic never picks because it has no remaining-quota number to rank them by. Automatic and "first" fall back to the agent with the most room. A rule or mode that names an agent that is no longer detected routes as Automatic and shows "<Name> (not detected)"; the stored value is kept.
+- `quotapilot status --json` adds `router.routable` (id, name, detected, hasQuota) and `router.preference`; `quotapilot config mode` accepts `prefer:<agent>` and `config rule <task>` accepts any known agent id, with a clear error listing the known ids. Stored settings stay compatible: Codex and Claude keep `preferCodex`/`preferClaude`, other agents use a new `routerPrefer` key while `routerMode` reads `auto`, so a 0.9.x app opening the same settings never fails, and an unknown stored mode decodes as Automatic.
+
 ## 0.9.13
 
 - macOS card: drag it from anywhere on the card, not only from blank space (buttons and the title menu still work), with the system's own window drag, so it moves as smoothly as any window. The drag hint says so in all 10 languages.

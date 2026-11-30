@@ -62,17 +62,17 @@ public enum QuotaAlertAdvice: Equatable {
 /// Suggests what to do when `provider` raises a quota alert, or nil when the router has no fallback
 /// (the other agent has no quota reading, or the alert is not about Codex or Claude).
 public func quotaAlertAdvice(provider: String, items: [WindowItem], now: Double) -> QuotaAlertAdvice? {
-    guard AgentRouter.agents.contains(provider) else { return nil }
     let rooms = AgentRouter.headroom(items: items, now: now)
-    guard let other = AgentRouter.agents.first(where: { $0 != provider }),
-          let otherRoom = rooms.first(where: { $0.provider == other }) else { return nil }
+    guard AgentRouter.agents.contains(provider) || rooms.contains(where: { $0.provider == provider }) else { return nil }
+    let others = rooms.filter { $0.provider != provider }
+    guard !others.isEmpty else { return nil }
     // Only advise when the alerting agent itself is low (a projected-exhaustion alert can fire at 30% used).
     if let ownRoom = rooms.first(where: { $0.provider == provider }), ownRoom.headroom >= AgentRouter.minimumHeadroom { return nil }
-    if otherRoom.headroom >= AgentRouter.minimumHeadroom {
-        return .switchTo(agent: other, headroom: actualRemaining(provider: other, items: items, now: now) ?? otherRoom.headroom)
+    if let best = others.filter({ $0.headroom >= AgentRouter.minimumHeadroom }).reduce(nil as AgentHeadroom?, { cur, next in
+        guard let cur else { return next }; return next.headroom > cur.headroom ? next : cur }) {
+        return .switchTo(agent: best.provider, headroom: actualRemaining(provider: best.provider, items: items, now: now) ?? best.headroom)
     }
-    let known = rooms.filter { AgentRouter.agents.contains($0.provider) }
-        .compactMap { room in room.resetsAt.flatMap { $0 > now ? (room.provider, $0) : nil } }
+    let known = rooms.compactMap { room in room.resetsAt.flatMap { $0 > now ? (room.provider, $0) : nil } }
     guard let first = known.min(by: { $0.1 < $1.1 }) else { return .bothLow(earlier: nil, resetsAt: nil) }
     return .bothLow(earlier: first.0, resetsAt: first.1)
 }

@@ -40,6 +40,7 @@ public sealed class SettingsWindow : Window
     readonly List<string> modeValues = [];
     readonly Dictionary<string, List<string>> ruleValues = new();
     TextBlock codexState = new(), claudeState = new();
+    TextBlock routerNote = new();
     // Privacy
     CheckBox logsBox = new();
     bool refreshCommitting, forceRefreshText;
@@ -383,6 +384,7 @@ public sealed class SettingsWindow : Window
     Control AgentsPage()
     {
         codexState = Detail(""); claudeState = Detail("");
+        routerNote = (TextBlock)Note("");
         claudeBox = Check(loc["set.claudePlan"], false);
         claudeBox.IsCheckedChanged += (_, _) =>
         {
@@ -394,8 +396,7 @@ public sealed class SettingsWindow : Window
 
         modeBox = new ComboBox { Width = 200, MinHeight = 28 };
         Field(modeBox);
-        foreach (var m in CliConfig.Modes) { modeValues.Add(m); }
-        modeBox.ItemsSource = CliConfig.Modes.Select(m => loc["set.router." + m]).ToList();
+        // The entries are filled in Sync from the agents the CLI reports (router.routable).
         modeBox.SelectionChanged += (_, _) =>
         {
             if (building || modeBox.SelectedIndex < 0 || modeBox.SelectedIndex >= modeValues.Count) return;
@@ -407,9 +408,9 @@ public sealed class SettingsWindow : Window
         foreach (var task in CliConfig.Tasks)
         {
             var t = task;
-            var values = new List<string>(CliConfig.Assignees);
+            var values = new List<string>();
             ruleValues[t] = values;
-            var box = Combo(values.Select(AssigneeLabel), 0, 200);
+            var box = Combo([], 0, 200);
             box.SelectionChanged += (_, _) =>
             {
                 if (building || box.SelectedIndex < 0 || box.SelectedIndex >= values.Count) return;
@@ -441,6 +442,7 @@ public sealed class SettingsWindow : Window
             Heading(loc["set.taskRules"]),
         };
         rows.AddRange(rules);
+        rows.Add(routerNote);
         return Page(rows);
     }
 
@@ -530,24 +532,23 @@ public sealed class SettingsWindow : Window
             claudeBox.IsEnabled = cliOk; claudeBox.IsChecked = cli?.ClaudePlan ?? false;
             logsBox.IsEnabled = cliOk; logsBox.IsChecked = cli?.AgentLogs ?? false;
 
-            if (cli is not null && !modeValues.Contains(cli.Mode))
-            {
-                modeValues.Add(cli.Mode);
-                modeBox.ItemsSource = modeValues.Select(m => CliConfig.Modes.Contains(m) ? loc["set.router." + m] : m).ToList();
-            }
+            var modeChoices = RouterOptions.ModeChoices(loc, model.Status, cli?.Mode);
+            modeValues.Clear(); modeValues.AddRange(modeChoices.Select(c => c.Value));
+            var modeLabels = modeChoices.Select(c => c.Label).ToList();
+            if (!modeLabels.SequenceEqual(modeBox.ItemsSource?.Cast<string>() ?? [])) modeBox.ItemsSource = modeLabels;
             modeBox.IsEnabled = cliOk;
-            modeBox.SelectedIndex = cli is null ? 0 : modeValues.IndexOf(cli.Mode);
+            modeBox.SelectedIndex = cli is null ? 0 : Math.Max(0, modeValues.IndexOf(cli.Mode));
             foreach (var (task, box) in ruleBoxes)
             {
                 box.IsEnabled = cliOk;
+                var choices = RouterOptions.RuleChoices(loc, model.Status, cli?.RuleFor(task));
                 var values = ruleValues[task];
-                if (cli is not null && !values.Contains(cli.RuleFor(task)))
-                {
-                    values.Add(cli.RuleFor(task));
-                    box.ItemsSource = values.Select(AssigneeLabel).ToList();
-                }
-                box.SelectedIndex = cli is null ? 0 : values.IndexOf(cli.RuleFor(task));
+                values.Clear(); values.AddRange(choices.Select(c => c.Value));
+                var labels = choices.Select(c => c.Label).ToList();
+                if (!labels.SequenceEqual(box.ItemsSource?.Cast<string>() ?? [])) box.ItemsSource = labels;
+                box.SelectedIndex = cli is null ? 0 : Math.Max(0, values.IndexOf(cli.RuleFor(task)));
             }
+            routerNote.Text = RouterOptions.HasAgentWithoutQuota(model.Status) ? loc["set.router.noQuotaNote"] : "";
             var tokens = loc[cli?.AgentLogs == true ? "set.agentTokensAuto" : "set.agentLogsOff"];
             codexState.Text = JoinState(AgentState("codex"), tokens);
             var claudeQuota = AgentState("claude");
@@ -558,8 +559,6 @@ public sealed class SettingsWindow : Window
         }
         finally { building = false; }
     }
-
-    string AssigneeLabel(string a) => a == "auto" ? loc["set.assignee.auto"] : loc.Has("agent." + a) ? loc["agent." + a] : a;
 
     static string JoinState(params string[] parts) => string.Join(" · ", parts.Where(p => p.Length > 0));
 

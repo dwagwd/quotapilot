@@ -7,8 +7,10 @@ namespace QuotaPilotTray.Core;
 /// </summary>
 public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IReadOnlyDictionary<string, string> Rules, string? Orchestrator)
 {
+    /// <summary>The modes every CLI knows. Newer CLIs add <c>prefer:&lt;agent&gt;</c>; the window builds its list with <see cref="RouterOptions"/>.</summary>
     public static readonly string[] Modes = ["auto", "preferCodex", "preferClaude"];
     public static readonly string[] Tasks = ["web", "review", "plan", "implement"];
+    /// <summary>Rule values of every CLI; newer CLIs also accept any detected agent id.</summary>
     public static readonly string[] Assignees = ["auto", "codex", "claude"];
     public static readonly string[] Orchestrators = ["none", "codex", "claude"];
 

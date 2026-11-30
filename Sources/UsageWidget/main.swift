@@ -1201,7 +1201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         for balance in deepSeekBalances { lines.append(l.text("deepSeekBalance") + ": " + l.number(balance.total, decimals: 2) + " " + balance.currency) }
         if deepSeekError { lines.append(l.text("deepSeekError")) }
         let decision = routerDecision
-        lines.append(l.text("suggestedAgent") + " (" + l.text("router." + (settings.routerMode ?? .auto).rawValue) + "): "
+        lines.append(l.text("suggestedAgent") + " (" + routerLabel(settings.routerPreference) + "): "
             + (decision.agent.map(providerName) ?? l.text("routerNone"))
             + " · " + decision.agents.map { providerName($0.provider) + " " + l.number($0.headroom, decimals: 0) + "%" }.joined(separator: " / "))
         for (provider, speed) in snapshot.speeds.sorted(by: { $0.key < $1.key }) {
@@ -1522,7 +1522,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     private var routerDecision: RouterDecision {
-        AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: Date().timeIntervalSince1970)
+        AgentRouter.decide(preference: settings.routerPreference, items: items, now: Date().timeIntervalSince1970)
+    }
+
+    /// Agents seen from token logs or a balance (no quota windows): routable only when a rule or "first" names them.
+    private func routerKnown(now: Double) -> Set<String> {
+        var known = Set(agentLedger.summary(since: now - settings.lookback, now: now).keys)
+        if !deepSeekBalances.isEmpty { known.insert("deepseek") }
+        return known
+    }
+
+    private func routerLabel(_ preference: RouterPreference) -> String {
+        guard let agent = preference.agent else { return l.text("router.auto") }
+        return l.text("router.preferAgent").replacingOccurrences(of: "{0}", with: AgentCatalog.displayName(agent))
+    }
+
+    /// Menu entries for the router mode and the per-task rules: Automatic, each detected agent, and a stored agent that is gone
+    /// as "<name> (not detected)" (the stored value is never changed just by opening the window).
+    private func routerChoices(stored: [String]) -> [(id: String, name: String, hasQuota: Bool)] {
+        let now = Date().timeIntervalSince1970
+        let routable = AgentRouter.routableAgents(items: items, otherDetected: routerKnown(now: now))
+        var result = routable.map { (id: $0.id, name: $0.name, hasQuota: $0.hasQuota || AgentRouter.agents.contains($0.id)) }
+        for id in stored where id != "auto" && !result.contains(where: { $0.id == id }) {
+            result.append((id: id, name: l.text("router.notDetected").replacingOccurrences(of: "{0}", with: AgentCatalog.displayName(id)), hasQuota: true))
+        }
+        return result
     }
 
     @objc private func configureCollaboration() {
@@ -1541,13 +1565,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         let modeLabel = NSTextField(labelWithString: l.text("routerMode"))
         let modes = NSPopUpButton(frame: .zero, pullsDown: false)
-        modes.addItems(withTitles: RouterMode.allCases.map { l.text("router." + $0.rawValue) })
-        modes.selectItem(at: RouterMode.allCases.firstIndex(of: settings.routerMode ?? .auto) ?? 0)
+        let storedRules = settings.taskAssignments
+        let choices = routerChoices(stored: [settings.routerPreference.agent ?? "auto"] + storedRules.values)
+        // "<Agent> first" only for agents the router can rank (quota windows, plus Codex and Claude); agents without quota
+        // numbers appear in the rules below, never in the mode, because Automatic cannot rank them.
+        let modeChoices = choices.filter { $0.hasQuota || $0.id == settings.routerPreference.agent }
+        let modeValues: [String?] = [nil] + modeChoices.map { Optional($0.id) }
+        modes.addItems(withTitles: [l.text("router.auto")] + modeChoices.map { entry in
+            entry.name.hasSuffix(")") && !AgentRouter.agents.contains(entry.id) && !items.contains { $0.id.hasPrefix(entry.id + ":") }
+                ? entry.name : l.text("router.preferAgent").replacingOccurrences(of: "{0}", with: entry.name)
+        })
+        modes.selectItem(at: modeValues.firstIndex(of: settings.routerPreference.agent) ?? 0)
         let modeRow = NSStackView(views: [modeLabel, modes])
         let ruleMenus = TaskKind.allCases.map { kind -> NSPopUpButton in
             let menu = NSPopUpButton(frame: .zero, pullsDown: false)
-            menu.addItems(withTitles: TaskAssignee.allCases.map { $0 == .auto ? l.text("router.auto") : ($0 == .codex ? "Codex" : "Claude") })
-            menu.selectItem(at: TaskAssignee.allCases.firstIndex(of: settings.taskRouting[kind] ?? .auto) ?? 0)
+            menu.addItems(withTitles: [l.text("router.auto")] + choices.map(\.name))
+            menu.selectItem(at: (["auto"] + choices.map(\.id)).firstIndex(of: storedRules[kind] ?? "auto") ?? 0)
             return menu
         }
         let ruleRows = zip(TaskKind.allCases, ruleMenus).map { kind, menu in
@@ -1561,8 +1594,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         alert.addButton(withTitle: l.text("apply")); alert.addButton(withTitle: l.text("cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         var next = settings
-        next.routerMode = RouterMode.allCases[modes.indexOfSelectedItem]
-        next.taskRouting = Dictionary(uniqueKeysWithValues: zip(TaskKind.allCases, ruleMenus).map { ($0, TaskAssignee.allCases[$1.indexOfSelectedItem]) })
+        next.routerPreference = modeValues[modes.indexOfSelectedItem].map { RouterPreference.prefer($0) } ?? .auto
+        next.taskAssignments = Dictionary(uniqueKeysWithValues: zip(TaskKind.allCases, ruleMenus).map { ($0, (["auto"] + choices.map(\.id))[$1.indexOfSelectedItem]) })
         settings = next
         defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
         var results: [String] = []
@@ -2539,8 +2572,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         data["reroutes"] = modelTracker.reroutes.suffix(10).map { r -> [String: Any] in
             ["provider": r.provider, "at": r.timestamp, "from": r.fromModel ?? NSNull(), "to": r.model, "reason": r.reason ?? NSNull()]
         }
-        let decision = AgentRouter.decide(mode: settings.routerMode ?? .auto, items: items, now: now)
-        var router: [String: Any] = ["mode": (settings.routerMode ?? .auto).rawValue, "reason": decision.reason,
+        let decision = AgentRouter.decide(preference: settings.routerPreference, items: items, now: now)
+        let routerKnownNow = routerKnown(now: now)
+        var router: [String: Any] = ["mode": settings.routerPreference.raw, "preference": settings.routerPreference.raw, "reason": decision.reason,
+                                     "routable": AgentRouter.routableAgents(items: items, otherDetected: routerKnownNow).map {
+                                         ["id": $0.id, "name": $0.name, "detected": $0.detected, "hasQuota": $0.hasQuota] as [String: Any] },
                                      "minimumHeadroom": AgentRouter.minimumHeadroom,
                                      "agents": decision.agents.map { a -> [String: Any] in
                                          var entry: [String: Any] = ["provider": a.provider, "headroom": a.headroom]
@@ -2548,8 +2584,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                          return entry }]
         router["agent"] = decision.agent ?? NSNull()
         router["byTask"] = Dictionary(uniqueKeysWithValues: TaskKind.allCases.map { kind -> (String, Any) in
-            let pick = AgentRouter.assign(kind, rules: settings.taskRouting, mode: settings.routerMode ?? .auto, items: items, now: now)
-            return (kind.rawValue, ["agent": pick.agent ?? NSNull(), "reason": pick.reason, "rule": settings.taskRouting[kind]?.rawValue ?? "auto"] as [String: Any])
+            let pick = AgentRouter.assign(kind, rules: settings.taskAssignments, preference: settings.routerPreference, items: items, now: now, known: routerKnownNow)
+            return (kind.rawValue, ["agent": pick.agent ?? NSNull(), "reason": pick.reason, "rule": settings.taskAssignments[kind] ?? "auto"] as [String: Any])
         })
         data["router"] = router
         data["suggestedAgent"] = decision.agent

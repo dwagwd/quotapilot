@@ -25,7 +25,53 @@ public func systemLine(cpu: Double?, gpu: Double?, temperatureC: Double?, memory
     return parts.joined(separator: " · ")
 }
 
-public enum RouterMode: String, Codable, CaseIterable { case auto, preferCodex, preferClaude }
+public enum RouterMode: String, Codable, CaseIterable {
+    case auto, preferCodex, preferClaude
+    /// Settings written by a newer or hand-edited file may hold a value this build does not know; that must not make the
+    /// whole settings object undecodable, so an unknown value reads as `auto`.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RouterMode(rawValue: raw) ?? .auto
+    }
+}
+
+/// The router mode as the user sees it: Automatic, or one named agent first. Stored values stay backward compatible:
+/// `auto`, `preferCodex`, `preferClaude` are what 0.9.x wrote and still read; any other agent is `prefer:<id>`.
+public enum RouterPreference: Equatable {
+    case auto
+    case prefer(String)
+
+    /// Agent ids are lowercase words such as `codex`, `antigravity`, `local-ollama`.
+    public static func isValidAgentID(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 40 && id.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == "_" || $0 == "." }
+    }
+
+    /// Parses `auto`, `preferCodex`, `preferClaude` and `prefer:<agent>`; nil for anything else.
+    public init?(raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        if text == "auto" { self = .auto; return }
+        if text == "preferCodex" { self = .prefer("codex"); return }
+        if text == "preferClaude" { self = .prefer("claude"); return }
+        if text.hasPrefix("prefer:") {
+            let id = String(text.dropFirst("prefer:".count)).lowercased()
+            guard Self.isValidAgentID(id) else { return nil }
+            self = .prefer(id); return
+        }
+        return nil
+    }
+
+    /// The stored/printed form: the legacy names for Codex and Claude, `prefer:<id>` for the rest.
+    public var raw: String {
+        switch self {
+        case .auto: return "auto"
+        case .prefer("codex"): return "preferCodex"
+        case .prefer("claude"): return "preferClaude"
+        case .prefer(let id): return "prefer:" + id
+        }
+    }
+
+    public var agent: String? { if case .prefer(let id) = self { return id } else { return nil } }
+}
 
 public struct AgentHeadroom: Equatable {
     public let provider: String
@@ -41,19 +87,53 @@ public struct RouterDecision: Equatable {
     public let agents: [AgentHeadroom]
 }
 
+/// An agent the router can be pointed at. `hasQuota` agents have quota windows and take part in Automatic;
+/// the others (token logs or a balance only, such as DeepSeek) can be chosen in a rule or as "first" but never by Automatic.
+public struct RoutableAgent: Equatable {
+    public let id: String
+    public let name: String
+    public let detected: Bool
+    public let hasQuota: Bool
+}
+
+public enum AgentCatalog {
+    public static let names: [String: String] = [
+        "codex": "Codex", "claude": "Claude", "gemini": "Gemini", "grok": "Grok", "antigravity": "Antigravity", "cursor": "Cursor",
+        "deepseek": "DeepSeek", "kimi": "Kimi", "glm": "GLM", "qwen": "Qwen", "minimax": "MiniMax", "gpt": "GPT"]
+    public static func displayName(_ id: String) -> String {
+        if let known = names[id] { return known }
+        if id.hasPrefix("local:") || id.hasPrefix("local-") { return String(id.dropFirst(6)) }
+        return id.prefix(1).uppercased() + id.dropFirst()
+    }
+    /// Ids the command line accepts for `config mode prefer:<id>` / `config rule <task> <id>`.
+    public static var knownIDs: [String] { names.keys.sorted() }
+}
+
 /// Chooses which agent should take delegated work. Every window counts (5-hour and weekly), the tightest one
 /// decides an agent's headroom, and a window that resets within `soonSeconds` counts as replenished unless it is
 /// already exhausted (work routed now cannot use quota that has not come back yet).
+/// Any agent that has quota windows takes part (Codex, Claude, Antigravity, Cursor, ...); agents without quota data
+/// are routable only when a rule or the "first" mode names them.
 public enum AgentRouter {
     public static let minimumHeadroom: Double = 10
     public static let soonSeconds: Double = 1800
+    /// Always offered in the lists, detected or not, so the long-standing choices never disappear.
     public static let agents = ["codex", "claude"]
+
+    static func providerID(_ item: WindowItem) -> String { String(item.id.split(separator: ":").first ?? "") }
+
+    static func order(_ ids: [String]) -> [String] {
+        ids.sorted { a, b in
+            let ia = agents.firstIndex(of: a) ?? agents.count, ib = agents.firstIndex(of: b) ?? agents.count
+            return ia != ib ? ia < ib : a < b
+        }
+    }
 
     public static func headroom(items: [WindowItem], now: Double) -> [AgentHeadroom] {
         var result: [String: AgentHeadroom] = [:]
         for item in items {
-            let provider = String(item.id.split(separator: ":").first ?? "")
-            guard agents.contains(provider), let used = item.window.validUsedPercent else { continue }
+            let provider = providerID(item)
+            guard !provider.isEmpty, let used = item.window.validUsedPercent else { continue }
             // An exhausted window blocks work now, however close its reset is: the agent stays unavailable
             // until a fresh reading below the limit arrives (a passed reset time alone is not recovery).
             let exhausted = item.limitReached || used >= 100
@@ -63,25 +143,43 @@ public enum AgentRouter {
             if let current = result[provider], current.headroom <= remaining { continue }
             result[provider] = AgentHeadroom(provider: provider, headroom: remaining, limitingWindow: item.id, resetsAt: item.window.resetsAt)
         }
-        return agents.compactMap { result[$0] }
+        return order(Array(result.keys)).compactMap { result[$0] }
+    }
+
+    /// The agents the user can pick in the router dropdowns: Codex and Claude always, every other agent only when it is
+    /// detected (it has quota windows, or `otherDetected` names it from token logs, a balance and so on).
+    public static func routableAgents(items: [WindowItem], otherDetected: Set<String> = []) -> [RoutableAgent] {
+        let quota = Set(items.filter { $0.window.validUsedPercent != nil }.map(providerID).filter { !$0.isEmpty })
+        let detected = quota.union(otherDetected)
+        let ids = order(Array(detected.union(agents)))
+        return ids.map { RoutableAgent(id: $0, name: AgentCatalog.displayName($0), detected: detected.contains($0), hasQuota: quota.contains($0)) }
     }
 
     public static func decide(mode: RouterMode, items: [WindowItem], now: Double) -> RouterDecision {
+        decide(preference: mode == .auto ? .auto : .prefer(mode == .preferCodex ? "codex" : "claude"), items: items, now: now)
+    }
+
+    public static func decide(preference: RouterPreference, items: [WindowItem], now: Double) -> RouterDecision {
         let rooms = headroom(items: items, now: now)
-        func room(_ id: String) -> AgentHeadroom? { rooms.first { $0.provider == id } }
-        func usable(_ id: String) -> Bool { (room(id)?.headroom ?? 0) >= minimumHeadroom }
-        switch mode {
-        case .preferCodex, .preferClaude:
-            let first = mode == .preferCodex ? "codex" : "claude", second = first == "codex" ? "claude" : "codex"
+        func usable(_ id: String) -> Bool { (rooms.first { $0.provider == id }?.headroom ?? 0) >= minimumHeadroom }
+        let candidates = rooms.filter { usable($0.provider) }
+        func best(excluding: String? = nil) -> AgentHeadroom? {
+            // max(by:) keeps the first of equal values, and rooms are in a stable order (Codex, Claude, then by name).
+            candidates.filter { $0.provider != excluding }.reduce(nil as AgentHeadroom?) { current, next in
+                guard let current else { return next }
+                return next.headroom > current.headroom ? next : current
+            }
+        }
+        switch preference {
+        case .prefer(let first):
             if usable(first) { return RouterDecision(agent: first, reason: "preferred", agents: rooms) }
-            if usable(second) { return RouterDecision(agent: second, reason: "preferredLow", agents: rooms) }
+            if let other = best(excluding: first) { return RouterDecision(agent: other.provider, reason: "preferredLow", agents: rooms) }
             return RouterDecision(agent: nil, reason: "allLow", agents: rooms)
         case .auto:
-            let candidates = rooms.filter { usable($0.provider) }
-            guard let best = candidates.max(by: { $0.headroom < $1.headroom }) else {
+            guard let top = best() else {
                 return RouterDecision(agent: nil, reason: rooms.isEmpty ? "noData" : "allLow", agents: rooms)
             }
-            return RouterDecision(agent: best.provider, reason: candidates.count == 1 ? "onlyAvailable" : "mostHeadroom", agents: rooms)
+            return RouterDecision(agent: top.provider, reason: candidates.count == 1 ? "onlyAvailable" : "mostHeadroom", agents: rooms)
         }
     }
 }
@@ -89,23 +187,33 @@ public enum AgentRouter {
 /// Kinds of work that can be routed to a specific agent.
 public enum TaskKind: String, Codable, CaseIterable { case web, review, plan, implement }
 
-/// Per-task preference: a named agent, or `auto` to follow the quota router.
+/// Per-task preference of 0.9.x: a named agent, or `auto` to follow the quota router.
 public enum TaskAssignee: String, Codable, CaseIterable { case auto, codex, claude }
 
 extension AgentRouter {
-    /// The agent for a kind of task: the user's choice when it has quota headroom, otherwise the other agent,
-    /// otherwise whatever the quota router picks.
+    /// Legacy form: rules limited to Codex and Claude.
     public static func assign(_ kind: TaskKind, rules: [TaskKind: TaskAssignee], mode: RouterMode,
                               items: [WindowItem], now: Double) -> (agent: String?, reason: String) {
-        let decision = decide(mode: mode, items: items, now: now)
-        guard let preferred = rules[kind], preferred != .auto else { return (decision.agent, "quota") }
+        assign(kind, rules: rules.mapValues(\.rawValue), preference: mode == .auto ? .auto : .prefer(mode == .preferCodex ? "codex" : "claude"),
+               items: items, now: now, known: Set(agents))
+    }
+
+    /// The agent for a kind of task. `rules` holds `auto` or an agent id. The user's choice is used when it has quota
+    /// headroom (an agent with no quota data is trusted when it is `known`, i.e. detected); otherwise the best other agent
+    /// with room; a rule naming an agent that is no longer detected falls back to the quota router without changing
+    /// the stored rule (reason `ruleMissing`).
+    public static func assign(_ kind: TaskKind, rules: [TaskKind: String], preference: RouterPreference,
+                              items: [WindowItem], now: Double, known: Set<String> = []) -> (agent: String?, reason: String) {
+        let decision = decide(preference: preference, items: items, now: now)
+        guard let preferred = rules[kind], preferred != "auto", !preferred.isEmpty else { return (decision.agent, "quota") }
         let rooms = headroom(items: items, now: now)
-        func usable(_ id: String) -> Bool {
-            guard let room = rooms.first(where: { $0.provider == id }) else { return true }  // no quota data: trust the rule
-            return room.headroom >= minimumHeadroom
+        if let room = rooms.first(where: { $0.provider == preferred }) {
+            if room.headroom >= minimumHeadroom { return (preferred, "rule") }
+            if let other = decide(preference: .auto, items: items, now: now).agent, other != preferred { return (other, "ruleLowQuota") }
+            return (nil, "allLow")
         }
-        if usable(preferred.rawValue) { return (preferred.rawValue, "rule") }
-        let other = preferred == .codex ? "claude" : "codex"
-        return usable(other) ? (other, "ruleLowQuota") : (nil, "allLow")
+        // No quota data for the preferred agent: trust the rule only while that agent is still detected.
+        if known.contains(preferred) { return (preferred, "rule") }
+        return (decision.agent, "ruleMissing")
     }
 }

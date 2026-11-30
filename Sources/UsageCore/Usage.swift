@@ -201,7 +201,29 @@ public struct WidgetSettings: Codable, Equatable {
     }
     public var autoConnect: Bool? = nil
     public var claudePlan: Bool? = nil
+    /// Router mode as 0.9.x stored it (`auto`, `preferCodex`, `preferClaude`); older apps keep reading this key.
     public var routerMode: RouterMode? = nil
+    /// "<agent> first" for an agent other than Codex and Claude (e.g. `antigravity`). Older apps ignore this key and
+    /// see `routerMode` = auto, so they never fail to read settings written by this version.
+    public var routerPrefer: String? = nil
+    public var routerPreference: RouterPreference {
+        get {
+            if let id = routerPrefer, RouterPreference.isValidAgentID(id) { return .prefer(id) }
+            switch routerMode ?? .auto {
+            case .auto: return .auto
+            case .preferCodex: return .prefer("codex")
+            case .preferClaude: return .prefer("claude")
+            }
+        }
+        set {
+            switch newValue {
+            case .auto: routerMode = .auto; routerPrefer = nil
+            case .prefer("codex"): routerMode = .preferCodex; routerPrefer = nil
+            case .prefer("claude"): routerMode = .preferClaude; routerPrefer = nil
+            case .prefer(let id): routerMode = .auto; routerPrefer = id
+            }
+        }
+    }
     public var cardStyle: CardStyle? = nil
     public var taskRules: [String: String]? = nil
     public var quotaSort: QuotaSort? = nil
@@ -223,6 +245,17 @@ public struct WidgetSettings: Codable, Equatable {
     public var taskRouting: [TaskKind: TaskAssignee] {
         get { Dictionary(uniqueKeysWithValues: TaskKind.allCases.map { ($0, TaskAssignee(rawValue: taskRules?[$0.rawValue] ?? "") ?? .auto) }) }
         set { taskRules = Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.rawValue, $0.value.rawValue) }) }
+    }
+    /// The rule for each kind of work: `auto` or an agent id. Unknown or malformed stored values read as `auto`
+    /// in the router but are kept in storage, so an agent that comes back is used again.
+    public var taskAssignments: [TaskKind: String] {
+        get {
+            Dictionary(uniqueKeysWithValues: TaskKind.allCases.map { kind in
+                let stored = taskRules?[kind.rawValue] ?? "auto"
+                return (kind, RouterPreference.isValidAgentID(stored) ? stored : "auto")
+            })
+        }
+        set { taskRules = Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.rawValue, $0.value) }) }
     }
     /// Connect detected agents (status-line bridges, provider imports, DeepSeek balance) without a manual step.
     public var autoConnectEnabled: Bool {

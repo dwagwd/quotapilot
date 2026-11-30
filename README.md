@@ -75,7 +75,8 @@ quotapilot status            # quota per agent, tokens (24 h), routing by task
 quotapilot watch             # refresh in the terminal every 60 s
 quotapilot route review      # prints codex or claude (exit 3 if both are low)
 quotapilot stats --hours 168 # tokens by agent and purpose for 7 days
-quotapilot config rule web codex
+quotapilot config rule web codex           # or any detected agent: antigravity, gemini, ...
+quotapilot config mode prefer:antigravity  # "<agent> first"; auto, preferCodex, preferClaude also work
 quotapilot status --json     # for scripts and skills
 quotapilot share             # opt-in: preview anonymous speed/quota numbers, then share them with AI Quota Watch
 quotapilot compare           # your speed and plan quota next to the community medians (sends nothing)

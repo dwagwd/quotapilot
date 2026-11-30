@@ -296,17 +296,25 @@ func groups(_ windows: [WindowItem], settings: WidgetSettings, now: Double) -> [
     return sortQuotaGroups(sorted, sort: settings.quotaSort ?? .detected, pinned: settings.pinnedProviders ?? [], now: now)
 }
 
+/// Agents detected without quota windows (token logs): routable only when named by a rule or "first".
+func routerKnown(_ snapshot: Snapshot) -> Set<String> {
+    Set(snapshot.tokens.keys).union(snapshot.windows.map { String($0.id.split(separator: ":").first ?? "") })
+}
+
 func routerObject(_ snapshot: Snapshot) -> [String: Any] {
-    let mode = snapshot.settings.routerMode ?? .auto
-    let decision = AgentRouter.decide(mode: mode, items: snapshot.windows, now: snapshot.now)
+    let preference = snapshot.settings.routerPreference
+    let rules = snapshot.settings.taskAssignments
+    let known = routerKnown(snapshot)
+    let decision = AgentRouter.decide(preference: preference, items: snapshot.windows, now: snapshot.now)
+    let routable = AgentRouter.routableAgents(items: snapshot.windows, otherDetected: known)
     var byTask: [String: Any] = [:]
     for kind in TaskKind.allCases {
-        let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskRouting, mode: mode, items: snapshot.windows, now: snapshot.now)
-        byTask[kind.rawValue] = ["agent": pick.agent ?? NSNull(), "reason": pick.reason,
-                                 "rule": snapshot.settings.taskRouting[kind]?.rawValue ?? "auto"] as [String: Any]
+        let pick = AgentRouter.assign(kind, rules: rules, preference: preference, items: snapshot.windows, now: snapshot.now, known: known)
+        byTask[kind.rawValue] = ["agent": pick.agent ?? NSNull(), "reason": pick.reason, "rule": rules[kind] ?? "auto"] as [String: Any]
     }
-    return ["mode": mode.rawValue, "agent": decision.agent ?? NSNull(), "reason": decision.reason, "byTask": byTask,
+    return ["mode": preference.raw, "preference": preference.raw, "agent": decision.agent ?? NSNull(), "reason": decision.reason, "byTask": byTask,
             "minimumHeadroom": AgentRouter.minimumHeadroom,
+            "routable": routable.map { ["id": $0.id, "name": $0.name, "detected": $0.detected, "hasQuota": $0.hasQuota] as [String: Any] },
             "agents": decision.agents.map { ["provider": $0.provider, "headroom": $0.headroom, "limitingWindow": $0.limitingWindow ?? NSNull(), "resetsAt": $0.resetsAt ?? NSNull()] as [String: Any] }]
 }
 
@@ -354,9 +362,10 @@ func renderText(_ snapshot: Snapshot) -> String {
         let formatter = DateFormatter(); formatter.dateFormat = "MM-dd HH:mm"
         lines.append("⚠ Rerouted \(formatter.string(from: Date(timeIntervalSince1970: reroute.timestamp))): \(reroute.fromModel ?? "?") → \(reroute.model)" + (reroute.reason.map { " (\($0))" } ?? ""))
     }
-    let mode = snapshot.settings.routerMode ?? .auto
-    lines.append("Route (\(mode.rawValue)): " + TaskKind.allCases.map { kind in
-        let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskRouting, mode: mode, items: snapshot.windows, now: snapshot.now)
+    let preference = snapshot.settings.routerPreference
+    let known = routerKnown(snapshot)
+    lines.append("Route (\(preference.raw)): " + TaskKind.allCases.map { kind in
+        let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskAssignments, preference: preference, items: snapshot.windows, now: snapshot.now, known: known)
         return kind.rawValue + "→" + (pick.agent ?? "none") + (pick.reason == "ruleLowQuota" ? "*" : "")
     }.joined(separator: "  ") + "   (* quota fallback)")
     return lines.joined(separator: "\n")
@@ -773,7 +782,7 @@ USAGE
   quotapilot config [show]                   Show router mode and task rules
   quotapilot config <claude-plan|agent-logs> <on|off>
                                              Choose credential access and local log collection
-  quotapilot config mode <auto|preferCodex|preferClaude>
+  quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>
   quotapilot config rule <web|review|plan|implement> <auto|codex|claude>
   quotapilot share [--hours N] [--only speed,promptCache,quota,limitEvents,localRuns] [--json] [--yes] | --forget
                                              Preview anonymous speed and quota numbers and, only if
@@ -880,9 +889,12 @@ case "watch":
 case "route":
     guard let raw = words.dropFirst().first,
           let kind = TaskKind(rawValue: raw) else { fail("usage: quotapilot route <web|review|plan|implement>", code: 2) }
-    let snapshot = collect(tokenHours: hours, includeTokens: false)
-    let mode = snapshot.settings.routerMode ?? .auto
-    let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskRouting, mode: mode, items: snapshot.windows, now: snapshot.now)
+    let storedSettings = loadSettings()
+    // Token logs tell which agents without quota windows are detected; read them only when a rule or mode names such an agent.
+    let namesOther = Set(storedSettings.taskAssignments.values).union([storedSettings.routerPreference.agent ?? "auto"]).contains { !["auto", "codex", "claude"].contains($0) }
+    let snapshot = collect(tokenHours: hours, includeTokens: namesOther)
+    let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskAssignments, preference: snapshot.settings.routerPreference,
+                                  items: snapshot.windows, now: snapshot.now, known: routerKnown(snapshot))
     if wantsJSON {
         printJSON(["task": kind.rawValue, "agent": pick.agent ?? NSNull(), "reason": pick.reason, "router": routerObject(snapshot)])
     } else {
@@ -991,19 +1003,28 @@ case "config":
         else { settings.agentLogsEnabled = rest[1] == "on" }
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
     case "mode":
-        guard rest.count >= 2, let mode = RouterMode(rawValue: rest[1]) else { fail("usage: quotapilot config mode <auto|preferCodex|preferClaude>", code: 2) }
-        settings.routerMode = mode; saveCLISettings(settings); print("mode = \(mode.rawValue)")
-    case "rule":
-        guard rest.count >= 3, let kind = TaskKind(rawValue: rest[1]), let who = TaskAssignee(rawValue: rest[2]) else {
-            fail("usage: quotapilot config rule <web|review|plan|implement> <auto|codex|claude>", code: 2)
+        let modeUsage = "usage: quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>  (AGENT: " + AgentCatalog.knownIDs.joined(separator: ", ") + ")"
+        guard rest.count >= 2 else { fail(modeUsage, code: 2) }
+        guard let preference = RouterPreference(raw: rest[1]) else { fail("Unknown router mode '\(rest[1])'.\n" + modeUsage, code: 2) }
+        if let agent = preference.agent, !AgentCatalog.names.keys.contains(agent) {
+            fail("Unknown agent '\(agent)'. Known agents: " + AgentCatalog.knownIDs.joined(separator: ", "), code: 2)
         }
-        var rules = settings.taskRouting; rules[kind] = who; settings.taskRouting = rules
-        saveCLISettings(settings); print("\(kind.rawValue) → \(who.rawValue)")
+        settings.routerPreference = preference; saveCLISettings(settings); print("mode = \(preference.raw)")
+    case "rule":
+        let ruleUsage = "usage: quotapilot config rule <web|review|plan|implement> <auto|AGENT>  (AGENT: " + AgentCatalog.knownIDs.joined(separator: ", ") + ")"
+        guard rest.count >= 3 else { fail(ruleUsage, code: 2) }
+        guard let kind = TaskKind(rawValue: rest[1]) else { fail("Unknown kind of work '\(rest[1])'.\n" + ruleUsage, code: 2) }
+        let who = rest[2].lowercased()
+        guard who == "auto" || AgentCatalog.names.keys.contains(who) else {
+            fail("Unknown agent '\(rest[2])'. Use auto or one of: " + AgentCatalog.knownIDs.joined(separator: ", "), code: 2)
+        }
+        var rules = settings.taskAssignments; rules[kind] = who; settings.taskAssignments = rules
+        saveCLISettings(settings); print("\(kind.rawValue) → \(who)")
     default:
         print("claude-plan: " + (settings.claudePlanEnabled ? "on" : "off"))
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
-        print("mode: " + (settings.routerMode ?? .auto).rawValue)
-        for kind in TaskKind.allCases { print("rule \(kind.rawValue): " + (settings.taskRouting[kind] ?? .auto).rawValue) }
+        print("mode: " + settings.routerPreference.raw)
+        for kind in TaskKind.allCases { print("rule \(kind.rawValue): " + (settings.taskAssignments[kind] ?? "auto")) }
         #if os(macOS)
         print("(macOS: the QuotaPilot app's settings take precedence when it is installed)")
         #endif

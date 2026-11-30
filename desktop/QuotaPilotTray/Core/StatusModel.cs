@@ -8,7 +8,10 @@ public sealed record QuotaWindow(string Id, string Name, string? PlanName, doubl
 
 public sealed record TokenTotals(double Hours, double Total);
 
-public sealed record RouterInfo(string? Agent, string? Reason);
+/// <summary>An agent the router can use, from <c>router.routable</c> in <c>status --json</c> (<c>HasQuota</c>: it has quota windows, so Automatic can rank it).</summary>
+public sealed record RoutableAgent(string Id, string Name, bool Detected, bool HasQuota);
+
+public sealed record RouterInfo(string? Agent, string? Reason, IReadOnlyList<RoutableAgent>? Routable = null);
 
 /// <summary>The parts of <c>status --json</c> the tray shows. Everything else in the output is ignored.</summary>
 public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOnlyList<QuotaWindow> Windows,
@@ -52,7 +55,20 @@ public static class StatusParser
 
             RouterInfo? router = null;
             if (root.TryGetProperty("router", out var r) && r.ValueKind == JsonValueKind.Object)
-                router = new RouterInfo(Str(r, "agent"), Str(r, "reason"));
+            {
+                // Older CLIs have no list: null makes the dropdowns fall back to Codex and Claude.
+                List<RoutableAgent>? routable = null;
+                if (r.TryGetProperty("routable", out var list) && list.ValueKind == JsonValueKind.Array)
+                {
+                    routable = [];
+                    foreach (var a in list.EnumerateArray())
+                    {
+                        if (a.ValueKind != JsonValueKind.Object || Str(a, "id") is not { Length: > 0 } id) continue;
+                        routable.Add(new RoutableAgent(id, Str(a, "name") ?? id, Bool(a, "detected"), Bool(a, "hasQuota")));
+                    }
+                }
+                router = new RouterInfo(Str(r, "agent"), Str(r, "reason"), routable);
+            }
 
             var errors = new SortedDictionary<string, string>(StringComparer.Ordinal);
             if (root.TryGetProperty("errors", out var e) && e.ValueKind == JsonValueKind.Object)
@@ -65,6 +81,8 @@ public static class StatusParser
 
     static string? Str(JsonElement o, string name) =>
         o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    static bool Bool(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     static double? Num(JsonElement o, string name) =>
         o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? d : null;

@@ -29,7 +29,7 @@ Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯�
 ## 為什麼用 QuotaPilot
 
 - **原生、輕量。** 使用 AppKit 與 Swift，沒有瀏覽器執行環境。本機一分鐘的量測約使用 27 MiB 記憶體、單核 0.05% CPU（[量測方式](docs/validation.md#resource-measurement)）。
-- **先問再做。** 第一次啟動會先詢問，才讀取 Claude Code 存在本機的登入資訊或修改其他 agent 的設定檔。只看 Codex 額度兩者都不需要。
+- **先問再做。** 第一次啟動會先詢問，才修改其他 agent 的設定檔；QuotaPilot 絕不讀取你的 Claude 登入。只看 Codex 額度兩者都不需要。
 - **沒有你的同意，資料不會離開你的 Mac。** 沒有遙測。匿名分享預設關閉，送出前會顯示完整內容，之後可以刪除。[隱私說明](PRIVACY.md)
 - **不會花掉你的額度。** 只讀取用量，不會自行啟動模型對話（除非你開啟自動續跑），也不會兌換重置額度。
 
@@ -38,10 +38,14 @@ Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯�
 現在用 AI 助手講幾句話就能做出額度小工具。QuotaPilot 是有人維護的開源選擇：
 
 - **macOS 原生。** 使用 AppKit 與 Swift 原生開發，不是網頁殼；另有可在 macOS、Linux、Windows 使用的 `quotapilot` 指令。
-- **不用另外註冊帳號。** 不需要 QuotaPilot 帳號或 API 金鑰，看 Codex 額度也不需要 Claude 帳號。它使用你電腦上已有的登入：Codex 額度用 Codex CLI；Claude 額度用你的 Claude Code 登入，而且要你同意才會讀。
+- **不用另外註冊帳號。** 不需要 QuotaPilot 帳號或 API 金鑰，看 Codex 額度也不需要 Claude 帳號。它使用你自己的 Codex CLI 取得 Codex 額度，用 Claude Code 自己的狀態列取得 Claude 額度，絕不讀取或傳送任何訂閱登入 token。
 - **開源，MIT 授權。** 每一行碰到登入資訊的程式都能檢查，每次發行都附 SHA-256 校驗碼。
 - **持續可用。** 每次程式變更都在 macOS、Linux x64、Linux ARM64、Windows x64 上跑 CI 測試。
 - **為切換 agent 而設計。** Codex 與 Claude Code 並排顯示，並告訴你哪一個還有額度。可選 Antigravity 額度、Gemini CLI／Grok CLI／Cursor Teams 的 token 或花費統計，以及 macOS 與 Linux 上的本機模型（[支援的服務](docs/providers.md)）。
+
+## 各 provider 的資料從哪裡來
+
+QuotaPilot 絕不讀取或傳送你的 Claude 登入或任何訂閱登入 token。Claude 額度只來自 Claude Code 自己的狀態列（`rate_limits`）與本機紀錄；Codex 來自官方 Codex app-server（用你自己的 Codex）與本機紀錄；Antigravity 來自它的狀態列；Gemini／Grok 只讀本機紀錄；Cursor 與 DeepSeek 只用你自己提供的金鑰呼叫官方 API；本機模型只連你自己的伺服器。完整表格見 [README.md](README.md#where-each-providers-data-comes-from)。
 
 ## 功能
 
@@ -117,7 +121,7 @@ Codex 額度來自 `account/rateLimits/read`，tokens 來自 `account/usage/read
 - **Linux（及任何系統）：**`quotapilot uninstall`（先列出再詢問；`--yes` 略過詢問、`--dry-run` 只列出、`--keep-data` 保留設定與紀錄、`--json` 供腳本使用）。結束代碼：0 完成或無事可做、1 某步驟失敗、2 未確認、4 你選了否。
 
 
-命令列工具會遵守 macOS App 已儲存的資料讀取選擇。獨立安裝 CLI 時，請用 `quotapilot config claude-plan on` 同意讀取 Claude Code 登入；用 `quotapilot config agent-logs off` 可停用本機記錄掃描。
+命令列工具會遵守 macOS App 已儲存的資料讀取選擇。Claude 額度來自 Claude Code 的狀態列，不讀取任何登入（`quotapilot config claude-plan` 已停用，不再有作用）；用 `quotapilot config agent-logs off` 可停用本機記錄掃描。
 
 ## 回報問題與建議
 

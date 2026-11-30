@@ -10,7 +10,7 @@
   - tokens for the last 24 hours;
   - the router's suggested agent;
   - problems in plain words, for example "Codex not found. Install the desktop app or CLI."
-- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Show Claude plan usage, Always on top, Start with Windows (Start at login on Linux), Settings…, About, Uninstall QuotaPilot…, Quit.
+- **Right-click menu**: Refresh, Open stats in terminal (`quotapilot stats`), Always on top, Start with Windows (Start at login on Linux), Settings…, About, Uninstall QuotaPilot…, Quit.
 - The same ten languages as the macOS app (English, 繁體中文, 简体中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano), chosen from the system UI language or in Settings → General. Set `QUOTAPILOT_TRAY_LANG=zh-TW` (or `en`) to force one. `QuotaPilot.exe --show-card` opens the card right after the first read (used by the clean-Windows screenshot check).
 
 ## Settings
@@ -19,7 +19,7 @@
 
 Where a setting is stored decides how it is changed:
 
-- **Shared with the CLI and the macOS app** (Claude plan usage, agent logs, quota router mode, per-task rules): the tray runs `quotapilot config ...` and then reads `quotapilot config` back, so the window always shows the stored value and the card refreshes. The tray never writes the CLI's settings file and has no network code for this.
+- **Shared with the CLI and the macOS app** (agent logs, quota router mode, per-task rules): the tray runs `quotapilot config ...` and then reads `quotapilot config` back, so the window always shows the stored value and the card refreshes. The tray never writes the CLI's settings file and has no network code for this.
 - **Tray only** (language, refresh interval, energy saver, always on top, card position, collapsed, card style, windows to show, order and pin, colors): `tray-settings.json` under `%LOCALAPPDATA%\QuotaPilot` (Linux: `~/.local/share/QuotaPilot`). The refresh interval is a whole number between 30 seconds and 24 hours; an invalid value is put back and the error stays visible until the next valid edit. Energy saver refreshes at most every 120 s, as on macOS. A new language rebuilds the menu, card and Settings window at once.
 - **Start at login**: the existing autostart entry (registry value or `.desktop` file).
 
@@ -27,7 +27,7 @@ Where a setting is stored decides how it is changed:
 | --- | --- | --- |
 | General | language, refresh interval, open at login, energy saver, automatic update checks, quota alerts | (none) |
 | Card | card style (Detailed, Compact, Bars), show multiple quotas and which windows, quota order and pinned agent, custom text and background colors (hex fields with a swatch), live preview | card fields (reset time, rate, tokens, model, effort, total) and system readings (CPU, GPU, temperature, memory, disk) |
-| Agents | detected agents, Claude plan usage, quota router mode, per-task rules, connection guide link | connect Antigravity / DeepSeek, connect agents automatically, auto-continue, import other agents |
+| Agents | detected agents, quota router mode, per-task rules, connection guide link | connect Antigravity / DeepSeek, connect agents automatically, auto-continue, import other agents |
 | Privacy & sharing | agent logs, preview of what a share would send (`quotapilot share --json`, sends nothing) | daily sharing, what to share, delete shared stats (use `quotapilot share --forget` in a terminal) |
 | Advanced | Local models… (opens `quotapilot local` in a terminal) | usage-speed interval and unit, export usage events |
 

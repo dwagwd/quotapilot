@@ -23,7 +23,7 @@ The CLI does everything except draw a desktop card:
 | Feature | macOS app | `quotapilot` on Linux / Windows |
 |---|---|---|
 | Codex quota per window | yes | yes (`status`, `watch`) |
-| Claude Code plan quota | yes, after the first-launch question | yes, after `quotapilot config claude-plan on` (off by default; reads `~/.claude/.credentials.json`) |
+| Claude quota | yes, from Claude Code's status line (no login read) | yes, the same: once the status-line bridge is connected (`python3 scripts/setup-provider.py claude`) |
 | Tokens and speed from Codex, Claude Code, Gemini CLI, Grok CLI logs | yes | yes (`stats`) |
 | Which agent has room | yes | yes (`route review`) |
 | Anonymous sharing with preview and delete | yes | yes (`share`, `share --forget`) |
@@ -99,8 +99,7 @@ own status bars (waybar, polybar, tmux).
 
 ## Open questions
 
-- Claude plan quota is off by default in the command-line tool and needs `quotapilot config claude-plan on`. Should
-  `status` print a one-line hint when Claude Code is installed but the option is off? Recommended: yes, in 0.6.9.
+- Claude quota needs the Claude Code status-line bridge on Linux and Windows too; `status` prints a hint while Claude Code is installed and no reading exists.
 
 ## When Codex or Claude Code is not found
 

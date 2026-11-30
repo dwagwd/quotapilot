@@ -29,7 +29,7 @@ Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthrop
 ## Why QuotaPilot
 
 - **Native and light.** AppKit and Swift, no browser runtime. In a one-minute local measurement the app used about 27 MiB of memory and 0.05% of one CPU core ([how it was measured](docs/validation.md#resource-measurement)).
-- **It asks first.** The first launch asks before it reads Claude Code's saved login or touches another agent's settings file. Codex quota needs neither.
+- **It asks first.** The first launch asks before it touches another agent's settings file. Codex quota needs neither, and QuotaPilot never reads or sends your Claude login or token (or any other subscription login token).
 - **Nothing leaves your Mac unless you say so.** No telemetry. Anonymous sharing is off by default, shows exactly what it would send, and can be deleted later. [Privacy details](PRIVACY.md)
 - **It never spends your quota.** It reads usage; it does not start model turns (unless you turn on auto-continue) and never redeems reset credits.
 
@@ -38,10 +38,25 @@ Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthrop
 AI assistants can now build a small quota widget from a prompt. QuotaPilot is a maintained, open-source alternative:
 
 - **Native on macOS.** AppKit and Swift, built natively rather than as a web view, plus the `quotapilot` command on macOS, Linux and Windows.
-- **No extra account.** No QuotaPilot account or API key, and Codex quota works without a Claude account. It uses the sign-ins already on your machine: the Codex CLI for Codex, and your Claude Code login for Claude quota, only after you allow it.
+- **No extra account.** No QuotaPilot account or API key, and Codex quota works without a Claude account. It uses your own Codex CLI for Codex, and Claude Code's own status line for Claude quota. QuotaPilot never reads or sends your Claude login or token (or any other subscription login token).
 - **Open source, MIT.** You can read every line that touches your login, and every release ships SHA-256 checksums.
 - **Kept working.** Tested in CI on every code change on macOS, Linux x64, Linux ARM64 and Windows x64.
 - **Built for switching agents.** Codex and Claude Code side by side, with a router that tells you which one has room. Optional Antigravity quota, token or spend tracking for Gemini CLI, Grok CLI and Cursor Teams, and local models on macOS and Linux ([provider support](docs/providers.md)).
+
+## Where each provider's data comes from
+
+QuotaPilot never reads or sends your Claude login or token (or any other subscription login token). Everything below is either local, or the official API of the provider with a key you chose to give.
+
+| Provider | Source | What leaves your computer |
+|---|---|---|
+| Codex | The official Codex app-server (`codex app-server`) run with your own Codex, plus local session logs | Nothing from QuotaPilot: only your own Codex talks to OpenAI |
+| Claude | Claude Code's status line (`rate_limits`), plus local logs for token estimates | Nothing |
+| Antigravity | Its status line, through the optional bridge | Nothing |
+| Gemini CLI, Grok CLI | Local logs only (token counts) | Nothing |
+| Cursor | The official Team Admin API with your admin key and member email (`scripts/cursor-collector.py`, opt-in) | The key goes only to `api.cursor.com` |
+| DeepSeek | The official balance API with your key (Keychain, or a key found in Claude Code's settings after you agree) | The key goes only to `api.deepseek.com` |
+| OpenAI and Anthropic API usage | The official admin usage APIs with a separate admin key (off by default) | The key goes only to the provider's own host |
+| Local models | Your own local servers (Ollama, LM Studio, llama.cpp, oMLX) | Nothing |
 
 ## Features
 
@@ -87,7 +102,7 @@ On macOS the Homebrew formula puts `quotapilot` on `PATH` (the tool ships inside
 
 [Code signing policy](docs/code-signing-policy.md)
 
-It needs the Codex CLI on `PATH` for Codex quota. Claude plan usage requires an existing Claude Code login and permission to read it: standalone CLI installs opt in with `quotapilot config claude-plan on`. The CLI honors the app’s saved collection choices on macOS; `quotapilot config agent-logs off` disables local log scanning. Settings are stored in `~/.local/state/quotapilot/cli-config.json` (Linux) or `%LOCALAPPDATA%\QuotaPilot\cli-config.json` (Windows); on macOS the app's settings are used.
+It needs the Codex CLI on `PATH` for Codex quota. Claude quota comes from Claude Code's status line (no login or token is read; `quotapilot config claude-plan` is retired and does nothing). The CLI honors the app’s saved collection choices on macOS; `quotapilot config agent-logs off` disables local log scanning. Settings are stored in `~/.local/state/quotapilot/cli-config.json` (Linux) or `%LOCALAPPDATA%\QuotaPilot\cli-config.json` (Windows); on macOS the app's settings are used.
 
 Every push runs an acceptance check on Linux x64, Linux ARM64 and Windows x64 (works, uploads, privacy, CPU and memory). Status and plans: [docs/linux-windows.md](docs/linux-windows.md).
 

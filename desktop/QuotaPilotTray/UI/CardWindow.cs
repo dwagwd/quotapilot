@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using QuotaPilotTray.Core;
 
@@ -17,7 +19,11 @@ public sealed class CardWindow : Window
     Loc loc;
     PixelPoint? remembered;
     readonly DispatcherTimer moveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    bool placing, dragging;
+    bool placing;
+    readonly CardDragState drag = new();
+    readonly DispatcherTimer dragWatch = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    // Win32 messages that bracket the native move loop (WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE).
+    const uint WmEnterSizeMove = 0x0231, WmExitSizeMove = 0x0232;
     /// <summary>Do not hide when focus is lost (the --show-card screenshot mode).</summary>
     public bool KeepOpen { get; set; }
     /// <summary>Overlay mode: always visible, topmost, draggable.</summary>
@@ -48,29 +54,78 @@ public sealed class CardWindow : Window
         ShowActivated = true;
         Title = loc["app.name"];
         Deactivated += (_, _) => { if (IsVisible && !KeepOpen && !Overlay) { hiddenAt = DateTime.UtcNow; Hide(); } };
-        // A press on the card background starts a drag (buttons handle their own presses first).
-        PointerPressed += (_, e) =>
+        // A press anywhere on the card except a button starts a drag. The tunnel phase sees the press before a child
+        // can mark it handled, so text, bars and the collapsed title row drag too; buttons keep their clicks.
+        AddHandler(PointerPressedEvent, (_, e) =>
         {
-            if (Overlay && !e.Handled && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-            {
-                // Only moves during a real drag are the person's; the OS also reports moves caused by our own placement.
-                dragging = true;
-                try { BeginMoveDrag(e); } catch (InvalidOperationException) { dragging = false; }
-            }
-        };
-        PointerReleased += (_, _) => dragging = false;
-        PointerCaptureLost += (_, _) => dragging = false;
+            if (e.Handled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || OnButton(e.Source)) return;
+            BeginDrag(e);
+        }, RoutingStrategies.Tunnel);
+        // Windows reports the end of the native move loop itself; elsewhere the window manager owns the release and a later
+        // pointer event over the card (after the drag's own moves have stopped) is the best hint that the drag is over.
+        PointerReleased += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(); };
+        PointerMoved += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(); };
+        PointerEntered += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(); };
+        dragWatch.Tick += (_, _) => { if (drag.Tick(DateTime.UtcNow)) FinishDrag(); };
+        // Windows: BeginMoveDrag (Avalonia 11.3.6) posts the move loop and returns at once, so the loop's own messages say when it starts and ends.
+        Win32Properties.AddWndProcHookCallback(this, WndProcHook);
         PositionChanged += (_, e) =>
         {
-            if (placing || !dragging || !IsVisible || !Overlay) return;
+            if (!IsVisible || !drag.OnMoved(DateTime.UtcNow, placing)) return;
+            // Popup mode: the card moves for as long as it is shown, but the spot is not remembered (the next open anchors to the tray).
+            if (!Overlay) return;
             remembered = e.Point;
             moveTimer.Stop(); moveTimer.Start();
         };
+        // Hiding or closing ends any drag for good, so a stale drag can never hold placement on the next open.
+        PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) AbandonDrag(); };
+        Closed += (_, _) => { AbandonDrag(); Win32Properties.RemoveWndProcHookCallback(this, WndProcHook); };
         moveTimer.Tick += (_, _) =>
         {
             moveTimer.Stop();
             if (Overlay && remembered is { } p) Moved?.Invoke(p);
         };
+    }
+
+    IntPtr WndProcHook(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmEnterSizeMove) { drag.LoopEntered(DateTime.UtcNow); dragWatch.Start(); }
+        else if (msg == WmExitSizeMove) FinishDrag();
+        return IntPtr.Zero;
+    }
+
+    static bool OnButton(object? source)
+    {
+        for (var v = source as Avalonia.Visual; v is not null; v = v.GetVisualParent())
+            if (v is Button) return true;
+        return false;
+    }
+
+    void BeginDrag(PointerPressedEventArgs e)
+    {
+        drag.Begin(DateTime.UtcNow, nativeLoop: OperatingSystem.IsWindows());
+        dragWatch.Start();
+        try { BeginMoveDrag(e); }
+        catch (InvalidOperationException) { drag.End(); dragWatch.Stop(); }
+    }
+
+    /// <summary>The drag is over: the card stays exactly where it was dropped, that spot is saved, and a placement held back meanwhile is applied.</summary>
+    void FinishDrag()
+    {
+        var wasDragging = drag.End();
+        dragWatch.Stop();
+        if (!wasDragging) return;
+        if (Overlay && IsVisible) { remembered = Position; moveTimer.Stop(); Moved?.Invoke(Position); }
+        if (drag.TakeQueued() is { } q && IsVisible) Dispatcher.UIThread.Post(() => Place(q.KeepRight, q.OldWidthPx), DispatcherPriority.Background);
+    }
+
+    /// <summary>Hide or close during a drag: keep the last spot (overlay), forget what was held back (the next open places the card again).</summary>
+    void AbandonDrag()
+    {
+        var wasDragging = drag.End();
+        dragWatch.Stop();
+        drag.ClearQueued();
+        if (wasDragging && Overlay) { remembered = Position; moveTimer.Stop(); Moved?.Invoke(Position); }
     }
 
     CardModel? model;
@@ -151,10 +206,10 @@ public sealed class CardWindow : Window
         if (IsVisible)
         {
             var sized = Bounds.Width > 0;
-            var right = Position.X + (int)(Bounds.Width * RenderScaling);
+            var oldWidth = (int)(Bounds.Width * RenderScaling);
             Rebuild();
             // A different width keeps the right edge where it was (macOS keeps the corner in place); not before the window has a size.
-            if (widthChanged && sized) Dispatcher.UIThread.Post(() => Place(keepRight: true, right), DispatcherPriority.Background);
+            if (widthChanged && sized) Dispatcher.UIThread.Post(() => Place(keepRight: true, oldWidth), DispatcherPriority.Background);
         }
         else stale = true;
     }
@@ -202,19 +257,21 @@ public sealed class CardWindow : Window
 
     PixelPoint ClampedSaved(PixelPoint saved)
     {
-        var scale = Screens.Primary?.Scaling ?? 1;
-        var w = (int)Math.Ceiling((model?.Options.Width ?? CardView.CardWidth) * scale);
-        var h = Bounds.Height > 0 ? (int)Math.Ceiling(Bounds.Height * RenderScaling) : (int)(160 * scale);
-        var (x, y) = CardPlacement.Clamp(saved.X, saved.Y, w, h, Areas(), PrimaryArea());
+        // Width and height are both converted with the scale of the screen the saved spot is on.
+        var scale = (Screens.ScreenFromPoint(saved) ?? Screens.Primary)?.Scaling ?? 1;
+        var (x, y) = CardPlacement.ClampSaved(saved.X, saved.Y, model?.Options.Width ?? CardView.CardWidth,
+            Bounds.Height > 0 ? Bounds.Height : 160, scale, Areas(), PrimaryArea());
         return new PixelPoint(x, y);
     }
 
     List<PixelArea> Areas() => Screens.All.Select(s => new PixelArea(s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height)).ToList();
     PixelArea? PrimaryArea() => Screens.Primary is { } p ? new PixelArea(p.WorkingArea.X, p.WorkingArea.Y, p.WorkingArea.Width, p.WorkingArea.Height) : null;
 
-    void Place(bool keepRight, int right = 0)
+    /// <summary>Places the card. keepRight: keep the right edge of the card as it was <paramref name="oldWidthPx"/> pixels wide (a width change).</summary>
+    void Place(bool keepRight, int oldWidthPx = 0)
     {
-        dragging = false;
+        // Never move the card under the person's hand; the latest request waits for the end of the drag.
+        if (drag.Active) { drag.Queue(new PlacementRequest(keepRight, oldWidthPx)); return; }
         var areas = Areas();
         var primary = Screens.Primary ?? Screens.All.FirstOrDefault();
         if (primary is null || areas.Count == 0) return;
@@ -222,8 +279,13 @@ public sealed class CardWindow : Window
         var w = (int)Math.Ceiling(Bounds.Width * scale);
         var h = (int)Math.Ceiling(Bounds.Height * scale);
         (int X, int Y) spot;
-        if (keepRight) spot = CardPlacement.Clamp(right - w, Position.Y, w, h, areas, PrimaryArea());
-        else if (Overlay && remembered is { } saved) spot = CardPlacement.Clamp(saved.X, saved.Y, w, h, areas, PrimaryArea());
+        if (keepRight) spot = CardPlacement.Clamp(Position.X + oldWidthPx - w, Position.Y, w, h, areas, PrimaryArea());
+        else if (Overlay && remembered is { } saved)
+        {
+            // The card's size is converted with the scale of the screen the saved spot is on (it moves there when placed).
+            var target = (Screens.ScreenFromPoint(saved) ?? primary).Scaling;
+            spot = CardPlacement.ClampSaved(saved.X, saved.Y, Bounds.Width, Bounds.Height, target, areas, PrimaryArea());
+        }
         else
         {
             var a = primary.WorkingArea;

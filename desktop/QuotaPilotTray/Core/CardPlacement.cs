@@ -38,4 +38,16 @@ public static class CardPlacement
     /// <summary>The default spot: the bottom-right corner of the area (where the Windows tray is), with a margin.</summary>
     public static (int X, int Y) DefaultSpot(PixelArea area, int width, int height, int margin) =>
         (area.Right - width - margin, area.Bottom - height - margin);
+
+    /// <summary>
+    /// Pulls a saved position onto a screen. The card's size is in device-independent units and is converted with the
+    /// scale of the screen the saved spot lies on (one scale for width and height, not the scale of wherever the window
+    /// happens to be now).
+    /// </summary>
+    public static (int X, int Y) ClampSaved(int x, int y, double widthDip, double heightDip, double targetScale, IReadOnlyList<PixelArea> areas, PixelArea? primary = null)
+    {
+        var w = (int)Math.Ceiling(widthDip * targetScale);
+        var h = (int)Math.Ceiling(heightDip * targetScale);
+        return Clamp(x, y, w, h, areas, primary);
+    }
 }

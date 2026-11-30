@@ -293,6 +293,9 @@ final class UninstallTests: XCTestCase {
     }
 
     func testMacOSRemovesPreferencesKeychainLaunchAgentsAndLinks() throws {
+        #if os(Windows)
+        throw XCTSkip("macOS layout with POSIX symbolic links; Windows symlinks resolve differently")
+        #else
         let system = FakeUninstallSystem()
         system.defaults = [Uninstaller.appDomain, Uninstaller.legacyDomain]
         system.keychain = [Uninstaller.appDomain]
@@ -323,6 +326,7 @@ final class UninstallTests: XCTestCase {
         }
         XCTAssertTrue(exists("Library/LaunchAgents/com.other.plist"))
         XCTAssertTrue(exists("Real/QuotaPilot.app/Contents/Info.plist"), "the link goes, never the app it points to")
+        #endif
     }
 
     func testKeepDataKeepsSettingsButStillRevertsAndRemovesAutostart() throws {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.13
+
+- macOS card: drag it from anywhere on the card, not only from blank space (buttons and the title menu still work), with the system's own window drag, so it moves as smoothly as any window. The drag hint says so in all 10 languages.
+
 ## 0.9.12
 
 - Windows tray (the same code builds for Linux from source): **quota alerts** and **automatic update checks** now work (Settings → General, macOS wording and rules). Alerts: one notification per window and reset cycle at 90% used or when the observed pace would run the quota out before it resets; Windows shows a notification-area balloon (toast), Linux uses `notify-send`, a click shows the card. Update checks are on by default as on macOS: one request a day to the GitHub releases API for the latest version number, a notification once per new version linking to the release page. See PRIVACY.md and docs/desktop-tray.md.

@@ -363,6 +363,8 @@ public sealed class SettingsWindow : Window
         {
             windowListKey = key;
             windowList.Children.Clear();
+            // Nothing detected yet: say why the list is empty instead of showing an empty box.
+            if (windows.Count == 0) windowList.Children.Add(Text(loc["set.noQuotaWindows"], "QpMuted", 12));
             foreach (var w in windows)
             {
                 var title = w.Name + (string.IsNullOrEmpty(w.PlanName) ? "" : " · " + w.PlanName) + (Format.DurationLabel(w.WindowDurationMins, loc) is { } d ? " · " + d : "");

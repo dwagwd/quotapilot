@@ -139,6 +139,28 @@ public class RenderTests
         window.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData("empty.json", true)]
+    [InlineData("ok.json", false)]
+    public void MultipleQuotasListExplainsWhenThereAreNoWindows(string fixture, bool explained)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var model = new SettingsModel(new FakeCli(), new FakeAutostart(), En, new TraySettings { Language = "en", MultipleQuotas = true }, Path.Combine(dir, "tray-settings.json"))
+            { Status = Load(fixture) };
+            var window = new SettingsWindow(model, 1) { Height = 960 };
+            window.Show();
+            var texts = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TextBlock>().Select(t => t.Text).ToList();
+            Assert.Equal(explained, texts.Contains(En["set.noQuotaWindows"]));
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            if (explained) frame!.Save(Path.Combine(OutDir(), "settings-card-no-windows-en.png"));
+            window.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
     [AvaloniaFact]
     public void RendersAgentsTabWithEveryDetectedAgent()
     {

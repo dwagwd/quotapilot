@@ -18,6 +18,26 @@ class ProviderTests(unittest.TestCase):
         self.assertNotEqual(s['account'], 'test')
         other = b.normalize('claude', {'session_id': 'other'}, now=100)
         self.assertNotEqual(s['account'], other['account'])
+    def test_a_status_line_run_without_rate_limits_keeps_the_last_real_snapshot(self):
+        # Claude Code only includes rate_limits after the first API response of a session.
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            real = b.normalize('claude', {'session_id': 's', 'rate_limits': {'five_hour': {'used_percentage': 40, 'resets_at': 9999999999}}}, now=100)
+            b.write_snapshot(real, directory)
+            empty = b.normalize('claude', {'session_id': 's', 'context_window': {'used_percentage': 3}}, now=200)
+            self.assertEqual(empty['limits']['rateLimitsByLimitId'], {})
+            b.write_snapshot(empty, directory)
+            kept = json.loads((directory / 'claude.json').read_text())
+            self.assertEqual(kept['limits']['rateLimitsByLimitId']['claude:five_hour']['primary']['usedPercent'], 40)
+            self.assertEqual(kept['updatedAt'], 100)
+            b.write_snapshot(empty, directory / 'fresh')   # nothing real was ever written: no file at all
+            self.assertFalse((directory / 'fresh' / 'claude.json').exists())
+    def test_official_status_line_field_names(self):
+        s = b.normalize('claude', {'session_id': 's', 'rate_limits': {
+            'five_hour': {'used_percentage': 23.5, 'resets_at': 1738425600}, 'seven_day': {'used_percentage': 41.2, 'resets_at': 1738857600}}}, now=100)
+        five = s['limits']['rateLimitsByLimitId']['claude:five_hour']['primary']
+        self.assertEqual((five['usedPercent'], five['resetsAt'], five['windowDurationMins']), (23.5, 1738425600, 300))
+        self.assertEqual(s['limits']['rateLimitsByLimitId']['claude:seven_day']['primary']['windowDurationMins'], 10080)
     def test_antigravity_fraction_and_iso_reset(self):
         s = b.normalize('antigravity', {'email': 'test@example.invalid', 'plan_tier': 'Pro', 'quota': {
             'gemini-weekly': {'remaining_fraction': 0.75, 'reset_time': '2026-09-15T00:00:00Z'}}}, now=100)
@@ -26,6 +46,18 @@ class ProviderTests(unittest.TestCase):
         self.assertGreater(w['resetsAt'], 100)
         self.assertIsNone(w['windowDurationMins'])
         self.assertNotIn('email', s)
+    def test_antigravity_documented_alternative_fields(self):
+        s = b.normalize('antigravity', {'email': 'a@example.invalid', 'quota': {
+            'a': {'remaining_amount': 30, 'limit_amount': 120, 'reset_in_seconds': 3600},
+            'b': {'remaining_amount': 0.5}}}, now=1000)
+        a = s['limits']['rateLimitsByLimitId']['antigravity:a']['primary']
+        self.assertEqual((a['usedPercent'], a['resetsAt']), (75, 4600))
+        self.assertEqual(s['limits']['rateLimitsByLimitId']['antigravity:b']['primary']['usedPercent'], 50)
+    def test_state_directory_is_per_os(self):
+        d = str(b.state_dir())
+        if sys.platform == 'darwin': self.assertTrue(d.endswith('Library/Application Support/QuotaPilot'))
+        elif sys.platform.startswith('win'): self.assertTrue(d.endswith('QuotaPilot'))
+        else: self.assertTrue(d.endswith('quotapilot'))
     def test_missing_and_invalid_never_become_zero(self):
         for value in (None, -1, 101, True):
             s = b.normalize('claude', {'session_id': 'test', 'rate_limits': {'five_hour': {'used_percentage': value}}})
@@ -63,12 +95,12 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(json.loads(backups[0].read_text()), original)
             self.assertEqual(list(base.glob('.usage-widget-*')), [])
             result = subprocess.run(installed['statusLine']['command'], shell=True, env=env,
-                input=json.dumps({'session_id': 'test'}), text=True, capture_output=True, check=True)
+                input=json.dumps({'session_id': 'test', 'rate_limits': {'five_hour': {'used_percentage': 10, 'resets_at': 9999999999}}}), text=True, capture_output=True, check=True)
             self.assertEqual(result.stdout, 'original-status')
             self.assertTrue((Path(folder) / 'Library/Application Support/QuotaPilot/providers/claude.json').exists())
     def test_private_atomic_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:
-            s = b.normalize('claude', {'session_id': 'test'}, now=100)
+            s = b.normalize('claude', {'session_id': 'test', 'rate_limits': {'five_hour': {'used_percentage': 10}}}, now=100)
             b.write_snapshot(s, Path(folder))
             self.assertEqual((Path(folder)/'claude.json').stat().st_mode & 0o777, 0o600)
             self.assertEqual(len(list(Path(folder).iterdir())), 1)

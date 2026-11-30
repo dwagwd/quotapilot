@@ -12,7 +12,21 @@ import tempfile
 import time
 
 PROVIDERS = ("claude", "antigravity", "cursor")
-SUPPORT = Path.home() / "Library/Application Support/QuotaPilot/providers"
+
+
+def state_dir():
+    """The per-user QuotaPilot folder, the same one the app and the CLI use on this system (Portable.stateDirectory)."""
+    home = Path.home()
+    if sys.platform == "darwin":
+        return home / "Library/Application Support/QuotaPilot"
+    if sys.platform.startswith("win"):
+        base = os.environ.get("LOCALAPPDATA")
+        return (Path(base) if base else home / "AppData/Local") / "QuotaPilot"
+    base = os.environ.get("XDG_STATE_HOME")
+    return (Path(base) if base else home / ".local/state") / "quotapilot"
+
+
+SUPPORT = state_dir() / "providers"
 
 
 def number(value):
@@ -43,7 +57,8 @@ def normalize(provider, data, now=None, identity=None):
             "primary": {"usedPercent": used, "resetsAt": reset, "windowDurationMins": duration}}
 
     if provider == "claude":
-        # The status line does not guarantee an account identifier. Session isolation is
+        # Official status-line JSON: rate_limits.five_hour / rate_limits.seven_day with used_percentage and resets_at
+        # (https://code.claude.com/docs/en/statusline). The status line has no account identifier, so session isolation is
         # deliberately conservative: different sessions never share a rate baseline.
         identity = data.get("session_id")
         limits = data.get("rate_limits") or {}
@@ -57,8 +72,19 @@ def normalize(provider, data, now=None, identity=None):
             if not isinstance(window, dict):
                 continue
             remaining = number(window.get("remaining_fraction"))
+            if remaining is None:
+                # Documented alternative: remaining_amount, as a fraction or against a total.
+                amount = number(window.get("remaining_amount"))
+                total = next((number(window.get(k)) for k in ("limit_amount", "total_amount", "max_amount", "quota_amount") if number(window.get(k))), None)
+                if amount is not None and total and total > 0:
+                    remaining = amount / total
+                elif amount is not None and 0 <= amount <= 1:
+                    remaining = amount
             used = (1 - remaining) * 100 if remaining is not None and 0 <= remaining <= 1 else None
-            add(key, "Antigravity · " + key, used, timestamp(window.get("reset_time")), plan=data.get("plan_tier"))
+            reset = timestamp(window.get("reset_time"))
+            if reset is None and number(window.get("reset_in_seconds")) is not None and window["reset_in_seconds"] >= 0:
+                reset = now + window["reset_in_seconds"]
+            add(key, "Antigravity · " + key, used, reset, plan=data.get("plan_tier"))
     elif provider == "cursor":
         # Only exact member matches, never the first fuzzy search result.
         matches = [m for m in data.get("teamMemberSpend", []) if m.get("email") == identity]
@@ -82,11 +108,11 @@ def normalize(provider, data, now=None, identity=None):
 
 
 def write_snapshot(snapshot, directory=SUPPORT):
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    marker = directory / (snapshot["provider"] + "-plan.active")
-    # The widget writes an account-level plan snapshot itself; a session-level one would reset its baseline.
-    if marker.exists() and time.time() - marker.stat().st_mtime < 600:
+    # Claude Code only includes rate_limits after the first API response of a session. A run without any window must not replace
+    # the last real snapshot with an empty one.
+    if not snapshot["limits"]["rateLimitsByLimitId"]:
         return
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = directory / (snapshot["provider"] + ".json")
     fd, temporary = tempfile.mkstemp(prefix=".snapshot-", dir=directory)
     try:

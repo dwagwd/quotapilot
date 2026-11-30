@@ -9,8 +9,12 @@ import tempfile
 from pathlib import Path
 import shlex
 import shutil
+import subprocess
 import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from provider_bridge import state_dir  # noqa: E402  (the same per-OS folder the app and the CLI use)
 
 
 def main():
@@ -22,20 +26,25 @@ def main():
     config = base / "settings.json"
     data = json.loads(config.read_text()) if config.exists() else {}
     old = data.get("statusLine") or {}
-    bridge = Path.home() / "Library/Application Support/QuotaPilot/bridges"
+    bridge = state_dir() / "bridges"
     bridge.mkdir(parents=True, exist_ok=True, mode=0o700)
     script = bridge / (args.provider + "-statusline.py")
+    # Always ship the current normalizer, also when the bridge is already installed (an update of an existing install).
+    shutil.copyfile(Path(__file__).with_name("provider_bridge.py"), bridge / "provider_bridge.py")
     # Prefer the stable system launcher; sys.executable may point inside a versioned Xcode bundle.
     python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
-    command = shlex.quote(python) + " " + shlex.quote(str(script))
+    if os.name == "nt":
+        command = subprocess.list2cmdline([python, str(script)])
+    else:
+        command = shlex.quote(python) + " " + shlex.quote(str(script))
     if old.get("command") == command:
         print("Bridge already installed."); return
     original = old.get("command")
     try:
-        words = shlex.split(original or "")
+        words = shlex.split(original or "", posix=os.name != "nt")
     except ValueError:
         words = []
-    previous = next((w for w in words if re.search(r"/bridges/[a-z0-9_-]+-statusline\.py$", w)), None)
+    previous = next((w for w in words if re.search(r"[/\\]bridges[/\\][a-z0-9_-]+-statusline\.py\"?$", w)), None)
     if previous:
         # An older bridge (also from before the rename): wrap what it wrapped, never the bridge itself.
         old_script = Path(previous)
@@ -46,7 +55,7 @@ def main():
             original = ast.literal_eval(match.group(1)) if match else None
         except (ValueError, SyntaxError):
             original = None
-        if not isinstance(original, str) or "/bridges/" in original:
+        if not isinstance(original, str) or re.search(r"[/\\]bridges[/\\]", original):
             original = None
     if old and (old.get("type") != "command" or not isinstance(old.get("command"), str)):
         raise SystemExit("Existing status line is not a shell command; configure manually using docs/providers.md.")

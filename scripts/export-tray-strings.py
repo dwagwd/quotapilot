@@ -89,7 +89,7 @@ def load_tables():
     tables = {}
     for fname in sorted(os.listdir(SRC)):
         if not fname.endswith(".swift"): continue
-        text = open(os.path.join(SRC, fname), encoding="utf-8").read()
+        text = open(os.path.join(SRC, fname), encoding="utf-8", newline=None).read()
         starts = [(m.group(1), m.end()) for m in TABLE_RE.finditer(text)]
         for idx, (name, start) in enumerate(starts):
             close = re.compile(r"^\s*\}?\]\s*$", re.M).search(text, start)  # the line holding only the closing bracket
@@ -100,7 +100,7 @@ def load_tables():
 def load_swift():
     """Merged like LocalizedText.table: baseTable first, then each table in the order of the merge loops in Localization.swift."""
     tables = load_tables()
-    loc = open(os.path.join(SRC, "Localization.swift"), encoding="utf-8").read()
+    loc = open(os.path.join(SRC, "Localization.swift"), encoding="utf-8", newline=None).read()
     order = ["baseTable"] + re.findall(r"for \(key, values\) in (\w+) \{", loc)
     merged = {}
     for name in order:
@@ -150,7 +150,7 @@ def generate():
 if __name__ == "__main__":
     text = generate()
     if "--check" in sys.argv:
-        current = open(OUT, encoding="utf-8", newline="").read() if os.path.exists(OUT) else ""
+        current = open(OUT, encoding="utf-8", newline=None).read() if os.path.exists(OUT) else ""
         if current != text:
             sys.exit("desktop/QuotaPilotTray/Core/Strings.generated.cs is out of date: run scripts/export-tray-strings.py")
         print("tray strings up to date")

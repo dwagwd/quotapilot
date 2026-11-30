@@ -51,24 +51,64 @@ public class SystemReadingsTests
         var files = new Dictionary<string, string?>
         {
             ["/proc/stat"] = Stat1, ["/proc/meminfo"] = "MemTotal: 1000 kB\nMemAvailable: 400 kB\n",
-            ["/sys/class/thermal/thermal_zone0/temp"] = "50000", ["/sys/class/thermal/thermal_zone1/temp"] = "71000",
+            ["/sys/class/thermal/thermal_zone0/type"] = "acpitz", ["/sys/class/thermal/thermal_zone0/temp"] = "95000",     // not the CPU
+            ["/sys/class/thermal/thermal_zone1/type"] = "x86_pkg_temp", ["/sys/class/thermal/thermal_zone1/temp"] = "71000",
+            ["/sys/class/hwmon/hwmon0/name"] = "nvme", ["/sys/class/hwmon/hwmon0/temp1_input"] = "99000",              // a drive
+            ["/sys/class/hwmon/hwmon1/name"] = "amdgpu", ["/sys/class/hwmon/hwmon1/temp1_input"] = "98000",            // the GPU
+            ["/sys/class/hwmon/hwmon2/name"] = "coretemp", ["/sys/class/hwmon/hwmon2/temp1_input"] = "60000",
             ["/sys/class/drm/card0/device/gpu_busy_percent"] = "37", ["/sys/class/drm/card0-DP-1/device/gpu_busy_percent"] = "99",
         };
         var dirs = new Dictionary<string, string[]>
         {
             ["/sys/class/thermal"] = ["/sys/class/thermal/thermal_zone0", "/sys/class/thermal/thermal_zone1", "/sys/class/thermal/cooling_device0"],
             ["/sys/class/drm"] = ["/sys/class/drm/card0", "/sys/class/drm/card0-DP-1"],
+            ["/sys/class/hwmon"] = ["/sys/class/hwmon/hwmon0", "/sys/class/hwmon/hwmon1", "/sys/class/hwmon/hwmon2"],
         };
         var probe = new LinuxProbe(p => files.GetValueOrDefault(p), p => dirs.GetValueOrDefault(p) ?? []);
         var first = probe.Read();
         Assert.Null(first.Cpu);                     // needs two samples
         Assert.Equal(60.0, first.Memory);
-        Assert.Equal(71.0, first.TemperatureC);     // the hottest zone
+        Assert.Equal(71.0, first.TemperatureC);     // the hottest CPU sensor; the drive, the GPU and the ACPI zone are ignored
         Assert.Equal(37.0, first.Gpu);              // connectors (card0-DP-1) are not GPUs
         files["/proc/stat"] = Stat2;
         // Stat1: busy 200 of 1000; Stat2: busy 400 of 1400 -> (400-200)/(1400-1000) = 50%.
         Assert.Equal(50.0, probe.Read().Cpu);
         Assert.True(probe.TemperatureSupported);
+    }
+
+    [Fact]
+    public void LinuxProbeReadsOnlyTheSelectedFields()
+    {
+        var reads = new List<string>();
+        var probe = new LinuxProbe(p => { reads.Add(p); return p == "/proc/meminfo" ? "MemTotal: 1000 kB\nMemAvailable: 500 kB\n" : null; },
+            p => { reads.Add("list:" + p); return []; });
+        var r = probe.Read(["memory"]);
+        Assert.Equal(50.0, r.Memory);
+        Assert.Null(r.Cpu); Assert.Null(r.Gpu); Assert.Null(r.TemperatureC);
+        Assert.Equal(["/proc/meminfo"], reads);     // no thermal, drm, hwmon or /proc/stat access: a sleeping GPU is left alone
+        reads.Clear();
+        probe.Read([]);
+        Assert.Empty(reads);
+    }
+
+    [Fact]
+    public void CpuLoadStartsFreshWhenTheReadingIsSelectedAgain()
+    {
+        var stat = Stat1;
+        var probe = new LinuxProbe(p => p == "/proc/stat" ? stat : null, _ => []);
+        Assert.Null(probe.Read(["cpu"]).Cpu);
+        stat = Stat2;
+        Assert.Equal(50.0, probe.Read(["cpu"]).Cpu);
+        probe.Read(["memory"]);                       // CPU deselected for a while
+        stat = "cpu  900 0 900 5000 0 0 0 0 0 0\n";
+        Assert.Null(probe.Read(["cpu"]).Cpu);         // no delta against the old sample
+    }
+
+    [Fact]
+    public void ShortProcStatLinesDoNotThrow()
+    {
+        Assert.Equal((6.0, 10.0), LinuxProc.ParseCpu("cpu 1 2 3 4"));
+        Assert.Null(LinuxProc.ParseCpu("cpu 1 2 3"));
     }
 
     [Fact]
@@ -123,5 +163,14 @@ public class SystemReadingsTests
         Assert.Equal(["cpu"], CardOptions.From(again).SystemFields);
         File.WriteAllText(path, "{\"SystemFields\":[\"gpu\",\"bad\",\"gpu\"]}");
         Assert.Equal(["gpu"], TraySettings.Load(path).SystemFields);
+    }
+
+    [Fact]
+    public void LoadedSettingsDropATemperatureThatThisSystemCanNeverShow()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "qp-sys-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, "{\"SystemFields\":[\"cpu\",\"temperature\"]}");
+        var loaded = TraySettings.Load(path).SystemFields;
+        Assert.Equal(OperatingSystem.IsLinux() ? ["cpu", "temperature"] : ["cpu"], loaded);
     }
 }

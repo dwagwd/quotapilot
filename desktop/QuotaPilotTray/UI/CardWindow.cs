@@ -99,7 +99,8 @@ public sealed class CardWindow : Window
     void ApplyMaterial()
     {
         var on = ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur || ActualTransparencyLevel == WindowTransparencyLevel.Mica;
-        if (on) RoundWindowCorners();
+        if (on) RoundWindowCorners(2);
+        else if (material) RoundWindowCorners(0);   // the material went away: back to the system's default corners
         if (on == material) return;
         material = on;
         ApplyPalette(Resources, on);
@@ -108,15 +109,15 @@ public sealed class CardWindow : Window
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     /// <summary>Windows 11: ask the window manager to round the borderless card (DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND); failures are ignored.</summary>
-    void RoundWindowCorners()
+    void RoundWindowCorners(int preference)
     {
         if (!OperatingSystem.IsWindows()) return;
         try
         {
             if (TryGetPlatformHandle()?.Handle is { } handle && handle != IntPtr.Zero)
             {
-                var round = 2;
-                DwmSetWindowAttribute(handle, 33, ref round, sizeof(int));
+                var value = preference;
+                DwmSetWindowAttribute(handle, 33, ref value, sizeof(int));
             }
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException) { }
@@ -156,6 +157,17 @@ public sealed class CardWindow : Window
             if (widthChanged && sized) Dispatcher.UIThread.Post(() => Place(keepRight: true, right), DispatcherPriority.Background);
         }
         else stale = true;
+    }
+
+    /// <summary>New system readings: when the line is already on the card only its text changes (no rebuild, tooltips stay).</summary>
+    public void UpdateSystemText(string? text)
+    {
+        if (model is null) return;
+        var had = model.SystemText is not null;
+        model = model.WithSystem(text);
+        if (!IsVisible) { stale = true; return; }
+        if (had && model.SystemText is { } line && Content is CardView { SystemBlock: { } block }) { block.Text = line; return; }
+        SetModel(model);
     }
 
     void Rebuild()

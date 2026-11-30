@@ -22,6 +22,8 @@ public sealed class CardView : UserControl
     public event Action? RefreshRequested;
     public event Action? CollapseRequested;
     readonly CardOptions options;
+    /// <summary>The system readings line, when shown: updated in place so the rest of the card is not rebuilt every few seconds.</summary>
+    public TextBlock? SystemBlock { get; private set; }
 
     public CardView(CardModel model, Loc loc)
     {
@@ -134,6 +136,7 @@ public sealed class CardView : UserControl
             var system = Text(m.SystemText, "QpMuted", 11, mono: true);
             system.Margin = new Thickness(0, 6, 0, 0);
             stack.Children.Add(system);
+            SystemBlock = system;
         }
 
         if (m.RouterLine is not null || m.Rows.Count == 0)

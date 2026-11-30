@@ -31,8 +31,17 @@ public interface ISystemProbe
 {
     /// <summary>False when this system has no temperature that an ordinary user can read: the option is then hidden.</summary>
     bool TemperatureSupported { get; }
-    /// <summary>One reading. CPU is the load since the previous call, so the first call reports it as unknown.</summary>
-    SystemReading Read();
+    /// <summary>
+    /// One reading of the selected <paramref name="fields"/> only (null means all); the others are not even touched, because some are
+    /// expensive (the GPU counters) or can wake a sleeping GPU. CPU is the load since the previous call that asked for it, so the first
+    /// call after it was off reports it as unknown.
+    /// </summary>
+    SystemReading Read(IReadOnlyCollection<string>? fields = null);
+}
+
+public static class ProbeFields
+{
+    public static bool Wants(IReadOnlyCollection<string>? fields, string field) => fields is null || fields.Contains(field);
 }
 
 /// <summary>The text formats of <c>/proc</c> and <c>/sys</c>, parsed apart from the reading so they can be tested anywhere.</summary>
@@ -90,10 +99,16 @@ public sealed class LinuxProbe(Func<string, string?>? read = null, Func<string, 
     readonly Func<string, IEnumerable<string>> list = list ?? (p => { try { return Directory.Exists(p) ? Directory.GetDirectories(p) : []; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; } });
     (double Busy, double Total)? previous;
 
+    /// <summary>Sensors that measure the processor: hwmon chips of the CPU drivers and the CPU thermal zones. Never drives, GPUs, Wi-Fi or batteries.</summary>
+    static readonly string[] CpuHwmon = ["coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal"];
+    static readonly string[] CpuZones = ["x86_pkg_temp", "cpu-thermal", "cpu_thermal", "tcpu"];
+
     IEnumerable<string> TemperatureFiles()
     {
-        foreach (var zone in list("/sys/class/thermal").Where(d => Path.GetFileName(d).StartsWith("thermal_zone", StringComparison.Ordinal))) yield return zone + "/temp";
-        foreach (var hwmon in list("/sys/class/hwmon")) yield return hwmon + "/temp1_input";
+        foreach (var zone in list("/sys/class/thermal").Where(d => Path.GetFileName(d).StartsWith("thermal_zone", StringComparison.Ordinal)))
+            if (CpuZones.Contains(read(zone + "/type")?.Trim().ToLowerInvariant())) yield return zone + "/temp";
+        foreach (var hwmon in list("/sys/class/hwmon"))
+            if (CpuHwmon.Contains(read(hwmon + "/name")?.Trim().ToLowerInvariant())) yield return hwmon + "/temp1_input";
     }
 
     double? Temperature() =>
@@ -101,18 +116,29 @@ public sealed class LinuxProbe(Func<string, string?>? read = null, Func<string, 
 
     public bool TemperatureSupported => Temperature() is not null;
 
-    public SystemReading Read()
+    public SystemReading Read(IReadOnlyCollection<string>? fields = null)
     {
         double? cpu = null;
-        if (LinuxProc.ParseCpu(read("/proc/stat")) is { } now)
+        if (ProbeFields.Wants(fields, "cpu"))
         {
-            if (previous is { } p && now.Total > p.Total) cpu = Math.Clamp((now.Busy - p.Busy) / (now.Total - p.Total) * 100, 0, 100);
-            previous = now;
+            if (LinuxProc.ParseCpu(read("/proc/stat")) is { } now)
+            {
+                if (previous is { } p && now.Total > p.Total) cpu = Math.Clamp((now.Busy - p.Busy) / (now.Total - p.Total) * 100, 0, 100);
+                previous = now;
+            }
         }
-        // AMD exposes the busy percentage in sysfs; other vendors need their own tools, so they show "—".
-        var gpu = list("/sys/class/drm").Where(d => Path.GetFileName(d).StartsWith("card", StringComparison.Ordinal) && !Path.GetFileName(d).Contains('-'))
-            .Select(d => LinuxProc.ParsePercent(read(d + "/device/gpu_busy_percent"))).Where(v => v is not null).Select(v => v!.Value).DefaultIfEmpty(double.NaN).Max();
-        return new SystemReading(cpu, double.IsNaN(gpu) ? null : gpu, Temperature(), LinuxProc.ParseMemory(read("/proc/meminfo")), DiskUsage.UsedPercent("/"));
+        else previous = null;   // a delta over a long gap would be nonsense when the line comes back
+        // AMD exposes the busy percentage in sysfs; other vendors need their own tools, so they show "—". Only read when selected.
+        double? gpu = null;
+        if (ProbeFields.Wants(fields, "gpu"))
+        {
+            var busiest = list("/sys/class/drm").Where(d => Path.GetFileName(d).StartsWith("card", StringComparison.Ordinal) && !Path.GetFileName(d).Contains('-'))
+                .Select(d => LinuxProc.ParsePercent(read(d + "/device/gpu_busy_percent"))).Where(v => v is not null).Select(v => v!.Value).DefaultIfEmpty(double.NaN).Max();
+            gpu = double.IsNaN(busiest) ? null : busiest;
+        }
+        return new SystemReading(cpu, gpu, ProbeFields.Wants(fields, "temperature") ? Temperature() : null,
+            ProbeFields.Wants(fields, "memory") ? LinuxProc.ParseMemory(read("/proc/meminfo")) : null,
+            ProbeFields.Wants(fields, "disk") ? DiskUsage.UsedPercent("/") : null);
     }
 }
 
@@ -133,21 +159,31 @@ public sealed class WindowsProbe : ISystemProbe, IDisposable
     (ulong Busy, ulong Total)? previous;
     readonly GpuCounters gpu = new();
 
-    public SystemReading Read()
+    public SystemReading Read(IReadOnlyCollection<string>? fields = null)
     {
         double? cpu = null;
-        if (GetSystemTimes(out var idle, out var kernel, out var user))
+        if (ProbeFields.Wants(fields, "cpu"))
         {
-            // Kernel time includes idle time.
-            var total = kernel.Value + user.Value;
-            var busy = total - idle.Value;
-            if (previous is { } p && total > p.Total) cpu = Math.Clamp((busy - p.Busy) * 100.0 / (total - p.Total), 0, 100);
-            previous = (busy, total);
+            if (GetSystemTimes(out var idle, out var kernel, out var user))
+            {
+                // Kernel time includes idle time.
+                var total = kernel.Value + user.Value;
+                var busy = total - idle.Value;
+                if (previous is { } p && total > p.Total) cpu = Math.Clamp((busy - p.Busy) * 100.0 / (total - p.Total), 0, 100);
+                previous = (busy, total);
+            }
         }
+        else previous = null;
         double? memory = null;
-        var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-        if (GlobalMemoryStatusEx(ref status)) memory = status.MemoryLoad;
-        return new SystemReading(cpu, gpu.Read(), null, memory, DiskUsage.UsedPercent(Environment.SystemDirectory));
+        if (ProbeFields.Wants(fields, "memory"))
+        {
+            var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+            if (GlobalMemoryStatusEx(ref status)) memory = status.MemoryLoad;
+        }
+        // The GPU counters are the expensive part: they run only while the GPU is selected, and stop (and are released) otherwise.
+        double? gpuValue = null;
+        if (ProbeFields.Wants(fields, "gpu")) gpuValue = gpu.Read(); else gpu.Pause();
+        return new SystemReading(cpu, gpuValue, null, memory, ProbeFields.Wants(fields, "disk") ? DiskUsage.UsedPercent(Environment.SystemDirectory) : null);
     }
 
     public void Dispose() => gpu.Dispose();
@@ -223,6 +259,9 @@ public sealed class GpuCounters : IDisposable
         return engines.Count == 0 ? null : Math.Clamp(engines.Values.Max(), 0, 100);
     }
 
+    /// <summary>The GPU is not selected: release the query so nothing keeps sampling, and forget the old value.</summary>
+    public void Pause() { Close(); last = null; }
+
     void Close()
     {
         if (query != IntPtr.Zero) PdhCloseQuery(query);
@@ -236,13 +275,18 @@ public sealed class GpuCounters : IDisposable
 public sealed class BasicProbe : ISystemProbe
 {
     public bool TemperatureSupported => false;
-    public SystemReading Read() => new(null, null, null, null, DiskUsage.UsedPercent("/"));
+    public SystemReading Read(IReadOnlyCollection<string>? fields = null) => new(null, null, null, null, ProbeFields.Wants(fields, "disk") ? DiskUsage.UsedPercent("/") : null);
 }
 
 public static class SystemProbes
 {
-    /// <summary>Asked once by the Settings window (a Linux machine may or may not have readable sensors).</summary>
-    public static bool TemperatureSupportedOnThisSystem { get; } = OperatingSystem.IsLinux() && new LinuxProbe().TemperatureSupported;
+    static readonly Lazy<Task<bool>> temperatureSupported = new(() => Task.Run(() => OperatingSystem.IsLinux() && new LinuxProbe().TemperatureSupported));
+
+    /// <summary>Starts the sensor check in the background (sysfs can be slow); the Settings window asks for the answer later.</summary>
+    public static void WarmUp() => _ = temperatureSupported.Value;
+
+    /// <summary>A Linux machine may or may not have readable CPU sensors. False until the background check has finished, so the option stays hidden rather than blocking the window.</summary>
+    public static bool TemperatureSupportedOnThisSystem => temperatureSupported.Value is { IsCompletedSuccessfully: true } done && done.Result;
 
     public static ISystemProbe Create() =>
         OperatingSystem.IsWindows() ? new WindowsProbe() : OperatingSystem.IsLinux() ? new LinuxProbe() : new BasicProbe();

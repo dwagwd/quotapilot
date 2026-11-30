@@ -78,6 +78,8 @@ public sealed class TrayController : IDisposable
         timer.Start();
         systemTimer.Tick += (_, _) => _ = SampleSystemAsync();
         systemTimer.Start();
+        SystemProbes.WarmUp();
+        systemWasOn = ActiveFields.Length > 0;
         _ = FirstRefreshAsync(showCardAfterFirstRead);
     }
 
@@ -85,17 +87,23 @@ public sealed class TrayController : IDisposable
 
     /// <summary>The card model with the system readings line when any reading is selected (as on macOS).</summary>
     CardModel WithSystem(CardModel m) =>
-        prefs.SystemFields.Length == 0 ? m : m.WithSystem(SystemLine.Format(lastReading, prefs.SystemFields, prefs.Fahrenheit));
+        ActiveFields.Length == 0 ? m : m.WithSystem(SystemLine.Format(lastReading, ActiveFields, prefs.Fahrenheit));
+
+    /// <summary>The selected readings this system can show (a temperature that cannot be read is never shown as "—").</summary>
+    string[] ActiveFields => prefs.SystemFields.Where(f => f != "temperature" || settingsModel.TemperatureSupported).ToArray();
+    bool systemWasOn;
 
     /// <summary>Reads the system numbers off the UI thread, only while the card shows any of them, and redraws the card.</summary>
     async Task SampleSystemAsync()
     {
-        if (sampling || prefs.SystemFields.Length == 0) return;
+        var fields = ActiveFields;
+        if (sampling || fields.Length == 0) return;
         sampling = true;
         try
         {
-            lastReading = await Task.Run(() => { try { return probe.Read(); } catch (Exception e) when (e is not OutOfMemoryException) { return new SystemReading(null, null, null, null, null); } });
-            if (card.IsVisible) Render();
+            lastReading = await Task.Run(() => { try { return probe.Read(fields); } catch (Exception e) when (e is not OutOfMemoryException) { return new SystemReading(null, null, null, null, null); } });
+            // A selection changed while the read was running: the next sample draws it.
+            if (card.IsVisible && ActiveFields.SequenceEqual(fields)) card.UpdateSystemText(SystemLine.Format(lastReading, fields, prefs.Fahrenheit));
         }
         finally { sampling = false; }
     }
@@ -157,6 +165,10 @@ public sealed class TrayController : IDisposable
             onTopItem.IsChecked = model.Tray.AlwaysOnTop;
             var wasOverlay = card.Overlay;
             ApplyOverlay();
+            // Readings switched on again must not show what was read long ago: start clean and sample at once.
+            var systemOn = ActiveFields.Length > 0;
+            if (systemOn && !systemWasOn) { lastReading = new SystemReading(null, null, null, null, null); _ = SampleSystemAsync(); }
+            systemWasOn = systemOn;
             // Switching it on shows the card (the person just asked for it to stay); the card re-renders at once with the new options.
             Render();
             if (model.Tray.AlwaysOnTop && !wasOverlay) card.Present();
@@ -379,6 +391,8 @@ public sealed class TrayController : IDisposable
     public void Dispose()
     {
         timer.Stop();
+        systemTimer.Stop();
+        (probe as IDisposable)?.Dispose();
         (notifier as IDisposable)?.Dispose();
         tray.IsVisible = false;
         tray.Dispose();

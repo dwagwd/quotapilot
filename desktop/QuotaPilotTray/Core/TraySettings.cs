@@ -96,7 +96,8 @@ public sealed record TraySettings
     /// <summary>Known system fields without repeats; the shared empty array when none (records compare arrays by reference).</summary>
     static string[] KnownFields(string[]? fields)
     {
-        var known = (fields ?? []).Where(f => Array.IndexOf(SystemLine.Fields, f) >= 0).Distinct().ToArray();
+        // Only Linux can have a readable temperature; elsewhere the option is hidden and could never be switched off again.
+        var known = (fields ?? []).Where(f => Array.IndexOf(SystemLine.Fields, f) >= 0 && (f != "temperature" || OperatingSystem.IsLinux())).Distinct().ToArray();
         return known.Length == 0 ? [] : known;
     }
 

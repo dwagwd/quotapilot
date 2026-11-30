@@ -30,6 +30,8 @@ public sealed class SettingsModel
     public bool AutostartEnabled => autostart.IsEnabled;
     /// <summary>The newest status read (for the list of detected agents and quota windows).</summary>
     public StatusSnapshot? Status { get; set; }
+    /// <summary>Where Codex and Claude Code were found (<c>quotapilot doctor --json</c>); null until read or when the CLI has no doctor.</summary>
+    public DoctorInfo? Doctor { get; private set; }
     public bool ClaudeInstalled { get; set; } = ClaudePlan.ClaudeInstalled;
 
     /// <summary>The line under the tabs: the interval error first, then the last failed action. Empty when all is well.</summary>
@@ -57,9 +59,36 @@ public sealed class SettingsModel
     public async Task ReloadAsync()
     {
         await gate.WaitAsync().ConfigureAwait(false);
-        try { await ReadCliAsync().ConfigureAwait(false); }
+        try { await ReadCliAsync().ConfigureAwait(false); await ReadDoctorAsync().ConfigureAwait(false); }
         finally { gate.Release(); }
         Changed?.Invoke();
+    }
+
+    async Task ReadDoctorAsync()
+    {
+        var found = DoctorInfo.Parse(await cli.RunAsync(["doctor", "--json"]).ConfigureAwait(false));
+        if (found is not null) Doctor = found;
+    }
+
+    /// <summary>
+    /// Stores where Codex / Claude Code live when automatic detection missed them: <paramref name="key"/> is <c>codex-home</c>,
+    /// <c>codex-path</c> or <c>claude-home</c>; null clears the choice (automatic). Goes through <c>quotapilot config</c> and then re-detects.
+    /// </summary>
+    public async Task<bool> SetAgentPathAsync(string key, string? path)
+    {
+        var ok = await WriteCliAsync(key, string.IsNullOrWhiteSpace(path) ? "auto" : path.Trim()).ConfigureAwait(false);
+        await gate.WaitAsync().ConfigureAwait(false);
+        try { await ReadDoctorAsync().ConfigureAwait(false); }
+        finally { gate.Release(); }
+        Changed?.Invoke();
+        return ok;
+    }
+
+    /// <summary>The text of <c>quotapilot doctor</c> for the "Copy diagnostics" button; null when the CLI cannot be run.</summary>
+    public async Task<string?> GetDiagnosticsAsync()
+    {
+        var text = await cli.RunAsync(["doctor"]).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
 
     async Task ReadCliAsync()

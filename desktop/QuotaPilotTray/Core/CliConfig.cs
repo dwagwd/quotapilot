@@ -14,6 +14,11 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
     public static readonly string[] Assignees = ["auto", "codex", "claude"];
     public static readonly string[] Orchestrators = ["none", "codex", "claude"];
 
+    /// <summary>Folders and program the person chose by hand (null = automatic detection); null too when this CLI does not know them.</summary>
+    public string? CodexHome { get; init; }
+    public string? CodexPath { get; init; }
+    public string? ClaudeHome { get; init; }
+
     public bool OrchestratorSupported => Orchestrator is not null;
     public string RuleFor(string task) => Rules.TryGetValue(task, out var v) ? v : "auto";
 
@@ -25,7 +30,7 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
     public static CliConfig? Parse(string output)
     {
         bool? claude = null, logs = null;
-        string? mode = null, orchestrator = null;
+        string? mode = null, orchestrator = null, codexHome = null, codexPath = null, claudeHome = null;
         var rules = new Dictionary<string, string>();
         foreach (var raw in output.Split('\n', StringSplitOptions.TrimEntries))
         {
@@ -38,6 +43,10 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
                 case "claude-plan": claude = value.Split(' ')[0] == "on"; break;
                 case "agent-logs": logs = value.Split(' ')[0] == "on"; break;
                 case "mode": if (value.Length > 0) mode = value.Split(' ')[0]; break;
+                // Paths can contain spaces: the whole value, and "auto" means nothing was chosen.
+                case "codex-home": codexHome = value is "" or "auto" ? null : value; break;
+                case "codex-path": codexPath = value is "" or "auto" ? null : value; break;
+                case "claude-home": claudeHome = value is "" or "auto" ? null : value; break;
                 case "orchestrator":
                     var first = value.Split(' ')[0];
                     // "not set (...)" means none; any other word is kept so the window can show what is stored.
@@ -50,7 +59,7 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
             }
         }
         if (claude is null && logs is null && mode is null && rules.Count == 0) return null;
-        return new CliConfig(claude ?? false, logs ?? false, mode ?? "auto", rules, orchestrator);
+        return new CliConfig(claude ?? false, logs ?? false, mode ?? "auto", rules, orchestrator) { CodexHome = codexHome, CodexPath = codexPath, ClaudeHome = claudeHome };
     }
 }
 

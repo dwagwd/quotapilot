@@ -29,6 +29,8 @@ private func forceKill(_ process: Process) {
 
 public final class UsageClient {
     private let overrideExecutable: String?
+    /// Program and data folder the user chose in Settings (Choose codex.exe… / Choose folder…); nil means detect automatically.
+    public var overrides = AgentOverrides.none
     private let requestTimeout: Double
     public var pollInterval: Double
     private let retryBase: Double
@@ -207,9 +209,10 @@ public final class UsageClient {
     }
 
     private func start() {
-        let candidates = [overrideExecutable].compactMap { $0 }
-            + Self.executableCandidates(environment: ProcessInfo.processInfo.environment, home: NSHomeDirectory())
-        guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+        let environment = ProcessInfo.processInfo.environment
+        let located = ProgramLocator.codex(environment: environment, home: NSHomeDirectory(), overrides: overrides)
+        let explicit = overrideExecutable.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil }
+        guard let path = explicit ?? located.chosen?.path else {
             fail("clientMissing"); return
         }
         executable = path
@@ -218,9 +221,12 @@ public final class UsageClient {
         p.arguments = ["app-server", "--stdio"]
         p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
         #if !os(Windows)
-        var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = Self.childPath(executable: path, inheritedPath: environment["PATH"])
-        p.environment = environment
+        var childEnvironment = environment
+        childEnvironment["PATH"] = Self.childPath(executable: path, inheritedPath: environment["PATH"])
+        if let home = overrides.codexHome { childEnvironment["CODEX_HOME"] = home }
+        p.environment = childEnvironment
+        #else
+        if let home = overrides.codexHome { var childEnvironment = environment; childEnvironment["CODEX_HOME"] = home; p.environment = childEnvironment }
         #endif
         p.standardInput = stdin; p.standardOutput = stdout
         p.standardError = FileHandle.nullDevice

@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using QuotaPilotTray.Core;
@@ -41,6 +42,8 @@ public sealed class SettingsWindow : Window
     readonly Dictionary<string, List<string>> ruleValues = new();
     TextBlock codexState = new(), claudeState = new();
     TextBlock routerNote = new();
+    TextBlock codexWhere = new(), claudeWhere = new();
+    Button copyDiagnosticsButton = new(), autoDetectButton = new();
     // Privacy
     CheckBox logsBox = new();
     bool refreshCommitting, forceRefreshText;
@@ -385,6 +388,10 @@ public sealed class SettingsWindow : Window
     {
         codexState = Detail(""); claudeState = Detail("");
         routerNote = (TextBlock)Note("");
+        codexWhere = Text("", "QpMuted", 11); codexWhere.Width = ContentWidth;
+        claudeWhere = Text("", "QpMuted", 11); claudeWhere.Width = ContentWidth;
+        autoDetectButton = SmallButton(loc["set.agent.useAuto"], () => _ = ClearAgentPathsAsync());
+        copyDiagnosticsButton = SmallButton(loc["set.agent.copyDiagnostics"], () => _ = CopyDiagnosticsAsync());
         claudeBox = Check(loc["set.claudePlan"], false);
         claudeBox.IsCheckedChanged += (_, _) =>
         {
@@ -429,7 +436,15 @@ public sealed class SettingsWindow : Window
         {
             Heading(loc["set.agentsDetected"]),
             AgentRow("Codex", codexState),
+            codexWhere,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
+                SmallButton(loc["set.agent.chooseFolder"], () => _ = ChooseFolderAsync("codex-home")),
+                SmallButton(loc.Format("set.agent.chooseProgram", OperatingSystem.IsWindows() ? "codex.exe" : "codex"), () => _ = ChooseProgramAsync()) } },
             AgentRow("Claude Code", claudeState),
+            claudeWhere,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
+                SmallButton(loc["set.agent.chooseFolder"], () => _ = ChooseFolderAsync("claude-home")) } },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { autoDetectButton, copyDiagnosticsButton } },
             AgentRow("Antigravity CLI", antigravity, SmallButton(loc["set.connectAntigravity"], () => { }, false)),
             AgentRow("DeepSeek", deepSeek, SmallButton(loc["set.deepSeekKey"], () => { }, false)),
             Note(loc["set.cursorNote"]),
@@ -466,6 +481,47 @@ public sealed class SettingsWindow : Window
             Note(loc["set.gap.share"]),
             Heading(loc["set.shareKinds"]), kinds, buttons,
         ]);
+    }
+
+    async Task ChooseFolderAsync(string key)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { AllowMultiple = false, Title = loc["set.agent.chooseFolder"] });
+        if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path) await model.SetAgentPathAsync(key, path);
+    }
+
+    async Task ChooseProgramAsync()
+    {
+        var name = OperatingSystem.IsWindows() ? "codex.exe" : "codex";
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { AllowMultiple = false, Title = loc.Format("set.agent.chooseProgram", name) });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) await model.SetAgentPathAsync("codex-path", path);
+    }
+
+    async Task ClearAgentPathsAsync()
+    {
+        foreach (var key in new[] { "codex-home", "codex-path", "claude-home" }) await model.SetAgentPathAsync(key, null);
+    }
+
+    async Task CopyDiagnosticsAsync()
+    {
+        var text = await model.GetDiagnosticsAsync();
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (text is null || Clipboard is null) { copyDiagnosticsButton.Content = loc["set.agent.diagnosticsFailed"]; return; }
+            await Clipboard.SetTextAsync(text);
+            copyDiagnosticsButton.Content = loc["set.agent.copied"];
+            await Task.Delay(1500);
+            copyDiagnosticsButton.Content = loc["set.agent.copyDiagnostics"];
+        });
+    }
+
+    /// <summary>"Program: path" / "Data: path (chosen by you)" under an agent, or the plain "not found" line.</summary>
+    string WhereText(FoundPlace? program, FoundPlace? data, bool withProgram)
+    {
+        var lines = new List<string>();
+        if (withProgram) lines.Add(program is null ? loc["set.agent.notFound"] : loc.Format("set.agent.programFound", program.Path));
+        if (data is null) { if (!withProgram) lines.Add(loc["set.agent.notFound"]); }
+        else lines.Add(loc.Format("set.agent.dataFound", data.Path) + (data.Source == "chosen" ? " (" + loc["set.agent.chosenByYou"] + ")" : "") + (data.Files == 0 ? " — " + loc["set.agent.noSessions"] : ""));
+        return string.Join("\n", lines);
     }
 
     async Task PreviewShareAsync()
@@ -549,6 +605,10 @@ public sealed class SettingsWindow : Window
                 box.SelectedIndex = cli is null ? 0 : Math.Max(0, values.IndexOf(cli.RuleFor(task)));
             }
             routerNote.Text = RouterOptions.HasAgentWithoutQuota(model.Status) ? loc["set.router.noQuotaNote"] : "";
+            var doctor = model.Doctor;
+            codexWhere.Text = doctor is null && model.CliReadFailed ? "" : WhereText(doctor?.CodexProgram, doctor?.CodexData, true);
+            claudeWhere.Text = doctor is null && model.CliReadFailed ? "" : WhereText(null, doctor?.ClaudeData, false);
+            autoDetectButton.IsVisible = cli is not null && (cli.CodexHome is not null || cli.CodexPath is not null || cli.ClaudeHome is not null);
             var tokens = loc[cli?.AgentLogs == true ? "set.agentTokensAuto" : "set.agentLogsOff"];
             codexState.Text = JoinState(AgentState("codex"), tokens);
             var claudeQuota = AgentState("claude");

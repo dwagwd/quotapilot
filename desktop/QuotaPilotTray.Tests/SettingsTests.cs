@@ -158,6 +158,7 @@ sealed class FakeCli : ICliConfig
     public List<string> Writes = [];
     public CliWriteResult NextResult = new(true);
     public string? ShareOutput = "[]";
+    public string? DoctorJson, DoctorText;
 
     public Task<CliConfig?> ReadAsync() => Task.FromResult(Config);
     public Task<CliWriteResult> WriteAsync(IReadOnlyList<string> args)
@@ -172,10 +173,14 @@ sealed class FakeCli : ICliConfig
             case "mode": Config = c with { Mode = args[1] }; break;
             case "rule": Config = c with { Rules = new Dictionary<string, string>(c.Rules) { [args[1]] = args[2] } }; break;
             case "orchestrator": Config = c with { Orchestrator = args[1] }; break;
+            case "codex-home": Config = c with { CodexHome = args[1] == "auto" ? null : args[1] }; break;
+            case "codex-path": Config = c with { CodexPath = args[1] == "auto" ? null : args[1] }; break;
+            case "claude-home": Config = c with { ClaudeHome = args[1] == "auto" ? null : args[1] }; break;
         }
         return Task.FromResult(NextResult);
     }
-    public Task<string?> RunAsync(IReadOnlyList<string> args) => Task.FromResult(ShareOutput);
+    public Task<string?> RunAsync(IReadOnlyList<string> args) =>
+        Task.FromResult(args[0] == "doctor" ? (args.Contains("--json") ? DoctorJson : DoctorText) : ShareOutput);
 }
 
 sealed class FlakyCli(FakeCli inner) : ICliConfig

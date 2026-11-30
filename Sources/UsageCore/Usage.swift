@@ -202,6 +202,14 @@ public struct WidgetSettings: Codable, Equatable {
     public var autoConnect: Bool? = nil
     public var claudePlan: Bool? = nil
     /// Router mode as 0.9.x stored it (`auto`, `preferCodex`, `preferClaude`); older apps keep reading this key.
+    /// Folders/program chosen by hand when automatic detection misses them (see AgentLocator); nil = automatic.
+    public var codexHome: String? = nil
+    public var codexPath: String? = nil
+    public var claudeHome: String? = nil
+    public var agentOverrides: AgentOverrides {
+        get { AgentOverrides(codexHome: codexHome, codexPath: codexPath, claudeHome: claudeHome) }
+        set { codexHome = newValue.codexHome; codexPath = newValue.codexPath; claudeHome = newValue.claudeHome }
+    }
     public var routerMode: RouterMode? = nil
     /// "<agent> first" for an agent other than Codex and Claude (e.g. `antigravity`). Older apps ignore this key and
     /// see `routerMode` = auto, so they never fail to read settings written by this version.

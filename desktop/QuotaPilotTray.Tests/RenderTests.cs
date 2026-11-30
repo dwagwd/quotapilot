@@ -125,7 +125,7 @@ public class RenderTests
         {
             var cfg = new CliConfig(true, true, "prefer:antigravity",
                 new Dictionary<string, string> { ["web"] = "gemini", ["review"] = "antigravity", ["plan"] = "grok", ["implement"] = "auto" }, "claude");
-            var model = new SettingsModel(new FakeCli { Config = cfg }, new FakeAutostart(), En,
+            var model = new SettingsModel(new FakeCli { Config = cfg, DoctorJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "doctor-windows.json")) }, new FakeAutostart(), En,
                 new TraySettings { Language = "en" }, Path.Combine(dir, "tray-settings.json"))
             { Status = Load("multi-agent.json"), ClaudeInstalled = true };
             model.ReloadAsync().GetAwaiter().GetResult();

@@ -101,3 +101,7 @@ own status bars (waybar, polybar, tmux).
 
 - Claude plan quota is off by default in the command-line tool and needs `quotapilot config claude-plan on`. Should
   `status` print a one-line hint when Claude Code is installed but the option is off? Recommended: yes, in 0.6.9.
+
+## When Codex or Claude Code is not found
+
+QuotaPilot looks in the usual places on its own (Windows: App packages, the `codex.exe` App Execution Alias, `%USERPROFILE%\.codex`, `%APPDATA%\Codex`, `%LOCALAPPDATA%\Codex`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR`). If something is still missing, open Settings → Agents and use **Choose folder…** / **Choose codex.exe…**; **Copy diagnostics** copies what was searched (paths and counts only, nothing secret) for a bug report. The same text comes from `quotapilot doctor`; `quotapilot config codex-home|codex-path|claude-home <path|auto>` stores the choice from a terminal.

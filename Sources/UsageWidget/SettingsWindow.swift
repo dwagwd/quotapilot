@@ -1,5 +1,6 @@
 import AppKit
 import UsageCore
+import UsageTransport
 
 /// Things the Settings window asks the app to do. Each one reuses the action the menu bar already has.
 enum SettingsAction {
@@ -379,6 +380,28 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         rows.append(agent("Codex", l.text(codexInstalled() ? "connected" : "notInstalled") + " · " + tokens))
         rows.append(agent("Claude Code", tokens + " · " + l.text("agentQuotaBridge") + ": " + state(AgentDetection.claudeInstalled, claudeBridge),
                           button: AgentDetection.claudeInstalled && !claudeBridge ? small(l.text("connectClaude"), #selector(connectBridge(_:)), id: "claude") : nil))
+        let overrides = settings.agentOverrides
+        let report = DoctorReport.make(version: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "", home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: overrides)
+        func fill(_ key: String, _ value: String) -> String { l.text(key).replacingOccurrences(of: "{0}", with: value) }
+        func dataLine(_ d: DataLocation) -> String {
+            guard let c = d.chosen else { return l.text("agent.notFound") }
+            return fill("agent.dataFound", c.path) + (c.source == "chosen" ? " (" + l.text("agent.chosenByYou") + ")" : "") + (c.files == 0 ? " — " + l.text("agent.noSessions") : "")
+        }
+        let codexLocation = NSStackView(views: [
+            note(report.codexProgram.chosen.map { fill("agent.programFound", $0.path) } ?? l.text("agent.notFound"), size: 11),
+            note(dataLine(report.codexData), size: 11),
+            row([small(l.text("agent.chooseFolder"), #selector(chooseAgentPath(_:)), id: "codex-home"),
+                 small(fill("agent.chooseProgram", "codex"), #selector(chooseAgentPath(_:)), id: "codex-path")])])
+        codexLocation.orientation = .vertical; codexLocation.alignment = .leading; codexLocation.spacing = 2
+        rows.append(codexLocation)
+        let claudeLocation = NSStackView(views: [
+            note(dataLine(report.claudeData), size: 11),
+            row([small(l.text("agent.chooseFolder"), #selector(chooseAgentPath(_:)), id: "claude-home")])])
+        claudeLocation.orientation = .vertical; claudeLocation.alignment = .leading; claudeLocation.spacing = 2
+        rows.append(claudeLocation)
+        var locationButtons = [small(l.text("agent.copyDiagnostics"), #selector(copyDiagnostics), id: "diagnostics")]
+        if overrides != .none { locationButtons.insert(small(l.text("agent.useAuto"), #selector(chooseAgentPath(_:)), id: "auto"), at: 0) }
+        rows.append(row(locationButtons))
         rows.append(agent("Antigravity CLI", l.text("agentQuotaBridge") + ": " + state(AgentDetection.antigravityInstalled, antigravityBridge),
                           button: AgentDetection.antigravityInstalled && !antigravityBridge ? small(l.text("connectAntigravity"), #selector(connectBridge(_:)), id: "antigravity") : nil))
         rows.append(agent("DeepSeek", l.text(AgentDetection.deepSeekKey() == nil ? "notConnected" : "connected") + " — " + l.text("deepSeekNote"),
@@ -393,6 +416,42 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
                                  bridgeRow,
                                  note(String(format: l.text("routingInMenu"), l.text("agentCollaboration")))])
         return page(rows)
+    }
+
+    private func row(_ views: [NSView]) -> NSView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .horizontal; stack.spacing = 8; stack.alignment = .centerY
+        return stack
+    }
+
+    /// Choose folder / program by hand when automatic detection misses it; "auto" clears all three choices.
+    @objc private func chooseAgentPath(_ sender: NSButton) {
+        let key = sender.identifier?.rawValue ?? ""
+        var next = settings
+        if key == "auto" { next.agentOverrides = .none }
+        else {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = key == "codex-path"; panel.canChooseDirectories = key != "codex-path"
+            panel.allowsMultipleSelection = false
+            panel.showsHiddenFiles = true
+            panel.message = l.text(key == "codex-path" ? "agent.chooseProgram" : "agent.chooseFolder").replacingOccurrences(of: "{0}", with: "codex")
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            var o = next.agentOverrides
+            switch key { case "codex-home": o.codexHome = url.path; case "codex-path": o.codexPath = url.path; default: o.claudeHome = url.path }
+            next.agentOverrides = o
+        }
+        settings = next
+        applySettings(next)
+        buildTabs()
+    }
+
+    @objc private func copyDiagnostics(_ sender: NSButton) {
+        let report = DoctorReport.make(version: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "", home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: settings.agentOverrides)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report.text(), forType: .string)
+        let old = sender.title
+        sender.title = l.text("agent.copied")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { sender.title = old }
     }
 
     /// A checkbox whose long title wraps instead of being cut off; clicking the text toggles it.

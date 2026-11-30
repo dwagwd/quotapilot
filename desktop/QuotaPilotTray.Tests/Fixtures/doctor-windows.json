@@ -1,0 +1,5 @@
+{"version":"0.9.13","platform":"Windows",
+ "codex":{"program":{"found":{"path":"C:\\Program Files\\WindowsApps\\OpenAI.Codex_1.0_x64__abc\\app\\resources\\codex.exe","source":"App package","exists":true},"searched":[]},
+          "data":{"found":{"path":"C:\\Users\\dan\\AppData\\Roaming\\Codex","source":"AppData","exists":true,"files":42},"hasFiles":true,"root":"C:\\Users\\dan\\AppData\\Roaming\\Codex\\sessions","searched":[]}},
+ "claude":{"data":{"found":null,"hasFiles":false,"root":"","searched":[]}},
+ "overrides":{"codexHome":null,"codexPath":null,"claudeHome":null}}

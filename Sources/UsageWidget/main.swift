@@ -432,6 +432,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         RunLoop.main.add(daily, forMode: .common); dailyTick = daily
         requestAlertAuthorizationIfNeeded()
+        client.overrides = settings.agentOverrides
+        agentScanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides))
         client.onResult = { [weak self] response, account in self?.received(response, account: account) }
         client.onReroute = { [weak self] from, to, reason in
             guard let self else { return }
@@ -977,7 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             agentLedger = AgentTokenLedger(); agentLastScanAt = nil
             // Re-enabling must read the logs again, not continue from the old file offsets.
             if agentScanCoverage != nil && !agentScanning {
-                agentScanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser))
+                agentScanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides))
                 agentScanCoverage = nil
             }
             render(); return
@@ -989,7 +991,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let windowStart = min(now - min(max(settings.lookback, 5 * 3600), agentLedger.retention), statsStore.scanStart(now: now))
         if let coverage = agentScanCoverage, windowStart < coverage - 60 {
             // The observation window grew past what was read; earlier events are behind the saved offsets.
-            agentScanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser))
+            agentScanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides))
             agentLedger = AgentTokenLedger()
             agentScanCoverage = windowStart
         } else {
@@ -1252,7 +1254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         statsModel.backfilling = true
         let progress = Progress(totalUnitCount: 0)
         statsBackfill = progress
-        let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser),
+        let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides),
                                       isCancelled: { progress.isCancelled })
         // Separate queue: the regular one-minute scans keep running while the long backfill reads.
         // .utility, not .background: background QoS throttles disk reads heavily, which made a 30-day backfill take hours.
@@ -1829,7 +1831,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             next.localLLM = self.settings.localLLM
             // Sharing and update switches have their own actions (with confirmations); the menu may have changed them too.
             next.autoShare = self.settings.autoShare; next.shareCategories = self.settings.shareCategories; next.updateChecks = self.settings.updateChecks
+            let overridesChanged = next.agentOverrides != self.settings.agentOverrides
             self.settings = next
+            if overridesChanged {
+                // A folder or program chosen by hand: restart the Codex connection and read the logs again from the new place.
+                self.client.overrides = next.agentOverrides
+                self.client.suspend(); self.client.resume()
+                self.agentScanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: next.agentOverrides))
+                self.agentLedger = AgentTokenLedger(); self.agentScanCoverage = nil
+            }
             self.ratesDirty = true
             self.requestAlertAuthorizationIfNeeded()
             if !next.claudePlanEnabled { self.claudeLoginCache.forget(); self.claudePlanError = nil }

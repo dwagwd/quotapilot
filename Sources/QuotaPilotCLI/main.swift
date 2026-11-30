@@ -66,6 +66,7 @@ final class CodexSession {
     var failure: String?
     init(keepAlive: Bool) {
         client = UsageClient(requestTimeout: 20)
+        client.overrides = loadSettings().agentOverrides
         // The session is refreshed explicitly each cycle; the client's own polling would only add requests.
         if keepAlive { client.pollInterval = 86400 }
         client.onResult = { [weak self] response, _ in self?.windows = response.windows() }
@@ -158,7 +159,7 @@ func speedText() -> [String] {
 /// Log reading state kept across refreshes. A one-shot command reads once; `watch` keeps the scanner and ledger, so
 /// every refresh after the first reads only the bytes appended since the last one.
 final class TokenState {
-    let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser))
+    let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: loadSettings().agentOverrides))
     var ledger = AgentTokenLedger()
     var samples: [OutputSpeedSample] = []
 }
@@ -401,7 +402,7 @@ func shareReports(hours: Double) -> (reports: [[String: Any]], errors: [String: 
         return reset - Double(mins) * 60
     }
     let earliest = min(now - hours * 3600, starts.min() ?? now)
-    let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser))
+    let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: loadSettings().agentOverrides))
     let events = settings.agentLogsEnabled ? scanner.scan(windowStart: max(earliest, now - 8 * 86400), now: now) : []
     for model in scanner.lastModelEvents { modelTracker.observe(model) }
     let speed = scanner.lastSpeedSamples.filter { $0.timestamp >= now - hours * 3600 }
@@ -783,7 +784,11 @@ USAGE
   quotapilot config <claude-plan|agent-logs> <on|off>
                                              Choose credential access and local log collection
   quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>
-  quotapilot config rule <web|review|plan|implement> <auto|codex|claude>
+  quotapilot config rule <web|review|plan|implement> <auto|AGENT>
+  quotapilot config <codex-home|codex-path|claude-home> <PATH|auto>
+                                             Tell QuotaPilot where Codex / Claude Code keep their data, or where codex is, when
+                                             automatic detection misses it (Settings → Agents has buttons for this)
+  quotapilot doctor [--json]                 Where Codex and Claude Code were searched for and what was found (paths only)
   quotapilot share [--hours N] [--only speed,promptCache,quota,limitEvents,localRuns] [--json] [--yes] | --forget
                                              Preview anonymous speed and quota numbers and, only if
                                              you confirm, send them anonymously to AI Quota Watch.
@@ -1002,6 +1007,20 @@ case "config":
         if rest[0] == "claude-plan" { settings.claudePlanEnabled = rest[1] == "on" }
         else { settings.agentLogsEnabled = rest[1] == "on" }
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "codex-home", "codex-path", "claude-home":
+        guard rest.count >= 2 else { fail("usage: quotapilot config \(rest[0]) <PATH|auto>", code: 2) }
+        // The path may contain spaces: everything after the key.
+        let value = rest.dropFirst().joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let automatic = value.lowercased() == "auto" || value.isEmpty
+        if !automatic {
+            var isDirectory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: value, isDirectory: &isDirectory)
+            if rest[0] == "codex-path" { guard exists && !isDirectory.boolValue else { fail("No file at \(value). Choose the codex program itself (for example codex.exe).", code: 2) } }
+            else { guard exists && isDirectory.boolValue else { fail("No folder at \(value).", code: 2) } }
+        }
+        let stored: String? = automatic ? nil : value
+        switch rest[0] { case "codex-home": settings.codexHome = stored; case "codex-path": settings.codexPath = stored; default: settings.claudeHome = stored }
+        saveCLISettings(settings); print("\(rest[0]) = \(stored ?? "auto")")
     case "mode":
         let modeUsage = "usage: quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>  (AGENT: " + AgentCatalog.knownIDs.joined(separator: ", ") + ")"
         guard rest.count >= 2 else { fail(modeUsage, code: 2) }
@@ -1024,11 +1043,17 @@ case "config":
         print("claude-plan: " + (settings.claudePlanEnabled ? "on" : "off"))
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
         print("mode: " + settings.routerPreference.raw)
+        print("codex-home: " + (settings.agentOverrides.codexHome ?? "auto"))
+        print("codex-path: " + (settings.agentOverrides.codexPath ?? "auto"))
+        print("claude-home: " + (settings.agentOverrides.claudeHome ?? "auto"))
         for kind in TaskKind.allCases { print("rule \(kind.rawValue): " + (settings.taskAssignments[kind] ?? "auto")) }
         #if os(macOS)
         print("(macOS: the QuotaPilot app's settings take precedence when it is installed)")
         #endif
     }
+case "doctor":
+    let report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: loadSettings().agentOverrides)
+    if wantsJSON { printJSON(report.json()) } else { print(report.text()) }
 case "uninstall":
     let keepData = arguments.contains("--keep-data"), dryRun = arguments.contains("--dry-run"), assumeYes = arguments.contains("--yes")
     for argument in arguments where argument.hasPrefix("-") && !["--keep-data", "--dry-run", "--yes", "--json"].contains(argument) {

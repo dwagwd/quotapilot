@@ -270,4 +270,28 @@ final class ApiUsageTests: XCTestCase {
         cache.remove(provider: .openai)
         XCTAssertEqual(cache.load().map(\.provider), ["anthropic"])
     }
+
+    #if os(Windows)
+    /// Runs the real Credential Manager code (CI only: the second half uses the fixed account names a real install uses).
+    func testWindowsCredentialManagerRoundTripAndUninstall() throws {
+        let store = WindowsCredentialStore()
+        let account = "api-usage-test-" + UUID().uuidString
+        XCTAssertTrue(store.write(account, value: key))
+        XCTAssertEqual(store.read(account), key)
+        XCTAssertTrue(store.write(account, value: key + "2"), "writing again replaces the value")
+        XCTAssertEqual(store.read(account), key + "2")
+        XCTAssertTrue(store.delete(account))
+        XCTAssertNil(store.read(account))
+        XCTAssertTrue(store.delete(account), "deleting what is not there is fine")
+
+        guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else { throw XCTSkip("uses the real account names: CI only") }
+        let system = DefaultUninstallSystem()
+        XCTAssertFalse(system.apiKeysStored())
+        XCTAssertTrue(store.write("api-usage-openai", value: key))
+        XCTAssertTrue(system.apiKeysStored())
+        XCTAssertTrue(system.removeApiKeys())
+        XCTAssertFalse(system.apiKeysStored())
+        XCTAssertNil(store.read("api-usage-openai"))
+    }
+    #endif
 }

@@ -174,7 +174,11 @@ final class UninstallTests: XCTestCase {
         // The backup cannot be written next to the settings file: the revert must stop before changing anything.
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: home.appendingPathComponent(".claude").path)
         defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.appendingPathComponent(".claude").path) }
+        #if os(Windows)
+        throw XCTSkip("POSIX permissions do not apply on Windows")
+        #else
         if getuid() == 0 { throw XCTSkip("root can write anywhere") }
+        #endif
         let outcomes = Uninstaller.run(Uninstaller.plan(context(.macOS)), context(.macOS))
         XCTAssertEqual(outcomes.first { $0.step.kind == .revertStatusLine }?.status, .failed)
         XCTAssertTrue(exists("Library/Application Support/QuotaPilot/bridges/claude-statusline.py"))
@@ -375,7 +379,11 @@ final class UninstallTests: XCTestCase {
         let script = home.appendingPathComponent(legacy + "/claude-statusline.py").path
         try write("{\"statusLine\": {\"type\": \"command\", \"command\": \"python3 '\(script)'\"}}", ".claude/settings.json")
         try write("data", "Library/Application Support/CodexUsageWidget/old.json")
+        #if os(Windows)
+        throw XCTSkip("POSIX permissions do not apply on Windows")
+        #else
         if getuid() == 0 { throw XCTSkip("root can write anywhere") }
+        #endif
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: home.appendingPathComponent(".claude").path)
         defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.appendingPathComponent(".claude").path) }
         let outcomes = Uninstaller.run(Uninstaller.plan(context(.macOS)), context(.macOS))

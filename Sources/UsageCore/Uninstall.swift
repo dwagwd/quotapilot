@@ -647,9 +647,15 @@ public enum Uninstaller {
         return .ours(start..<end)
     }
 
+    /// Splits on LF only, keeping a trailing CR on each line. Works on unicode scalars because Swift treats CRLF as one
+    /// Character, and swift-corelibs Foundation's components(separatedBy: "\n") then does not split CRLF text on Linux.
+    static func splitLF(_ text: String) -> [String] {
+        text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String(String.UnicodeScalarView($0)) }
+    }
+
     static func codexMCPState(_ file: URL) -> CodexMCPState {
         guard let text = try? String(contentsOf: file.resolvingSymlinksInPath(), encoding: .utf8) else { return .absent }
-        return codexMCPState(lines: text.components(separatedBy: "\n"))
+        return codexMCPState(lines: splitLF(text))
     }
 
     static func removeCodexMCP(_ step: UninstallStep, _ c: UninstallContext) -> UninstallOutcome {
@@ -657,7 +663,7 @@ public enum Uninstaller {
         guard let path = step.path else { return fail("no path") }
         let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return fail("could not read \(path)") }
-        var lines = text.components(separatedBy: "\n")
+        var lines = splitLF(text)
         guard case .ours(var range) = codexMCPState(lines: lines) else {
             return UninstallOutcome(step: step, status: .skipped, detail: "no QuotaPilot MCP entry in the form QuotaPilot writes", backup: nil)
         }

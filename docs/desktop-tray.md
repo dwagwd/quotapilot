@@ -96,3 +96,7 @@ The tests include a headless Avalonia rendering of the card for several fixtures
 ## System readings on the card
 
 Settings → Card → "System readings on the card" adds one muted line under the quotas. CPU and memory come from the operating system's own counters, disk is the used share of the system drive, and GPU is the busiest engine of the "GPU Engine" performance counters on Windows (AMD `gpu_busy_percent` on Linux; other Linux GPUs show "—"). Temperature is offered only where an ordinary user can read it (Linux `thermal_zone`/`hwmon`); on Windows it is hidden. Readings are taken every 5 seconds while a reading is selected, and nothing is sampled when none is.
+
+## Card background (system material)
+
+On Windows 11 the card's background is the system's Acrylic (Mica if Acrylic is not available): what is behind the card shows through, blurred, under a dark tint, like the macOS card's HUD material. The card keeps its own dark tint and slightly brighter text on top of it, so body text stays at least 4.5:1 against any backdrop; no image backgrounds are used. Windows 10 and Linux show the solid dark card. Set `QUOTAPILOT_TRAY_MATERIAL=off` to force the solid card. Custom colors (Settings → Card) replace the material tint with your solid colors.

@@ -37,7 +37,12 @@ public sealed class CardWindow : Window
         SystemDecorations = SystemDecorations.None;
         // Rounded, translucent card as on macOS: the window itself is transparent and the card draws its own background.
         Background = Avalonia.Media.Brushes.Transparent;
-        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+        // System material as the macOS card has (HUD material): Acrylic, else Mica, on Windows 11; the solid dark card on Windows 10 and Linux.
+        TransparencyLevelHint = CardMaterial.Wanted
+            ? [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Mica, WindowTransparencyLevel.Transparent]
+            : [WindowTransparencyLevel.Transparent];
+        PropertyChanged += (_, e) => { if (e.Property == ActualTransparencyLevelProperty) ApplyMaterial(); };
+        Opened += (_, _) => ApplyMaterial();
         // The macOS card uses the HUD material, which is dark in light and dark mode alike.
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
         ShowActivated = true;
@@ -70,6 +75,52 @@ public sealed class CardWindow : Window
 
     CardModel? model;
     bool stale;
+    bool material;
+    /// <summary>True while the system gives the card a blurred material (Acrylic or Mica).</summary>
+    public bool OnMaterial => material;
+
+    /// <summary>
+    /// Over a material the card keeps a dark tint and brighter text (4.5:1 or better on any backdrop), and its corners follow the
+    /// Windows 11 window corners; without one the solid card and its own rounded corners stay.
+    /// </summary>
+    public static void ApplyPalette(Avalonia.Controls.IResourceDictionary resources, bool on)
+    {
+        if (!on)
+        {
+            foreach (var key in new[] { "QpBg", "QpText", "QpMuted", "QpDanger", "QpWarn", "QpOk", "QpCardRadius" }) resources.Remove(key);
+            return;
+        }
+        static Avalonia.Media.SolidColorBrush B(string hex) => new(Avalonia.Media.Color.Parse(hex));
+        resources["QpBg"] = B(CardMaterial.Tint); resources["QpText"] = B(CardMaterial.Text); resources["QpMuted"] = B(CardMaterial.Muted);
+        resources["QpDanger"] = B(CardMaterial.Danger); resources["QpWarn"] = B(CardMaterial.Warn); resources["QpOk"] = B(CardMaterial.Ok);
+        resources["QpCardRadius"] = new CornerRadius(CardMaterial.WindowCornerRadius);
+    }
+
+    void ApplyMaterial()
+    {
+        var on = ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur || ActualTransparencyLevel == WindowTransparencyLevel.Mica;
+        if (on) RoundWindowCorners();
+        if (on == material) return;
+        material = on;
+        ApplyPalette(Resources, on);
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>Windows 11: ask the window manager to round the borderless card (DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND); failures are ignored.</summary>
+    void RoundWindowCorners()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            if (TryGetPlatformHandle()?.Handle is { } handle && handle != IntPtr.Zero)
+            {
+                var round = 2;
+                DwmSetWindowAttribute(handle, 33, ref round, sizeof(int));
+            }
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException) { }
+    }
 
     /// <summary>Applies the Always on top choice. Overlay: the card stays; popup: it hides on focus loss.</summary>
     public void SetOverlay(bool on, PixelPoint? savedPosition)

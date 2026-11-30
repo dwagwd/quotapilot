@@ -98,6 +98,7 @@ public sealed class CardView : UserControl
             row.Children.Add(expand);
             stack.Children.Add(row);
             var small = new Border { Padding = new Thickness(14, 6, 8, 6), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = stack };
+            Themed(small, Border.CornerRadiusProperty, "QpCardRadius");
             Themed(small, Border.BackgroundProperty, "QpBg");
             Themed(small, Border.BorderBrushProperty, "QpBorder");
             return small;
@@ -161,6 +162,7 @@ public sealed class CardView : UserControl
         }
 
         var card = new Border { Padding = new Thickness(16, 12, 12, 14), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = stack };
+        Themed(card, Border.CornerRadiusProperty, "QpCardRadius");
         Themed(card, Border.BackgroundProperty, "QpBg");
         Themed(card, Border.BorderBrushProperty, "QpBorder");
         return card;

@@ -129,7 +129,7 @@ public struct LocatedFolder: Equatable {
     /// Session/log files found below it (capped at `AgentLocator.fileCap`).
     public let files: Int
     /// Holds at least one of the agent's own files (`auth.json`, `config.toml`, the sessions folder; for Claude `settings.json`,
-    /// `.credentials.json`, the projects folder), so an empty or mistyped folder is told apart from a real one.
+    /// the projects folder), so an empty or mistyped folder is told apart from a real one.
     public let looksValid: Bool
 }
 
@@ -237,7 +237,7 @@ public enum AgentLocator {
             let local = env(e, "LOCALAPPDATA") ?? join(home, "AppData", "Local", windows: true)
             candidates += [(join(appData, "Claude", windows: true), "AppData"), (join(local, "Claude", windows: true), "LocalAppData")]
         }
-        return resolve(candidates, subfolder: "projects", markers: ["settings.json", ".credentials.json", ".claude.json"], windows: windows, fs: fs, depth: 3, limit: countLimit) { $0.hasSuffix(".jsonl") }
+        return resolve(candidates, subfolder: "projects", markers: ["settings.json", ".claude.json"], windows: windows, fs: fs, depth: 3, limit: countLimit) { $0.hasSuffix(".jsonl") }
     }
 
     private static func resolve(_ candidates: [(String, String)], subfolder: String, markers: [String], windows: Bool, fs: LocatorFileSystem, depth: Int, limit: Int,

@@ -2,19 +2,12 @@ import XCTest
 @testable import UsageCore
 
 final class SettingsAndTokensTests: XCTestCase {
-    func testClaudePlanChoiceIsSeparateAndOldSettingsFollowAutoConnect() throws {
-        // Settings saved before the two choices were split have no claudePlan: it follows the old single switch.
-        var old = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(WidgetSettings()))
-        XCTAssertNil(old.claudePlan)
-        XCTAssertEqual(old.claudePlanEnabled, old.autoConnectEnabled)
-        old.autoConnectEnabled = false
-        XCTAssertFalse(old.claudePlanEnabled)
-        // Once chosen, each survives on its own and round-trips.
-        var chosen = WidgetSettings()
-        chosen.autoConnectEnabled = false; chosen.claudePlanEnabled = true
-        let back = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(chosen))
-        XCTAssertTrue(back.claudePlanEnabled)
-        XCTAssertFalse(back.autoConnectEnabled)
+    func testRetiredClaudePlanChoiceStillDecodesAndDoesNothing() throws {
+        // Settings saved by older versions may carry claudePlan: they still load, and nothing reads a login because of it.
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(WidgetSettings())) as? [String: Any] ?? [:]
+        object["claudePlan"] = true
+        let old = try JSONDecoder().decode(WidgetSettings.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(old.claudePlan, true)
     }
     func testIntervalBoundsAndUnitConversion() {
         var settings = WidgetSettings()

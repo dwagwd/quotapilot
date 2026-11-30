@@ -16,7 +16,7 @@ final class LocalizationCompletenessTests: XCTestCase {
 
     /// The Settings window, statistics window, local models window and energy lines must be fully translated.
     func testWindowStringsAreTranslated() {
-        let keys = ["openAtLogin", "openAtLoginHelp", "consentClaudePlan", "autoConnect", "agentCollaboration", "connectAgents", "usageStats", "localModels",
+        let keys = ["openAtLogin", "openAtLoginHelp", "autoConnect", "agentCollaboration", "connectAgents", "usageStats", "localModels",
                     "statsTokens", "statsQuota", "outputSpeedHelp", "communityCompare", "field.total", "localEnable", "energyTitle", "energyCost",
                     "tab.general", "tab.card", "tab.agents", "tab.privacy", "tab.advanced", "colorSystem", "colorCustom", "rateWindow", "previewShare", "routingInMenu",
                     "colorMode", "textColor", "backgroundColor", "speedUnit", "agentsDetected", "sectionThisMac", "sectionSharing",
@@ -53,8 +53,7 @@ final class LocalizationCompletenessTests: XCTestCase {
         for code in codes {
             let l = L10n(WidgetLanguage(rawValue: code)!)
             let hint = l.text("claudeOnlyHint")
-            XCTAssertTrue(hint.contains(l.text("consentMenu")), "claudeOnlyHint menu \(code)")
-            XCTAssertTrue(hint.contains(l.text("consentClaudePlan")), "claudeOnlyHint checkbox \(code)")
+            XCTAssertTrue(hint.contains(l.text("connectAgents")), "claudeOnlyHint names the Connect agents item \(code)")
             XCTAssertFalse(hint.contains("%"), "claudeOnlyHint unformatted \(code)")
             if code == "en" || code.hasPrefix("zh") { continue }
             let title = l.text("restartToUpdate").replacingOccurrences(of: "%@", with: "…")

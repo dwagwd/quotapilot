@@ -102,13 +102,37 @@ enum LoginItem {
 extension AgentDetection {
     /// A DeepSeek key only from places that are explicitly DeepSeek configuration: the widget's keychain item,
     /// or Claude Code's `env` when its Anthropic-compatible base URL points at api.deepseek.com.
-    static func deepSeekKey() -> String? {
-        if let key = KeychainSecret.read("deepseek") { return key }
+    /// The person's answer about using the key found in Claude Code's settings: nil = not asked yet.
+    static var claudeEnvKeyConsent: Bool? {
+        get { UserDefaults.standard.object(forKey: "deepSeekClaudeEnvConsent") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "deepSeekClaudeEnvConsent") }
+    }
+
+    /// A DeepSeek key found in Claude Code's settings (a file QuotaPilot does not own); it is used only after the person said yes.
+    static func claudeSettingsDeepSeekKey() -> String? {
         guard let data = try? Data(contentsOf: home.appendingPathComponent(".claude/settings.json")) else { return nil }
         return DeepSeekBalance.key(fromClaudeSettings: data)
     }
 
+    /// The key to use now, never asking: the keychain item, or the Claude Code settings key once the person agreed.
+    static func deepSeekKey() -> String? {
+        if let key = KeychainSecret.read("deepseek") { return key }
+        guard claudeEnvKeyConsent == true else { return nil }
+        return claudeSettingsDeepSeekKey()
+    }
+
     /// Status-line bridges that can be installed without overwriting a non-command status line.
+    /// Puts the bundled `provider_bridge.py` next to an installed bridge when it differs, so an existing install gets fixes at the
+    /// next launch without being connected again.
+    static func refreshBridgeModule() {
+        guard bridgeInstalled("claude") || bridgeInstalled("antigravity"),
+              let bundled = Bundle.main.url(forResource: "provider_bridge", withExtension: "py"),
+              let fresh = try? Data(contentsOf: bundled) else { return }
+        let target = support.appendingPathComponent("bridges/provider_bridge.py")
+        guard (try? Data(contentsOf: target)) != fresh else { return }
+        try? fresh.write(to: target, options: .atomic)
+    }
+
     static func pendingBridges() -> [String] {
         [("claude", claudeInstalled), ("antigravity", antigravityInstalled)].compactMap { provider, installed in
             guard installed, !bridgeInstalled(provider) else { return nil }

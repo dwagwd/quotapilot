@@ -200,6 +200,7 @@ public struct WidgetSettings: Codable, Equatable {
         set { localLLM = newValue }
     }
     public var autoConnect: Bool? = nil
+    /// Retired: QuotaPilot no longer reads the Claude Code login. Old settings files may still carry it; it has no effect.
     public var claudePlan: Bool? = nil
     /// Router mode as 0.9.x stored it (`auto`, `preferCodex`, `preferClaude`); older apps keep reading this key.
     /// Folders/program chosen by hand when automatic detection misses them (see AgentLocator); nil = automatic.
@@ -272,12 +273,6 @@ public struct WidgetSettings: Codable, Equatable {
     public var autoConnectEnabled: Bool {
         get { autoConnect ?? true }
         set { autoConnect = newValue }
-    }
-    /// Read Claude plan usage with Claude Code's saved login. Its own choice since 0.6.6; settings saved before that
-    /// had one switch for both, so an unset value follows `autoConnectEnabled`.
-    public var claudePlanEnabled: Bool {
-        get { claudePlan ?? autoConnectEnabled }
-        set { claudePlan = newValue }
     }
     /// Resume an interrupted Codex session with `codex exec resume` once a full quota window resets.
     public var autoContinueEnabled: Bool {

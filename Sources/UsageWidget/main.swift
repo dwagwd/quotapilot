@@ -116,7 +116,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var deepSeekTick: Timer?
     private var autoConnectTick: Timer?
     private var autoConnectResults: [String: String] = [:]
-    private var claudePlanTick: Timer?
     private var statsBackfill: Progress?
     private var statsStore = UsageStatsStore()
     private var usageDisplayCache = UsageDisplayCache()
@@ -136,10 +135,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var localIngestTick: Timer?
     private let localQueue = DispatchQueue(label: "quotapilot.local-models", qos: .utility)
     private var localTodayItem: NSMenuItem?
-    private var claudePlanError: String?
-    private var claudePlanFetching = false
-    private let claudeLoginCache = ClaudeKeychain.shared
-    private var claudeRetryItem: NSMenuItem?
     private let usageEventFileRotationBytes: UInt64 = 20 * 1_048_576
     private var usageEventLastAttemptAt: Double?
     private var usageEventLastSuccessAt: Double?
@@ -364,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             field.textColor = group.contains { ($0.window.validUsedPercent ?? 0) >= 90 } ? .systemOrange : foregroundColor
             let provider = providerKey(group)
             if rerouteNote(provider, now: now) != nil && !field.stringValue.hasSuffix("⚠︎") { field.stringValue += "  ⚠︎" }
-            field.toolTip = (group.map { title(for: $0) + " · " + resetText($0, now: now) + (claudeFailure($0, now: now).map { "\n" + $0 } ?? "") }
+            field.toolTip = (group.map { title(for: $0) + " · " + resetText($0, now: now) }
                 + [modelLine(provider).map { l.text("currentModel") + ": " + $0 }, rerouteNote(provider, now: now)].compactMap { $0 })
                 .joined(separator: "\n")
         }
@@ -375,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             let text = (used.map { l.number($0, decimals: 0) + "%" } ?? "—") + " " + (isStale(item, now: now) ? "⚠︎" : shortCountdown(item.window.resetsAt, now: now))
             if row.text.stringValue != text { row.text.stringValue = text }
             row.text.textColor = (used ?? 0) >= 90 ? .systemOrange : foregroundColor
-            row.text.toolTip = title(for: item) + " · " + resetText(item, now: now) + (claudeFailure(item, now: now).map { "\n" + $0 } ?? "")
+            row.text.toolTip = title(for: item) + " · " + resetText(item, now: now)
         }
     }
     private var extraItems: [WindowItem] {
@@ -499,12 +494,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         autoConnectTick?.tolerance = 120
         RunLoop.main.add(autoConnectTick!, forMode: .common)
         autoConnectAgents()
-        claudePlanTick = Timer(timeInterval: 120, repeats: true) { [weak self] _ in
-            guard let self, !self.sleeping else { return }; self.refreshClaudePlan()
-        }
-        claudePlanTick?.tolerance = 15
-        RunLoop.main.add(claudePlanTick!, forMode: .common)
-        refreshClaudePlan()
         restartSystemTimer()
         showPanel(); client.refresh()
     }
@@ -526,7 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         guard !collapsed else { return }
         if cardStyle != .detailed { renderStyled(now: now); return }
         if let item = current {
-            let value = isStale(item, now: now) ? (claudeFailure(item, now: now) ?? l.text("stale") + " · " + l.countdown(item.window.resetsAt, now: now)) : resetText(item, now: now)
+            let value = isStale(item, now: now) ? (l.text("stale") + " · " + (sourceUpdate(for: item).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") + l.countdown(item.window.resetsAt, now: now)) : resetText(item, now: now)
             if resetLabel.stringValue != value { resetLabel.stringValue = value }
         }
         for (index, group) in extraGroups.enumerated() where index < extraLabels.count {
@@ -553,6 +542,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         for button in [titleButton, foldButton, settingsButton] { button.contentTintColor = foreground }
     }
+    /// Date and time of a source's last update, in the app's language.
+    private func shortTime(_ date: Date) -> String {
+        let f = DateFormatter(); f.locale = l.locale; f.dateStyle = .short; f.timeStyle = .short
+        return f.string(from: date)
+    }
     private func providerFor(_ item: WindowItem) -> String? {
         ["claude", "antigravity", "cursor"].first { item.id.hasPrefix($0 + ":") }
     }
@@ -564,11 +558,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         guard let provider = providerFor(item) else { return stale }
         guard let snapshot = bridgeSnapshots[provider] else { return true }
         return now < snapshot.updatedAt || now - snapshot.updatedAt > 300
-    }
-    /// Why a stale Claude window is stale, when the last plan-usage request failed.
-    private func claudeFailure(_ item: WindowItem?, now: Double) -> String? {
-        guard let item, item.id.hasPrefix("claude:"), isStale(item, now: now), let code = claudePlanError else { return nil }
-        return l.text(code)
     }
     private func rebuildItems() {
         items = codexItems
@@ -627,6 +616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             bridgeLastError[provider] = nil; bridgeFailureCounts[provider] = 0
             if snapshot.updatedAt == bridgeSnapshots[provider]?.updatedAt { continue }
             bridgeSnapshots[provider] = snapshot
+            if provider == "claude" { enableProviderRowsOnce(provider: "claude", windows: snapshot.limits.windows().map(\.id)) }
             var history = bridgeHistories[provider] ?? History()
             history.record(account: snapshot.account, items: snapshot.limits.windows(), now: snapshot.updatedAt)
             bridgeHistories[provider] = history; changed = true
@@ -710,9 +700,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         // 2. What people open most.
         let todayItem = NSMenuItem(title: "", action: nil, keyEquivalent: ""); todayItem.isEnabled = false; todayItem.isHidden = true
         menu.addItem(todayItem); todayCostItem = todayItem
-        let retryItem = NSMenuItem(title: l.text("claudeRetryAccess"), action: #selector(retryClaudeLogin), keyEquivalent: ""); retryItem.target = self
-        retryItem.isHidden = claudePlanError != "claudeLoginNeedsAccess"
-        menu.addItem(retryItem); claudeRetryItem = retryItem
         let localItem = NSMenuItem(title: "", action: nil, keyEquivalent: ""); localItem.isEnabled = false; localItem.isHidden = true
         menu.addItem(localItem); localTodayItem = localItem
         add(l.text("usageStats"), #selector(showStats))
@@ -852,15 +839,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         return prefix + " · ≈" + number + unit + "/" + l.unit(settings.rateUnit, short: true)
     }
     private func render() {
-        claudeRetryItem?.isHidden = claudePlanError != "claudeLoginNeedsAccess" || !settings.claudePlanEnabled
         guard panel != nil else { return }
         let now = Date().timeIntervalSince1970
         let item = current
         // Someone who only uses Claude Code has no Codex to read: say what to switch on instead of a Codex error.
-        let claudeOnly = errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled && !settings.claudePlanEnabled
-        // Claude plan usage is on but could not be read, and there is no Codex: show that reason, not "Codex not found".
-        let claudePlanFailed = errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled && settings.claudePlanEnabled && claudePlanError != nil
-        titleButton.title = collapsed ? (item?.name ?? (claudeOnly || claudePlanFailed ? "QuotaPilot" : "Codex")) : ((item.map { title(for: $0) } ?? "QuotaPilot") + " ▾")
+        let claudeOnly = errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled
+        titleButton.title = collapsed ? (item?.name ?? (claudeOnly ? "QuotaPilot" : "Codex")) : ((item.map { title(for: $0) } ?? "QuotaPilot") + " ▾")
         if let used = item?.window.usedPercent, used.isFinite, (0...100).contains(used) {
             valueLabel.stringValue = l.number(used, decimals: 0) + "%"
             progress.doubleValue = used
@@ -881,14 +865,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let tokenRate = cachedTokenRate
         let tokenStale = !tokenAvailable || client.diagnostics.lastTokenSuccessAt.map { now - $0 > self.client.pollInterval + 30 } ?? true
         let sourceUpdated = item.flatMap { sourceUpdate(for: $0) }
-        let sourceError = item.flatMap { providerFor($0) } == nil ? (claudeOnly ? "claudeOnlyHint" : claudePlanFailed ? (claudePlanError ?? "connecting") : errorMessage) : nil
+        let sourceError = item.flatMap { providerFor($0) } == nil ? (claudeOnly ? "claudeOnlyHint" : errorMessage) : nil
         let planUnavailable = itemStale || item?.window.validUsedPercent == nil || (item?.window.resetsAt.map { $0 <= now } ?? false)
-        resetLabel.stringValue = itemStale ? (claudeFailure(item, now: now) ?? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.countdown(item?.window.resetsAt, now: now))) :
+        resetLabel.stringValue = itemStale ? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.text("updated") + " " + shortTime(sourceUpdated!) + " · " + l.countdown(item?.window.resetsAt, now: now)) :
             (item.map { resetText($0, now: now) } ?? l.countdown(nil, now: now))
         rateLabel.stringValue = rateText(planRate, metric: "quota", unavailable: planUnavailable)
         // The account token counter is Codex's; for another agent show its own total from the local logs, or nothing.
-        let tokenProvider = item.flatMap { providerFor($0) } ?? (item == nil && (claudeOnly || claudePlanFailed) ? "claude" : nil)
-        let codexTokens = item.map { providerFor($0) == nil } ?? !(claudeOnly || claudePlanFailed)
+        let tokenProvider = item.flatMap { providerFor($0) } ?? (item == nil && (claudeOnly) ? "claude" : nil)
+        let codexTokens = item.map { providerFor($0) == nil } ?? !(claudeOnly)
         if codexTokens { tokenLabel.stringValue = "Codex · " + rateText(tokenRate, metric: "tokens", unavailable: tokenStale) }
         else {
             let total = tokenProvider.flatMap { displaySnapshot(now: now).tokens[$0]?.total } ?? 0
@@ -899,6 +883,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         tokenLabel.textColor = codexTokens && tokenStale ? .secondaryLabelColor : .labelColor
         let partial = [planRate, tokenRate].compactMap { $0 }.contains { $0.observedSeconds < settings.lookback }
         observationLabel.stringValue = l.text("last") + " \(settings.intervalValue) " + l.unit(settings.intervalUnit, short: true) + (partial ? " · " + l.text("estimate") : "")
+            + (item.map { $0.id.hasPrefix("claude:") } == true ? " · " + l.text("claudeSource") + (sourceUpdated.map { " · " + shortTime($0) } ?? "") : "")
             + (systemFieldsSelected.isEmpty ? "" : " · " + systemText)
         let formatter = dateFormatter; formatter.locale = l.locale; formatter.dateStyle = .medium; formatter.timeStyle = .medium
         let resetDate = item?.window.resetsAt.map { formatter.string(from: Date(timeIntervalSince1970: $0)) } ?? l.text("unknown")
@@ -920,7 +905,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 let old = isStale(extra, now: now)
                 let percent = extra.window.validUsedPercent.map { l.number($0, decimals: 0) + "%" } ?? "—"
                 let rate = rateText(cachedRates[extra.id], metric: "quota", unavailable: old || extra.window.validUsedPercent == nil || (extra.window.resetsAt.map { $0 <= now } ?? false))
-                return title(for: extra) + " · " + percent + "\n" + rate + "\n" + (old ? (claudeFailure(extra, now: now) ?? l.text("stale")) + " · " : "") + resetText(extra, now: now)
+                return title(for: extra) + " · " + percent + "\n" + rate + "\n" + (old ? l.text("stale") + " · " + (sourceUpdate(for: extra).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") : "") + resetText(extra, now: now)
             }.joined(separator: "\n\n") + "\n" + l.text("quotaHelp")
         }
         if cardStyle != .detailed && !collapsed {
@@ -1309,8 +1294,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     // MARK: Connections
 
+    /// A DeepSeek key found in Claude Code's settings is used only after the person agrees (asked once; the answer is kept).
+    private func askAboutClaudeEnvDeepSeekKeyIfNeeded() {
+        guard settings.autoConnectEnabled, KeychainSecret.read("deepseek") == nil, AgentDetection.claudeEnvKeyConsent == nil,
+              AgentDetection.claudeSettingsDeepSeekKey() != nil else { return }
+        let alert = NSAlert()
+        alert.messageText = l.text("deepSeekEnvAskTitle"); alert.informativeText = l.text("deepSeekEnvAskBody")
+        alert.addButton(withTitle: l.text("consentContinue")); alert.addButton(withTitle: l.text("cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        AgentDetection.claudeEnvKeyConsent = alert.runModal() == .alertFirstButtonReturn
+    }
+
     private func refreshDeepSeek() {
-        guard let key = settings.autoConnectEnabled ? AgentDetection.deepSeekKey() : KeychainSecret.read("deepseek") else {
+        askAboutClaudeEnvDeepSeekKeyIfNeeded()
+        guard let key = AgentDetection.deepSeekKey() else {
             deepSeekBalances = []; deepSeekError = false; return
         }
         var request = URLRequest(url: DeepSeekBalance.endpoint, timeoutInterval: 20)
@@ -1366,10 +1363,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let asked = defaults.bool(forKey: "connectionConsentAsked")
         guard force || !asked else { return }
         let existing = asked || defaults.object(forKey: "settings") != nil
-        let plan = NSButton(checkboxWithTitle: l.text("consentClaudePlan"), target: nil, action: nil)
         let connect = NSButton(checkboxWithTitle: l.text("consentAutoConnect"), target: nil, action: nil)
         let share = NSButton(checkboxWithTitle: l.text("autoShare"), target: nil, action: nil)
-        plan.state = existing && settings.claudePlanEnabled ? .on : .off
         connect.state = existing && settings.autoConnectEnabled ? .on : .off
         // Sharing has always been off by default, so its current value is shown as is (off for a new install).
         share.state = settings.autoShareEnabled ? .on : .off
@@ -1380,9 +1375,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             field.widthAnchor.constraint(equalToConstant: 400).isActive = true
             return field
         }
-        let stack = NSStackView(views: [plan, note("consentClaudePlanNote"), connect, note("consentAutoConnectNote"), share, note("consentShareNote")])
+        let stack = NSStackView(views: [connect, note("consentAutoConnectNote"), share, note("consentShareNote")])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
-        stack.setCustomSpacing(14, after: stack.views[1]); stack.setCustomSpacing(14, after: stack.views[3])
+        stack.setCustomSpacing(14, after: stack.views[1])
         stack.layoutSubtreeIfNeeded()
         stack.setFrameSize(stack.fittingSize)
         let alert = NSAlert()
@@ -1392,8 +1387,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
         var next = settings
-        next.claudePlanEnabled = plan.state == .on
-        if !next.claudePlanEnabled { claudeLoginCache.forget(); claudePlanError = nil }
         next.autoConnectEnabled = connect.state == .on
         let startedSharing = share.state == .on && !settings.autoShareEnabled
         next.autoShareEnabled = share.state == .on
@@ -1414,13 +1407,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     @objc private func reviewConnectionConsent() {
         askConnectionConsentIfNeeded(force: true)
-        claudeLoginCache.retryNow()
-        autoConnectAgents(); refreshClaudePlan(); refreshDeepSeek(); writeStatus()
+        autoConnectAgents(); refreshDeepSeek(); writeStatus()
     }
 
     /// Connects whatever can be connected without asking: bridges whose status line is free or a command,
     /// provider imports once a snapshot exists, and the DeepSeek balance when a key is configured.
     private func autoConnectAgents() {
+        DispatchQueue.global(qos: .utility).async { AgentDetection.refreshBridgeModule() }
         guard settings.autoConnectEnabled else { return }
         let pending = AgentDetection.pendingBridges()
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -1443,76 +1436,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 self.settingsWindow?.reload(self.settings)
             }
         }
-    }
-
-    /// Claude Pro/Max usage via Claude Code's login, so it works for the desktop app and remote sessions
-    /// where no status line runs. Writes the same sanitized snapshot the status-line bridge writes.
-    private func refreshClaudePlan() {
-        guard settings.claudePlanEnabled, AgentDetection.claudeInstalled, !claudePlanFetching else { return }
-        // Fresh quota from Claude Code's own status line is enough: no token, no keychain, no request.
-        if ClaudeBridgeSource.freshSnapshot(directory: support.appendingPathComponent("providers", isDirectory: true)) != nil {
-            if claudePlanError != nil { claudePlanError = nil; render() }
-            return
-        }
-        claudePlanFetching = true
-        // The cache reuses the token until it is about to expire and reads the keychain only when it must.
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let result = ClaudeKeychain.shared.login()
-            DispatchQueue.main.async {
-                guard let self else { return }
-                switch result {
-                case .login(let login): self.fetchClaudePlan(login: login)
-                case .missing: self.failClaudePlan("claudeLoginMissing")
-                case .expired: self.failClaudePlan("claudeLoginExpired")
-                case .needsAccess: self.failClaudePlan("claudeLoginNeedsAccess")
-                case .busy: self.claudePlanFetching = false
-                }
-            }
-        }
-    }
-
-    private func failClaudePlan(_ code: String) {
-        claudePlanFetching = false
-        guard settings.claudePlanEnabled else { claudePlanError = nil; return }
-        claudePlanError = code; render(); writeStatus()
-    }
-
-    /// Menu item "Retry Claude login access": the one way the keychain is asked again after a refusal.
-    @objc private func retryClaudeLogin() {
-        claudeLoginCache.retryNow(); claudePlanError = nil
-        refreshClaudePlan(); render()
-    }
-
-    private func fetchClaudePlan(login: ClaudeLogin) {
-        guard settings.claudePlanEnabled else { claudePlanFetching = false; claudePlanError = nil; return }
-        var request = URLRequest(url: ClaudePlanUsage.endpoint, timeoutInterval: 20)
-        request.setValue("Bearer " + login.token, forHTTPHeaderField: "Authorization")
-        request.setValue(ClaudePlanUsage.betaHeader, forHTTPHeaderField: "anthropic-beta")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        SecretSession.shared.dataTask(with: request) { [weak self] body, response, _ in
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let snapshot = (200..<300).contains(status) ? body.flatMap { ClaudePlanUsage.snapshot(from: $0, plan: login.plan, account: ClaudePlanUsage.localAccountID(home: FileManager.default.homeDirectoryForCurrentUser), now: Date().timeIntervalSince1970) } : nil
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.claudePlanFetching = false
-                guard self.settings.claudePlanEnabled else { self.claudeLoginCache.forget(); self.claudePlanError = nil; return }
-                guard let snapshot, let encoded = try? JSONEncoder().encode(snapshot) else {
-                    if status == 401 { self.claudeLoginCache.reject() }  // replaced only once Claude Code has written a new one
-                    self.claudePlanError = status == 401 ? "claudeLoginExpired" : "claudePlanUnavailable"; self.render(); self.writeStatus(); return
-                }
-                self.claudePlanError = nil
-                let directory = support.appendingPathComponent("providers", isDirectory: true)
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                let path = directory.appendingPathComponent("claude.json")
-                if (try? encoded.write(to: path, options: .atomic)) != nil {
-                    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
-                    // Tells the status-line bridge not to replace this account-level snapshot with a session-level one.
-                    FileManager.default.createFile(atPath: directory.appendingPathComponent("claude-plan.active").path, contents: Data(), attributes: [.posixPermissions: 0o600])
-                }
-                self.enableProviderRowsOnce(provider: "claude", windows: snapshot.limits.windows().map(\.id))
-                self.reloadBridges()
-            }
-        }.resume()
     }
 
     /// The first time a provider connects automatically, show its windows on the card next to Codex.
@@ -1821,7 +1744,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func confirmSettingsEnable(_ key: String) -> Bool {
         let title: String, note: String
         switch key {
-        case "claudePlan": title = "consentClaudePlan"; note = "consentClaudePlanNote"
         case "autoConnect": title = "consentAutoConnect"; note = "consentAutoConnectNote"
         case "agentLogs": title = "agentLogs"; note = "agentLogsHelp"
         default: return true
@@ -1878,9 +1800,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             }
             self.ratesDirty = true
             self.requestAlertAuthorizationIfNeeded()
-            if !next.claudePlanEnabled { self.claudeLoginCache.forget(); self.claudePlanError = nil }
             self.applyLocalSettings(); self.ingestLocalEvents()
-            self.scanAgentLogs(); self.backfillStats(); self.autoConnectAgents(); self.refreshClaudePlan(); self.restartSystemTimer(); self.refreshApiUsage()
+            self.scanAgentLogs(); self.backfillStats(); self.autoConnectAgents(); self.restartSystemTimer(); self.refreshApiUsage()
             self.client.pollInterval = next.options.energySaver ? 120 : 60
             self.startUITimer(); self.reloadBridges(); self.rebuildItems()
             self.defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
@@ -2606,7 +2527,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         data["autoConnect"] = settings.autoConnectEnabled
         data["openAtLogin"] = LoginItem.isEnabled
         data["autoConnectResults"] = autoConnectResults
-        data["claudePlanError"] = claudePlanError
         if !systemFieldsSelected.isEmpty {
             data["system"] = ["cpuPercent": systemSnapshot.cpuPercent ?? NSNull(), "gpuPercent": systemSnapshot.gpuPercent ?? NSNull(),
                               "temperatureC": systemSnapshot.temperatureC ?? NSNull(), "memoryPercent": systemSnapshot.memoryPercent ?? NSNull(),

@@ -38,7 +38,6 @@ func loadSettings() -> WidgetSettings {
     #endif
     if let data = try? Data(contentsOf: configURL), let settings = try? JSONDecoder().decode(WidgetSettings.self, from: data) { return settings }
     var settings = WidgetSettings()
-    settings.claudePlanEnabled = false // Standalone CLI must opt in before reading saved credentials.
     return settings
 }
 
@@ -114,35 +113,10 @@ func fetchCodexWindows(timeout: Double = 30) -> (windows: [WindowItem], error: S
     return ([], session.failure ?? "timeout")
 }
 
-func fetchClaudeWindows() -> (windows: [WindowItem], error: String?) {
-    // Fresh quota from Claude Code's status line needs no login at all.
-    if let bridge = ClaudeBridgeSource.freshSnapshot() { return (bridge.limits.windows(), nil) }
-    let login: ClaudeLogin
-    switch ClaudeKeychain.shared.login() {
-    case .login(let found): login = found
-    case .missing: return ([], "claudeLoginMissing")
-    case .expired: return ([], "claudeLoginExpired")
-    case .needsAccess: return ([], "claudeLoginNeedsAccessCLI")
-    case .busy: return ([], "claudePlanUnavailable")
-    }
-    var request = URLRequest(url: ClaudePlanUsage.endpoint, timeoutInterval: 20)
-    request.setValue("Bearer " + login.token, forHTTPHeaderField: "Authorization")
-    request.setValue(ClaudePlanUsage.betaHeader, forHTTPHeaderField: "anthropic-beta")
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let done = DispatchSemaphore(value: 0)
-    var body: Data?, status = 0
-    // Older versions cached this request, token included, in ~/Library/Caches/QuotaPilot/Cache.db.
-    SecretSession.purgeSharedCache()
-    SecretSession.shared.dataTask(with: request) { data, response, _ in
-        body = data; status = (response as? HTTPURLResponse)?.statusCode ?? 0; done.signal()
-    }.resume()
-    _ = done.wait(timeout: .now() + 25)
-    guard (200..<300).contains(status), let body,
-          let snapshot = ClaudePlanUsage.snapshot(from: body, plan: login.plan, account: ClaudePlanUsage.localAccountID(home: FileManager.default.homeDirectoryForCurrentUser), now: Date().timeIntervalSince1970) else {
-        if status == 401 { ClaudeKeychain.shared.reject() }
-        return ([], status == 401 ? "claudeLoginExpired" : "claudePlanUnavailable")
-    }
-    return (snapshot.limits.windows(), nil)
+/// Claude quota: only what Claude Code's own status line wrote (see `ClaudeStatusLine`). No login or token is read.
+func fetchClaudeWindows() -> (windows: [WindowItem], error: String?, updatedAt: Double?) {
+    guard let reading = ClaudeStatusLine.latest() else { return ([], nil, nil) }
+    return (reading.snapshot.limits.windows(), nil, reading.updatedAt)
 }
 
 var modelTracker = AgentModelTracker()
@@ -262,6 +236,8 @@ func printJSON(_ object: Any) {
 struct Snapshot {
     let windows: [WindowItem]
     let errors: [String: String]
+    /// When Claude Code's status line last wrote a reading; nil when it never did.
+    let claudeUpdatedAt: Double?
     let tokens: [String: TokenBreakdown]
     let tokenHours: Double
     let settings: WidgetSettings
@@ -273,9 +249,8 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     var errors: [String: String] = [:]
     let codex = fetchCodexWindows()
     if let error = codex.error { errors["codex"] = error }
-    let claude: (windows: [WindowItem], error: String?) = (settings.claudePlanEnabled && AgentDetectionCLI.claudeInstalled) ? fetchClaudeWindows() : ([], nil)
-    if let error = claude.error { errors["claude"] = error }
-    return Snapshot(windows: codex.windows + claude.windows, errors: errors,
+    let claude = fetchClaudeWindows()
+    return Snapshot(windows: codex.windows + claude.windows, errors: errors, claudeUpdatedAt: claude.updatedAt,
                     tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
                     settings: settings, now: Date().timeIntervalSince1970)
 }
@@ -406,6 +381,9 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
             ["id": item.id, "name": item.name, "planType": item.planType ?? NSNull(), "planName": PlanCatalog.displayName(provider: item.id.split(separator: ":").first.map(String.init), raw: item.planType) ?? NSNull(), "usedPercent": item.window.validUsedPercent ?? NSNull(),
              "windowDurationMins": item.window.windowDurationMins ?? NSNull(), "resetsAt": item.window.resetsAt ?? NSNull(), "limitReached": item.limitReached]
         },
+        "claude": ["source": "Claude Code status line", "updatedAt": snapshot.claudeUpdatedAt ?? NSNull(),
+                   "stale": snapshot.claudeUpdatedAt.map { snapshot.now - $0 > ClaudeStatusLine.freshFor } ?? NSNull(),
+                   "hint": snapshot.claudeUpdatedAt == nil && AgentDetectionCLI.claudeInstalled ? "connect the Claude Code status line" : NSNull()] as [String: Any],
         "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
         "apiUsage": apiUsageObject(snapshot.settings) ?? NSNull(),
@@ -424,6 +402,13 @@ func renderText(_ snapshot: Snapshot) -> String {
             shortWindow(item.window.windowDurationMins) + " " + (item.window.validUsedPercent.map { l.number($0, decimals: 0) + "%" } ?? "—")
                 + " " + shortCountdown(item.window.resetsAt, now: snapshot.now)
         }.joined(separator: "  "))
+    }
+    if let updated = snapshot.claudeUpdatedAt {
+        let when = DateFormatter(); when.dateFormat = "MM-dd HH:mm"
+        let old = snapshot.now - updated > ClaudeStatusLine.freshFor
+        lines.append("Claude: from the Claude Code status line, " + (old ? "stale, last update " : "updated ") + when.string(from: Date(timeIntervalSince1970: updated)))
+    } else if AgentDetectionCLI.claudeInstalled {
+        lines.append("Claude: no data yet. Connect the Claude Code status line (QuotaPilot app or tray: Connect agents).")
     }
     for (agent, error) in snapshot.errors.sorted(by: { $0.key < $1.key }) { lines.append(providerName(agent) + ": " + cliText(error)) }
     if !snapshot.tokens.isEmpty {
@@ -475,8 +460,7 @@ func shareReports(hours: Double) -> (reports: [[String: Any]], errors: [String: 
     var errors: [String: String] = [:]
     let codex = fetchCodexWindows()
     if let error = codex.error { errors["codex"] = error }
-    let claude: (windows: [WindowItem], error: String?) = (settings.claudePlanEnabled && AgentDetectionCLI.claudeInstalled) ? fetchClaudeWindows() : ([], nil)
-    if let error = claude.error { errors["claude"] = error }
+    let claude = fetchClaudeWindows()
     let windows = (codex.windows + claude.windows).filter { ContributionReport.sharedProvider(windowID: $0.id) != nil }
     let starts = windows.compactMap { item -> Double? in
         guard let reset = item.window.resetsAt, let mins = item.window.windowDurationMins else { return nil }
@@ -1089,8 +1073,12 @@ case "config":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else {
             fail("usage: quotapilot config <claude-plan|agent-logs> <on|off>", code: 2)
         }
-        if rest[0] == "claude-plan" { settings.claudePlanEnabled = rest[1] == "on" }
-        else { settings.agentLogsEnabled = rest[1] == "on" }
+        if rest[0] == "claude-plan" {
+            // Retired: QuotaPilot no longer reads the Claude Code login, so there is nothing to switch.
+            print("claude-plan was retired and has no effect: QuotaPilot never uses your Claude login or token. Claude quota comes from the Claude Code status line (connect it in the QuotaPilot app or tray).")
+            exit(0)
+        }
+        settings.agentLogsEnabled = rest[1] == "on"
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
     case "api-usage":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config api-usage <on|off>", code: 2) }
@@ -1143,7 +1131,6 @@ case "config":
         var rules = settings.taskAssignments; rules[kind] = who; settings.taskAssignments = rules
         saveCLISettings(settings); print("\(kind.rawValue) → \(who)")
     default:
-        print("claude-plan: " + (settings.claudePlanEnabled ? "on" : "off"))
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("mode: " + settings.routerPreference.raw)

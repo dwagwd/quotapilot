@@ -20,8 +20,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     /// The app's current settings, read after an action so checkboxes show what really happened (an alert may have been cancelled).
     var currentSettings: (() -> WidgetSettings)?
     var codexInstalled: () -> Bool = { true }
-    /// Asks the person to confirm turning on a switch that reads credentials or other agents' files ("claudePlan",
-    /// "agentLogs", "autoConnect"). Returns false when they cancel; the checkbox then goes back to off.
+    /// Asks the person to confirm turning on a switch that reads other agents' files ("agentLogs",
+    /// "autoConnect"). Returns false when they cancel; the checkbox then goes back to off.
     var confirmEnable: ((String) -> Bool)?
     private var l: L10n
     private var builtLanguage: WidgetLanguage
@@ -62,7 +62,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private let backgroundWell = NSColorWell()
     // Agents
     private let autoConnect = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let claudePlan = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let autoContinue = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let bridges = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     // Privacy
@@ -149,7 +148,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         if Self.rgb(textWell.color) != app.options.foreground { textWell.color = Self.nsColor(app.options.foreground) }
         if Self.rgb(backgroundWell.color) != app.options.background { backgroundWell.color = Self.nsColor(app.options.background) }
         autoConnect.state = on(app.autoConnectEnabled)
-        claudePlan.state = on(app.claudePlanEnabled)
         autoContinue.state = on(app.autoContinueEnabled)
         bridges.state = on(app.options.bridges)
         agentLogs.state = on(app.agentLogsEnabled)
@@ -435,7 +433,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         bridgeRow.orientation = .horizontal; bridgeRow.spacing = 12; bridgeRow.alignment = .centerY
         rows.append(contentsOf: apiUsageRows(small: { small($0, $1, id: $2) }))
         rows.append(contentsOf: [check(autoConnect, "autoConnect", on: settings.autoConnectEnabled, help: l.text("autoConnectHelp"), action: #selector(consentToggled(_:)), id: "autoConnect"),
-                                 check(claudePlan, "consentClaudePlan", on: settings.claudePlanEnabled, help: l.text("consentClaudePlanNote"), action: #selector(consentToggled(_:)), id: "claudePlan"),
                                  check(autoContinue, "autoContinue", on: settings.autoContinueEnabled, help: l.text("autoContinueHelp")),
                                  bridgeRow,
                                  note(String(format: l.text("routingInMenu"), l.text("agentCollaboration")))])
@@ -737,7 +734,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         next.autoContinueEnabled = autoContinue.state == .on
         next.agentLogsEnabled = agentLogs.state == .on
         next.autoConnectEnabled = autoConnect.state == .on
-        next.claudePlanEnabled = claudePlan.state == .on
         next.cardStyle = CardStyle.allCases[max(0, styleMenu.indexOfSelectedItem)]
         next.quotaSort = QuotaSort.allCases[max(0, sortMenu.indexOfSelectedItem)]
         next.systemFields = systemBoxes.filter { $0.state == .on }.compactMap { $0.identifier?.rawValue }

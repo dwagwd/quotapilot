@@ -1,0 +1,45 @@
+import XCTest
+@testable import UsageCore
+
+final class ClaudeStatusLineTests: XCTestCase {
+    private func directory(with json: String?) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("qp-sl-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let json { try Data(json.utf8).write(to: dir.appendingPathComponent("claude.json")) }
+        return dir
+    }
+    private func snapshot(updatedAt: Double) -> String {
+        """
+        {"provider":"claude","account":"abc","updatedAt":\(updatedAt),"limits":{"rateLimitsByLimitId":{
+          "claude:five_hour":{"limitName":"Claude Code","primary":{"usedPercent":23.5,"resetsAt":\(updatedAt + 3600),"windowDurationMins":300}},
+          "claude:seven_day":{"limitName":"Claude Code","primary":{"usedPercent":41.2,"resetsAt":\(updatedAt + 86400),"windowDurationMins":10080}}}}}
+        """
+    }
+
+    func testLatestReadingKeepsItsTimeAndBecomesStaleInsteadOfDisappearing() throws {
+        let now = 1_796_000_000.0
+        let fresh = try XCTUnwrap(ClaudeStatusLine.latest(directory: directory(with: snapshot(updatedAt: now - 60)), now: now))
+        XCTAssertFalse(fresh.isStale(now: now)); XCTAssertEqual(fresh.updatedAt, now - 60)
+        XCTAssertEqual(fresh.snapshot.limits.windows().map(\.id).sorted(), ["claude:five_hour:primary", "claude:seven_day:primary"])
+        let old = try XCTUnwrap(ClaudeStatusLine.latest(directory: directory(with: snapshot(updatedAt: now - 7200)), now: now))
+        XCTAssertTrue(old.isStale(now: now)); XCTAssertEqual(old.snapshot.limits.windows().count, 2, "stale data is still there, shown greyed")
+    }
+
+    func testNoFileOrANonClaudeFileMeansNoData() throws {
+        XCTAssertNil(ClaudeStatusLine.latest(directory: try directory(with: nil)))
+        XCTAssertNil(ClaudeStatusLine.latest(directory: try directory(with: "not json")))
+    }
+
+    /// QuotaPilot never uses the Claude login: nothing in the program names the credentials, the keychain item or the usage endpoint.
+    func testSourcesNeverTouchTheClaudeLoginOrItsUsageEndpoint() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let forbidden = ["oauth/usage", "Claude Code-credentials", "claudeAiOauth", ".credentials.json", "oauth-2025-04-20", "accessToken"]
+        for folder in ["Sources", "scripts", "desktop/QuotaPilotTray"] {
+            guard let walker = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil) else { continue }
+            for case let url as URL in walker where ["swift", "py", "cs", "sh"].contains(url.pathExtension) && !url.path.contains("/bin/") && !url.path.contains("/obj/") && !url.path.contains("/tests/") {
+                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                for word in forbidden { XCTAssertFalse(text.contains(word), "\(url.lastPathComponent) mentions \(word)") }
+            }
+        }
+    }
+}

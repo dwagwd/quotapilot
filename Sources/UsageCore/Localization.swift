@@ -14,8 +14,8 @@ public struct L10n {
     public var locale: Locale { Locale(identifier: code) }
     public func text(_ key: String) -> String {
         let value = Self.table[key]?[code] ?? Self.table[key]?["en"] ?? key
-        // Composed from the menu title and the checkbox title in this language, so the hint always names the real items.
-        if key == "claudeOnlyHint" { return String(format: value, text("consentMenu"), text("consentClaudePlan")) }
+        // Composed from the menu item's title in this language, so the hint always names the real item.
+        if key == "claudeOnlyHint" { return String(format: value, text("connectAgents")) }
         return value
     }
     public func unit(_ unit: TimeUnit, short: Bool = false) -> String { text(unit.rawValue + (short ? "Short" : "")) }

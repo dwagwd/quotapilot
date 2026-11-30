@@ -10,6 +10,7 @@ public struct DoctorReport {
     public let codexData: DataLocation
     public let claudeData: DataLocation
     public let overrides: AgentOverrides
+    public let home: String
 
     public static var platformName: String {
         #if os(Windows)
@@ -25,33 +26,59 @@ public struct DoctorReport {
                             overrides: AgentOverrides, fs: LocatorFileSystem = .real, windows: Bool = AgentLocator.isWindowsHost,
                             platform: String = DoctorReport.platformName,
                             isRunnable: @escaping (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> DoctorReport {
-        DoctorReport(version: version, platform: platform,
+        let home = AgentLocator.normalizeHome(home, windows: windows)
+        return DoctorReport(version: version, platform: platform,
                      codexProgram: ProgramLocator.codex(environment: environment, home: home, overrides: overrides, fs: fs, windows: windows, isRunnable: isRunnable),
                      codexData: AgentLocator.codexData(environment: environment, home: home, overrides: overrides, fs: fs, windows: windows),
                      claudeData: AgentLocator.claudeData(environment: environment, home: home, overrides: overrides, fs: fs, windows: windows),
-                     overrides: overrides)
+                     overrides: overrides, home: home)
+    }
+
+    /// Problems with a folder the person chose by hand: it is missing, or holds none of the agent's own files. In both cases the
+    /// agent is started without it, so the login is not lost to a typo.
+    public var warnings: [String] {
+        var result: [String] = []
+        func check(_ name: String, _ data: DataLocation) {
+            for f in data.searched where f.source == "chosen" {
+                if !f.exists { result.append("The \(name) folder you chose does not exist: \(shown(f.path)). It is ignored until it is fixed (Settings → Agents → Choose folder…).") }
+                else if !f.looksValid { result.append("The \(name) folder you chose holds none of \(name)'s own files: \(shown(f.path)). Check that it is the right folder.") }
+            }
+        }
+        check("Codex", codexData); check("Claude Code", claudeData)
+        return result
+    }
+
+    /// A path for display and for copied diagnostics: the home folder shows as `~`, so no user name leaks.
+    func shown(_ path: String) -> String {
+        guard !home.isEmpty, path.count >= home.count else { return path }
+        let prefix = String(path.prefix(home.count))
+        let same = AgentLocator.isWindowsHost || platform == "Windows" ? prefix.lowercased() == home.lowercased() : prefix == home
+        guard same else { return path }
+        let rest = path.dropFirst(home.count)
+        return rest.isEmpty || rest.hasPrefix("/") || rest.hasPrefix("\\") ? "~" + rest : path
     }
 
     static func count(_ n: Int) -> String { n >= AgentLocator.fileCap ? "\(AgentLocator.fileCap)+" : String(n) }
 
     public func text() -> String {
         var lines = ["QuotaPilot doctor · \(version) · \(platform)", ""]
-        lines.append("Codex program: " + (codexProgram.chosen.map { "\($0.path) (\($0.source))" } ?? "NOT FOUND"))
+        lines.append("Codex program: " + (codexProgram.chosen.map { "\(shown($0.path)) (\($0.source))" } ?? "NOT FOUND"))
         // Only places that exist are listed one by one; the full list of missing places is in `doctor --json`.
-        for c in codexProgram.searched where c.exists { lines.append("  found   \(c.path)  [\(c.source)]") }
+        for c in codexProgram.searched where c.exists { lines.append("  found   \(shown(c.path))  [\(c.source)]") }
         let missing = codexProgram.searched.filter { !$0.exists }
         if !missing.isEmpty { lines.append("  \(missing.count) other places were checked and the program is not there (--json lists them)") }
         lines.append("")
         func data(_ title: String, _ d: DataLocation) {
             if let chosen = d.chosen {
-                lines.append("\(title): \(chosen.path) (\(chosen.source)) · \(DoctorReport.count(chosen.files)) log files" + (chosen.files == 0 ? " (none yet)" : ""))
+                lines.append("\(title): \(shown(chosen.path)) (\(chosen.source)) · \(DoctorReport.count(chosen.files)) log files" + (chosen.files == 0 ? " (none yet)" : ""))
             } else { lines.append("\(title): NOT FOUND") }
-            for f in d.searched { lines.append("  \(f.exists ? "found  " : "missing") \(f.path)  [\(f.source)] \(f.exists ? DoctorReport.count(f.files) + " log files" : "")") }
+            for f in d.searched { lines.append("  \(f.exists ? "found  " : "missing") \(shown(f.path))  [\(f.source)] \(f.exists ? DoctorReport.count(f.files) + " log files" : "")") }
             lines.append("")
         }
         data("Codex data", codexData)
         data("Claude Code data", claudeData)
-        lines.append("Chosen by you: codex-home=\(overrides.codexHome ?? "auto") codex-path=\(overrides.codexPath ?? "auto") claude-home=\(overrides.claudeHome ?? "auto")")
+        lines.append("Chosen by you: codex-home=\(overrides.codexHome.map(shown) ?? "auto") codex-path=\(overrides.codexPath.map(shown) ?? "auto") claude-home=\(overrides.claudeHome.map(shown) ?? "auto")")
+        for warning in warnings { lines.append("WARNING: " + warning) }
         lines.append("Change with: quotapilot config codex-home|codex-path|claude-home <path|auto>  (or Settings → Agents → Choose folder…)")
         return lines.joined(separator: "\n")
     }
@@ -66,6 +93,7 @@ public struct DoctorReport {
                 "codex": ["program": ["found": codexProgram.chosen.map(program) ?? NSNull(), "searched": codexProgram.searched.map(program)] as [String: Any],
                           "data": data(codexData)] as [String: Any],
                 "claude": ["data": data(claudeData)] as [String: Any],
+                "warnings": warnings,
                 "overrides": ["codexHome": overrides.codexHome ?? NSNull(), "codexPath": overrides.codexPath ?? NSNull(), "claudeHome": overrides.claudeHome ?? NSNull()] as [String: Any]]
     }
 }

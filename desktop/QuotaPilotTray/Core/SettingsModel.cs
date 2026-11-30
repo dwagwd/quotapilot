@@ -117,9 +117,13 @@ public sealed class SettingsModel
     /// Stores where Codex / Claude Code live when automatic detection missed them: <paramref name="key"/> is <c>codex-home</c>,
     /// <c>codex-path</c> or <c>claude-home</c>; null clears the choice (automatic). Goes through <c>quotapilot config</c> and then re-detects.
     /// </summary>
-    public async Task<bool> SetAgentPathAsync(string key, string? path)
+    public Task<bool> SetAgentPathAsync(string key, string? path) => SetAgentPathsAsync([(key, path)]);
+
+    /// <summary>Several choices at once ("Use automatic" clears all three): every value is written, then detection runs once.</summary>
+    public async Task<bool> SetAgentPathsAsync(IReadOnlyList<(string Key, string? Path)> choices)
     {
-        var ok = await WriteCliAsync(key, string.IsNullOrWhiteSpace(path) ? "auto" : path.Trim()).ConfigureAwait(false);
+        var ok = true;
+        foreach (var (key, path) in choices) ok &= await WriteCliAsync(key, string.IsNullOrWhiteSpace(path) ? "auto" : path.Trim()).ConfigureAwait(false);
         await gate.WaitAsync().ConfigureAwait(false);
         try { await ReadDoctorAsync().ConfigureAwait(false); }
         finally { gate.Release(); }

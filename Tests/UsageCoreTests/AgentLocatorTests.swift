@@ -59,12 +59,28 @@ final class AgentLocatorTests: XCTestCase {
         let fs = windowsFS(["D:\\data": ["sessions/"], "D:\\data\\sessions": ["rollout-1.jsonl"], "E:\\env": [], "C:\\Users\\dan": [".codex/"],
                             "C:\\Users\\dan\\.codex": ["sessions/"], "C:\\Users\\dan\\.codex\\sessions": ["rollout-2.jsonl"]])
         var e = env; e["CODEX_HOME"] = "E:\\env"
-        XCTAssertEqual(AgentLocator.codexData(environment: e, home: home, fs: fs, windows: true).chosen?.path, "C:\\Users\\dan\\.codex", "CODEX_HOME without logs loses to a folder with logs")
+        XCTAssertEqual(AgentLocator.codexData(environment: e, home: home, fs: fs, windows: true).chosen?.path, "E:\\env", "an existing CODEX_HOME is authoritative, even empty")
         let chosen = AgentLocator.codexData(environment: e, home: home, overrides: AgentOverrides(codexHome: "D:\\data"), fs: fs, windows: true)
         XCTAssertEqual(chosen.chosen?.path, "D:\\data"); XCTAssertEqual(chosen.chosen?.source, "chosen")
         // A chosen folder is trusted even before it has logs.
         let empty = windowsFS(["F:\\empty": []])
         XCTAssertEqual(AgentLocator.codexData(environment: env, home: home, overrides: AgentOverrides(codexHome: "F:\\empty"), fs: empty, windows: true).chosen?.path, "F:\\empty")
+    }
+
+    func testEmptyEnvironmentFolderBeatsStaleHomeFolderForClaudeToo() {
+        let fs = windowsFS(["G:\\cfg": [], "C:\\Users\\dan": [".claude/"], "C:\\Users\\dan\\.claude": ["projects/"], "C:\\Users\\dan\\.claude\\projects": ["a.jsonl"]])
+        var e = env; e["CLAUDE_CONFIG_DIR"] = "G:\\cfg"
+        XCTAssertEqual(AgentLocator.claudeData(environment: e, home: home, fs: fs, windows: true).chosen?.path, "G:\\cfg")
+        e["CLAUDE_CONFIG_DIR"] = "G:\\missing"
+        XCTAssertEqual(AgentLocator.claudeData(environment: e, home: home, fs: fs, windows: true).chosen?.path, "C:\\Users\\dan\\.claude", "a missing folder does not win")
+    }
+
+    func testHomeInUrlStyleIsNormalised() {
+        XCTAssertEqual(AgentLocator.normalizeHome("/C:/Users/dan", windows: true), "C:\\Users\\dan")
+        XCTAssertEqual(AgentLocator.normalizeHome("C:/Users/dan", windows: true), "C:\\Users\\dan")
+        XCTAssertEqual(AgentLocator.normalizeHome("/Users/dan", windows: false), "/Users/dan")
+        let fs = windowsFS(["C:\\Users\\dan": [".codex/"], "C:\\Users\\dan\\.codex": ["sessions/"], "C:\\Users\\dan\\.codex\\sessions": ["rollout-1.jsonl"]])
+        XCTAssertEqual(AgentLocator.codexData(environment: [:], home: "/C:/Users/dan", fs: fs, windows: true).chosen?.path, "C:\\Users\\dan\\.codex")
     }
 
     func testClaudeDataUsesConfigDirAndHome() {
@@ -84,6 +100,40 @@ final class AgentLocatorTests: XCTestCase {
         XCTAssertEqual(queried, ["*Codex*", "*OpenAI*", "*ChatGPT*"])
         XCTAssertEqual(found.chosen?.path, pkg + "\\app\\resources\\codex.exe")
         XCTAssertEqual(found.chosen?.source, "App package")
+    }
+
+    func testNoPowerShellWhenAnEarlierCandidateIsRunnable() {
+        var queried: [String] = []
+        let fs = windowsFS(["C:\\Users\\dan\\AppData\\Local\\Microsoft\\WindowsApps": ["codex.exe"]], appx: ["*Codex*": ["C:\\pkg"]], queried: { queried.append($0) })
+        let found = ProgramLocator.codex(environment: env, home: home, fs: fs, windows: true, isRunnable: { _ in false })
+        XCTAssertEqual(found.chosen?.source, "App Execution Alias")
+        XCTAssertTrue(queried.isEmpty, "the Appx query runs only when nothing else was found")
+        let usual = ProgramLocator.codex(environment: env, home: home, overrides: AgentOverrides(codexPath: "D:\\tools\\codex.exe"), fs: windowsFS(["D:\\tools": ["codex.exe"]], queried: { queried.append($0) }), windows: true, isRunnable: { _ in false })
+        XCTAssertEqual(usual.chosen?.source, "chosen"); XCTAssertTrue(queried.isEmpty)
+    }
+
+    func testAliasComesBeforePackagePrograms() {
+        let pkg = "C:\\Program Files\\WindowsApps\\OpenAI.Codex_1.0_x64__abc"
+        let apps = "C:\\Users\\dan\\AppData\\Local\\Microsoft\\WindowsApps"
+        let fs = windowsFS([pkg: ["app/"], pkg + "\\app": ["resources/"], pkg + "\\app\\resources": ["codex.exe"], apps: ["codex.exe"]], appx: ["*Codex*": [pkg]])
+        // The alias is "found" without PowerShell; the package is never even listed.
+        let found = ProgramLocator.codex(environment: env, home: home, fs: fs, windows: true, isRunnable: { _ in false })
+        XCTAssertEqual(found.chosen?.source, "App Execution Alias")
+        XCTAssertFalse(found.searched.contains { $0.source == "App package" })
+    }
+
+    func testGuiCodexExeInThePackageIsNeverOffered() {
+        let pkg = "C:\\Program Files\\WindowsApps\\OpenAI.Codex_1.0_x64__abc"
+        let fs = windowsFS([pkg: ["Codex.exe", "app/"], pkg + "\\app": ["Codex.exe", "resources/"], pkg + "\\app\\resources": ["codex.exe"]], appx: ["*Codex*": [pkg]])
+        let found = ProgramLocator.codex(environment: env, home: home, fs: fs, windows: true, isRunnable: { _ in false })
+        XCTAssertEqual(found.searched.filter { $0.source == "App package" }.map(\.path), [pkg + "\\app\\resources\\codex.exe"])
+        let onlyGui = windowsFS([pkg: ["Codex.exe", "app/"], pkg + "\\app": ["Codex.exe"]], appx: ["*Codex*": [pkg]])
+        XCTAssertNil(ProgramLocator.codex(environment: env, home: home, fs: onlyGui, windows: true, isRunnable: { _ in false }).chosen)
+    }
+
+    func testAppxOutputParsing() {
+        let parsed = AppxQuery.parse("OpenAI.Codex|C:\\WindowsApps\\OpenAI.Codex_1\nBroken line\nMicrosoft.ChatGPT|\n")
+        XCTAssertEqual(parsed.count, 1); XCTAssertEqual(parsed.first?.name, "OpenAI.Codex")
     }
 
     func testExecutionAliasIsDetectedFromTheFolderListing() {
@@ -111,11 +161,24 @@ final class AgentLocatorTests: XCTestCase {
             XCTAssertFalse(output.contains("SECRET")); XCTAssertFalse(output.contains("auth.json"))
         }
         XCTAssertTrue(text.contains("Codex program: NOT FOUND"))
-        XCTAssertTrue(text.contains("Codex data: C:\\Users\\dan\\.codex (chosen) · 1 log files"))
-        XCTAssertTrue(text.contains("codex-home=C:\\Users\\dan\\.codex"))
+        XCTAssertTrue(text.contains("Codex data: ~\\.codex (chosen) · 1 log files"))
+        XCTAssertTrue(text.contains("codex-home=~\\.codex"))
+        XCTAssertFalse(text.contains("dan"), "the user name is not in copied diagnostics")
+        XCTAssertTrue(report.warnings.isEmpty)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
         XCTAssertEqual(object["platform"] as? String, "Windows")
         XCTAssertEqual(((object["codex"] as? [String: Any])?["data"] as? [String: Any])?["hasFiles"] as? Bool, true)
+    }
+
+    func testChosenFolderThatIsMissingOrEmptyGivesAWarning() {
+        let fs = windowsFS(["C:\\Users\\dan": [], "F:\\empty": []])
+        let missing = DoctorReport.make(version: "1", environment: env, home: home, overrides: AgentOverrides(codexHome: "Z:\\nope"), fs: fs, windows: true, platform: "Windows", isRunnable: { _ in false })
+        XCTAssertEqual(missing.warnings.count, 1); XCTAssertTrue(missing.warnings[0].contains("does not exist"))
+        XCTAssertTrue(missing.text().contains("WARNING"))
+        let empty = DoctorReport.make(version: "1", environment: env, home: home, overrides: AgentOverrides(codexHome: "F:\\empty"), fs: fs, windows: true, platform: "Windows", isRunnable: { _ in false })
+        XCTAssertEqual(empty.warnings.count, 1); XCTAssertTrue(empty.warnings[0].contains("none of"))
+        let good = windowsFS(["D:\\codex": ["auth.json"]])
+        XCTAssertTrue(DoctorReport.make(version: "1", environment: env, home: home, overrides: AgentOverrides(codexHome: "D:\\codex"), fs: good, windows: true, platform: "Windows", isRunnable: { _ in false }).warnings.isEmpty)
     }
 
     func testScannerSourcesFollowTheLocatedFolders() {

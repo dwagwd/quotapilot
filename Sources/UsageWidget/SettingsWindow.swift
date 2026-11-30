@@ -358,6 +358,29 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         return grid
     }
 
+    private var doctorCache: (key: String, report: DoctorReport)?
+    private var doctorPendingKey: String?
+    private static var appVersion: String { (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "" }
+
+    /// The doctor report for these overrides. Searching folders can be slow (external or network disks), so it runs off the main
+    /// thread: nil until the first answer arrives, then the tab rebuilds once with it.
+    private func doctorReport(_ overrides: AgentOverrides) -> DoctorReport? {
+        let key = "\(overrides.codexHome ?? "")|\(overrides.codexPath ?? "")|\(overrides.claudeHome ?? "")"
+        if let cache = doctorCache, cache.key == key { return cache.report }
+        guard doctorPendingKey != key else { return nil }
+        doctorPendingKey = key
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let report = DoctorReport.make(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: overrides)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.doctorPendingKey = nil
+                self.doctorCache = (key, report)
+                self.buildTabs()
+            }
+        }
+        return nil
+    }
+
     private func agentsPage() -> NSView {
         func state(_ installed: Bool, _ connected: Bool) -> String { installed ? l.text(connected ? "connected" : "notConnected") : l.text("notInstalled") }
         let tokens = settings.agentLogsEnabled ? l.text("agentTokensAuto") : l.text("agentLogsOff")
@@ -381,21 +404,21 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         rows.append(agent("Claude Code", tokens + " · " + l.text("agentQuotaBridge") + ": " + state(AgentDetection.claudeInstalled, claudeBridge),
                           button: AgentDetection.claudeInstalled && !claudeBridge ? small(l.text("connectClaude"), #selector(connectBridge(_:)), id: "claude") : nil))
         let overrides = settings.agentOverrides
-        let report = DoctorReport.make(version: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "", home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: overrides)
+        let report = doctorReport(overrides)
         func fill(_ key: String, _ value: String) -> String { l.text(key).replacingOccurrences(of: "{0}", with: value) }
         func dataLine(_ d: DataLocation) -> String {
             guard let c = d.chosen else { return l.text("agent.notFound") }
             return fill("agent.dataFound", c.path) + (c.source == "chosen" ? " (" + l.text("agent.chosenByYou") + ")" : "") + (c.files == 0 ? " — " + l.text("agent.noSessions") : "")
         }
         let codexLocation = NSStackView(views: [
-            note(report.codexProgram.chosen.map { fill("agent.programFound", $0.path) } ?? l.text("agent.notFound"), size: 11),
-            note(dataLine(report.codexData), size: 11),
+            note(report.map { $0.codexProgram.chosen.map { fill("agent.programFound", $0.path) } ?? l.text("agent.notFound") } ?? "…", size: 11),
+            note(report.map { dataLine($0.codexData) } ?? "…", size: 11),
             row([small(l.text("agent.chooseFolder"), #selector(chooseAgentPath(_:)), id: "codex-home"),
                  small(fill("agent.chooseProgram", "codex"), #selector(chooseAgentPath(_:)), id: "codex-path")])])
         codexLocation.orientation = .vertical; codexLocation.alignment = .leading; codexLocation.spacing = 2
         rows.append(codexLocation)
         let claudeLocation = NSStackView(views: [
-            note(dataLine(report.claudeData), size: 11),
+            note(report.map { dataLine($0.claudeData) } ?? "…", size: 11),
             row([small(l.text("agent.chooseFolder"), #selector(chooseAgentPath(_:)), id: "claude-home")])])
         claudeLocation.orientation = .vertical; claudeLocation.alignment = .leading; claudeLocation.spacing = 2
         rows.append(claudeLocation)
@@ -511,12 +534,17 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     }
 
     @objc private func copyDiagnostics(_ sender: NSButton) {
-        let report = DoctorReport.make(version: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "", home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: settings.agentOverrides)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(report.text(), forType: .string)
-        let old = sender.title
-        sender.title = l.text("agent.copied")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { sender.title = old }
+        let overrides = settings.agentOverrides
+        DispatchQueue.global(qos: .userInitiated).async {
+            let text = DoctorReport.make(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: overrides).text()
+            DispatchQueue.main.async {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                let old = sender.title
+                sender.title = self.l.text("agent.copied")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { sender.title = old }
+            }
+        }
     }
 
     /// A checkbox whose long title wraps instead of being cut off; clicking the text toggles it.

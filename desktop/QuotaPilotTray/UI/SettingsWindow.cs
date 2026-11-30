@@ -563,7 +563,7 @@ public sealed class SettingsWindow : Window
 
     async Task ClearAgentPathsAsync()
     {
-        foreach (var key in new[] { "codex-home", "codex-path", "claude-home" }) await model.SetAgentPathAsync(key, null);
+        await model.SetAgentPathsAsync([("codex-home", null), ("codex-path", null), ("claude-home", null)]);
     }
 
     async Task CopyDiagnosticsAsync()

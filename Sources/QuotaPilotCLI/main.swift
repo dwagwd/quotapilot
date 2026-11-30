@@ -1086,8 +1086,17 @@ case "config":
         let automatic = value.lowercased() == "auto" || value.isEmpty
         if !automatic {
             var isDirectory: ObjCBool = false
+            // A relative path would mean something else in every folder the command runs from.
+            let scalars = Array(value.unicodeScalars)
+            let absolute = value.hasPrefix("/") || value.hasPrefix("\\") || (scalars.count >= 3 && scalars[1] == ":" && (scalars[2] == "\\" || scalars[2] == "/"))
+            guard absolute else { fail("Give the full path, starting with / or a drive letter (got \(value)).", code: 2) }
             let exists = FileManager.default.fileExists(atPath: value, isDirectory: &isDirectory)
-            if rest[0] == "codex-path" { guard exists && !isDirectory.boolValue else { fail("No file at \(value). Choose the codex program itself (for example codex.exe).", code: 2) } }
+            if rest[0] == "codex-path" {
+                guard exists && !isDirectory.boolValue else { fail("No file at \(value). Choose the codex program itself (for example codex.exe).", code: 2) }
+                #if !os(Windows)
+                guard FileManager.default.isExecutableFile(atPath: value) else { fail("\(value) is not an executable program.", code: 2) }
+                #endif
+            }
             else { guard exists && isDirectory.boolValue else { fail("No folder at \(value).", code: 2) } }
         }
         let stored: String? = automatic ? nil : value

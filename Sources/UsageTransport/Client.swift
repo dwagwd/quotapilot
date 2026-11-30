@@ -208,6 +208,13 @@ public final class UsageClient {
         return folder + ":" + inherited
     }
 
+    /// The folder chosen by hand, only when it exists. A missing one is not passed on: Codex would start with an empty login.
+    private var validCodexHome: String? {
+        guard let home = overrides.codexHome else { return nil }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: home, isDirectory: &isDirectory) && isDirectory.boolValue ? home : nil
+    }
+
     private func start() {
         let environment = ProcessInfo.processInfo.environment
         let located = ProgramLocator.codex(environment: environment, home: NSHomeDirectory(), overrides: overrides)
@@ -223,10 +230,10 @@ public final class UsageClient {
         #if !os(Windows)
         var childEnvironment = environment
         childEnvironment["PATH"] = Self.childPath(executable: path, inheritedPath: environment["PATH"])
-        if let home = overrides.codexHome { childEnvironment["CODEX_HOME"] = home }
+        if let home = validCodexHome { childEnvironment["CODEX_HOME"] = home }
         p.environment = childEnvironment
         #else
-        if let home = overrides.codexHome { var childEnvironment = environment; childEnvironment["CODEX_HOME"] = home; p.environment = childEnvironment }
+        if let home = validCodexHome { var childEnvironment = environment; childEnvironment["CODEX_HOME"] = home; p.environment = childEnvironment }
         #endif
         p.standardInput = stdin; p.standardOutput = stdout
         p.standardError = FileHandle.nullDevice

@@ -37,26 +37,84 @@ public struct LocatorFileSystem {
         appxInstallLocations: { AppxQuery.installLocations(pattern: $0) })
 }
 
-/// `Get-AppxPackage` through PowerShell, one pattern per call. Windows only; elsewhere (or when PowerShell fails) it finds nothing.
+/// `Get-AppxPackage` through PowerShell, queried once for all the names we care about (Codex, OpenAI, ChatGPT). The answer is kept
+/// for the rest of the process and on disk for an hour, so connecting to Codex never starts PowerShell more than rarely.
+/// Windows only; elsewhere (or when PowerShell fails) it finds nothing.
 public enum AppxQuery {
+    static let cacheLifetime: TimeInterval = 3600
+    private static let lock = NSLock()
+    private static var memory: [(name: String, location: String)]?
+
+    /// Parses `Name|InstallLocation` lines.
+    static func parse(_ text: String) -> [(name: String, location: String)] {
+        text.split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+            return (parts[0], parts[1])
+        }
+    }
+
+    /// Install folders of packages whose name matches `pattern` (`*Codex*` style, case-insensitive).
     public static func installLocations(pattern: String) -> [String] {
+        let needle = pattern.replacingOccurrences(of: "*", with: "").lowercased()
+        return packages().filter { needle.isEmpty || $0.name.lowercased().contains(needle) }.map(\.location)
+    }
+
+    private static func packages() -> [(name: String, location: String)] {
+        lock.lock(); defer { lock.unlock() }
+        if let memory { return memory }
+        let loaded = diskCache() ?? query()
+        memory = loaded
+        return loaded
+    }
+
+    private static var cacheURL: URL? {
         #if os(Windows)
-        guard pattern.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "*" || $0 == "." || $0 == "_" || $0 == "-" }) else { return [] }
+        guard let local = ProcessInfo.processInfo.environment["LOCALAPPDATA"], !local.isEmpty else { return nil }
+        return URL(fileURLWithPath: local + "\\QuotaPilot\\appx-cache.txt")
+        #else
+        return nil
+        #endif
+    }
+
+    private static func diskCache() -> [(name: String, location: String)]? {
+        guard let url = cacheURL, let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let modified = attributes[.modificationDate] as? Date, Date().timeIntervalSince(modified) < cacheLifetime,
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return parse(text)
+    }
+
+    private static func query() -> [(name: String, location: String)] {
+        #if os(Windows)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: (ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
-        process.arguments = ["-NoProfile", "-NonInteractive", "-Command", "Get-AppxPackage -Name '\(pattern)' | ForEach-Object { $_.InstallLocation }"]
+        process.arguments = ["-NoProfile", "-NonInteractive", "-Command",
+                             "Get-AppxPackage | Where-Object { $_.Name -match 'Codex|OpenAI|ChatGPT' } | ForEach-Object { $_.Name + '|' + $_.InstallLocation }"]
         let out = Pipe()
         process.standardOutput = out; process.standardError = FileHandle.nullDevice; process.standardInput = FileHandle.nullDevice
         do { try process.run() } catch { return [] }
-        let deadline = Date().addingTimeInterval(15)
-        var data = Data()
-        let reader = DispatchGroup()
+        // The reader owns its buffer behind a lock: after a timeout nothing reads it unsynchronised.
+        final class Box: @unchecked Sendable { let lock = NSLock(); var data = Data(); var finished = false }
+        let box = Box(), reader = DispatchGroup()
         reader.enter()
-        DispatchQueue.global().async { data = out.fileHandleForReading.readDataToEndOfFile(); reader.leave() }
+        DispatchQueue.global().async {
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            box.lock.lock(); box.data = data; box.finished = true; box.lock.unlock()
+            reader.leave()
+        }
+        let deadline = Date().addingTimeInterval(15)
         while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-        if process.isRunning { process.terminate() }
+        let timedOut = process.isRunning
+        if timedOut { process.terminate() }
         _ = reader.wait(timeout: .now() + 2)
-        return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        box.lock.lock(); let data = box.finished ? box.data : Data(); box.lock.unlock()
+        let text = String(decoding: data, as: UTF8.self)
+        // A timed-out or empty answer is not cached on disk, so the next start tries again.
+        if !timedOut, !text.isEmpty, let url = cacheURL {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        return parse(text)
         #else
         return []
         #endif
@@ -70,6 +128,9 @@ public struct LocatedFolder: Equatable {
     public let exists: Bool
     /// Session/log files found below it (capped at `AgentLocator.fileCap`).
     public let files: Int
+    /// Holds at least one of the agent's own files (`auth.json`, `config.toml`, the sessions folder; for Claude `settings.json`,
+    /// `.credentials.json`, the projects folder), so an empty or mistyped folder is told apart from a real one.
+    public let looksValid: Bool
 }
 
 public struct DataLocation: Equatable {
@@ -94,6 +155,15 @@ public struct ProgramLocation: Equatable {
 /// folder of a packaged app is not chosen.
 public enum AgentLocator {
     public static let fileCap = 1000
+
+    /// A Windows home reported as `/C:/Users/dan` (a URL-style path) becomes `C:\\Users\\dan`; other values pass through.
+    public static func normalizeHome(_ path: String, windows: Bool) -> String {
+        guard windows else { return path }
+        var p = path
+        let scalars = Array(p.unicodeScalars)
+        if scalars.count >= 3, scalars[0] == "/" || scalars[0] == "\\", scalars[2] == ":", CharacterSet.letters.contains(scalars[1]) { p.removeFirst() }
+        return p.replacingOccurrences(of: "/", with: "\\")
+    }
 
     public static func join(_ parts: String..., windows: Bool) -> String {
         let sep = windows ? "\\" : "/"
@@ -134,8 +204,9 @@ public enum AgentLocator {
         }.map { join(root, $0.name, windows: windows) }
     }
 
-    public static func codexData(environment e: [String: String], home: String, overrides: AgentOverrides = .none,
+    public static func codexData(environment e: [String: String], home rawHome: String, overrides: AgentOverrides = .none,
                                  fs: LocatorFileSystem = .real, windows: Bool = isWindowsHost, countLimit: Int = fileCap) -> DataLocation {
+        let home = normalizeHome(rawHome, windows: windows)
         var candidates: [(String, String)] = []
         if let chosen = overrides.codexHome { candidates.append((chosen, "chosen")) }
         if let custom = env(e, "CODEX_HOME") { candidates.append((custom, "CODEX_HOME")) }
@@ -151,11 +222,12 @@ public enum AgentLocator {
                 }
             }
         }
-        return resolve(candidates, subfolder: "sessions", windows: windows, fs: fs, depth: 4, limit: countLimit) { $0.hasPrefix("rollout-") && $0.hasSuffix(".jsonl") }
+        return resolve(candidates, subfolder: "sessions", markers: ["auth.json", "config.toml"], windows: windows, fs: fs, depth: 4, limit: countLimit) { $0.hasPrefix("rollout-") && $0.hasSuffix(".jsonl") }
     }
 
-    public static func claudeData(environment e: [String: String], home: String, overrides: AgentOverrides = .none,
+    public static func claudeData(environment e: [String: String], home rawHome: String, overrides: AgentOverrides = .none,
                                   fs: LocatorFileSystem = .real, windows: Bool = isWindowsHost, countLimit: Int = fileCap) -> DataLocation {
+        let home = normalizeHome(rawHome, windows: windows)
         var candidates: [(String, String)] = []
         if let chosen = overrides.claudeHome { candidates.append((chosen, "chosen")) }
         if let custom = env(e, "CLAUDE_CONFIG_DIR") { candidates.append((custom, "CLAUDE_CONFIG_DIR")) }
@@ -165,19 +237,22 @@ public enum AgentLocator {
             let local = env(e, "LOCALAPPDATA") ?? join(home, "AppData", "Local", windows: true)
             candidates += [(join(appData, "Claude", windows: true), "AppData"), (join(local, "Claude", windows: true), "LocalAppData")]
         }
-        return resolve(candidates, subfolder: "projects", windows: windows, fs: fs, depth: 3, limit: countLimit) { $0.hasSuffix(".jsonl") }
+        return resolve(candidates, subfolder: "projects", markers: ["settings.json", ".credentials.json", ".claude.json"], windows: windows, fs: fs, depth: 3, limit: countLimit) { $0.hasSuffix(".jsonl") }
     }
 
-    private static func resolve(_ candidates: [(String, String)], subfolder: String, windows: Bool, fs: LocatorFileSystem, depth: Int, limit: Int,
+    private static func resolve(_ candidates: [(String, String)], subfolder: String, markers: [String], windows: Bool, fs: LocatorFileSystem, depth: Int, limit: Int,
                                 matches: (String) -> Bool) -> DataLocation {
         var seen = Set<String>(), searched: [LocatedFolder] = []
         for (path, source) in candidates where seen.insert(windows ? path.lowercased() : path).inserted {
             let exists = fs.exists(path)
             let files = exists ? countFiles(under: join(path, subfolder, windows: windows), windows: windows, fs: fs, depth: depth, limit: limit, matches: matches) : 0
-            searched.append(LocatedFolder(path: path, source: source, exists: exists, files: files))
+            let valid = exists && (files > 0 || fs.exists(join(path, subfolder, windows: windows)) || markers.contains { fs.exists(join(path, $0, windows: windows)) })
+            searched.append(LocatedFolder(path: path, source: source, exists: exists, files: files, looksValid: valid))
         }
-        // A folder the user chose is trusted even before it has logs; otherwise the first one with logs, then the first that exists.
-        let chosen = searched.first { $0.source == "chosen" && $0.exists } ?? searched.first { $0.files > 0 } ?? searched.first { $0.exists }
+        // The folder the user chose wins, then the one the agent's own environment variable names (`CODEX_HOME`,
+        // `CLAUDE_CONFIG_DIR`), as long as they exist, even empty; otherwise the first one with logs, then the first that exists.
+        let chosen = searched.first { $0.source == "chosen" && $0.exists } ?? searched.first { ($0.source == "CODEX_HOME" || $0.source == "CLAUDE_CONFIG_DIR") && $0.exists }
+            ?? searched.first { $0.files > 0 } ?? searched.first { $0.exists }
         let base = chosen?.path ?? searched.first?.path ?? ""
         return DataLocation(chosen: chosen, searched: searched, root: join(base, subfolder, windows: windows))
     }
@@ -190,33 +265,43 @@ public enum AgentLocator {
         #endif
     }
 
-    /// Program candidates other than the usual ones: the Windows App packages and the App Execution Alias.
-    public static func windowsAppCandidates(environment e: [String: String], home: String, fs: LocatorFileSystem) -> [ProgramCandidate] {
+    /// The App Execution Alias (`%LOCALAPPDATA%\\Microsoft\\WindowsApps\\codex.exe`): cheap to check and the way a Store install is started.
+    public static func windowsAliasCandidate(environment e: [String: String], home rawHome: String, fs: LocatorFileSystem) -> ProgramCandidate {
+        let home = normalizeHome(rawHome, windows: true)
+        let local = env(e, "LOCALAPPDATA") ?? join(home, "AppData", "Local", windows: true)
+        let alias = join(local, "Microsoft", "WindowsApps", "codex.exe", windows: true)
+        // The alias is a reparse point: stat-style checks fail, but the folder listing shows it.
+        let listed = fs.entries(join(local, "Microsoft", "WindowsApps", windows: true)).contains { $0.name.caseInsensitiveCompare("codex.exe") == .orderedSame }
+        return ProgramCandidate(path: alias, source: "App Execution Alias", exists: listed || fs.exists(alias))
+    }
+
+    /// Codex command-line programs inside the Windows App packages. Only called when nothing else was found, because it runs
+    /// PowerShell. The package's own `Codex.exe` at its root is the desktop app (a GUI, not the command line) and is never offered:
+    /// only programs below a `resources` folder count.
+    public static func windowsPackageCandidates(fs: LocatorFileSystem) -> [ProgramCandidate] {
         var result: [ProgramCandidate] = []
         let skip = ["sandbox", "setup", "update", "uninstall", "install"]
         func search(_ dir: String, depth: Int) -> [String] {
-            var exact: [String] = [], other: [String] = []
-            func walk(_ d: String, _ left: Int) {
+            var preferred: [String] = []
+            func walk(_ d: String, _ left: Int, inResources: Bool) {
                 for entry in fs.entries(d) {
                     let lower = entry.name.lowercased()
-                    if entry.isDirectory { if left > 0 { walk(join(d, entry.name, windows: true), left - 1) } }
-                    else if lower == "codex.exe" { exact.append(join(d, entry.name, windows: true)) }
-                    else if lower.hasPrefix("codex") && lower.hasSuffix(".exe") && !skip.contains(where: lower.contains) { other.append(join(d, entry.name, windows: true)) }
+                    if entry.isDirectory { if left > 0 { walk(join(d, entry.name, windows: true), left - 1, inResources: inResources || lower == "resources") } }
+                    else if d.caseInsensitiveCompare(dir) == .orderedSame { continue }   // package root: the GUI app
+                    else if lower == "codex.exe" || (lower.hasPrefix("codex") && lower.hasSuffix(".exe") && !skip.contains(where: lower.contains)) {
+                        // Only the command line under `resources` counts; any other codex*.exe may be the desktop app.
+                        if inResources { preferred.append(join(d, entry.name, windows: true)) }
+                    }
                 }
             }
-            walk(dir, depth)
-            return exact + other
+            walk(dir, depth, inResources: false)
+            return preferred
         }
         for pattern in ["*Codex*", "*OpenAI*", "*ChatGPT*"] {
             for location in fs.appxInstallLocations(pattern) where !location.isEmpty {
                 for path in search(location, depth: 4) { result.append(ProgramCandidate(path: path, source: "App package", exists: true)) }
             }
         }
-        let local = env(e, "LOCALAPPDATA") ?? join(home, "AppData", "Local", windows: true)
-        let alias = join(local, "Microsoft", "WindowsApps", "codex.exe", windows: true)
-        // The alias is a reparse point: stat-style checks fail, but the folder listing shows it.
-        let listed = fs.entries(join(local, "Microsoft", "WindowsApps", windows: true)).contains { $0.name.caseInsensitiveCompare("codex.exe") == .orderedSame }
-        result.append(ProgramCandidate(path: alias, source: "App Execution Alias", exists: listed || fs.exists(alias)))
         return result
     }
 }

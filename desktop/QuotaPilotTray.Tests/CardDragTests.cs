@@ -20,7 +20,7 @@ public class CardDragTests
         Assert.True(d.OnMoved(At(60), placing: false));
         Assert.False(d.OnMoved(At(70), placing: true));       // our own placement is never the person's
         // A long drag with no pointer events and no timeout: only the loop's exit ends it.
-        Assert.False(d.Tick(At(60_000)));
+        Assert.Equal(CardDragState.TickResult.None, d.Tick(At(60_000)));
         Assert.False(d.OnPointerEvent(At(60_000)));
         Assert.True(d.Active);
         Assert.True(d.End());
@@ -33,8 +33,8 @@ public class CardDragTests
     {
         var d = new CardDragState();
         d.Begin(At(0), nativeLoop: true);
-        Assert.False(d.Tick(At(2_000)));
-        Assert.True(d.Tick(At(3_000)));
+        Assert.Equal(CardDragState.TickResult.None, d.Tick(At(2_000)));
+        Assert.Equal(CardDragState.TickResult.Ended, d.Tick(At(3_000)));
         Assert.False(d.Active);
     }
 
@@ -48,18 +48,47 @@ public class CardDragTests
     }
 
     [Fact]
-    public void PassiveDragEndsAfterQuietPeriodAndMovesKeepItAlive()
+    public void PassiveDragGoesQuietAfterQuietPeriodAndMovesKeepItAlive()
     {
         var d = new CardDragState();
         d.Begin(At(0), nativeLoop: false);
         Assert.True(d.Moving);
         Assert.True(d.OnMoved(At(1_000), placing: false));
-        Assert.False(d.Tick(At(2_400)));                        // 1.4 s since the last move
+        Assert.Equal(CardDragState.TickResult.None, d.Tick(At(2_400)));   // 1.4 s since the last move
         Assert.True(d.OnMoved(At(2_400), placing: false));
-        Assert.False(d.Tick(At(3_800)));
-        Assert.True(d.Tick(At(3_900)));                         // 1.5 s quiet
+        Assert.Equal(CardDragState.TickResult.None, d.Tick(At(3_800)));
+        Assert.Equal(CardDragState.TickResult.WentQuiet, d.Tick(At(3_900)));   // 1.5 s quiet: only "probably over"
+        Assert.True(d.Active); Assert.True(d.Quiet);            // placements stay held
+        Assert.Equal(CardDragState.TickResult.None, d.Tick(At(10_000)));
+        Assert.Equal(CardDragState.TickResult.Ended, d.Tick(At(3_900 + 30_000)));   // long silence: over for good
         Assert.False(d.Active);
-        Assert.False(d.Tick(At(10_000)));                       // nothing left to end
+    }
+
+    [Fact]
+    public void ADragThatPausedKeepsGoingWhenTheWindowMovesAgain()
+    {
+        var d = new CardDragState();
+        d.Begin(At(0), nativeLoop: false);
+        d.OnMoved(At(500), placing: false);
+        Assert.Equal(CardDragState.TickResult.WentQuiet, d.Tick(At(2_100)));   // a 1.6 s pause with the button held
+        d.Queue(new PlacementRequest(false, 0));                                // held, not applied
+        Assert.True(d.OnMoved(At(5_000), placing: false));                      // the person moves on: that move counts
+        Assert.True(d.Moving); Assert.False(d.Quiet);
+        Assert.False(d.OnMoved(At(5_100), placing: true));                      // our own placement still never counts
+        Assert.True(d.OnPointerEvent(At(6_000)));                               // the drop is confirmed by the pointer
+        Assert.False(d.Active);
+        Assert.Equal(new PlacementRequest(false, 0), d.TakeQueued());
+    }
+
+    [Fact]
+    public void AQuietDragIsConfirmedByAPointerEvent()
+    {
+        var d = new CardDragState();
+        d.Begin(At(0), nativeLoop: false);
+        d.OnMoved(At(500), placing: false);
+        Assert.Equal(CardDragState.TickResult.WentQuiet, d.Tick(At(2_100)));
+        Assert.True(d.OnPointerEvent(At(2_200)));
+        Assert.False(d.Active);
     }
 
     [Fact]
@@ -67,7 +96,8 @@ public class CardDragTests
     {
         var d = new CardDragState();
         d.Begin(At(0), nativeLoop: false);                      // the window manager never moves it
-        Assert.True(d.Tick(At(1_500)));
+        Assert.Equal(CardDragState.TickResult.WentQuiet, d.Tick(At(1_500)));
+        Assert.Equal(CardDragState.TickResult.Ended, d.Tick(At(1_500 + 30_000)));
         Assert.False(d.Active);
     }
 

@@ -58,25 +58,18 @@ public sealed class CardWindow : Window
         // can mark it handled, so text, bars and the collapsed title row drag too; buttons keep their clicks.
         AddHandler(PointerPressedEvent, (_, e) =>
         {
-            if (e.Handled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || OnButton(e.Source)) return;
+            if (e.Handled || !e.Pointer.IsPrimary || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || OnButton(e.Source)) return;
             BeginDrag(e);
         }, RoutingStrategies.Tunnel);
         // Windows reports the end of the native move loop itself; elsewhere the window manager owns the release and a later
         // pointer event over the card (after the drag's own moves have stopped) is the best hint that the drag is over.
-        PointerReleased += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(); };
-        PointerMoved += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(); };
-        PointerEntered += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(); };
-        dragWatch.Tick += (_, _) => { if (drag.Tick(DateTime.UtcNow)) FinishDrag(); };
+        PointerReleased += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(alreadyEnded: true); };
+        PointerMoved += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(alreadyEnded: true); };
+        PointerEntered += (_, _) => { if (drag.OnPointerEvent(DateTime.UtcNow)) FinishDrag(alreadyEnded: true); };
+        dragWatch.Tick += (_, _) => OnDragTick(DateTime.UtcNow);
         // Windows: BeginMoveDrag (Avalonia 11.3.6) posts the move loop and returns at once, so the loop's own messages say when it starts and ends.
         Win32Properties.AddWndProcHookCallback(this, WndProcHook);
-        PositionChanged += (_, e) =>
-        {
-            if (!IsVisible || !drag.OnMoved(DateTime.UtcNow, placing)) return;
-            // Popup mode: the card moves for as long as it is shown, but the spot is not remembered (the next open anchors to the tray).
-            if (!Overlay) return;
-            remembered = e.Point;
-            moveTimer.Stop(); moveTimer.Start();
-        };
+        PositionChanged += (_, e) => OnPositionChanged(e.Point);
         // Hiding or closing ends any drag for good, so a stale drag can never hold placement on the next open.
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && !IsVisible) AbandonDrag(); };
         Closed += (_, _) => { AbandonDrag(); Win32Properties.RemoveWndProcHookCallback(this, WndProcHook); };
@@ -87,14 +80,41 @@ public sealed class CardWindow : Window
         };
     }
 
+    /// <summary>A position change reported by the system (a test calls this directly).</summary>
+    internal void OnPositionChanged(PixelPoint point)
+    {
+        if (!IsVisible || !drag.OnMoved(DateTime.UtcNow, placing)) return;
+        // The window moved again after the drag went quiet: the button was still held, and this is the drop that counts.
+        if (!dragWatch.IsEnabled) dragWatch.Start();
+        // Popup mode: the card moves for as long as it is shown, but the spot is not remembered (the next open anchors to the tray).
+        if (!Overlay) return;
+        remembered = point;
+        moveTimer.Stop(); moveTimer.Start();
+    }
+
+    internal void OnDragTick(DateTime now)
+    {
+        switch (drag.Tick(now))
+        {
+            // Quiet is only "probably over": keep the spot, but place nothing and keep watching for a move or a pointer event.
+            case CardDragState.TickResult.WentQuiet: SaveSpot(); break;
+            case CardDragState.TickResult.Ended: FinishDrag(alreadyEnded: true); break;
+        }
+    }
+
+    internal CardDragState DragState => drag;
+    internal void BeginDragForTest(bool nativeLoop) { drag.Begin(DateTime.UtcNow, nativeLoop); dragOrigin = Position; dragWatch.Start(); }
+    internal void PointerEventForTest(DateTime now) { if (drag.OnPointerEvent(now)) FinishDrag(alreadyEnded: true); }
+    internal IntPtr HandleWindowMessage(uint msg) { var handled = false; return WndProcHook(IntPtr.Zero, msg, IntPtr.Zero, IntPtr.Zero, ref handled); }
+
     IntPtr WndProcHook(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WmEnterSizeMove) { drag.LoopEntered(DateTime.UtcNow); dragWatch.Start(); }
+        if (msg == WmEnterSizeMove) { drag.LoopEntered(DateTime.UtcNow); dragOrigin ??= Position; dragWatch.Start(); }
         else if (msg == WmExitSizeMove) FinishDrag();
         return IntPtr.Zero;
     }
 
-    static bool OnButton(object? source)
+    internal static bool OnButton(object? source)
     {
         for (var v = source as Avalonia.Visual; v is not null; v = v.GetVisualParent())
             if (v is Button) return true;
@@ -104,18 +124,30 @@ public sealed class CardWindow : Window
     void BeginDrag(PointerPressedEventArgs e)
     {
         drag.Begin(DateTime.UtcNow, nativeLoop: OperatingSystem.IsWindows());
+        dragOrigin = Position;
         dragWatch.Start();
         try { BeginMoveDrag(e); }
-        catch (InvalidOperationException) { drag.End(); dragWatch.Stop(); }
+        catch (InvalidOperationException) { drag.End(); dragWatch.Stop(); dragOrigin = null; }
     }
 
-    /// <summary>The drag is over: the card stays exactly where it was dropped, that spot is saved, and a placement held back meanwhile is applied.</summary>
-    void FinishDrag()
+    PixelPoint? dragOrigin;
+
+    /// <summary>Saves the card's spot once, and only when the person really moved it (a click without a move changes nothing).</summary>
+    void SaveSpot()
     {
-        var wasDragging = drag.End();
+        if (!Overlay || !IsVisible || dragOrigin is not { } origin || Position == origin) return;
+        dragOrigin = Position;
+        remembered = Position; moveTimer.Stop(); Moved?.Invoke(Position);
+    }
+
+    /// <summary>The drop is confirmed (loop exited, pointer event after the drag, long silence): the card stays exactly where it was dropped, that spot is saved once, and a placement held back meanwhile is applied.</summary>
+    void FinishDrag(bool alreadyEnded = false)
+    {
+        var wasDragging = alreadyEnded || drag.End();
         dragWatch.Stop();
         if (!wasDragging) return;
-        if (Overlay && IsVisible) { remembered = Position; moveTimer.Stop(); Moved?.Invoke(Position); }
+        SaveSpot();
+        dragOrigin = null;
         if (drag.TakeQueued() is { } q && IsVisible) Dispatcher.UIThread.Post(() => Place(q.KeepRight, q.OldWidthPx), DispatcherPriority.Background);
     }
 
@@ -125,7 +157,8 @@ public sealed class CardWindow : Window
         var wasDragging = drag.End();
         dragWatch.Stop();
         drag.ClearQueued();
-        if (wasDragging && Overlay) { remembered = Position; moveTimer.Stop(); Moved?.Invoke(Position); }
+        if (wasDragging) SaveSpot();
+        dragOrigin = null;
     }
 
     CardModel? model;
@@ -270,8 +303,10 @@ public sealed class CardWindow : Window
     /// <summary>Places the card. keepRight: keep the right edge of the card as it was <paramref name="oldWidthPx"/> pixels wide (a width change).</summary>
     void Place(bool keepRight, int oldWidthPx = 0)
     {
-        // Never move the card under the person's hand; the latest request waits for the end of the drag.
-        if (drag.Active) { drag.Queue(new PlacementRequest(keepRight, oldWidthPx)); return; }
+        // Never move the card under the person's hand. A full placement waits for the confirmed drop (overlay only: the popup anchors
+        // to the tray on its next open); a keep-the-right-edge request is dropped, because after the drop the card is where the person
+        // put it and the edge it belonged to is gone.
+        if (drag.Active) { if (Overlay && !keepRight) drag.Queue(new PlacementRequest(false, 0)); return; }
         var areas = Areas();
         var primary = Screens.Primary ?? Screens.All.FirstOrDefault();
         if (primary is null || areas.Count == 0) return;

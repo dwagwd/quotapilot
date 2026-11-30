@@ -65,6 +65,8 @@ public sealed class CardView : UserControl
     }
 
     /// <summary>Normal use draws the bar in the neutral fill, like the macOS bar; only warning and critical windows get a color.</summary>
+    static string BarKey(WindowRow r) => r.Stale ? "QpMuted" : BarKey(r.Severity);
+    static string TextKey(WindowRow r) => r.Stale ? "QpMuted" : TextKey(r.Severity);
     static string BarKey(Severity s) => s switch { Severity.Critical => "QpDanger", Severity.Warning => "QpWarn", _ => "QpFill" };
     static string TextKey(Severity s) => s switch { Severity.Critical => "QpDanger", Severity.Warning => "QpWarn", _ => "QpText" };
 
@@ -157,6 +159,13 @@ public sealed class CardView : UserControl
             stack.Children.Add(status);
         }
 
+        if (m.ClaudeNote is { } claudeNote)
+        {
+            var note = Text(claudeNote, "QpMuted", 11);
+            note.Margin = new Thickness(0, 6, 0, 0);
+            stack.Children.Add(note);
+        }
+
         foreach (var error in m.Errors)
         {
             var e = Text(error, "QpDanger", 12);
@@ -203,7 +212,7 @@ public sealed class CardView : UserControl
         var bar = Bar(p, 8);
         bar.Margin = new Thickness(0, 0, 14, 0);
         line.Children.Add(bar);
-        var big = Text(p.Percent, TextKey(p.Severity), 22, FontWeight.SemiBold, mono: true, wrap: false);
+        var big = Text(p.Percent, TextKey(p), 22, FontWeight.SemiBold, mono: true, wrap: false);
         Grid.SetColumn(big, 1);
         line.Children.Add(big);
         stack.Children.Add(line);
@@ -233,7 +242,7 @@ public sealed class CardView : UserControl
         if (f > 0)
         {
             var fill = new Border { CornerRadius = radius, MinWidth = height };
-            Themed(fill, Border.BackgroundProperty, BarKey(row.Severity));
+            Themed(fill, Border.BackgroundProperty, BarKey(row));
             bar.Children.Add(fill);
         }
         return bar;
@@ -250,7 +259,7 @@ public sealed class CardView : UserControl
         Grid.SetColumn(bar, 1);
         grid.Children.Add(bar);
 
-        var right = Text(string.IsNullOrEmpty(row.Compact) ? row.Percent : row.Compact, TextKey(row.Severity), 12, mono: true, wrap: false);
+        var right = Text(string.IsNullOrEmpty(row.Compact) ? row.Percent : row.Compact, TextKey(row), 12, mono: true, wrap: false);
         right.MinWidth = 104;
         Grid.SetColumn(right, 2);
         grid.Children.Add(right);

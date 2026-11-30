@@ -24,7 +24,6 @@ public sealed class TrayController : IDisposable
     readonly TrayIcon tray;
     readonly CardWindow card;
     NativeMenuItem autostartItem = null!;
-    NativeMenuItem claudeItem = null!;
     NativeMenuItem onTopItem = null!;
     readonly string statePath;
     readonly AlertState alertState;
@@ -124,8 +123,6 @@ public sealed class TrayController : IDisposable
             ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = autostart.IsEnabled, IsEnabled = autostart.IsSupported,
         };
         autostartItem.Click += (_, _) => ToggleAutostart();
-        claudeItem = new NativeMenuItem(loc["menu.claudePlan"]) { ToggleType = NativeMenuItemToggleType.CheckBox };
-        claudeItem.Click += (_, _) => _ = SetClaudePlanAsync(!claudeItem.IsChecked);
         onTopItem = new NativeMenuItem(loc["menu.alwaysOnTop"]) { ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = prefs.AlwaysOnTop };
         onTopItem.Click += (_, _) => settingsModel.SetAlwaysOnTop(!settingsModel.Tray.AlwaysOnTop);
         var settings = new NativeMenuItem(loc["menu.settings"]);
@@ -136,12 +133,9 @@ public sealed class TrayController : IDisposable
         uninstall.Click += (_, _) => AskUninstall();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, claudeItem, onTopItem, autostartItem, new NativeMenuItemSeparator(), settings, about, uninstall, quit }) menu.Items.Add(item);
-        claudeItem.IsChecked = claudeChecked; claudeItem.IsEnabled = claudeKnown;
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, autostartItem, new NativeMenuItemSeparator(), settings, about, uninstall, quit }) menu.Items.Add(item);
         return menu;
     }
-
-    bool claudeKnown, claudeChecked;
 
     /// <summary>Opens the Settings window (one at a time; a second request brings the open one forward).</summary>
     public void OpenSettings(int tab = 0)
@@ -177,7 +171,6 @@ public sealed class TrayController : IDisposable
         model.CardRefreshNeeded += () => Dispatcher.UIThread.Post(() =>
         {
             autostartItem.IsChecked = autostart.IsEnabled;
-            if (model.Cli is { } cfg) { claudeItem.IsChecked = cfg.ClaudePlan; claudeKnown = true; claudeChecked = cfg.ClaudePlan; }
             _ = RefreshAsync();
         });
         return model;
@@ -214,37 +207,6 @@ public sealed class TrayController : IDisposable
         if (showCard || prefs.AlwaysOnTop) card.Present();
         await RefreshAsync();
         if (showCard && !card.IsVisible) card.Toggle();
-        await AskClaudePlanOnceAsync();
-    }
-
-    /// <summary>As on macOS: ask once, when Claude Code is installed and the opt-in is off.</summary>
-    async Task AskClaudePlanOnceAsync()
-    {
-        try
-        {
-            var enabled = await ClaudePlan.IsEnabledAsync(CliRunner.Locate());
-            claudeItem.IsChecked = enabled == true;
-            claudeItem.IsEnabled = enabled is not null;
-            claudeChecked = enabled == true; claudeKnown = enabled is not null;
-            if (enabled != false || !ClaudePlan.ClaudeInstalled || ClaudePlan.WasAsked()) return;
-            new ConsentWindow(loc, yes =>
-            {
-                ClaudePlan.MarkAsked();
-                if (yes) _ = SetClaudePlanAsync(true);
-            }).Show();
-        }
-        catch (Exception e) when (e is not OutOfMemoryException) { }
-    }
-
-    async Task SetClaudePlanAsync(bool on)
-    {
-        try
-        {
-            if (await ClaudePlan.SetAsync(CliRunner.Locate(), on)) { claudeItem.IsChecked = on; claudeChecked = on; }
-            await settingsModel.ReloadAsync();
-            await RefreshAsync();
-        }
-        catch (Exception e) when (e is not OutOfMemoryException) { }
     }
 
     public static string TrayVersion =>

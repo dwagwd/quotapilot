@@ -3,7 +3,7 @@ namespace QuotaPilotTray.Core;
 /// <summary>One quota window. <c>Agent</c>, <c>Plan</c>, <c>Tag</c> and <c>Compact</c> feed the macOS-style bar rows ("5h", "7% ↻4h42m").</summary>
 public sealed record WindowRow(string Title, string Percent, double Fraction, Severity Severity, string ResetLine,
                                string Agent = "", string? Plan = null, string Tag = "?", string Compact = "",
-                               string Id = "", string Provider = "", double? Used = null, double? ResetsAt = null, int? DurationMins = null);
+                               string Id = "", string Provider = "", double? Used = null, double? ResetsAt = null, int? DurationMins = null, bool Stale = false);
 
 /// <summary>One agent's windows, in display order. <c>Line</c> is the compact one-line text ("Claude  5h 24% ↻2h10m  wk 95% ↻4h5m").</summary>
 public sealed record CardGroup(string Provider, string Name, string? Plan, IReadOnlyList<WindowRow> Rows, string Line);
@@ -18,6 +18,8 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
     public string? SystemText { get; init; }
     /// <summary>API usage and cost lines (<c>OpenAI $1.23 today · $8.90 7 d</c>); empty unless the person turned the feature on.</summary>
     public IReadOnlyList<string> ApiLines { get; init; } = [];
+    /// <summary>Claude's source and last update ("Claude Code status line · Updated 14:05"), or the hint to connect the status line; null when there is nothing to say.</summary>
+    public string? ClaudeNote { get; init; }
     public CardModel WithApi(IReadOnlyList<string> lines) => this with { ApiLines = lines };
     public CardModel WithSystem(string? text) => this with { SystemText = string.IsNullOrEmpty(text) ? null : text };
     /// <summary>Rows grouped by agent in display order (every row when the model was built without options).</summary>
@@ -64,7 +66,8 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             var compact = percent + Format.ShortCountdown(w.ResetsAt, now);
             return new WindowRow(string.Join(" · ", parts), percent, Format.Fraction(w), Format.SeverityOf(w), reset,
                                  w.Name, w.PlanName, Format.ShortWindow(w.WindowDurationMins, loc), compact,
-                                 w.Id, ProviderOf(w), w.UsedPercent, w.ResetsAt, w.WindowDurationMins);
+                                 w.Id, ProviderOf(w), w.UsedPercent, w.ResetsAt, w.WindowDurationMins,
+                                 Stale: s.Claude is { Stale: true } && ProviderOf(w) == "claude");
         }).ToList();
         var groups = Arrange(rows, options, now);
         rows = groups.SelectMany(g => g.Rows).ToList();
@@ -90,8 +93,16 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         var status = rows.Count == 0 && errors.Count == 0 ? loc["card.noWindows"] : loc.Format("card.updated", time);
         // Card title as on macOS: "All agents 766.6M".
         string? header = s.Tokens is { } tt ? loc["card.allAgents"] + " " + Format.Compact(tt.Total) : null;
+        string? claudeNote = null;
+        if (s.Claude is { UpdatedAt: { } at })
+        {
+            var when = DateTimeOffset.FromUnixTimeSeconds((long)at).ToLocalTime().ToString(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - at > 86400 ? "MM-dd HH:mm" : "HH:mm");
+            claudeNote = loc["card.claude.source"] + " · " + (s.Claude.Stale ? loc["card.stale"] + " · " : "") + loc.Format("card.updated", when);
+        }
+        else if (s.Claude is { Hint: { Length: > 0 } }) claudeNote = loc["card.claude.hint"];
         return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header, groups, options)
         {
+            ClaudeNote = claudeNote,
             ApiLines = (s.Api ?? []).Select(a => ApiUsageFormat.Line(a, loc)).ToList(),
         };
     }

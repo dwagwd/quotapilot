@@ -7,12 +7,9 @@ using QuotaPilotTray.Core;
 
 namespace QuotaPilotTray.UI;
 
-/// <summary>The first-launch question the macOS app asks before reading Claude Code's saved login, in the card's look.</summary>
+/// <summary>A yes/no question in the card's look.</summary>
 public sealed class ConsentWindow : Window
 {
-    public ConsentWindow(Loc loc, Action<bool> answer)
-        : this(loc, "consent.claude", "consent.claude.note", "consent.allow", "consent.later", answer) { }
-
     /// <summary>The same dialog for any question that needs a yes before something is switched on (Settings uses Continue and Cancel, as macOS does).</summary>
     public ConsentWindow(Loc loc, string titleKey, string noteKey, string yesKey, string noKey, Action<bool> answer)
     {

@@ -51,23 +51,4 @@ public class ShortFormatTests
         Assert.Equal("92% ↻1h20m", m.Rows[0].Compact);
         Assert.Equal("Plus", m.Rows[0].Plan);
     }
-
-    [Theory]
-    [InlineData("claude-plan: on\nagent-logs: on", true)]
-    [InlineData("mode: auto\r\nclaude-plan: off\r\n", false)]
-    [InlineData("nothing here", null)]
-    public void ClaudePlanParsesConfigOutput(string output, bool? expected) => Assert.Equal(expected, ClaudePlan.Parse(output));
-
-    [Fact]
-    public void ClaudePlanRemembersThatItAsked()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "qp-tray-test-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            Assert.False(ClaudePlan.WasAsked(dir));
-            ClaudePlan.MarkAsked(dir);
-            Assert.True(ClaudePlan.WasAsked(dir));
-        }
-        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
-    }
 }

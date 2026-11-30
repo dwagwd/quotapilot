@@ -13,10 +13,13 @@ public sealed record RoutableAgent(string Id, string Name, bool Detected, bool H
 
 public sealed record RouterInfo(string? Agent, string? Reason, IReadOnlyList<RoutableAgent>? Routable = null);
 
+/// <summary>Where Claude's numbers come from: Claude Code's status line. <c>UpdatedAt</c> is null when it never wrote any; <c>Hint</c> asks to connect it.</summary>
+public sealed record ClaudeSource(double? UpdatedAt, bool Stale, string? Hint);
+
 /// <summary>The parts of <c>status --json</c> the tray shows. Everything else in the output is ignored.</summary>
 public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOnlyList<QuotaWindow> Windows,
                                     TokenTotals? Tokens, RouterInfo? Router, IReadOnlyDictionary<string, string> Errors,
-                                    IReadOnlyList<ApiUsageLine>? Api = null);
+                                    IReadOnlyList<ApiUsageLine>? Api = null, ClaudeSource? Claude = null);
 
 public static class StatusParser
 {
@@ -76,8 +79,14 @@ public static class StatusParser
                 foreach (var p in e.EnumerateObject())
                     if (p.Value.ValueKind == JsonValueKind.String) errors[p.Name] = p.Value.GetString() ?? "";
 
-            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root));
+            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root), ParseClaude(root));
         }
+    }
+
+    static ClaudeSource? ParseClaude(JsonElement root)
+    {
+        if (!root.TryGetProperty("claude", out var c) || c.ValueKind != JsonValueKind.Object) return null;
+        return new ClaudeSource(Num(c, "updatedAt"), Bool(c, "stale"), Str(c, "hint"));
     }
 
     static string? Str(JsonElement o, string name) =>

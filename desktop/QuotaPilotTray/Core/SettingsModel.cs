@@ -32,7 +32,7 @@ public sealed class SettingsModel
     public StatusSnapshot? Status { get; set; }
     /// <summary>Where Codex and Claude Code were found (<c>quotapilot doctor --json</c>); null until read or when the CLI has no doctor.</summary>
     public DoctorInfo? Doctor { get; private set; }
-    public bool ClaudeInstalled { get; set; } = ClaudePlan.ClaudeInstalled;
+    public bool ClaudeInstalled { get; set; } = ClaudeCode.Installed;
 
     /// <summary>The line under the tabs: the interval error first, then the last failed action. Empty when all is well.</summary>
     public string VisibleError => string.Join("\n", new[] { intervalError, actionError }.Where(e => !string.IsNullOrEmpty(e)));
@@ -287,14 +287,6 @@ public sealed class SettingsModel
         Changed?.Invoke();
         CardRefreshNeeded?.Invoke();
         return result.Ok;
-    }
-
-    /// <summary>Claude plan usage. Turning it on or off also counts as an answer to the first-launch question.</summary>
-    public async Task<bool> SetClaudePlanAsync(bool on)
-    {
-        var ok = await WriteCliAsync("claude-plan", on ? "on" : "off").ConfigureAwait(false);
-        if (ok) ClaudePlan.MarkAsked();
-        return ok;
     }
 
     public Task<bool> SetAgentLogsAsync(bool on) => WriteCliAsync("agent-logs", on ? "on" : "off");

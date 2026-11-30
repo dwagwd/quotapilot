@@ -5,7 +5,7 @@ namespace QuotaPilotTray.Core;
 /// changes them by running <c>quotapilot config ...</c>; it never touches the CLI's own settings file.
 /// <c>Orchestrator</c> is null when this CLI does not know that setting (older <c>quotapilot</c>).
 /// </summary>
-public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IReadOnlyDictionary<string, string> Rules, string? Orchestrator)
+public sealed record CliConfig(bool AgentLogs, string Mode, IReadOnlyDictionary<string, string> Rules, string? Orchestrator)
 {
     /// <summary>The modes every CLI knows. Newer CLIs add <c>prefer:&lt;agent&gt;</c>; the window builds its list with <see cref="RouterOptions"/>.</summary>
     public static readonly string[] Modes = ["auto", "preferCodex", "preferClaude"];
@@ -25,13 +25,13 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
     public string RuleFor(string task) => Rules.TryGetValue(task, out var v) ? v : "auto";
 
     /// <summary>
-    /// Parses the lines of <c>quotapilot config</c>: <c>claude-plan: on</c>, <c>agent-logs: off</c>, <c>mode: auto</c>,
+    /// Parses the lines of <c>quotapilot config</c>: <c>agent-logs: off</c>, <c>mode: auto</c>,
     /// <c>rule web: codex</c> and (newer CLIs) <c>orchestrator: claude</c>. Other lines are ignored.
     /// Returns null when the text has none of the known settings, so a wrong program or an error page is not taken as "all off".
     /// </summary>
     public static CliConfig? Parse(string output)
     {
-        bool? claude = null, logs = null;
+        bool? logs = null; var sawClaudePlan = false;
         bool apiUsage = false; string? mode = null, orchestrator = null, codexHome = null, codexPath = null, claudeHome = null;
         var rules = new Dictionary<string, string>();
         foreach (var raw in output.Split('\n', StringSplitOptions.TrimEntries))
@@ -42,7 +42,8 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
             var value = raw[(colon + 1)..].Trim();
             switch (key)
             {
-                case "claude-plan": claude = value.Split(' ')[0] == "on"; break;
+                // Older CLIs printed "claude-plan:"; the setting is retired and ignored (the line still shows this is a config).
+                case "claude-plan": sawClaudePlan = true; break;
                 case "agent-logs": logs = value.Split(' ')[0] == "on"; break;
                 case "mode": if (value.Length > 0) mode = value.Split(' ')[0]; break;
                 // Paths can contain spaces: the whole value, and "auto" means nothing was chosen.
@@ -61,8 +62,8 @@ public sealed record CliConfig(bool ClaudePlan, bool AgentLogs, string Mode, IRe
                     break;
             }
         }
-        if (claude is null && logs is null && mode is null && rules.Count == 0) return null;
-        return new CliConfig(claude ?? false, logs ?? false, mode ?? "auto", rules, orchestrator) { ApiUsage = apiUsage, CodexHome = codexHome, CodexPath = codexPath, ClaudeHome = claudeHome };
+        if (!sawClaudePlan && logs is null && mode is null && rules.Count == 0) return null;
+        return new CliConfig(logs ?? false, mode ?? "auto", rules, orchestrator) { ApiUsage = apiUsage, CodexHome = codexHome, CodexPath = codexPath, ClaudeHome = claudeHome };
     }
 }
 

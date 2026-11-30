@@ -53,8 +53,8 @@ public class LanguageTests
         foreach (var lang in All)
         {
             var loc = new Loc(lang);
-            var text = Format.ErrorText("claude", "claudeLoginMissing", loc);
-            Assert.DoesNotContain("claudeLoginMissing", text);
+            var text = Format.ErrorText("codex", "clientMissing", loc);
+            Assert.DoesNotContain("clientMissing", text);
             Assert.True(loc.Has("err.timeout"));
         }
     }

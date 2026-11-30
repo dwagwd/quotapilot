@@ -64,23 +64,6 @@ public class RenderTests
     }
 
     [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("zh")]
-    public void RendersClaudeConsentToPng(string lang)
-    {
-        var window = new ConsentWindow(lang == "zh" ? Zh : En, _ => { })
-        {
-            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#2B3A55")),
-        };
-        window.Show();
-        var frame = window.CaptureRenderedFrame();
-        Assert.NotNull(frame);
-        var path = Path.Combine(OutDir(), $"consent-claude-{lang}.png");
-        frame!.Save(path);
-        Assert.True(new FileInfo(path).Length > 3000, "PNG looks blank: " + path);
-    }
-
-    [AvaloniaTheory]
     [InlineData(0, "general", "en")]
     [InlineData(1, "card", "en")]
     [InlineData(2, "agents", "en")]
@@ -97,7 +80,7 @@ public class RenderTests
         var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var cfg = new CliConfig(true, true, "preferCodex",
+            var cfg = new CliConfig(true, "preferCodex",
                 new Dictionary<string, string> { ["web"] = "codex", ["review"] = "codex", ["plan"] = "claude", ["implement"] = "auto" }, "claude");
             var model = new SettingsModel(new FakeCli { Config = cfg }, new FakeAutostart(), loc,
                 new TraySettings { Language = lang == "zh" ? "zh-Hant" : "en" }, Path.Combine(dir, "tray-settings.json"))
@@ -167,7 +150,7 @@ public class RenderTests
         var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var cfg = new CliConfig(true, true, "auto", new Dictionary<string, string>(), null) { ApiUsage = true };
+            var cfg = new CliConfig(true, "auto", new Dictionary<string, string>(), null) { ApiUsage = true };
             var cli = new FakeCli { Config = cfg, ApiKeyJson = "{\"enabled\":true,\"storeAvailable\":true,\"providers\":[{\"id\":\"openai\",\"name\":\"OpenAI\",\"hasKey\":true,\"masked\":\"••••cdef\"},{\"id\":\"anthropic\",\"name\":\"Anthropic\",\"hasKey\":false,\"masked\":null}]}" };
             var model = new SettingsModel(cli, new FakeAutostart(), En, new TraySettings { Language = "en" }, Path.Combine(dir, "tray-settings.json")) { Status = Load("ok.json"), ClaudeInstalled = true };
             model.ReloadAsync().GetAwaiter().GetResult();
@@ -187,7 +170,7 @@ public class RenderTests
         var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var cfg = new CliConfig(true, true, "prefer:antigravity",
+            var cfg = new CliConfig(true, "prefer:antigravity",
                 new Dictionary<string, string> { ["web"] = "gemini", ["review"] = "antigravity", ["plan"] = "grok", ["implement"] = "auto" }, "claude");
             var model = new SettingsModel(new FakeCli { Config = cfg, DoctorJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "doctor-windows.json")) }, new FakeAutostart(), En,
                 new TraySettings { Language = "en" }, Path.Combine(dir, "tray-settings.json"))
@@ -328,7 +311,7 @@ public class RenderTests
         var dir = Path.Combine(Path.GetTempPath(), "qp-render-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var cfg = new CliConfig(true, true, "preferCodex", new Dictionary<string, string> { ["web"] = "codex", ["review"] = "codex", ["plan"] = "claude", ["implement"] = "auto" }, "claude");
+            var cfg = new CliConfig(true, "preferCodex", new Dictionary<string, string> { ["web"] = "codex", ["review"] = "codex", ["plan"] = "claude", ["implement"] = "auto" }, "claude");
             var model = new SettingsModel(new FakeCli { Config = cfg }, new FakeAutostart(), loc,
                 new TraySettings { Language = lang == "zh" ? "zh-Hant" : "en" }, Path.Combine(dir, "tray-settings.json")) { Status = Load("ok.json"), ClaudeInstalled = true };
             model.ReloadAsync().GetAwaiter().GetResult();

@@ -20,7 +20,6 @@ public class CliConfigParserTests
     public void ParsesTheReleasedOutput()
     {
         var c = CliConfig.Parse(Released)!;
-        Assert.True(c.ClaudePlan);
         Assert.False(c.AgentLogs);
         Assert.Equal("preferCodex", c.Mode);
         Assert.Equal("codex", c.RuleFor("web"));
@@ -33,7 +32,6 @@ public class CliConfigParserTests
     public void ParsesTheNewerOutputAndIgnoresLinesItDoesNotShow()
     {
         var c = CliConfig.Parse(Newer)!;
-        Assert.False(c.ClaudePlan);
         Assert.True(c.AgentLogs);
         Assert.Equal("steady", c.Mode);
         Assert.Equal("claude", c.Orchestrator);
@@ -48,7 +46,7 @@ public class CliConfigParserTests
 
     [Fact]
     public void ToleratesWindowsLineEndings() =>
-        Assert.True(CliConfig.Parse(Released.Replace("\n", "\r\n"))!.ClaudePlan);
+        Assert.NotNull(CliConfig.Parse(Released.Replace("\n", "\r\n")));
 
     [Theory]
     [InlineData("")]
@@ -58,7 +56,7 @@ public class CliConfigParserTests
 
     [Fact]
     public void FlagsAreReadByFirstToken() =>
-        Assert.True(CliConfig.Parse("claude-plan: on (set by app)\nagent-logs: off (default)\n")!.ClaudePlan);
+        Assert.False(CliConfig.Parse("claude-plan: on (set by app)\nagent-logs: off (default)\n")!.AgentLogs);
 
     [Fact]
     public void UnknownOrchestratorValueIsKept() =>
@@ -67,8 +65,6 @@ public class CliConfigParserTests
     [Fact]
     public void MissingRuleDefaultsToAuto() => Assert.Equal("auto", CliConfig.Parse("claude-plan: on\n")!.RuleFor("web"));
 
-    [Fact]
-    public void ClaudePlanParserStillReadsTheSameOutput() => Assert.True(ClaudePlan.Parse(Released));
 }
 
 public class TraySettingsTests : IDisposable
@@ -154,7 +150,7 @@ public class TraySettingsTests : IDisposable
 
 sealed class FakeCli : ICliConfig
 {
-    public CliConfig? Config = new(false, false, "auto", new Dictionary<string, string>(), null);
+    public CliConfig? Config = new(false, "auto", new Dictionary<string, string>(), null);
     public List<string> Writes = [];
     public CliWriteResult NextResult = new(true);
     public string? ShareOutput = "[]";
@@ -177,7 +173,6 @@ sealed class FakeCli : ICliConfig
         var c = Config;
         switch (args[0])
         {
-            case "claude-plan": Config = c with { ClaudePlan = args[1] == "on" }; break;
             case "agent-logs": Config = c with { AgentLogs = args[1] == "on" }; break;
             case "mode": Config = c with { Mode = args[1] }; break;
             case "rule": Config = c with { Rules = new Dictionary<string, string>(c.Rules) { [args[1]] = args[2] } }; break;
@@ -232,17 +227,6 @@ public class SettingsModelTests : IDisposable
         Assert.True(m.Cli!.AgentLogs);
         Assert.Equal(1, refreshes);
         Assert.Equal("", m.VisibleError);
-    }
-
-    [Fact]
-    public async Task ClaudePlanGoesThroughTheCliAndCountsAsAnswered()
-    {
-        var m = Make();
-        Assert.True(await m.SetClaudePlanAsync(true));
-        Assert.Equal(["claude-plan on"], cli.Writes);
-        Assert.True(m.Cli!.ClaudePlan);
-        Assert.True(await m.SetClaudePlanAsync(false));
-        Assert.False(m.Cli!.ClaudePlan);
     }
 
     [Fact]

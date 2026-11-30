@@ -36,7 +36,7 @@ public sealed class SettingsWindow : Window
     ComboBox languageBox = new(); TextBox refreshBox = new(); ComboBox refreshUnit = new();
     CheckBox loginBox = new(), ecoBox = new(), updatesBox = new(), alertsBox = new();
     // Agents
-    CheckBox claudeBox = new(); ComboBox modeBox = new();
+    ComboBox modeBox = new();
     readonly Dictionary<string, ComboBox> ruleBoxes = new();
     readonly List<string> modeValues = [];
     readonly Dictionary<string, List<string>> ruleValues = new();
@@ -413,14 +413,6 @@ public sealed class SettingsWindow : Window
         claudeWhere = Text("", "QpMuted", 11); claudeWhere.Width = ContentWidth;
         autoDetectButton = SmallButton(loc["set.agent.useAuto"], () => _ = ClearAgentPathsAsync());
         copyDiagnosticsButton = SmallButton(loc["set.agent.copyDiagnostics"], () => _ = CopyDiagnosticsAsync());
-        claudeBox = Check(loc["set.claudePlan"], false);
-        claudeBox.IsCheckedChanged += (_, _) =>
-        {
-            if (building) return;
-            var on = claudeBox.IsChecked == true;
-            if (!on) { _ = model.SetClaudePlanAsync(false); return; }
-            Confirm("set.claudePlan", "consent.claude.note", yes => { if (yes) _ = model.SetClaudePlanAsync(true); else Sync(); });
-        };
 
         modeBox = new ComboBox { Width = 200, MinHeight = 28 };
         Field(modeBox);
@@ -471,7 +463,6 @@ public sealed class SettingsWindow : Window
             AgentRow("DeepSeek", deepSeek, SmallButton(loc["set.deepSeekKey"], () => { }, false)),
             Note(loc["set.cursorNote"]),
             Check(loc["set.autoConnect"], false, false),
-            claudeBox,
             Check(loc["set.autoContinue"], false, false),
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Check(loc["set.bridges"], false, false), guide } },
             Note(loc["set.gap.agents"]),
@@ -650,7 +641,6 @@ public sealed class SettingsWindow : Window
             alertsBox.IsChecked = model.Tray.QuotaAlerts;
             SyncCard();
 
-            claudeBox.IsEnabled = cliOk; claudeBox.IsChecked = cli?.ClaudePlan ?? false;
             logsBox.IsEnabled = cliOk; logsBox.IsChecked = cli?.AgentLogs ?? false;
 
             var modeChoices = RouterOptions.ModeChoices(loc, model.Status, cli?.Mode);

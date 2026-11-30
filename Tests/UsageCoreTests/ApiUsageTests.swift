@@ -178,4 +178,96 @@ final class ApiUsageTests: XCTestCase {
         summary.today.costUSD = 1.234; summary.last7Days.costUSD = 8.9
         XCTAssertEqual(summary.line(), "OpenAI $1.23 today · $8.90 7 d")
     }
+
+    // MARK: secret-tool store, cache removal, CLI
+
+    #if !os(Windows)
+    /// A stand-in `secret-tool` that records its arguments and standard input, so a test can tell where the key went.
+    private func fakeSecretTool(clearWorks: Bool) throws -> (tool: String, dir: URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("qp-fake-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let script = """
+        #!/bin/sh
+        D="$(dirname "$0")"
+        echo "$@" >> "$D/args.log"
+        case "$1" in
+          store) cat > "$D/secret" ;;
+          lookup) if [ -f "$D/secret" ]; then cat "$D/secret"; else exit 1; fi ;;
+          clear) \(clearWorks ? "rm -f \"$D/secret\"" : "true") ;;
+        esac
+        """
+        let tool = dir.appendingPathComponent("secret-tool")
+        try script.write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        return (tool.path, dir)
+    }
+
+    func testSecretToolGetsTheKeyOnStandardInputNeverInArguments() throws {
+        let (tool, dir) = try fakeSecretTool(clearWorks: true)
+        let store = SecretToolStore(tool: tool)
+        XCTAssertTrue(store.isAvailable)
+        XCTAssertTrue(store.write("api-usage-openai", value: key))
+        let args = try String(contentsOf: dir.appendingPathComponent("args.log"), encoding: .utf8)
+        XCTAssertFalse(args.contains(key), "the key must not appear in the argument list")
+        XCTAssertTrue(args.contains("store"))
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("secret"), encoding: .utf8), key, "the key arrived on standard input")
+        XCTAssertEqual(store.read("api-usage-openai"), key)
+        XCTAssertTrue(store.delete("api-usage-openai"))
+        XCTAssertNil(store.read("api-usage-openai"))
+        XCTAssertTrue(store.delete("api-usage-openai"), "deleting what is already gone is fine")
+    }
+
+    func testSecretToolDeleteReportsFailureHonestly() throws {
+        let (tool, _) = try fakeSecretTool(clearWorks: false)
+        let store = SecretToolStore(tool: tool)
+        XCTAssertTrue(store.write("api-usage-anthropic", value: key))
+        XCTAssertFalse(store.delete("api-usage-anthropic"), "the secret is still there, so the delete did not work")
+        XCTAssertFalse(SecretToolStore(tool: nil).isAvailable)
+    }
+
+    /// The command-line tool, when this package has built it next to the test bundle.
+    private func quotapilotBinary() -> String? {
+        var folders = [Bundle(for: Self.self).bundleURL.deletingLastPathComponent(), URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()]
+        folders.append(URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".build/debug"))
+        return folders.map { $0.appendingPathComponent("quotapilot").path }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    func testCommandLineRefusesAKeyGivenAsAnArgumentAndPrintsNoKey() throws {
+        guard let binary = quotapilotBinary() else { throw XCTSkip("quotapilot is not built next to the tests") }
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("qp-cli-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        for arguments in [["api-usage", "key", "set", "openai", key], ["api-usage", "key", "set", "openai", key, "--stdin"], ["api-usage", "key", "set", "anthropic", "--key=" + key]] {
+            let process = Process(), out = Pipe()
+            process.executableURL = URL(fileURLWithPath: binary); process.arguments = arguments
+            process.environment = ["HOME": home.path, "XDG_STATE_HOME": home.path, "LOCALAPPDATA": home.path, "PATH": "/usr/bin:/bin"]
+            process.standardOutput = out; process.standardError = out; process.standardInput = FileHandle.nullDevice
+            try process.run()
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            let text = String(decoding: data, as: UTF8.self)
+            XCTAssertNotEqual(process.terminationStatus, 0, "\(arguments.dropLast())")
+            XCTAssertFalse(containsKeyMaterial(text, key), "the refusal must not echo the key")
+        }
+        // With the feature off, the plain command and its JSON say so without any key text.
+        for arguments in [["api-usage"], ["api-usage", "--json"]] {
+            let process = Process(), out = Pipe()
+            process.executableURL = URL(fileURLWithPath: binary); process.arguments = arguments
+            process.environment = ["HOME": home.path, "XDG_STATE_HOME": home.path, "LOCALAPPDATA": home.path, "PATH": "/usr/bin:/bin"]
+            process.standardOutput = out; process.standardError = out; process.standardInput = FileHandle.nullDevice
+            try process.run()
+            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            XCTAssertFalse(containsKeyMaterial(text, key))
+        }
+    }
+    #endif
+
+    func testRemovingAProviderFromTheCacheWorksWhileTheFeatureIsOff() {
+        let cache = ApiUsageCache(directory: FileManager.default.temporaryDirectory.appendingPathComponent("qp-api-" + UUID().uuidString))
+        var totals = ApiUsageTotals(); totals.costUSD = 3
+        cache.save([ApiUsageSummary(provider: "openai", fetchedAt: now, today: totals, last7Days: totals, error: nil),
+                    ApiUsageSummary(provider: "anthropic", fetchedAt: now, today: totals, last7Days: totals, error: nil)])
+        cache.remove(provider: .openai)
+        XCTAssertEqual(cache.load().map(\.provider), ["anthropic"])
+    }
 }

@@ -333,6 +333,23 @@ func apiUsageObject(_ settings: WidgetSettings) -> [String: Any]? {
     return ["enabled": true, "providers": summaries.map { $0.jsonObject() }]
 }
 
+/// Reads the key from standard input. At a terminal the typed characters are not echoed.
+func readSecretFromStandardInput() -> String {
+    #if !os(Windows)
+    var saved = termios()
+    let isTerminal = isatty(0) != 0 && tcgetattr(0, &saved) == 0
+    if isTerminal {
+        var quiet = saved
+        quiet.c_lflag &= ~tcflag_t(ECHO)
+        tcsetattr(0, TCSANOW, &quiet)
+        FileHandle.standardError.write(Data("Paste the key, then press Return (nothing is shown): ".utf8))
+    }
+    defer { if isTerminal { tcsetattr(0, TCSANOW, &saved); FileHandle.standardError.write(Data("\n".utf8)) } }
+    if isTerminal { return readLine(strippingNewline: true) ?? "" }
+    #endif
+    return String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+}
+
 func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
     func provider(_ name: String?) -> ApiUsageProvider {
         guard let name, let p = ApiUsageProvider(rawValue: name.lowercased()) else { fail("Choose a provider: openai or anthropic.", code: 2) }
@@ -345,7 +362,7 @@ func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
             let p = provider(args.dropFirst(2).first)
             // A key on the command line would end up in shell history and process lists.
             guard args.count == 4, args[3] == "--stdin" else { fail("Give the key on standard input: quotapilot api-usage key set \(p.rawValue) --stdin  (a key is never accepted as an argument).", code: 2) }
-            let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+            let input = readSecretFromStandardInput()
             switch apiUsageService.setKey(input, for: p) {
             case .stored: print("\(p.displayName) key stored in the system secret store (\(apiUsageService.maskedKey(for: p) ?? "")).")
             case .invalid: fail("That does not look like an API key (20 to 400 visible characters, no spaces). Nothing was stored.", code: 2)
@@ -355,8 +372,9 @@ func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
             exit(0)
         case "delete":
             let p = provider(args.dropFirst(2).first)
-            _ = apiUsageService.deleteKey(for: p)
-            var cached = apiUsageCache.load(); cached.removeAll { $0.provider == p.rawValue }; apiUsageCache.save(cached)
+            let removed = apiUsageService.deleteKey(for: p)
+            apiUsageCache.remove(provider: p)
+            guard removed else { fail("The system secret store did not remove the \(p.displayName) key. Remove it there by hand (service quotapilot, account api-usage-\(p.rawValue)); its numbers were cleared.", code: 3) }
             print("\(p.displayName) key deleted."); exit(0)
         default:
             let rows = ApiUsageProvider.allCases.map { p -> [String: Any] in
@@ -371,7 +389,7 @@ func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
         }
     default:
         guard settings.apiUsageEnabled else {
-            print("API usage is off. It reads usage and cost with an organization admin key, which is high-privilege: create a separate key used only for reading usage.\nTurn it on with: quotapilot config api-usage on")
+            print("API usage is off. It reads usage and cost with an organization admin key, which is high-privilege (neither provider offers a read-only admin key): create a separate admin key that only QuotaPilot uses and that you can revoke.\nTurn it on with: quotapilot config api-usage on")
             exit(0)
         }
         let summaries = apiUsageCache.refresh(service: apiUsageService, force: args.contains("--refresh"))

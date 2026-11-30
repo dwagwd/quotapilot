@@ -41,6 +41,8 @@ public struct UninstallStep: Equatable, Codable, Sendable {
         case removeDefaults
         /// macOS keychain items saved by the app (API keys).
         case removeKeychain
+        /// Windows Credential Manager entries and Linux Secret Service items holding API usage admin keys (macOS uses `removeKeychain`).
+        case removeApiKeys
         /// Windows `HKCU\…\Run` value written by the tray app.
         case removeRunValue
         /// macOS "Open at login" login item (only the app itself can remove it).
@@ -79,6 +81,9 @@ public protocol UninstallSystem {
     func removeDefaultsDomain(_ domain: String) -> Bool
     func keychainHasItems(service: String) -> Bool
     func removeKeychainItems(service: String) -> Bool
+    /// Admin keys for the API usage feature in the Credential Manager (Windows) or Secret Service (Linux). macOS keys are keychain items.
+    func apiKeysStored() -> Bool
+    func removeApiKeys() -> Bool
     func windowsRunValue(_ name: String) -> String?
     func removeWindowsRunValue(_ name: String) -> Bool
     func windowsInstallerEntryExists() -> Bool
@@ -87,6 +92,11 @@ public protocol UninstallSystem {
     func unloadLaunchAgent(_ plist: String)
     /// macOS: the menu bar app is running (the command-line tool then refuses: the app would write its files again).
     func appIsRunning() -> Bool
+}
+
+extension UninstallSystem {
+    public func apiKeysStored() -> Bool { false }
+    public func removeApiKeys() -> Bool { true }
 }
 
 public struct UninstallContext {
@@ -120,7 +130,7 @@ extension UninstallContext {
 public enum Uninstaller {
     public static let appDomain = "io.github.dwagwd.quotapilot"
     public static let legacyDomain = "local.codex.usage-widget"
-    public static let keychainServices = [appDomain, legacyDomain]
+    public static let keychainServices = [appDomain, legacyDomain, ApiUsageProvider.keychainService]
     public static let skillMarker = "<!-- installed by QuotaPilot -->"
     public static let runValueName = "QuotaPilot"
     public static let mcpName = "claude-tools"
@@ -329,6 +339,11 @@ public enum Uninstaller {
                     steps.append(UninstallStep(kind: .removeKeychain, category: .data, title: "Keychain items saved by QuotaPilot (service \(service))", target: service))
                 }
             }
+            if c.platform != .macOS, c.system.apiKeysStored() {
+                steps.append(UninstallStep(kind: .removeApiKeys, category: .data,
+                                           title: c.platform == .windows ? "API usage admin keys in Windows Credential Manager (QuotaPilot/api-usage-*)"
+                                                                         : "API usage admin keys in the Secret Service (service quotapilot)"))
+            }
         }
 
         // 5. Things only the user can finish.
@@ -369,6 +384,8 @@ public enum Uninstaller {
                 outcome = flag(step, c.system.removeDefaultsDomain(step.target ?? ""))
             case .removeKeychain:
                 outcome = flag(step, c.system.removeKeychainItems(service: step.target ?? ""))
+            case .removeApiKeys:
+                outcome = flag(step, c.system.removeApiKeys())
             case .removeRunValue:
                 outcome = flag(step, c.system.removeWindowsRunValue(step.target ?? runValueName))
             case .removeLoginItem:
@@ -695,6 +712,8 @@ public struct IsolatedUninstallSystem: UninstallSystem {
     public func removeDefaultsDomain(_ domain: String) -> Bool { true }
     public func keychainHasItems(service: String) -> Bool { false }
     public func removeKeychainItems(service: String) -> Bool { true }
+    public func apiKeysStored() -> Bool { false }
+    public func removeApiKeys() -> Bool { true }
     public func windowsRunValue(_ name: String) -> String? { nil }
     public func removeWindowsRunValue(_ name: String) -> Bool { true }
     public func windowsInstallerEntryExists() -> Bool { false }
@@ -745,6 +764,26 @@ public struct DefaultUninstallSystem: UninstallSystem {
         return status == errSecSuccess || status == errSecItemNotFound
         #else
         return false
+        #endif
+    }
+
+    public func apiKeysStored() -> Bool {
+        #if os(macOS)
+        return false
+        #else
+        let store = SecretStores.platform()
+        return store.isAvailable && ApiUsageProvider.allCases.contains { store.read($0.secretAccount) != nil }
+        #endif
+    }
+
+    public func removeApiKeys() -> Bool {
+        #if os(macOS)
+        return true
+        #else
+        let store = SecretStores.platform()
+        var ok = true
+        for provider in ApiUsageProvider.allCases where store.read(provider.secretAccount) != nil { ok = store.delete(provider.secretAccount) && ok }
+        return ok
         #endif
     }
 

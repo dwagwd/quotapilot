@@ -19,6 +19,8 @@ public enum ApiUsageProvider: String, CaseIterable, Codable {
     /// The only host a key for this provider is ever sent to.
     public var host: String { self == .openai ? "api.openai.com" : "api.anthropic.com" }
     var secretAccount: String { "api-usage-" + rawValue }
+    /// macOS keychain service holding both keys (the uninstall removes it).
+    public static let keychainService = "io.github.dwagwd.quotapilot.api-usage"
 }
 
 // MARK: Secret store
@@ -64,7 +66,7 @@ public enum SecretStores {
 
 #if os(macOS)
 public struct KeychainStore: SecretStore {
-    static let service = "io.github.dwagwd.quotapilot.api-usage"
+    static let service = ApiUsageProvider.keychainService
     public init() {}
     public var isAvailable: Bool { true }
     private func base(_ account: String) -> [String: Any] {
@@ -114,7 +116,7 @@ public struct WindowsCredentialStore: SecretStore {
         return target(account).withCString(encodedAs: UTF16.self) { name in
             bytes.withUnsafeMutableBufferPointer { buffer in
                 var credential = CREDENTIALW()
-                credential.Type = DWORD(CRED_TYPE_GENERIC)
+                credential.`Type` = DWORD(CRED_TYPE_GENERIC)
                 credential.TargetName = UnsafeMutablePointer(mutating: name)
                 credential.CredentialBlobSize = DWORD(buffer.count)
                 credential.CredentialBlob = buffer.baseAddress
@@ -133,9 +135,12 @@ public struct WindowsCredentialStore: SecretStore {
 public struct SecretToolStore: SecretStore {
     let tool: String?
     public init(tool: String? = SecretToolStore.locate()) { self.tool = tool }
+    /// The system's own `/usr/bin/secret-tool` first, so a program earlier on PATH cannot stand in for it and read the key.
     public static func locate() -> String? {
-        for dir in (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin").split(separator: ":") {
-            let path = String(dir) + "/secret-tool"
+        var dirs = ["/usr/bin", "/bin", "/usr/local/bin"]
+        dirs += (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        for dir in dirs {
+            let path = dir + "/secret-tool"
             if FileManager.default.isExecutableFile(atPath: path) { return path }
         }
         return nil
@@ -147,7 +152,8 @@ public struct SecretToolStore: SecretStore {
         process.executableURL = URL(fileURLWithPath: tool); process.arguments = args
         process.standardOutput = out; process.standardError = FileHandle.nullDevice; process.standardInput = inp
         do { try process.run() } catch { return (false, "") }
-        if let input { inp.fileHandleForWriting.write(Data(input.utf8)) }
+        // A tool that exits early closes the pipe: a throwing write reports that instead of raising SIGPIPE.
+        if let input { try? inp.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
         try? inp.fileHandleForWriting.close()
         let data = out.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
@@ -160,7 +166,13 @@ public struct SecretToolStore: SecretStore {
     public func write(_ account: String, value: String) -> Bool {
         run(["store", "--label=QuotaPilot API usage", "service", "quotapilot", "account", account], input: value).ok
     }
-    public func delete(_ account: String) -> Bool { _ = run(["clear", "service", "quotapilot", "account", account]); return true }
+    /// True only when the key is really gone afterwards (`secret-tool clear` alone says nothing about whether anything was removed).
+    public func delete(_ account: String) -> Bool {
+        guard isAvailable else { return true }
+        if read(account) == nil { return true }
+        _ = run(["clear", "service", "quotapilot", "account", account])
+        return read(account) == nil
+    }
 }
 
 // MARK: Keys
@@ -404,6 +416,10 @@ public struct ApiUsageCache {
     public func save(_ summaries: [ApiUsageSummary]) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(summaries) { try? data.write(to: url, options: .atomic) }
+    }
+    /// Drops one provider's cached numbers (a deleted key must not leave them behind, whether or not the feature is on).
+    public func remove(provider: ApiUsageProvider) {
+        var cached = load(); cached.removeAll { $0.provider == provider.rawValue }; save(cached)
     }
     public func isDue(provider: ApiUsageProvider, now: Double) -> Bool {
         guard let last = load().first(where: { $0.provider == provider.rawValue }) else { return true }

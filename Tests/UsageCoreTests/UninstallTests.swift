@@ -9,6 +9,9 @@ final class FakeUninstallSystem: UninstallSystem {
     func removeDefaultsDomain(_ domain: String) -> Bool { calls.append("defaults:" + domain); defaults.remove(domain); return true }
     func keychainHasItems(service: String) -> Bool { keychain.contains(service) }
     func removeKeychainItems(service: String) -> Bool { calls.append("keychain:" + service); keychain.remove(service); return true }
+    var apiKeys = false
+    func apiKeysStored() -> Bool { apiKeys }
+    func removeApiKeys() -> Bool { calls.append("apikeys"); apiKeys = false; return true }
     func windowsRunValue(_ name: String) -> String? { runValue }
     func removeWindowsRunValue(_ name: String) -> Bool { calls.append("run:" + name); runValue = nil; return true }
     func windowsInstallerEntryExists() -> Bool { installerEntry }
@@ -327,6 +330,31 @@ final class UninstallTests: XCTestCase {
         XCTAssertTrue(exists("Library/LaunchAgents/com.other.plist"))
         XCTAssertTrue(exists("Real/QuotaPilot.app/Contents/Info.plist"), "the link goes, never the app it points to")
         #endif
+    }
+
+    func testApiUsageAdminKeysAreRemovedOnEveryPlatform() throws {
+        // macOS: the api-usage keychain service is one more service to clear.
+        XCTAssertTrue(Uninstaller.keychainServices.contains("io.github.dwagwd.quotapilot.api-usage"))
+        let mac = FakeUninstallSystem(); mac.keychain = [ApiUsageProvider.keychainService]
+        let macContext = context(.macOS, system: mac)
+        let macSteps = Uninstaller.plan(macContext)
+        XCTAssertTrue(macSteps.contains { $0.kind == .removeKeychain && $0.target == ApiUsageProvider.keychainService })
+        _ = Uninstaller.run(macSteps, macContext)
+        XCTAssertTrue(mac.calls.contains("keychain:io.github.dwagwd.quotapilot.api-usage"))
+        // Windows Credential Manager and Linux Secret Service.
+        for platform in [UninstallPlatform.windows, .linux] {
+            let system = FakeUninstallSystem(); system.apiKeys = true
+            let c = context(platform, system: system)
+            let steps = Uninstaller.plan(c)
+            XCTAssertTrue(steps.contains { $0.kind == .removeApiKeys }, "\(platform)")
+            let outcomes = Uninstaller.run(steps, c)
+            XCTAssertTrue(outcomes.allSatisfy { $0.status != .failed })
+            XCTAssertEqual(system.calls, ["apikeys"]); XCTAssertFalse(system.apiKeys)
+            // Nothing stored: no step. Keep-data keeps the keys with the rest of the data.
+            XCTAssertFalse(Uninstaller.plan(context(platform, system: FakeUninstallSystem())).contains { $0.kind == .removeApiKeys })
+            system.apiKeys = true
+            XCTAssertFalse(Uninstaller.plan(context(platform, keepData: true, system: system)).contains { $0.kind == .removeApiKeys })
+        }
     }
 
     func testKeepDataKeepsSettingsButStillRevertsAndRemovesAutostart() throws {

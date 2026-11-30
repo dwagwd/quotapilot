@@ -5,7 +5,7 @@ endpoints with an **admin key**. It is separate from Codex and Claude plan quota
 
 ## Before you turn it on
 
-- Admin keys are **high-privilege**. Create a **separate key used only for reading usage**, ideally in a personal organization, and delete it when you no longer need it.
+- Admin keys are **high-privilege**. Neither OpenAI nor Anthropic offers a read-only admin key, so create **a separate admin key that only QuotaPilot uses and that you can revoke**, ideally in a personal organization, and delete it when you no longer need it.
 - The key is stored **only in the system secret store**: macOS Keychain, Windows Credential Manager, or the Linux Secret Service (`secret-tool`, from libsecret).
   Without one of these QuotaPilot refuses to store a key; there is no file fallback.
 - The key is never written to settings, logs, `status --json`, `doctor` output, diagnostics or the usage cache (numbers only), and only its **last 4 characters** are ever shown.

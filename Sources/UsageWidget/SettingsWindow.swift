@@ -498,7 +498,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
 
     @objc private func apiDeleteKey(_ sender: NSButton) {
         guard let provider = sender.identifier.flatMap({ ApiUsageProvider(rawValue: $0.rawValue) }) else { return }
-        _ = apiService.deleteKey(for: provider)
+        let removed = apiService.deleteKey(for: provider)
+        // The numbers go with the key even while the feature is off (the refresh that would drop them returns early then).
+        ApiUsageCache(directory: support).remove(provider: provider)
+        if !removed { showNotice(l.text("api.deleteFailed")) }
         applySettings(settings); buildTabs()
     }
 

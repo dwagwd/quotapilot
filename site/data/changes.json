@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-11-29",
+  "lastReviewed": "2026-11-30",
   "changes": [
     {
       "date": "2026-12-01",
@@ -25,6 +25,30 @@
       },
       "confidence": "official",
       "source": "https://help.openai.com/en/articles/9793128"
+    },
+    {
+      "date": "2026-11-26",
+      "provider": "chatgpt",
+      "kind": "quota",
+      "direction": "down",
+      "text": {
+        "en": "A GPT-6.2 launch billing error that undercounted Astra and Sol usage was fixed; plan limits are now reached about 40% sooner on GPT-6.2 Astra and 25% sooner on Sol than the week before. Past usage is not recharged.",
+        "zh": "GPT-6.2 上線時少算 Astra 與 Sol 用量的計費錯誤已修正；與前一週相比，GPT-6.2 Astra 約快 40%、Sol 約快 25% 用完方案額度。過去用量不追扣。"
+      },
+      "confidence": "reported",
+      "source": "https://x.com/thsottiaux/status/2125784147889393806"
+    },
+    {
+      "date": "2026-11-24",
+      "provider": "chatgpt",
+      "kind": "plan",
+      "direction": "up",
+      "text": {
+        "en": "ChatGPT Business: Fast mode at no extra cost until 31 Dec plus one banked reset; new workspaces created by 30 Nov get double included usage until 31 Dec.",
+        "zh": "ChatGPT Business：至 12/31 免費使用 Fast 模式並加贈一張可儲存重置卡；11/30 前新建的工作區至 12/31 內含用量加倍。"
+      },
+      "confidence": "reported",
+      "source": "https://x.com/thsottiaux/status/2125299248782778588"
     },
     {
       "date": "2026-11-27",

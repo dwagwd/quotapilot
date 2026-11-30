@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-11-29",
+  "lastReviewed": "2026-11-30",
   "note": "Every plan row carries its own source URL, the date we checked it, and a confidence level. 'official' = read on the vendor's own page; 'reported' = third-party coverage we could not confirm on an official page. A row can override this per field with 'fields' (price, multiple) when, for example, the usage multiple is on the vendor's page but the price only appears in third-party coverage.",
   "providers": [
     {
@@ -59,7 +59,7 @@
           },
           "confidence": "official",
           "source": "https://help.openai.com/en/articles/9793128",
-          "checked": "2026-11-29",
+          "checked": "2026-11-30",
           "fields": {
             "multiple": "reported"
           }
@@ -74,7 +74,7 @@
           },
           "confidence": "official",
           "source": "https://help.openai.com/en/articles/9793128",
-          "checked": "2026-11-29",
+          "checked": "2026-11-30",
           "fields": {
             "multiple": "reported"
           }
@@ -89,7 +89,7 @@
           },
           "confidence": "official",
           "source": "https://help.openai.com/en/articles/9793128",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         }
       ],
       "support": "full"
@@ -115,7 +115,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         },
         {
           "name": "Pro",
@@ -127,7 +127,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         },
         {
           "name": "Max",
@@ -139,7 +139,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         },
         {
           "name": "Ultra",
@@ -151,7 +151,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         }
       ],
       "support": "full"
@@ -177,7 +177,7 @@
           },
           "confidence": "official",
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         },
         {
           "name": "AI Plus",
@@ -189,7 +189,7 @@
           },
           "confidence": "official",
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         },
         {
           "name": "AI Pro",
@@ -204,7 +204,7 @@
             "price": "reported"
           },
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         },
         {
           "name": "AI Ultra",
@@ -219,7 +219,7 @@
             "price": "reported"
           },
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         },
         {
           "name": "AI Ultra (top)",
@@ -234,7 +234,7 @@
             "price": "reported"
           },
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-11-29"
+          "checked": "2026-11-30"
         }
       ],
       "support": "tokens",

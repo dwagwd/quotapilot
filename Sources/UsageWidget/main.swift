@@ -961,7 +961,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                                  resetsAt: item.window.resetsAt, forecast: forecast) {
                 let content = UNMutableNotificationContent()
                 content.title = title(for: item)
-                let provider = String(item.id.split(separator: ":").first ?? "")
+                let provider = AgentRouter.agentID(windowID: item.id)
                 let advice = quotaAlertAdvice(provider: provider, items: items.filter { !isStale($0, now: now) }, now: now)
                 content.body = l.quotaAlertBody(kind: kind, used: item.window.validUsedPercent, resetsAt: item.window.resetsAt,
                                                 forecast: forecast, advice: advice, agentName: providerName, now: now)
@@ -1563,6 +1563,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func routerKnown(now: Double) -> Set<String> {
         var known = Set(agentLedger.summary(since: now - settings.lookback, now: now).keys)
         if !deepSeekBalances.isEmpty { known.insert("deepseek") }
+        // Installed counts as detected, so a rule does not lapse on a day without logs ("(not detected)").
+        known.formUnion(AgentCatalog.installedAgents(home: FileManager.default.homeDirectoryForCurrentUser.path))
         return known
     }
 
@@ -1578,7 +1580,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let routable = AgentRouter.routableAgents(items: items, otherDetected: routerKnown(now: now))
         var result = routable.map { (id: $0.id, name: $0.name, hasQuota: $0.hasQuota || AgentRouter.agents.contains($0.id)) }
         for id in stored where id != "auto" && !result.contains(where: { $0.id == id }) {
-            result.append((id: id, name: l.text("router.notDetected").replacingOccurrences(of: "{0}", with: AgentCatalog.displayName(id)), hasQuota: true))
+            // Only the stored mode may show as a "first" choice; a stale rule-only id stays out of the mode list.
+            result.append((id: id, name: l.text("router.notDetected").replacingOccurrences(of: "{0}", with: AgentCatalog.displayName(id)),
+                           hasQuota: id == settings.routerPreference.agent))
         }
         return result
     }

@@ -67,9 +67,10 @@ final class AgentRouterTests: XCTestCase {
         [item("codex:primary", used: 70), item("claude:five_hour:primary", used: 60), item("antigravity:gemini:primary", used: 20)]
     }
 
-    func testAutomaticPicksTheMostHeadroomAmongThreeAgents() {
+    func testAutomaticPicksTheMostHeadroomAmongDispatchableAgentsOnly() {
+        // Antigravity has the most room but the skills cannot hand work to it, so Automatic leaves it out.
         let decision = AgentRouter.decide(preference: .auto, items: three, now: 0)
-        XCTAssertEqual(decision.agent, "antigravity")
+        XCTAssertEqual(decision.agent, "claude")
         XCTAssertEqual(decision.reason, "mostHeadroom")
         XCTAssertEqual(decision.agents.map(\.provider), ["codex", "claude", "antigravity"])
     }
@@ -78,10 +79,11 @@ final class AgentRouterTests: XCTestCase {
         XCTAssertEqual(AgentRouter.decide(preference: .prefer("cursor"), items: three + [item("cursor:primary", used: 30)], now: 0).agent, "cursor")
         // The preferred agent has no quota reading: the best other agent takes the work.
         let missing = AgentRouter.decide(preference: .prefer("cursor"), items: three, now: 0)
-        XCTAssertEqual(missing.agent, "antigravity")
+        XCTAssertEqual(missing.agent, "claude")
         XCTAssertEqual(missing.reason, "preferredLow")
         let exhausted = three + [item("cursor:primary", used: 100, limited: true)]
-        XCTAssertEqual(AgentRouter.decide(preference: .prefer("cursor"), items: exhausted, now: 0).agent, "antigravity")
+        XCTAssertEqual(AgentRouter.decide(preference: .prefer("cursor"), items: exhausted, now: 0).agent, "claude")
+        XCTAssertEqual(AgentRouter.decide(preference: .prefer("antigravity"), items: three, now: 0).agent, "antigravity", "named agents are honoured")
     }
 
     func testRoutableAgentsListsQuotaAgentsAndDetectedOnes() {
@@ -111,7 +113,7 @@ final class AgentRouterTests: XCTestCase {
         var settings = WidgetSettings()
         settings.taskAssignments = [.web: "gemini", .plan: "antigravity"]
         let pick = AgentRouter.assign(.web, rules: settings.taskAssignments, preference: .auto, items: three, now: 0, known: [])
-        XCTAssertEqual(pick.agent, "antigravity"); XCTAssertEqual(pick.reason, "ruleMissing")
+        XCTAssertEqual(pick.agent, "claude"); XCTAssertEqual(pick.reason, "ruleMissing")
         XCTAssertEqual(settings.taskAssignments[.web], "gemini", "the stored rule is kept")
     }
 
@@ -162,9 +164,66 @@ final class AgentRouterTests: XCTestCase {
         XCTAssertEqual(next.taskAssignments[.web], "gemini")
     }
 
-    func testAlertAdviceSwitchesToAnyAgentWithRoom() {
-        let items = [item("codex:primary", used: 96), item("claude:five_hour:primary", used: 90), item("antigravity:gemini:primary", used: 10)]
-        XCTAssertEqual(quotaAlertAdvice(provider: "codex", items: items, now: 0), .switchTo(agent: "antigravity", headroom: 90))
+    func testAlertAdviceSwitchesOnlyToAnAgentTheSkillsCanUse() {
+        let items = [item("codex:primary", used: 96), item("claude:five_hour:primary", used: 40), item("antigravity:gemini:primary", used: 10)]
+        XCTAssertEqual(quotaAlertAdvice(provider: "codex", items: items, now: 0), .switchTo(agent: "claude", headroom: 60))
+        let onlyAntigravity = [item("codex:primary", used: 96), item("antigravity:gemini:primary", used: 10)]
+        XCTAssertNil(quotaAlertAdvice(provider: "codex", items: onlyAntigravity, now: 0))
+        // A Codex model bucket alert is a Codex alert: never a switch to "codex_spark".
+        let spark = [item("codex:primary", used: 96), item("codex_spark:primary", used: 5), item("claude:five_hour:primary", used: 40)]
+        XCTAssertNotEqual(quotaAlertAdvice(provider: "codex_spark", items: spark, now: 0), .switchTo(agent: "codex_spark", headroom: 95))
+    }
+
+    // MARK: Codex limit-id buckets, detection, CLI/UI consistency
+
+    func testEveryCodexLimitIdBucketCountsAsTheAgentCodex() {
+        XCTAssertEqual(AgentRouter.agentID(windowID: "codex:primary"), "codex")
+        XCTAssertEqual(AgentRouter.agentID(windowID: "codex_spark:secondary"), "codex")
+        XCTAssertEqual(AgentRouter.agentID(windowID: "spark:primary"), "codex")
+        XCTAssertEqual(AgentRouter.agentID(windowID: "claude:five_hour:primary"), "claude")
+        XCTAssertEqual(AgentRouter.agentID(windowID: "cursor:primary"), "cursor")
+        let items = [item("codex:primary", used: 90), item("codex_spark:primary", used: 5), item("spark:secondary", used: 20), item("claude:five_hour:primary", used: 70)]
+        let rooms = AgentRouter.headroom(items: items, now: 0)
+        XCTAssertEqual(rooms.map(\.provider), ["codex", "claude"], "buckets are not ranked as separate agents")
+        XCTAssertEqual(rooms.first?.headroom, 10, "the tightest Codex bucket decides")
+        let decision = AgentRouter.decide(preference: .auto, items: items, now: 0)
+        XCTAssertEqual(decision.agent, "claude")
+        XCTAssertEqual(AgentRouter.routableAgents(items: items).map(\.id), ["codex", "claude"])
+    }
+
+    func testRouteOutputContractWithOtherQuotaAgents() {
+        let items = three + [item("cursor:primary", used: 1)]
+        for kind in TaskKind.allCases {
+            let pick = AgentRouter.assign(kind, rules: [:], preference: .auto, items: items, now: 0, known: [])
+            XCTAssertTrue(["codex", "claude"].contains(pick.agent ?? "none"), "Automatic prints only codex or claude")
+        }
+        let named = AgentRouter.assign(.web, rules: [.web: "cursor"], preference: .auto, items: items, now: 0, known: ["cursor"])
+        XCTAssertEqual(named.agent, "cursor"); XCTAssertEqual(named.reason, "rule")
+    }
+
+    func testRoutableListMatchesWhatTheCommandLineAccepts() {
+        let list = AgentRouter.routableAgents(items: three + [item("cursor:primary", used: 1)],
+                                              otherDetected: ["gemini", "deepseek", "local-ollama", "somethingnew"])
+        for agent in list { XCTAssertTrue(AgentCatalog.isKnown(agent.id), "\(agent.id) is offered, so the CLI must accept it") }
+        XCTAssertFalse(list.contains { $0.id == "local-ollama" })
+        // Modes need quota numbers; every quota agent is a catalog agent.
+        XCTAssertTrue(AgentCatalog.quotaAgents.allSatisfy(AgentCatalog.isKnown))
+        XCTAssertTrue(AgentCatalog.isQuotaAgent("cursor")); XCTAssertFalse(AgentCatalog.isQuotaAgent("gemini"))
+    }
+
+    func testInstalledAgentsDoNotDependOnRecentLogs() {
+        let present: Set<String> = ["/h/.gemini", "/h/.grok", "/Applications/Cursor.app"]
+        let found = AgentCatalog.installedAgents(home: "/h", exists: { present.contains($0) })
+        XCTAssertEqual(found, ["gemini", "grok", "cursor"])
+        // A rule naming an installed agent holds even with no token logs and no windows.
+        let pick = AgentRouter.assign(.web, rules: [.web: "gemini"], preference: .auto, items: [item("codex:primary", used: 10)], now: 0, known: found)
+        XCTAssertEqual(pick.agent, "gemini"); XCTAssertEqual(pick.reason, "rule")
+    }
+
+    func testRuleLowQuotaFallbackFollowsTheMode() {
+        let items = [item("codex:primary", used: 20), item("claude:five_hour:primary", used: 60), item("cursor:primary", used: 99)]
+        let pick = AgentRouter.assign(.web, rules: [.web: "cursor"], preference: .prefer("claude"), items: items, now: 0, known: ["cursor"])
+        XCTAssertEqual(pick.agent, "claude", "Claude first, though Codex has more room"); XCTAssertEqual(pick.reason, "ruleLowQuota")
     }
 
     /// What `quotapilot config mode X` stores and `quotapilot config` prints must read back as the same value.

@@ -62,9 +62,11 @@ public enum QuotaAlertAdvice: Equatable {
 /// Suggests what to do when `provider` raises a quota alert, or nil when the router has no fallback
 /// (the other agent has no quota reading, or the alert is not about Codex or Claude).
 public func quotaAlertAdvice(provider: String, items: [WindowItem], now: Double) -> QuotaAlertAdvice? {
+    let provider = AgentRouter.agentID(provider: provider)
     let rooms = AgentRouter.headroom(items: items, now: now)
     guard AgentRouter.agents.contains(provider) || rooms.contains(where: { $0.provider == provider }) else { return nil }
-    let others = rooms.filter { $0.provider != provider }
+    // Advice only names agents the skills can hand work to.
+    let others = rooms.filter { $0.provider != provider && AgentRouter.dispatchable.contains($0.provider) }
     guard !others.isEmpty else { return nil }
     // Only advise when the alerting agent itself is low (a projected-exhaustion alert can fire at 30% used).
     if let ownRoom = rooms.first(where: { $0.provider == provider }), ownRoom.headroom >= AgentRouter.minimumHeadroom { return nil }
@@ -80,7 +82,7 @@ public func quotaAlertAdvice(provider: String, items: [WindowItem], now: Double)
 /// The real remaining percentage of an agent's tightest window (no "resets soon counts as full" rule).
 private func actualRemaining(provider: String, items: [WindowItem], now: Double) -> Double? {
     items.compactMap { item -> Double? in
-        guard String(item.id.split(separator: ":").first ?? "") == provider, let used = item.window.validUsedPercent else { return nil }
+        guard AgentRouter.agentID(windowID: item.id) == provider, let used = item.window.validUsedPercent else { return nil }
         if item.limitReached || used >= 100 { return 0 }
         if let reset = item.window.resetsAt, reset <= now { return nil }
         return 100 - used

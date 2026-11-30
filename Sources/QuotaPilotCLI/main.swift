@@ -297,9 +297,11 @@ func groups(_ windows: [WindowItem], settings: WidgetSettings, now: Double) -> [
     return sortQuotaGroups(sorted, sort: settings.quotaSort ?? .detected, pinned: settings.pinnedProviders ?? [], now: now)
 }
 
-/// Agents detected without quota windows (token logs): routable only when named by a rule or "first".
+/// Detected agents without quota windows: installed (stable, no log lookback involved), logged tokens, or having windows.
+/// Such agents are routable only when named by a rule or "first". Same rule as the macOS app.
 func routerKnown(_ snapshot: Snapshot) -> Set<String> {
-    Set(snapshot.tokens.keys).union(snapshot.windows.map { String($0.id.split(separator: ":").first ?? "") })
+    Set(snapshot.tokens.keys).union(snapshot.windows.map { AgentRouter.agentID(windowID: $0.id) })
+        .union(AgentCatalog.installedAgents(home: FileManager.default.homeDirectoryForCurrentUser.path))
 }
 
 func routerObject(_ snapshot: Snapshot) -> [String: Any] {
@@ -1092,11 +1094,17 @@ case "config":
         switch rest[0] { case "codex-home": settings.codexHome = stored; case "codex-path": settings.codexPath = stored; default: settings.claudeHome = stored }
         saveCLISettings(settings); print("\(rest[0]) = \(stored ?? "auto")")
     case "mode":
-        let modeUsage = "usage: quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>  (AGENT: " + AgentCatalog.knownIDs.joined(separator: ", ") + ")"
+        let modeUsage = "usage: quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>  (AGENT: " + AgentCatalog.quotaAgents.joined(separator: ", ") + ")"
         guard rest.count >= 2 else { fail(modeUsage, code: 2) }
         guard let preference = RouterPreference(raw: rest[1]) else { fail("Unknown router mode '\(rest[1])'.\n" + modeUsage, code: 2) }
-        if let agent = preference.agent, !AgentCatalog.names.keys.contains(agent) {
-            fail("Unknown agent '\(agent)'. Known agents: " + AgentCatalog.knownIDs.joined(separator: ", "), code: 2)
+        if let agent = preference.agent {
+            guard AgentCatalog.isKnown(agent) else {
+                fail("Unknown agent '\(agent)'. Known agents: " + AgentCatalog.knownIDs.joined(separator: ", "), code: 2)
+            }
+            // Automatic cannot rank an agent without quota numbers, so it can only be named in a rule.
+            guard AgentCatalog.isQuotaAgent(agent) else {
+                fail("\(AgentCatalog.displayName(agent)) has no quota numbers to rank, so it cannot be a router mode. Use `quotapilot config rule <task> \(agent)` instead. Modes: " + AgentCatalog.quotaAgents.joined(separator: ", "), code: 2)
+            }
         }
         settings.routerPreference = preference; saveCLISettings(settings); print("mode = \(preference.raw)")
     case "rule":
@@ -1104,7 +1112,7 @@ case "config":
         guard rest.count >= 3 else { fail(ruleUsage, code: 2) }
         guard let kind = TaskKind(rawValue: rest[1]) else { fail("Unknown kind of work '\(rest[1])'.\n" + ruleUsage, code: 2) }
         let who = rest[2].lowercased()
-        guard who == "auto" || AgentCatalog.names.keys.contains(who) else {
+        guard who == "auto" || AgentCatalog.isKnown(who) else {
             fail("Unknown agent '\(rest[2])'. Use auto or one of: " + AgentCatalog.knownIDs.joined(separator: ", "), code: 2)
         }
         var rules = settings.taskAssignments; rules[kind] = who; settings.taskAssignments = rules

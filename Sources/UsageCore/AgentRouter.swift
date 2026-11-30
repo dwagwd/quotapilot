@@ -105,8 +105,28 @@ public enum AgentCatalog {
         if id.hasPrefix("local:") || id.hasPrefix("local-") { return String(id.dropFirst(6)) }
         return id.prefix(1).uppercased() + id.dropFirst()
     }
-    /// Ids the command line accepts for `config mode prefer:<id>` / `config rule <task> <id>`.
+    /// Ids the command line accepts for `config rule <task> <id>` and the lists offer: exactly the catalog.
     public static var knownIDs: [String] { names.keys.sorted() }
+    public static func isKnown(_ id: String) -> Bool { names[id] != nil }
+    /// Agents that report quota windows, so Automatic and "<agent> first" can rank them.
+    public static let quotaAgents: [String] = ["codex", "claude", "antigravity", "cursor"]
+    /// Ids `config mode prefer:<id>` accepts (an agent without quota numbers cannot be ranked, so it is a rule-only choice).
+    public static func isQuotaAgent(_ id: String) -> Bool { quotaAgents.contains(id) }
+
+    /// Home-relative markers that an agent is installed, whether or not it logged anything lately. Detection must not flip
+    /// back and forth with the token-log lookback, so this is what "detected" means for agents without quota windows.
+    private static let installMarkers: [String: [String]] = [
+        "gemini": [".gemini"], "grok": [".grok"], "antigravity": [".gemini/antigravity-cli"],
+        "cursor": ["Applications/Cursor.app", ".cursor"], "claude": [".claude"], "codex": [".codex"]]
+    private static let absoluteMarkers: [String: [String]] = ["cursor": ["/Applications/Cursor.app"]]
+
+    /// Agents found installed on this machine, by marker folders only (no log reading). Same rule on macOS and in the CLI.
+    public static func installedAgents(home: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Set<String> {
+        var found = Set<String>()
+        for (id, markers) in installMarkers where markers.contains(where: { exists(home + "/" + $0) }) { found.insert(id) }
+        for (id, paths) in absoluteMarkers where paths.contains(where: exists) { found.insert(id) }
+        return found
+    }
 }
 
 /// Chooses which agent should take delegated work. Every window counts (5-hour and weekly), the tightest one
@@ -119,8 +139,22 @@ public enum AgentRouter {
     public static let soonSeconds: Double = 1800
     /// Always offered in the lists, detected or not, so the long-standing choices never disappear.
     public static let agents = ["codex", "claude"]
+    /// The agents the skills can hand work to. Automatic ranks only these; any other agent is used only when a rule
+    /// or "<agent> first" names it.
+    public static let dispatchable: Set<String> = ["codex", "claude"]
+    /// Quota windows whose id starts with one of these belong to that agent; every other window id is a Codex limit-id
+    /// bucket (`codex`, `codex_spark`, `spark`, ...) and counts toward the single agent `codex`.
+    static let otherQuotaProviders: Set<String> = ["claude", "antigravity", "cursor"]
 
-    static func providerID(_ item: WindowItem) -> String { String(item.id.split(separator: ":").first ?? "") }
+    public static func agentID(windowID: String) -> String {
+        let first = String(windowID.split(separator: ":").first ?? "")
+        if first.isEmpty { return "" }
+        return otherQuotaProviders.contains(first) ? first : "codex"
+    }
+    /// A provider name as the alert code has it (the first part of a window id) mapped to its agent.
+    public static func agentID(provider: String) -> String { agentID(windowID: provider + ":x") }
+
+    static func providerID(_ item: WindowItem) -> String { agentID(windowID: item.id) }
 
     static func order(_ ids: [String]) -> [String] {
         ids.sorted { a, b in
@@ -146,11 +180,12 @@ public enum AgentRouter {
         return order(Array(result.keys)).compactMap { result[$0] }
     }
 
-    /// The agents the user can pick in the router dropdowns: Codex and Claude always, every other agent only when it is
-    /// detected (it has quota windows, or `otherDetected` names it from token logs, a balance and so on).
+    /// The agents the user can pick in the router dropdowns: Codex and Claude always, every other catalog agent only when it
+    /// is detected (it has quota windows, or `otherDetected` names it: installed, token logs, a balance and so on).
+    /// Always a subset of the catalog, which is also what the command line accepts.
     public static func routableAgents(items: [WindowItem], otherDetected: Set<String> = []) -> [RoutableAgent] {
-        let quota = Set(items.filter { $0.window.validUsedPercent != nil }.map(providerID).filter { !$0.isEmpty })
-        let detected = quota.union(otherDetected)
+        let quota = Set(items.filter { $0.window.validUsedPercent != nil }.map(providerID).filter { AgentCatalog.isKnown($0) })
+        let detected = quota.union(otherDetected.filter { AgentCatalog.isKnown($0) })
         let ids = order(Array(detected.union(agents)))
         return ids.map { RoutableAgent(id: $0, name: AgentCatalog.displayName($0), detected: detected.contains($0), hasQuota: quota.contains($0)) }
     }
@@ -162,7 +197,8 @@ public enum AgentRouter {
     public static func decide(preference: RouterPreference, items: [WindowItem], now: Double) -> RouterDecision {
         let rooms = headroom(items: items, now: now)
         func usable(_ id: String) -> Bool { (rooms.first { $0.provider == id }?.headroom ?? 0) >= minimumHeadroom }
-        let candidates = rooms.filter { usable($0.provider) }
+        // Automatic and the fallbacks only rank agents the skills can dispatch to.
+        let candidates = rooms.filter { dispatchable.contains($0.provider) && usable($0.provider) }
         func best(excluding: String? = nil) -> AgentHeadroom? {
             // max(by:) keeps the first of equal values, and rooms are in a stable order (Codex, Claude, then by name).
             candidates.filter { $0.provider != excluding }.reduce(nil as AgentHeadroom?) { current, next in
@@ -177,7 +213,7 @@ public enum AgentRouter {
             return RouterDecision(agent: nil, reason: "allLow", agents: rooms)
         case .auto:
             guard let top = best() else {
-                return RouterDecision(agent: nil, reason: rooms.isEmpty ? "noData" : "allLow", agents: rooms)
+                return RouterDecision(agent: nil, reason: rooms.contains { dispatchable.contains($0.provider) } ? "allLow" : "noData", agents: rooms)
             }
             return RouterDecision(agent: top.provider, reason: candidates.count == 1 ? "onlyAvailable" : "mostHeadroom", agents: rooms)
         }
@@ -209,7 +245,8 @@ extension AgentRouter {
         let rooms = headroom(items: items, now: now)
         if let room = rooms.first(where: { $0.provider == preferred }) {
             if room.headroom >= minimumHeadroom { return (preferred, "rule") }
-            if let other = decide(preference: .auto, items: items, now: now).agent, other != preferred { return (other, "ruleLowQuota") }
+            // The fallback follows the user's mode (a "<agent> first" choice still counts), not plain Automatic.
+            if let other = decision.agent, other != preferred { return (other, "ruleLowQuota") }
             return (nil, "allLow")
         }
         // No quota data for the preferred agent: trust the rule only while that agent is still detected.

@@ -328,9 +328,7 @@ let apiUsageCache = ApiUsageCache(directory: stateDirectory)
 
 /// `status --json`: numbers only, never a key; only when the person turned the feature on.
 func apiUsageObject(_ settings: WidgetSettings) -> [String: Any]? {
-    guard settings.apiUsageEnabled else { return nil }
-    let summaries = apiUsageCache.refresh(service: apiUsageService)
-    return ["enabled": true, "providers": summaries.map { $0.jsonObject() }]
+    ApiUsageStatus.object(enabled: settings.apiUsageEnabled, cache: apiUsageCache, service: apiUsageService)
 }
 
 /// Reads the key from standard input. At a terminal the typed characters are not echoed.
@@ -451,7 +449,7 @@ func renderText(_ snapshot: Snapshot) -> String {
         let pick = AgentRouter.assign(kind, rules: snapshot.settings.taskAssignments, preference: preference, items: snapshot.windows, now: snapshot.now, known: known)
         return kind.rawValue + "→" + (pick.agent ?? "none") + (pick.reason == "ruleLowQuota" ? "*" : "")
     }.joined(separator: "  ") + "   (* quota fallback)")
-    if snapshot.settings.apiUsageEnabled { for summary in apiUsageCache.refresh(service: apiUsageService) { lines.append("API · " + summary.line()) } }
+    lines += ApiUsageStatus.lines(enabled: snapshot.settings.apiUsageEnabled, cache: apiUsageCache, service: apiUsageService)
     return lines.joined(separator: "\n")
 }
 

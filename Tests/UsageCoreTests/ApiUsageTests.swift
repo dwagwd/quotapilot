@@ -266,6 +266,28 @@ final class ApiUsageTests: XCTestCase {
     }
     #endif
 
+    func testStatusJsonAndTextNeverContainTheKey() throws {
+        let store = InMemorySecretStore(), http = StubHTTP()
+        let s = service(store: store, http: http)
+        XCTAssertEqual(s.setKey(key, for: .openai), .stored)
+        let cache = ApiUsageCache(directory: FileManager.default.temporaryDirectory.appendingPathComponent("qp-api-" + UUID().uuidString))
+        var outputs: [String] = []
+        for (status, body) in [(200, openAIUsage), (401, Data(key.utf8)), (500, Data("Bearer ".utf8) + Data(key.utf8))] {
+            http.responder = { request in
+                let ok = (request.url?.path ?? "").hasSuffix("costs") ? self.openAICosts : body
+                return (status, status == 200 ? ok : body)
+            }
+            _ = try? FileManager.default.removeItem(at: cache.url)
+            let object = try XCTUnwrap(ApiUsageStatus.object(enabled: true, cache: cache, service: s))
+            outputs.append(String(decoding: try JSONSerialization.data(withJSONObject: ["apiUsage": object]), as: UTF8.self))
+            outputs += ApiUsageStatus.lines(enabled: true, cache: cache, service: s)
+            outputs.append((try? String(contentsOf: cache.url, encoding: .utf8)) ?? "")
+        }
+        XCTAssertNil(ApiUsageStatus.object(enabled: false, cache: cache, service: s))
+        XCTAssertFalse(outputs.joined().isEmpty)
+        for output in outputs { XCTAssertFalse(containsKeyMaterial(output, key), "key material in: \(output.prefix(120))") }
+    }
+
     func testRemovingAProviderFromTheCacheWorksWhileTheFeatureIsOff() {
         let cache = ApiUsageCache(directory: FileManager.default.temporaryDirectory.appendingPathComponent("qp-api-" + UUID().uuidString))
         var totals = ApiUsageTotals(); totals.costUSD = 3

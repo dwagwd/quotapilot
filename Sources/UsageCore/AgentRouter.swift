@@ -156,6 +156,12 @@ public enum AgentRouter {
 
     static func providerID(_ item: WindowItem) -> String { agentID(windowID: item.id) }
 
+    /// Whether a window counts toward its agent's routing headroom. Codex model-only buckets (`codex_spark`, ...) are shown and
+    /// alert on their own, but only the main Codex limit (id `codex`) decides whether work can go to Codex.
+    public static func decidesHeadroom(windowID: String) -> Bool {
+        agentID(windowID: windowID) != "codex" || windowID.split(separator: ":").first == "codex"
+    }
+
     static func order(_ ids: [String]) -> [String] {
         ids.sorted { a, b in
             let ia = agents.firstIndex(of: a) ?? agents.count, ib = agents.firstIndex(of: b) ?? agents.count
@@ -167,7 +173,7 @@ public enum AgentRouter {
         var result: [String: AgentHeadroom] = [:]
         for item in items {
             let provider = providerID(item)
-            guard !provider.isEmpty, let used = item.window.validUsedPercent else { continue }
+            guard !provider.isEmpty, decidesHeadroom(windowID: item.id), let used = item.window.validUsedPercent else { continue }
             // An exhausted window blocks work now, however close its reset is: the agent stays unavailable
             // until a fresh reading below the limit arrives (a passed reset time alone is not recovery).
             let exhausted = item.limitReached || used >= 100

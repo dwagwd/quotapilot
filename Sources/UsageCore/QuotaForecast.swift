@@ -82,7 +82,7 @@ public func quotaAlertAdvice(provider: String, items: [WindowItem], now: Double)
 /// The real remaining percentage of an agent's tightest window (no "resets soon counts as full" rule).
 private func actualRemaining(provider: String, items: [WindowItem], now: Double) -> Double? {
     items.compactMap { item -> Double? in
-        guard AgentRouter.agentID(windowID: item.id) == provider, let used = item.window.validUsedPercent else { return nil }
+        guard AgentRouter.agentID(windowID: item.id) == provider, AgentRouter.decidesHeadroom(windowID: item.id), let used = item.window.validUsedPercent else { return nil }
         if item.limitReached || used >= 100 { return 0 }
         if let reset = item.window.resetsAt, reset <= now { return nil }
         return 100 - used

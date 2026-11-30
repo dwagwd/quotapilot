@@ -110,7 +110,7 @@ public enum AppxQuery {
         box.lock.lock(); let data = box.finished ? box.data : Data(); box.lock.unlock()
         let text = String(decoding: data, as: UTF8.self)
         // A timed-out or empty answer is not cached on disk, so the next start tries again.
-        if !timedOut, !text.isEmpty, let url = cacheURL {
+        if !timedOut, let url = cacheURL {   // an empty answer is cached too: a machine without Codex must not start PowerShell on every run
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? text.write(to: url, atomically: true, encoding: .utf8)
         }

@@ -185,9 +185,17 @@ final class AgentRouterTests: XCTestCase {
         let items = [item("codex:primary", used: 90), item("codex_spark:primary", used: 5), item("spark:secondary", used: 20), item("claude:five_hour:primary", used: 70)]
         let rooms = AgentRouter.headroom(items: items, now: 0)
         XCTAssertEqual(rooms.map(\.provider), ["codex", "claude"], "buckets are not ranked as separate agents")
-        XCTAssertEqual(rooms.first?.headroom, 10, "the tightest Codex bucket decides")
+        XCTAssertEqual(rooms.first?.headroom, 10, "only the main codex windows decide, model-only buckets do not")
         let decision = AgentRouter.decide(preference: .auto, items: items, now: 0)
         XCTAssertEqual(decision.agent, "claude")
+        // An exhausted model-only bucket never routes work away from Codex.
+        let sparkOut = [item("codex:primary", used: 20), item("codex_spark:primary", used: 100, limited: true), item("claude:five_hour:primary", used: 70)]
+        XCTAssertEqual(AgentRouter.decide(preference: .auto, items: sparkOut, now: 0).agent, "codex")
+        XCTAssertEqual(AgentRouter.headroom(items: sparkOut, now: 0).first { $0.provider == "codex" }?.headroom, 80)
+        XCTAssertEqual(AgentRouter.assign(.web, rules: [.web: "codex"], preference: .auto, items: sparkOut, now: 0, known: []).reason, "rule")
+        XCTAssertNil(quotaAlertAdvice(provider: "codex_spark", items: sparkOut, now: 0), "Codex itself has room")
+        // Still listed as Codex when only a model bucket reports.
+        XCTAssertEqual(AgentRouter.routableAgents(items: [item("codex_spark:primary", used: 5)]).first { $0.id == "codex" }?.hasQuota, true)
         XCTAssertEqual(AgentRouter.routableAgents(items: items).map(\.id), ["codex", "claude"])
     }
 

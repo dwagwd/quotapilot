@@ -440,6 +440,19 @@ public struct ApiUsageCache {
     }
 }
 
+/// What `status --json` and the status text print about API usage: numbers only. Shared with the tests so they can run it
+/// against an in-memory secret store.
+public enum ApiUsageStatus {
+    public static func object(enabled: Bool, cache: ApiUsageCache, service: ApiUsageService) -> [String: Any]? {
+        guard enabled else { return nil }
+        return ["enabled": true, "providers": cache.refresh(service: service).map { $0.jsonObject() }]
+    }
+    public static func lines(enabled: Bool, cache: ApiUsageCache, service: ApiUsageService) -> [String] {
+        guard enabled else { return [] }
+        return cache.refresh(service: service).map { "API · " + $0.line() }
+    }
+}
+
 extension ApiUsageSummary {
     /// Localization key for the fixed error codes of `ApiUsageService.fetch`.
     public static func errorKey(_ code: String) -> String {

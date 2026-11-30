@@ -17,6 +17,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from provider_bridge import state_dir  # noqa: E402  (the same per-OS folder the app and the CLI use)
 
 
+def previous_bridge(command, posix):
+    """The path of an older bridge script named in a status line command, with any surrounding quotes removed, or None."""
+    try:
+        words = shlex.split(command or "", posix=posix)
+    except ValueError:
+        return None
+    # On Windows (posix=False) shlex keeps the quotes around a path with spaces, so strip them before using it as a Path.
+    found = next((w for w in words if re.search(r"[/\\]bridges[/\\][a-z0-9_-]+-statusline\.py[\"']?$", w)), None)
+    return Path(found.strip("\"'")) if found else None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("provider", choices=["claude", "antigravity"])
@@ -40,23 +51,23 @@ def main():
     if old.get("command") == command:
         print("Bridge already installed."); return
     original = old.get("command")
-    try:
-        words = shlex.split(original or "", posix=os.name != "nt")
-    except ValueError:
-        words = []
-    previous = next((w for w in words if re.search(r"[/\\]bridges[/\\][a-z0-9_-]+-statusline\.py\"?$", w)), None)
+    previous = previous_bridge(original, os.name != "nt")
     if previous:
         # An older bridge (also from before the rename): wrap what it wrapped, never the bridge itself.
-        old_script = Path(previous)
-        text = old_script.read_text() if old_script.exists() else ""
+        old_script = previous
+        if not old_script.exists():
+            raise SystemExit("Existing status line points at a bridge that cannot be found (" + str(old_script) + "); not overwriting it. Fix or remove that statusLine entry and run again.")
+        text = old_script.read_text(encoding="utf-8")
         # Current bridges store it as ORIGINAL = ...; earlier ones inlined it as `if <literal>:`.
         match = re.search(r"^ORIGINAL = (.*)$", text, re.M) or re.search(r"^if (.+):\s*$", text, re.M)
         try:
             original = ast.literal_eval(match.group(1)) if match else None
         except (ValueError, SyntaxError):
-            original = None
+            raise SystemExit("Could not read the original status line from the existing bridge; keeping it unchanged. Remove the bridge entry manually and run again.")
+        if match is None:
+            raise SystemExit("Could not read the original status line from the existing bridge; keeping it unchanged. Remove the bridge entry manually and run again.")
         if not isinstance(original, str) or re.search(r"[/\\]bridges[/\\]", original):
-            original = None
+            original = None  # the old bridge wrapped nothing (ORIGINAL = None) or another bridge
     if old and (old.get("type") != "command" or not isinstance(old.get("command"), str)):
         raise SystemExit("Existing status line is not a shell command; configure manually using docs/providers.md.")
     shutil.copyfile(Path(__file__).with_name("provider_bridge.py"), bridge / "provider_bridge.py")
@@ -76,7 +87,7 @@ if ORIGINAL:
         sys.exit(1)
     sys.exit(result.returncode)
 else:
-    print(PROVIDER.capitalize() + " usage → desktop widget")
+    print(PROVIDER.capitalize() + " usage -> desktop widget")
 '''.replace("PROVIDER", repr(args.provider)).replace("ORIGINAL_VALUE", repr(original)))
     if config.exists():
         backup = base / ("settings.json.usage-widget-backup-" + str(time.time_ns()))

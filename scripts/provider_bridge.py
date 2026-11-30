@@ -110,8 +110,9 @@ def normalize(provider, data, now=None, identity=None):
 def write_snapshot(snapshot, directory=SUPPORT):
     # Claude Code only includes rate_limits after the first API response of a session. A run without any window must not replace
     # the last real snapshot with an empty one.
-    if not snapshot["limits"]["rateLimitsByLimitId"]:
-        return
+    windows = snapshot["limits"]["rateLimitsByLimitId"].values()
+    if not any(w["primary"]["usedPercent"] is not None for w in windows):
+        return  # no window, or only windows without a usable percentage
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = directory / (snapshot["provider"] + ".json")
     fd, temporary = tempfile.mkstemp(prefix=".snapshot-", dir=directory)
@@ -133,6 +134,8 @@ def main():
     if len(raw) > 262144:
         raise ValueError("Input exceeds 256 KiB")
     snapshot = normalize(args.provider, json.loads(raw), identity=args.member_email)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # the Windows console code page cannot print the separators
     write_snapshot(snapshot)
     values = [b["primary"]["usedPercent"] for b in snapshot["limits"]["rateLimitsByLimitId"].values()]
     print(args.provider.capitalize() + " · " + " / ".join("—" if v is None else f"{v:.0f}%" for v in values))

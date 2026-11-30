@@ -105,4 +105,52 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual((Path(folder)/'claude.json').stat().st_mode & 0o777, 0o600)
             self.assertEqual(len(list(Path(folder).iterdir())), 1)
 
+    def test_all_none_percentages_do_not_overwrite_a_real_snapshot(self):
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            b.write_snapshot(b.normalize('claude', {'session_id': 's', 'rate_limits': {'five_hour': {'used_percentage': 40, 'resets_at': 9999999999}}}, now=100), directory)
+            junk = b.normalize('claude', {'session_id': 's', 'rate_limits': {'five_hour': {'used_percentage': 'x'}, 'seven_day': {}}}, now=200)
+            self.assertIsNone(junk['limits']['rateLimitsByLimitId']['claude:five_hour']['primary']['usedPercent'])
+            b.write_snapshot(junk, directory)
+            kept = json.loads((directory / 'claude.json').read_text())
+        self.assertEqual(kept['limits']['rateLimitsByLimitId']['claude:five_hour']['primary']['usedPercent'], 40)
+
+def load_installer():
+    spec = importlib.util.spec_from_file_location('installer', Path(__file__).parents[1] / 'setup-provider.py')
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
+
+class InstallerWindowsPathTests(unittest.TestCase):
+    def test_quoted_windows_path_with_spaces(self):
+        i = load_installer()
+        command = '"C:\\Python 3\\python.exe" "C:\\Users\\John Smith\\AppData\\Local\\QuotaPilot\\bridges\\claude-statusline.py"'
+        self.assertEqual(str(i.previous_bridge(command, posix=False)), 'C:\\Users\\John Smith\\AppData\\Local\\QuotaPilot\\bridges\\claude-statusline.py')
+    def test_unquoted_windows_path(self):
+        i = load_installer()
+        p = i.previous_bridge('py C:\\Users\\jo\\QuotaPilot\\bridges\\claude-statusline.py', posix=False)
+        self.assertTrue(str(p).endswith('claude-statusline.py'))
+        self.assertNotIn('"', str(p))
+    def test_posix_and_no_match(self):
+        i = load_installer()
+        self.assertEqual(i.previous_bridge("'/usr/bin/python3' '/Users/a b/bridges/claude-statusline.py'", posix=True), Path('/Users/a b/bridges/claude-statusline.py'))
+        self.assertIsNone(i.previous_bridge('printf original', posix=True))
+        self.assertIsNone(i.previous_bridge(None, posix=False))
+    def test_unreadable_old_wrapper_aborts_and_keeps_config(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder) / '.claude'; base.mkdir()
+            env = dict(os.environ, HOME=folder, USERPROFILE=folder)
+            installer = Path(__file__).parents[1] / 'setup-provider.py'
+            subprocess.run([sys.executable, str(installer), 'claude'], env=env, capture_output=True, check=True)
+            config = base / 'settings.json'
+            command = json.loads(config.read_text())['statusLine']['command']
+            script = Path(__import__('shlex').split(command)[-1])
+            script.write_text('garbage without an original\n')
+            old = config.read_text()
+            moved = base / 'settings.json'
+            data = json.loads(old); data['statusLine']['command'] = command + ' '  # force a reinstall path
+            moved.write_text(json.dumps(data))
+            result = subprocess.run([sys.executable, str(installer), 'claude'], env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(script.read_text(), 'garbage without an original\n')
+
 if __name__ == '__main__': unittest.main()

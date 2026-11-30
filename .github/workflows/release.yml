@@ -316,6 +316,10 @@ jobs:
               else { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $layout 'cli') }
             }
             Copy-Item -LiteralPath "$trayOut\QuotaPilotTray.exe" -Destination (Join-Path $layout 'QuotaPilot.exe')
+            # The tray's "Connect Claude Code status line" runs these with the user's Python (py -3, python3 or python).
+            $scriptsOut = Join-Path $layout 'cli\scripts'
+            New-Item -ItemType Directory -Path $scriptsOut -Force | Out-Null
+            Copy-Item -LiteralPath scripts\provider_bridge.py, scripts\setup-provider.py -Destination $scriptsOut
             $sourceRoot = $layout
           } else {
             if ($hasTray) { Copy-Item -LiteralPath "$trayOut\QuotaPilotTray.exe" -Destination $bundle }

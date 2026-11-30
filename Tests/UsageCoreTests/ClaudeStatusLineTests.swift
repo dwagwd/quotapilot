@@ -25,6 +25,41 @@ final class ClaudeStatusLineTests: XCTestCase {
         XCTAssertTrue(old.isStale(now: now)); XCTAssertEqual(old.snapshot.limits.windows().count, 2, "stale data is still there, shown greyed")
     }
 
+    func testCurrentWindowsDropExpiredAndTooOldReadings() throws {
+        let t0 = 1_796_000_000.0
+        let reading = try XCTUnwrap(ClaudeStatusLine.latest(directory: directory(with: snapshot(updatedAt: t0)), now: t0))
+        func ids(_ now: Double) -> [String] { ClaudeStatusLine.currentWindows(reading, now: now).map(\.id).sorted() }
+        XCTAssertEqual(ids(t0 + 60), ["claude:five_hour:primary", "claude:seven_day:primary"])
+        // five_hour resets at t0 + 3600: after that only the seven-day window is left.
+        XCTAssertEqual(ids(t0 + 3601), ["claude:seven_day:primary"])
+        XCTAssertEqual(ids(t0 + 86401), [], "both resets have passed")
+        XCTAssertEqual(ids(t0 - 10), [], "a snapshot from the future is not trusted")
+    }
+
+    func testFiveHourReadingOlderThanTheCapIsUnknownEvenBeforeItsReset() throws {
+        let t0 = 1_796_000_000.0
+        let json = """
+        {"provider":"claude","account":"abc","updatedAt":\(t0),"limits":{"rateLimitsByLimitId":{
+          "claude:five_hour":{"limitName":"Claude Code","primary":{"usedPercent":20,"resetsAt":\(t0 + 20 * 3600),"windowDurationMins":300}},
+          "claude:seven_day":{"limitName":"Claude Code","primary":{"usedPercent":40,"resetsAt":\(t0 + 3 * 86400),"windowDurationMins":10080}}}}}
+        """
+        let reading = try XCTUnwrap(ClaudeStatusLine.latest(directory: directory(with: json), now: t0))
+        XCTAssertEqual(ClaudeStatusLine.currentWindows(reading, now: t0 + 5 * 3600).count, 2)
+        XCTAssertEqual(ClaudeStatusLine.currentWindows(reading, now: t0 + 7 * 3600).map(\.id), ["claude:seven_day:primary"])
+        XCTAssertEqual(ClaudeStatusLine.currentWindows(reading, now: t0 + 2 * 86400).map(\.id), ["claude:seven_day:primary"])
+    }
+
+    func testShareSkipsAWindowWhoseResetHasPassed() {
+        let now = 1_796_000_000.0
+        func item(_ reset: Double) -> WindowItem {
+            WindowItem(id: "claude:five_hour:primary", name: "Claude", window: QuotaWindow(usedPercent: 30, windowDurationMins: 300, resetsAt: reset))
+        }
+        let none = ContributionReport.windowUses(items: [item(now - 1)], now: now, tokensSince: { _, _ in TokenBreakdown() }, model: { _ in nil })
+        XCTAssertTrue(none.isEmpty)
+        let one = ContributionReport.windowUses(items: [item(now + 600)], now: now, tokensSince: { _, _ in TokenBreakdown() }, model: { _ in nil })
+        XCTAssertEqual(one.count, 1)
+    }
+
     func testNoFileOrANonClaudeFileMeansNoData() throws {
         XCTAssertNil(ClaudeStatusLine.latest(directory: try directory(with: nil)))
         XCTAssertNil(ClaudeStatusLine.latest(directory: try directory(with: "not json")))

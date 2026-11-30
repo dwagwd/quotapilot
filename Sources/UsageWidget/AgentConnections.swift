@@ -115,9 +115,10 @@ extension AgentDetection {
     }
 
     /// The key to use now, never asking: the keychain item, or the Claude Code settings key once the person agreed.
-    static func deepSeekKey() -> String? {
+    /// The Claude Code settings key is read only while Automatic connection is on (PRIVACY ties it to that setting) and after the consent.
+    static func deepSeekKey(autoConnect: Bool) -> String? {
         if let key = KeychainSecret.read("deepseek") { return key }
-        guard claudeEnvKeyConsent == true else { return nil }
+        guard autoConnect, claudeEnvKeyConsent == true else { return nil }
         return claudeSettingsDeepSeekKey()
     }
 

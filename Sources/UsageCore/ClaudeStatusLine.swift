@@ -28,4 +28,24 @@ public enum ClaudeStatusLine {
               snapshot.limits.windows().allSatisfy({ $0.id.hasPrefix("claude:") }) else { return nil }
         return Reading(snapshot: snapshot)
     }
+
+    /// A five-hour reading older than this is unknown, even if its reset time lies ahead (the status line only runs while Claude
+    /// Code is in use, so an old file says nothing about now). A seven-day reading stays valid until its own reset passes.
+    public static let fiveHourMaxAge: Double = 6 * 3600
+    /// A window that reports no reset time cannot be checked against one, so it falls back to this age.
+    public static let undatedMaxAge: Double = 6 * 3600
+
+    /// The windows of a reading that still describe the present: a window whose reset time has passed is dropped, a five-hour window
+    /// older than `fiveHourMaxAge` is dropped, a seven-day window is kept until its reset. Dropped windows are unknown, never shared.
+    public static func currentWindows(_ reading: Reading, now: Double) -> [WindowItem] {
+        let age = now - reading.snapshot.updatedAt
+        return reading.snapshot.limits.windows().filter { item in
+            if age < 0 { return false }  // a snapshot dated in the future cannot be trusted
+            if let reset = item.window.resetsAt {
+                if reset <= now { return false }
+                return item.id.hasPrefix("claude:five_hour") ? age <= fiveHourMaxAge : true
+            }
+            return age <= (item.id.hasPrefix("claude:five_hour") ? fiveHourMaxAge : undatedMaxAge)
+        }
+    }
 }

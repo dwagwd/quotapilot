@@ -129,11 +129,13 @@ public sealed class TrayController : IDisposable
         settings.Click += (_, _) => OpenSettings();
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
+        var connectClaude = new NativeMenuItem(loc["menu.connectClaude"]);
+        connectClaude.Click += (_, _) => _ = ConnectClaudeAsync();
         var uninstall = new NativeMenuItem(loc["menu.uninstall"]);
         uninstall.Click += (_, _) => AskUninstall();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, autostartItem, new NativeMenuItemSeparator(), settings, about, uninstall, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
         return menu;
     }
 
@@ -306,6 +308,22 @@ public sealed class TrayController : IDisposable
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
         finally { updateChecking = false; }
+    }
+
+    /// <summary>Connects Claude Code's status line with the bundled setup script and any installed Python, and says what happened.</summary>
+    async Task ConnectClaudeAsync()
+    {
+        var result = await ConnectClaude.RunAsync(TrayUninstall.AppDirectory, OperatingSystem.IsWindows()).ConfigureAwait(true);
+        var title = loc["menu.connectClaude"].TrimEnd('…');
+        var window = result.Outcome switch
+        {
+            ConnectClaude.Outcome.Connected => new TextWindow(loc, title, loc["connectClaude.ok"], result.Output),
+            ConnectClaude.Outcome.NoPython => new TextWindow(loc, title, loc["connectClaude.nopython"], ""),
+            ConnectClaude.Outcome.NoScript => new TextWindow(loc, title, loc["connectClaude.failed"], loc["err.cliMissing"] + " (setup-provider.py, docs/providers.md)"),
+            _ => new TextWindow(loc, title, loc["connectClaude.failed"], result.Output),
+        };
+        window.Show();
+        if (result.Outcome == ConnectClaude.Outcome.Connected) _ = RefreshAsync();
     }
 
     /// <summary>Asks, then removes everything QuotaPilot created: through the installer's uninstaller when installed with it, else with <c>quotapilot uninstall --yes</c>.</summary>

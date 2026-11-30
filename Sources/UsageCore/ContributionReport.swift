@@ -79,11 +79,13 @@ public enum ContributionReport {
     }
 
     /// Current plan windows with the tokens logged since each window opened.
-    public static func windowUses(items: [WindowItem], tokensSince: (String, Double) -> TokenBreakdown, model: (String) -> String?,
+    public static func windowUses(items: [WindowItem], now: Double? = nil, tokensSince: (String, Double) -> TokenBreakdown, model: (String) -> String?,
                                   limitSince: (String, Double?) -> Double? = { _, _ in nil }) -> [WindowUse] {
         items.compactMap { item in
             guard let provider = sharedProvider(windowID: item.id), let used = item.window.validUsedPercent,
                   let mins = item.window.windowDurationMins, let reset = item.window.resetsAt else { return nil }
+            // A window whose reset time has passed is over; its percentage describes nothing now.
+            if let now, reset <= now { return nil }
             let start = reset - Double(mins) * 60
             return WindowUse(provider: provider, plan: item.planType, windowMinutes: mins, usedPercent: used,
                              limitReached: item.limitReached, tokensSinceStart: tokensSince(provider, start), model: model(provider),

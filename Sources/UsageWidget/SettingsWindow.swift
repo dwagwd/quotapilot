@@ -425,7 +425,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         rows.append(row(locationButtons))
         rows.append(agent("Antigravity CLI", l.text("agentQuotaBridge") + ": " + state(AgentDetection.antigravityInstalled, antigravityBridge),
                           button: AgentDetection.antigravityInstalled && !antigravityBridge ? small(l.text("connectAntigravity"), #selector(connectBridge(_:)), id: "antigravity") : nil))
-        rows.append(agent("DeepSeek", l.text(AgentDetection.deepSeekKey() == nil ? "notConnected" : "connected") + " — " + l.text("deepSeekNote"),
+        rows.append(agent("DeepSeek", l.text(AgentDetection.deepSeekKey(autoConnect: settings.autoConnectEnabled) == nil ? "notConnected" : "connected") + " — " + l.text("deepSeekNote"),
                           button: small(l.text("deepSeekKey"), #selector(deepSeekKey), id: "deepseek")))
         rows.append(note(l.text("cursorNote")))
         let guide = button(l.text("bridgeHelp"), #selector(connectionGuide))

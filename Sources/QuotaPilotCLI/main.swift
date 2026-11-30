@@ -116,7 +116,9 @@ func fetchCodexWindows(timeout: Double = 30) -> (windows: [WindowItem], error: S
 /// Claude quota: only what Claude Code's own status line wrote (see `ClaudeStatusLine`). No login or token is read.
 func fetchClaudeWindows() -> (windows: [WindowItem], error: String?, updatedAt: Double?) {
     guard let reading = ClaudeStatusLine.latest() else { return ([], nil, nil) }
-    return (reading.snapshot.limits.windows(), nil, reading.updatedAt)
+    // Expired or too old windows are unknown: never shown as current, shared or routed on (see ClaudeStatusLine.currentWindows).
+    let windows = ClaudeStatusLine.currentWindows(reading, now: Date().timeIntervalSince1970)
+    return (windows, nil, windows.isEmpty ? nil : reading.updatedAt)
 }
 
 var modelTracker = AgentModelTracker()
@@ -473,7 +475,7 @@ func shareReports(hours: Double) -> (reports: [[String: Any]], errors: [String: 
     let speed = scanner.lastSpeedSamples.filter { $0.timestamp >= now - hours * 3600 }
     // First-seen times of limits the menu bar app recorded (the CLI cannot see them itself).
     let seen = LimitSightings.load(from: LimitSightings.fileURL(in: stateDirectory))
-    let uses = ContributionReport.windowUses(items: windows, tokensSince: { provider, start in
+    let uses = ContributionReport.windowUses(items: windows, now: now, tokensSince: { provider, start in
         events.filter { $0.provider == provider && $0.timestamp >= start }.reduce(into: TokenBreakdown()) { $0.add($1.usage) }
     }, model: { modelTracker.current[$0]?.model }, limitSince: { id, reset in
         reset.flatMap { LimitSightings.lookup(seen, windowID: id, resetsAt: $0) }

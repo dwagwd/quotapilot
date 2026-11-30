@@ -1307,7 +1307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     private func refreshDeepSeek() {
         askAboutClaudeEnvDeepSeekKeyIfNeeded()
-        guard let key = AgentDetection.deepSeekKey() else {
+        guard let key = AgentDetection.deepSeekKey(autoConnect: settings.autoConnectEnabled) else {
             deepSeekBalances = []; deepSeekError = false; return
         }
         var request = URLRequest(url: DeepSeekBalance.endpoint, timeoutInterval: 20)
@@ -1336,7 +1336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             "Codex: " + l.text(client.executable == nil ? "notInstalled" : "connected") + " · " + tokens,
             "Claude Code: " + tokens + " · " + l.text("agentQuotaBridge") + ": " + state(AgentDetection.claudeInstalled, claudeBridge),
             "Antigravity CLI: " + l.text("agentQuotaBridge") + ": " + state(AgentDetection.antigravityInstalled, antigravityBridge),
-            "DeepSeek: " + l.text(AgentDetection.deepSeekKey() == nil ? "notConnected" : "connected") + " — " + l.text("deepSeekNote"),
+            "DeepSeek: " + l.text(AgentDetection.deepSeekKey(autoConnect: settings.autoConnectEnabled) == nil ? "notConnected" : "connected") + " — " + l.text("deepSeekNote"),
             l.text("cursorNote")
         ]
         let alert = NSAlert()

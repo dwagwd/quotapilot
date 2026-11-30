@@ -29,6 +29,8 @@ def previous_bridge(command, posix):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a piped Windows console would use the ANSI code page
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("provider", choices=["claude", "antigravity"])
     args = parser.parse_args()
@@ -103,7 +105,7 @@ else:
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    print("Bridge installed. Enable ‘Import other agents’ in widget Settings. Existing status line preserved.")
+    print("Bridge installed. Enable 'Import other agents' in widget Settings. Existing status line preserved.")
 
 if __name__ == "__main__":
     main()

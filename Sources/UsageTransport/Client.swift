@@ -258,8 +258,8 @@ public final class UsageClient {
             setChildPid(p.processIdentifier)
             armTimeout()
             send(["id": 1, "method": "initialize", "params": [
-                "clientInfo": ["name": "codex_usage_widget", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"],
-                "capabilities": ["experimentalApi": true]]])
+                "clientInfo": ["name": "quotapilot", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"],
+                "capabilities": [:]]])
         } catch { fail("startFailed") }
     }
     private func send(_ object: [String: Any]) {

@@ -1,22 +1,22 @@
 {
-  "lastReviewed": "2026-11-30",
+  "lastReviewed": "2026-12-01",
   "sources": {
     "anthropic": {
       "name": "Claude API pricing",
       "url": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "checked": "2026-11-30",
+      "checked": "2026-12-01",
       "covers": "Claude API prices, including prompt-caching reads and 5-minute writes"
     },
     "google": {
       "name": "Gemini API pricing",
       "url": "https://aistudio.google.com/docs/pricing",
-      "checked": "2026-11-30",
+      "checked": "2026-12-01",
       "covers": "Gemini API prices (≤200k prompt bracket), including implicit context-caching reads"
     },
     "xai": {
       "name": "xAI models & pricing",
       "url": "https://docs.x.ai/docs/models",
-      "checked": "2026-11-30",
+      "checked": "2026-12-01",
       "covers": "Grok API prices (<200k prompt bracket), including cached input"
     },
     "openai": {
@@ -31,14 +31,14 @@
       "id": "gemini-4-carbon",
       "name": "Gemini 4 Carbon",
       "provider": "gemini",
-      "input": 2,
-      "output": 10,
-      "cacheRead": 0.1,
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
       "context": "1M",
       "priceSrc": "google",
       "priceNote": {
-        "en": "Doubles to $4 / $20 on 2026-12-01",
-        "zh": "2026-12-01 起加倍為 $4 / $20"
+        "en": "Was $2 / $10 until 2026-11-30",
+        "zh": "2026-11-30 前為 $2 / $10"
       }
     },
     {
@@ -117,14 +117,14 @@
       "id": "gemini-4-argon",
       "name": "Gemini 4 Argon",
       "provider": "gemini",
-      "input": 2,
-      "output": 10,
-      "cacheRead": 0.1,
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
       "context": "1M",
       "priceSrc": "google",
       "priceNote": {
-        "en": "Doubles to $4 / $20 on 2026-12-01",
-        "zh": "2026-12-01 起加倍為 $4 / $20"
+        "en": "Was $2 / $10 until 2026-11-30",
+        "zh": "2026-11-30 前為 $2 / $10"
       }
     },
     {

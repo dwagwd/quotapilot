@@ -187,6 +187,8 @@ public struct WidgetSettings: Codable, Equatable {
     public var quotaAlerts: Bool? = nil
     /// Daily check for a newer release (on unless turned off). Installing always asks first.
     public var updateChecks: Bool? = nil
+    /// Which releases count as an update: `stable` (default) or `latest` (includes pre-releases). See `UpdateChannel`.
+    public var updateChannel: String? = nil
     /// Share anonymous numbers once a day with the AI Quota Watch collector (off unless turned on).
     public var autoShare: Bool? = nil
     /// Kinds of numbers that may be shared (`ShareCategory` raw values); nil means all of them.
@@ -287,6 +289,10 @@ public struct WidgetSettings: Codable, Equatable {
     public var updateChecksEnabled: Bool {
         get { updateChecks ?? true }
         set { updateChecks = newValue }
+    }
+    public var updateChannelValue: UpdateChannel {
+        get { UpdateChannel.parse(updateChannel) ?? .stable }
+        set { updateChannel = newValue.rawValue }
     }
     public var autoShareEnabled: Bool {
         get { autoShare ?? false }

@@ -852,6 +852,8 @@ USAGE
                                              Choose credential access and local log collection
   quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
+  quotapilot config update-channel <stable|latest>
+                                             Which releases count as an update: stable (default) or latest (also pre-releases)
   quotapilot config <codex-home|codex-path|claude-home> <PATH|auto>
                                              Tell QuotaPilot where Codex / Claude Code keep their data, or where codex is, when
                                              automatic detection misses it (Settings → Agents has buttons for this)
@@ -859,6 +861,9 @@ USAGE
   quotapilot api-usage key <set <openai|anthropic> --stdin | delete <provider> | status [--json]>
                                              The key goes to the system secret store only, never to a file
   quotapilot config api-usage <on|off>
+  quotapilot update check [--channel stable|latest] [--json]
+                                             Is there a newer release? One request to the GitHub releases API; prints how to
+                                             update this install (nothing is downloaded or changed). Exit 1 if the check failed.
   quotapilot doctor [--json]                 Where Codex and Claude Code were searched for and what was found (paths only)
   quotapilot share [--hours N] [--only speed,promptCache,quota,limitEvents,localRuns] [--json] [--yes] | --forget
                                              Preview anonymous speed and quota numbers and, only if
@@ -1082,6 +1087,9 @@ case "config":
         }
         settings.agentLogsEnabled = rest[1] == "on"
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "update-channel":
+        guard rest.count == 2, let channel = UpdateChannel.parse(rest[1]) else { fail("usage: quotapilot config update-channel <stable|latest>", code: 2) }
+        settings.updateChannelValue = channel; saveCLISettings(settings); print("update-channel = \(channel.rawValue)")
     case "api-usage":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config api-usage <on|off>", code: 2) }
         settings.apiUsageEnabled = rest[1] == "on"; saveCLISettings(settings); print("api-usage = \(rest[1])")
@@ -1135,6 +1143,7 @@ case "config":
     default:
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
+        print("update-channel: " + settings.updateChannelValue.rawValue)
         print("mode: " + settings.routerPreference.raw)
         print("codex-home: " + (settings.agentOverrides.codexHome ?? "auto"))
         print("codex-path: " + (settings.agentOverrides.codexPath ?? "auto"))
@@ -1143,6 +1152,36 @@ case "config":
         #if os(macOS)
         print("(macOS: the QuotaPilot app's settings take precedence when it is installed)")
         #endif
+    }
+case "update":
+    guard words.count == 2, words[1] == "check" else { fail("usage: quotapilot update check [--channel stable|latest] [--json]", code: 2) }
+    for argument in arguments where argument.hasPrefix("-") && !["--channel", "--json"].contains(argument) { fail("Unknown option \(argument) for update check", code: 2) }
+    var channel = loadSettings().updateChannelValue
+    if arguments.contains("--channel") {
+        guard let given = UpdateChannel.parse(option("--channel")) else { fail("--channel must be stable or latest", code: 2) }
+        channel = given
+    }
+    let executable = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath().path
+    #if os(macOS)
+    let updateOS = UpdateOS.macOS
+    #elseif os(Windows)
+    let updateOS = UpdateOS.windows
+    #else
+    let updateOS = UpdateOS.linux
+    #endif
+    #if arch(arm64)
+    let updateArch = "arm64"
+    #else
+    let updateArch = "x64"
+    #endif
+    switch UpdateFetcher.fetch() {
+    case .failure(let failure):
+        if wantsJSON { printJSON(["current": version, "channel": channel.rawValue, "error": String(describing: failure)]) }
+        fail("Could not check for updates (\(failure)). Nothing was changed.")
+    case .success(let releases):
+        let kind = UpdatePlan.detect(os: updateOS, executablePath: executable, fileExists: { FileManager.default.fileExists(atPath: $0) })
+        let result = UpdateCheckResult(current: version, channel: channel, latest: ReleaseFeed.newest(in: releases, channel: channel), kind: kind, arch: updateArch)
+        if wantsJSON { printJSON(result.json()) } else { print(result.text()) }
     }
 case "api-usage":
     apiUsageCommand(Array(arguments.drop { $0 != "api-usage" }.dropFirst()), settings: loadSettings())

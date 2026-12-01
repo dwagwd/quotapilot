@@ -62,7 +62,7 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
     // MARK: Check
 
     /// Fetches the latest release. With `prefetch`, a newer version starts downloading right away.
-    func check(prefetch: Bool, completion: @escaping (AppUpdate.Release?) -> Void) {
+    func check(prefetch: Bool, channel: UpdateChannel = .stable, completion: @escaping (AppUpdate.Release?) -> Void) {
         guard !checking else { return }
         checking = true
         var request = URLRequest(url: AppUpdate.latestReleaseURL, timeoutInterval: 20)
@@ -72,7 +72,7 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.checking = false
-                let latest = ok ? data.flatMap { AppUpdate.parse($0, arch: self.arch) } : nil
+                let latest = ok ? data.flatMap { AppUpdate.parse($0, arch: self.arch, channel: channel) } : nil
                 guard let latest, AppUpdate.isNewer(latest.version, than: self.currentVersion) else {
                     if case .downloading = self.state {} else { self.state = .idle }
                     completion(nil); return
@@ -83,20 +83,6 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
                 }
                 if prefetch, case .available = self.state { self.download(install: false) }
                 completion(latest)
-            }
-        }.resume()
-    }
-
-    /// For source installs: the newest version tag, if it is newer than this build.
-    func checkTags(completion: @escaping (String?) -> Void) {
-        var request = URLRequest(url: AppUpdate.tagsURL, timeoutInterval: 20)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
-            let ok = ((response as? HTTPURLResponse)?.statusCode ?? 0) == 200
-            DispatchQueue.main.async {
-                guard let self else { return }
-                let newest = ok ? data.flatMap(AppUpdate.newestTag) : nil
-                completion(newest.flatMap { AppUpdate.isNewer($0, than: self.currentVersion) ? $0 : nil })
             }
         }.resume()
     }

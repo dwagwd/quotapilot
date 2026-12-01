@@ -748,6 +748,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         case .failed(let release, let reason):
             add(String(format: l.text("retryUpdate"), release.version), #selector(installUpdate)).toolTip = reason
         }
+        if case .idle = updater.state, updateSummary.canUpdateNow, let release = updateRelease {
+            add(l.text("upd.now") + " (" + release.version + ")…", #selector(updateNow))
+        }
         add(l.text("autoUpdateChecks"), #selector(toggleUpdateChecks)).state = settings.updateChecksEnabled ? .on : .off
         // 6. The project: website, source, problems, and a sponsor page once one exists.
         let about = submenu(l.text("aboutMenu"))
@@ -1728,6 +1731,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func performSettingsAction(_ action: SettingsAction) {
         switch action {
         case .toggleUpdateChecks: toggleUpdateChecks()
+        case .checkUpdates: checkForUpdates(manual: true, announce: false)
+        case .updateNow: updateNow()
+        case .setUpdateChannel(let channel): setUpdateChannel(channel)
         case .toggleAutoShare: toggleAutoShare()
         case .toggleShareCategory(let category): flipShareCategory(category)
         case .previewShare: previewShareData()
@@ -1788,7 +1794,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             var next = next
             next.localLLM = self.settings.localLLM
             // Sharing and update switches have their own actions (with confirmations); the menu may have changed them too.
-            next.autoShare = self.settings.autoShare; next.shareCategories = self.settings.shareCategories; next.updateChecks = self.settings.updateChecks
+            next.autoShare = self.settings.autoShare; next.shareCategories = self.settings.shareCategories; next.updateChecks = self.settings.updateChecks; next.updateChannel = self.settings.updateChannel
             let overridesChanged = next.agentOverrides != self.settings.agentOverrides
             self.settings = next
             if overridesChanged {
@@ -1814,6 +1820,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         settingsWindow?.perform = { [weak self] action in self?.performSettingsAction(action) }
         settingsWindow?.currentSettings = { [weak self] in self?.settings ?? WidgetSettings() }
+        settingsWindow?.updateSummary = { [weak self] in self?.updateSummary }
+        settingsWindow?.updateChecking = { [weak self] in self?.updateChecking ?? false }
+        settingsWindow?.copy = { [weak self] text in self?.copyToPasteboard(text) }
         settingsWindow?.codexInstalled = { [weak self] in self?.client.executable != nil }
         settingsWindow?.confirmEnable = { [weak self] key in self?.confirmSettingsEnable(key) ?? false }
         settingsWindow?.present()
@@ -2669,48 +2678,108 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     @objc private func checkUpdatesNow() { checkForUpdates(manual: true) }
 
-    private func checkForUpdates(manual: Bool) {
+    // MARK: Update check (one request to the releases list; the channel decides which releases count)
+
+    private var updateChecking = false
+    private var updateFailed = false
+    /// The newest release on `updateReleaseChannel`, kept between launches so Settings can show it without a request.
+    private lazy var updateRelease: ReleaseInfo? = {
+        guard UpdateChannel(rawValue: defaults.string(forKey: "updateReleaseChannel") ?? "") == settings.updateChannelValue,
+              let data = defaults.data(forKey: "updateRelease") else { return nil }
+        return try? JSONDecoder().decode(ReleaseInfo.self, from: data)
+    }()
+
+    var updateSummary: UpdateSummary {
+        let stamp = defaults.double(forKey: "lastUpdateCheck")
+        #if arch(arm64)
+        let arch = "arm64"
+        #else
+        let arch = "x64"
+        #endif
+        let path = Bundle.main.bundleURL.resolvingSymlinksInPath().path + "/Contents/MacOS/" + (Bundle.main.executableURL?.lastPathComponent ?? "QuotaPilot")
+        return UpdateSummary(current: updater.currentVersion, channel: settings.updateChannelValue, latest: updateRelease,
+                             lastChecked: stamp > 0 ? Date(timeIntervalSince1970: stamp) : nil, failed: updateFailed,
+                             kind: UpdatePlan.detect(os: .macOS, executablePath: path, fileExists: { FileManager.default.fileExists(atPath: $0) }), arch: arch)
+    }
+
+    /// `announce`: the menu item answers with an alert; Settings shows the answer in its own Updates section.
+    private func checkForUpdates(manual: Bool, announce: Bool = true) {
         let now = Date().timeIntervalSince1970
         if !manual {
             guard settings.updateChecksEnabled, now - defaults.double(forKey: "lastUpdateCheck") >= AppUpdate.checkInterval else { return }
         }
-        // Without a team id no signed downloads exist: skip releases/latest and the ZIP download entirely.
-        if AppUpdate.teamID.isEmpty {
-            defaults.set(now, forKey: "lastUpdateCheck")
-            checkTagsForUpdate(manual: manual)
-            return
-        }
-        // Automatic checks also download the update in the background, so installing later is instant.
-        updater.check(prefetch: settings.updateChecksEnabled) { [weak self] release in
-            guard let self else { return }
-            self.defaults.set(now, forKey: "lastUpdateCheck")
-            // No signed download: QuotaPilot is built from source, so a newer tag means `brew upgrade`.
-            if release == nil {
-                self.checkTagsForUpdate(manual: manual)
-                return
-            }
-            if manual {
-                if release != nil { self.installUpdate() } else { self.inform(self.l.text("upToDate"), self.updater.currentVersion) }
-            } else if let release, self.defaults.string(forKey: "updateNotified") != release.version {
-                self.defaults.set(release.version, forKey: "updateNotified")
-                self.notifyUpdate(String(format: self.l.text("updateAvailable"), release.version), self.l.text("updateHowTo"))
-            }
+        guard !updateChecking else { return }
+        updateChecking = true; settingsWindow?.refreshUpdates()
+        let channel = settings.updateChannelValue
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = UpdateFetcher.fetch()
+            DispatchQueue.main.async { self?.finishUpdateCheck(result, channel: channel, now: now, manual: manual, announce: announce) }
         }
     }
 
-    /// Built from source: a newer tag means `brew upgrade`. Notifies once per version; manual checks always answer.
-    private func checkTagsForUpdate(manual: Bool) {
-        updater.checkTags { [weak self] version in
-            guard let self else { return }
-            if let version {
-                let title = String(format: self.l.text("updateAvailable"), version)
-                if manual { self.inform(title, self.l.text("updateBrew")) }
-                else if self.defaults.string(forKey: "updateNotified") != version {
-                    self.defaults.set(version, forKey: "updateNotified")
-                    self.notifyUpdate(title, self.l.text("updateBrew"))
-                }
-            } else if manual { self.inform(self.l.text("upToDate"), self.updater.currentVersion) }
+    private func finishUpdateCheck(_ result: Result<[ReleaseInfo], UpdateFetcher.Failure>, channel: UpdateChannel, now: Double, manual: Bool, announce: Bool) {
+        updateChecking = false
+        defer { settingsWindow?.refreshUpdates(); setupStatus() }
+        guard channel == settings.updateChannelValue else { return }  // the channel changed while the request was out
+        guard case .success(let releases) = result else {
+            updateFailed = true
+            if manual && announce { inform(l.text("upd.failed"), "") }
+            return
         }
+        updateFailed = false
+        defaults.set(now, forKey: "lastUpdateCheck")
+        updateRelease = ReleaseFeed.newest(in: releases, channel: channel)
+        defaults.set(channel.rawValue, forKey: "updateReleaseChannel")
+        defaults.set(updateRelease.flatMap { try? JSONEncoder().encode($0) }, forKey: "updateRelease")
+        // A signed download (never published so far): the downloader keeps its own state and menu items.
+        if !AppUpdate.teamID.isEmpty { updater.check(prefetch: settings.updateChecksEnabled, channel: channel) { _ in } }
+        let summary = updateSummary
+        guard summary.isNewer, let release = updateRelease else {
+            if manual && announce { inform(l.text("upd.upToDate"), updater.currentVersion) }
+            return
+        }
+        if manual && announce { inform(String(format: l.text("updateAvailable"), release.version), summary.how(l) ?? "") }
+        else if !manual, defaults.string(forKey: "updateNotified") != release.version {
+            defaults.set(release.version, forKey: "updateNotified")
+            notifyUpdate(String(format: l.text("updateAvailable"), release.version), l.text("upd.notifyBody"))
+        }
+    }
+
+    private func setUpdateChannel(_ channel: UpdateChannel) {
+        guard channel != settings.updateChannelValue else { return }
+        settings.updateChannelValue = channel; saveSettings()
+        // A version found on the other channel must not stay on the page.
+        updateRelease = nil; updateFailed = false
+        defaults.removeObject(forKey: "updateRelease"); defaults.removeObject(forKey: "lastUpdateCheck"); defaults.removeObject(forKey: "updateNotified")
+        settingsWindow?.refreshUpdates()
+        checkForUpdates(manual: true, announce: false)
+    }
+
+    /// "Update now": what happens depends on the install (see `UpdatePlan`). Nothing is replaced without a verified signed download.
+    @objc private func updateNow() {
+        if updater.release != nil { installUpdate(); return }
+        let summary = updateSummary
+        guard summary.canUpdateNow, let release = updateRelease else { return }
+        let alert = NSAlert()
+        alert.messageText = String(format: l.text("updateAvailable"), release.version)
+        var info = summary.how(l) ?? ""
+        if let command = summary.command { info += "\n\n" + command }
+        alert.informativeText = info
+        let command = summary.command
+        if command != nil, case .brew = summary.action { alert.addButton(withTitle: l.text("upd.copy")) }
+        if let page = summary.page { alert.addButton(withTitle: l.text("upd.openPage")); _ = page }
+        alert.addButton(withTitle: l.text("cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        let titles = alert.buttons.map(\.title)
+        guard response.rawValue >= NSApplication.ModalResponse.alertFirstButtonReturn.rawValue else { return }
+        let chosen = titles[response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue]
+        if chosen == l.text("upd.copy"), let command { copyToPasteboard(command) }
+        else if chosen == l.text("upd.openPage"), let page = summary.page { NSWorkspace.shared.open(page) }
+    }
+
+    func copyToPasteboard(_ text: String) {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
     }
 
     private func notifyUpdate(_ title: String, _ body: String) {

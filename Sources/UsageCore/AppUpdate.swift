@@ -6,22 +6,12 @@ import FoundationNetworking
 /// Finds a newer QuotaPilot release on GitHub. Pure parsing and comparison; the app does the network call,
 /// the download and the signature checks.
 public enum AppUpdate {
-    public static let latestReleaseURL = URL(string: "https://api.github.com/repos/dwagwd/quotapilot/releases/latest")!
+    /// The releases list: one request answers every channel (`ReleaseFeed.url`).
+    public static let latestReleaseURL = ReleaseFeed.url
     /// Developer ID team that signs official builds. An update signed by anyone else is refused.
     /// Empty while no signed builds are published (QuotaPilot is built from source by Homebrew), so the
     /// in-app downloader can never install anything.
     public static let teamID = ""
-    /// Version tags, for source installs: a newer tag means `brew upgrade quotapilot` has something to do.
-    public static let tagsURL = URL(string: "https://api.github.com/repos/dwagwd/quotapilot/tags?per_page=100")!
-
-    /// The highest safe `vX.Y.Z` tag in a GitHub tags listing.
-    public static func newestTag(_ data: Data) -> String? {
-        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
-        return list.compactMap { $0["name"] as? String }
-            .map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 }
-            .filter { isSafeVersion($0) && !$0.contains("-") }
-            .reduce(nil as String?) { best, v in best.map { isNewer(v, than: $0) ? v : $0 } ?? v }
-    }
     public static let checkInterval: Double = 86400
 
     public struct Release: Equatable {
@@ -33,10 +23,17 @@ public enum AppUpdate {
         public let sha256: String?
     }
 
-    /// Picks the macOS ZIP for this machine (`-macos-<arch>.zip`, else `-macos-universal.zip`).
-    public static func parse(_ data: Data, arch: String) -> Release? {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              object["draft"] as? Bool != true, object["prerelease"] as? Bool != true,
+    /// Picks the macOS ZIP for this machine (`-macos-<arch>.zip`, else `-macos-universal.zip`) from the newest release the channel
+    /// allows that has one. Accepts the releases list or a single release object.
+    public static func parse(_ data: Data, arch: String, channel: UpdateChannel = .stable) -> Release? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        let list = (object as? [[String: Any]]) ?? (object as? [String: Any]).map { [$0] } ?? []
+        return list.compactMap { parseOne($0, arch: arch, channel: channel) }
+            .reduce(nil as Release?) { best, next in best.map { UpdateVersion.isNewer(next.version, than: $0.version) ? next : $0 } ?? next }
+    }
+
+    private static func parseOne(_ object: [String: Any], arch: String, channel: UpdateChannel) -> Release? {
+        guard object["draft"] as? Bool != true, channel == .latest || object["prerelease"] as? Bool != true,
               let tag = object["tag_name"] as? String, let page = (object["html_url"] as? String).flatMap(URL.init(string:)),
               let assets = object["assets"] as? [[String: Any]] else { return nil }
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
@@ -65,19 +62,8 @@ public enum AppUpdate {
             && name.range(of: #"^QuotaPilot-[A-Za-z0-9._-]+\.zip$"#, options: .regularExpression) != nil
     }
 
-    /// Numeric comparison of dotted versions; `0.10.0` is newer than `0.9.2`. Anything after `+` or `-` is ignored.
-    public static func isNewer(_ candidate: String, than current: String) -> Bool {
-        func parts(_ v: String) -> [Int] {
-            let core = v.split(whereSeparator: { $0 == "+" || $0 == "-" }).first.map(String.init) ?? v
-            return core.split(separator: ".").map { Int($0) ?? 0 }
-        }
-        let a = parts(candidate), b = parts(current)
-        for i in 0..<max(a.count, b.count) {
-            let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
-            if x != y { return x > y }
-        }
-        return false
-    }
+    /// SemVer order (`0.10.0` is newer than `0.9.2`; `0.9.15-rc.1` is older than `0.9.15`; `+build` is ignored). See `UpdateVersion`.
+    public static func isNewer(_ candidate: String, than current: String) -> Bool { UpdateVersion.isNewer(candidate, than: current) }
 }
 
 /// Why the anonymous collector refused or failed a report: the HTTP status plus the `error` text and `full` flag from its JSON body.

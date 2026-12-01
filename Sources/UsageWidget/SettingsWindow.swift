@@ -5,6 +5,8 @@ import UsageTransport
 /// Things the Settings window asks the app to do. Each one reuses the action the menu bar already has.
 enum SettingsAction {
     case toggleUpdateChecks, toggleAutoShare, previewShare, forgetShared
+    case checkUpdates, updateNow
+    case setUpdateChannel(UpdateChannel)
     case toggleShareCategory(ShareCategory)
     case connectBridge(String), deepSeekKey
     case exportUsageEvents, showLocalModels
@@ -20,6 +22,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     /// The app's current settings, read after an action so checkboxes show what really happened (an alert may have been cancelled).
     var currentSettings: (() -> WidgetSettings)?
     var codexInstalled: () -> Bool = { true }
+    /// The Updates section of General: the app's latest check result and what "Update now" would do.
+    var updateSummary: (() -> UpdateSummary?)? { didSet { refreshUpdates() } }
+    var updateChecking: () -> Bool = { false }
+    var copy: ((String) -> Void)?
     /// Asks the person to confirm turning on a switch that reads other agents' files ("agentLogs",
     /// "autoConnect"). Returns false when they cancel; the checkbox then goes back to off.
     var confirmEnable: ((String) -> Bool)?
@@ -30,7 +36,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private var intervalEdited = false
     private var wellTimer: DispatchWorkItem?
 
-    private static let size = NSSize(width: 520, height: 560)
+    private static let size = NSSize(width: 520, height: 700)
     private static let contentWidth: CGFloat = 452
     /// Tab header and page area. A segmented control draws the same in light and dark and leaves each page free of the
     /// tab view's chrome; the pages are swapped in and out of `pageArea`.
@@ -46,6 +52,16 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private let updateChecks = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let alerts = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let eco = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let versionValue = NSTextField(labelWithString: "")
+    private let latestValue = NSTextField(labelWithString: "")
+    private let checkedValue = NSTextField(labelWithString: "")
+    private let channelMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let checkButton = NSButton(title: "", target: nil, action: nil)
+    private let updateNowButton = NSButton(title: "", target: nil, action: nil)
+    private let updateStatus = NSTextField(wrappingLabelWithString: "")
+    private let updateHow = NSTextField(wrappingLabelWithString: "")
+    private let updateCommand = NSTextField(wrappingLabelWithString: "")
+    private let copyButton = NSButton(title: "", target: nil, action: nil)
     // Card
     private let styleMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let preview = CardPreviewView()
@@ -156,6 +172,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         if intervalField.currentEditor() == nil { intervalField.stringValue = String(app.intervalValue) }
         intervalMenu.selectItem(at: TimeUnit.intervalUnits.firstIndex(of: app.intervalUnit) ?? 1)
         rateMenu.selectItem(at: TimeUnit.rateUnits.firstIndex(of: app.rateUnit) ?? 2)
+        refreshUpdates()
         updatePreview()
     }
 
@@ -264,10 +281,57 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         openAtLogin.state = LoginItem.isEnabled ? .on : .off
         let login = check(openAtLogin, "openAtLogin", on: LoginItem.isEnabled, help: l.text("openAtLoginHelp"))
         let updates = check(updateChecks, "autoUpdateChecks", on: settings.updateChecksEnabled, action: #selector(updateChecksClicked))
+        let updatesSection = updatesSection()
         let alertsBox = check(alerts, "quotaAlerts", on: settings.quotaAlertsEnabled, help: l.text("quotaAlertsHelp"))
         let saver = check(eco, "eco", on: settings.options.energySaver)
-        return page([row("language", [language]), login, note(l.text("openAtLoginHelp")), updates, alertsBox,
-                     note(l.text("quotaAlertsHelp")), saver])
+        return page([row("language", [language]), login, note(l.text("openAtLoginHelp")), alertsBox,
+                     note(l.text("quotaAlertsHelp")), saver, updatesSection, updates])
+    }
+
+    /// Version, latest version for the channel, last check, channel, and the two buttons. Same wording as the tray's General page.
+    private func updatesSection() -> NSView {
+        channelMenu.removeAllItems()
+        channelMenu.addItems(withTitles: UpdateChannel.allCases.map { l.text("upd.channel." + $0.rawValue) })
+        channelMenu.target = self; channelMenu.action = #selector(channelChanged)
+        channelMenu.setAccessibilityLabel(l.text("upd.channel"))
+        checkButton.title = l.text("upd.check"); checkButton.bezelStyle = .rounded
+        checkButton.target = self; checkButton.action = #selector(checkUpdatesClicked)
+        updateNowButton.title = l.text("upd.now"); updateNowButton.bezelStyle = .rounded
+        updateNowButton.target = self; updateNowButton.action = #selector(updateNowClicked)
+        copyButton.title = l.text("upd.copy"); copyButton.bezelStyle = .rounded
+        copyButton.target = self; copyButton.action = #selector(copyCommandClicked)
+        for field in [updateStatus, updateHow] { field.font = .systemFont(ofSize: 11); field.preferredMaxLayoutWidth = Self.contentWidth; field.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true }
+        updateStatus.font = .systemFont(ofSize: 12, weight: .medium)
+        updateHow.textColor = .secondaryLabelColor
+        updateCommand.font = .monospacedSystemFont(ofSize: 11, weight: .regular); updateCommand.isSelectable = true
+        updateCommand.preferredMaxLayoutWidth = Self.contentWidth - 100
+        let commandRow = row([updateCommand, copyButton])
+        let box = NSStackView(views: [heading("upd.section"), row("upd.version", [versionValue]), row("upd.latest", [latestValue]),
+                                      row("upd.lastChecked", [checkedValue]), row("upd.channel", [channelMenu]),
+                                      row([checkButton, updateNowButton]), updateStatus, updateHow, commandRow])
+        box.orientation = .vertical; box.alignment = .leading; box.spacing = 8
+        refreshUpdates()
+        return box
+    }
+
+    /// Shows the app's latest check result. Called when the page is built and whenever a check starts or ends.
+    func refreshUpdates() {
+        guard let summary = updateSummary?() else { return }
+        let checking = updateChecking()
+        versionValue.stringValue = summary.current
+        latestValue.stringValue = summary.latestText
+        if let stamp = summary.lastChecked {
+            let formatter = DateFormatter(); formatter.locale = l.locale; formatter.dateStyle = .medium; formatter.timeStyle = .short
+            checkedValue.stringValue = formatter.string(from: stamp)
+        } else { checkedValue.stringValue = l.text("upd.never") }
+        channelMenu.selectItem(at: UpdateChannel.allCases.firstIndex(of: summary.channel) ?? 0)
+        checkButton.title = checking ? l.text("upd.checking") : l.text("upd.check"); checkButton.isEnabled = !checking
+        updateNowButton.isHidden = !summary.canUpdateNow; updateNowButton.isEnabled = !checking
+        updateStatus.stringValue = checking ? l.text("upd.checking") : summary.status(l)
+        updateHow.stringValue = summary.how(l) ?? ""; updateHow.isHidden = updateHow.stringValue.isEmpty
+        let command = summary.command
+        updateCommand.stringValue = command ?? ""
+        updateCommand.superview?.isHidden = command == nil
     }
 
     private func cardPage() -> NSView {
@@ -662,6 +726,17 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         if let app = currentSettings?() { sync(app) }
     }
     @objc private func updateChecksClicked() { run(.toggleUpdateChecks) }
+    @objc private func checkUpdatesClicked() { run(.checkUpdates) }
+    @objc private func updateNowClicked() { run(.updateNow) }
+    @objc private func channelChanged() {
+        guard !isBuilding, UpdateChannel.allCases.indices.contains(channelMenu.indexOfSelectedItem) else { return }
+        run(.setUpdateChannel(UpdateChannel.allCases[channelMenu.indexOfSelectedItem]))
+    }
+    @objc private func copyCommandClicked() {
+        if let command = updateSummary?()?.command { copy?(command) }
+        copyButton.title = l.text("upd.copied")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.copyButton.title = self?.l.text("upd.copy") ?? "" }
+    }
     @objc private func autoShareClicked() { run(.toggleAutoShare) }
     @objc private func shareCategoryClicked(_ sender: NSButton) {
         guard let raw = sender.identifier?.rawValue, let category = ShareCategory(rawValue: raw) else { return }

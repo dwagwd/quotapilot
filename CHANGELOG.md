@@ -7,6 +7,12 @@
 - New CLI commands: `quotapilot update check [--channel stable|latest] [--json]` and `quotapilot config update-channel stable|latest` (shown by `quotapilot config`).
 - Desktop CI builds the installer from the same script twice and checks the upgrade over a running tray on a Windows runner; `windows-clean-test.yml` can check an upgrade between two published releases (`previous_tag`).
 
+## 0.9.15
+
+- Chinese: the refresh button now reads 立即重新整理 / 立即刷新; it reloads quota and never updated the app (in-app updates come next).
+- **Usage history for balancing quota.** QuotaPilot now records a local, bounded time series of quota windows (Codex, Claude status line, Antigravity, Cursor) and of tokens per agent session: the macOS app records on each reading, and `quotapilot status`, `watch`, `route` and the new `record` record on each run (the Windows and Linux tray polls `status --json`, so it records too). Sessions and directories are stored as one-way hashes, never prompts or file contents. `quotapilot history [--agent] [--window 5h|wk] [--since 24h] [--by window|session|task|hour] [--json|--csv]` shows each window's pace, projected use and room left at the reset, how far it is ahead of an even burn, and which sessions or tasks used it (a quota change is split across the sessions active in that interval by token share); `quotapilot history export --format csv|json --out FILE` writes the full attributed history. `quotapilot tag LABEL` (or `QUOTAPILOT_TASK`, `tag run LABEL -- COMMAND`) names work so a pacer can read "Sol review" or "builder" use. `quotapilot history off` stops recording. Schema and details: [docs/usage-history.md](docs/usage-history.md).
+
+
 ## 0.9.14
 
 - **Windows/Linux tray: Claude quota needs the status line once after upgrading.** The old Claude login path is gone, so after upgrading from 0.9.x the tray card shows no Claude quota until Claude Code's status line is connected. The tray menu now has **Connect Claude Code status line…**, which runs the bundled `setup-provider.py` with an installed Python (`py -3`, `python3` or `python`; it says so when none is installed), keeps your existing status line and writes a backup first. The Windows zip and installer ship the two scripts in `cli\scripts`. Python 3 is required; by hand: `py -3 cli\scripts\setup-provider.py claude`. See docs/providers.md.

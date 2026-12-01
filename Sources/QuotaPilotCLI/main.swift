@@ -9,7 +9,7 @@ import UsageTransport
 // Reads Codex quota (Codex app server), Claude plan usage (Claude Code login), local agent token logs,
 // and answers "which agent should take this task" for skills and scripts.
 
-let version = "0.9.14"
+let version = "0.9.15"
 let arguments = Array(CommandLine.arguments.dropFirst())
 let wantsJSON = arguments.contains("--json")
 func option(_ name: String) -> String? {
@@ -62,13 +62,15 @@ func saveCLISettings(_ settings: WidgetSettings) {
 final class CodexSession {
     let client: UsageClient
     var windows: [WindowItem]?
+    var accountId: String?
     var failure: String?
     init(keepAlive: Bool) {
         client = UsageClient(requestTimeout: 20)
         client.overrides = loadSettings().agentOverrides
         // The session is refreshed explicitly each cycle; the client's own polling would only add requests.
         if keepAlive { client.pollInterval = 86400 }
-        client.onResult = { [weak self] response, _ in self?.windows = response.windows() }
+        // The identity the transport delivers (a hash of the account id) is the one the menu bar app uses too, so both record the same account.
+        client.onResult = { [weak self] response, identity in self?.windows = response.windows(); self?.accountId = identity }
         client.onFailure = { [weak self] code in self?.failure = code }
         if ProcessInfo.processInfo.environment["QUOTAPILOT_DEBUG"] != nil {
             client.onDiagnostics = { [weak self] d in FileHandle.standardError.write(Data("diag connected=\(d.connected) inflight=\(d.requestInFlight) fail=\(d.lastFailureCode ?? "-") exe=\(self?.client.executable ?? "-")\n".utf8)) }
@@ -92,9 +94,12 @@ func cliText(_ code: String) -> String {
     return l.text(code)
 }
 
+/// The Codex account of the last successful fetch, for the usage history (hashed there).
+var lastCodexAccount: String?
+
 func fetchCodexWindows(timeout: Double = 30) -> (windows: [WindowItem], error: String?) {
     let session = watchSession ?? CodexSession(keepAlive: false)
-    session.windows = nil; session.failure = nil
+    session.windows = nil; session.failure = nil; session.accountId = nil
     session.client.refresh()
     let deadline = Date().addingTimeInterval(timeout)
     var lastKick = Date()
@@ -109,7 +114,7 @@ func fetchCodexWindows(timeout: Double = 30) -> (windows: [WindowItem], error: S
         _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.1))
     }
     if watchSession == nil { session.client.stop() }
-    if let windows = session.windows { return (windows, nil) }
+    if let windows = session.windows { lastCodexAccount = session.accountId; return (windows, nil) }
     return ([], session.failure ?? "timeout")
 }
 
@@ -138,6 +143,8 @@ final class TokenState {
     lazy var scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: loadSettings().agentOverrides))
     var ledger = AgentTokenLedger()
     var samples: [OutputSpeedSample] = []
+    /// Events the scanner returned since the usage history last took them (see `recordHistory`).
+    var pendingEvents: [AgentTokenEvent] = []
 }
 var tokenState = TokenState()
 
@@ -155,7 +162,9 @@ func tokenSummary(hours: Double) -> [String: TokenBreakdown] {
         return tokenState.ledger.summary(since: since, now: now)
     }
     let localRule = settings.localLLM
-    for event in tokenState.scanner.scan(windowStart: since, now: now) where !LocalLLMIntegration.skipsAgentEvent(event, settings: localRule) { tokenState.ledger.add(event) }
+    for event in tokenState.scanner.scan(windowStart: since, now: now) where !LocalLLMIntegration.skipsAgentEvent(event, settings: localRule) {
+        tokenState.ledger.add(event); tokenState.pendingEvents.append(event)
+    }
     tokenState.ledger.prune(now: now)
     for model in tokenState.scanner.lastModelEvents { modelTracker.observe(model) }
     tokenState.samples = (tokenState.samples + tokenState.scanner.lastSpeedSamples).filter { $0.timestamp >= since }
@@ -252,9 +261,25 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     let codex = fetchCodexWindows()
     if let error = codex.error { errors["codex"] = error }
     let claude = fetchClaudeWindows()
-    return Snapshot(windows: codex.windows + claude.windows, errors: errors, claudeUpdatedAt: claude.updatedAt,
-                    tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
-                    settings: settings, now: Date().timeIntervalSince1970)
+    let snapshot = Snapshot(windows: codex.windows + claude.windows, errors: errors, claudeUpdatedAt: claude.updatedAt,
+                            tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
+                            settings: settings, now: Date().timeIntervalSince1970)
+    // Every status, watch cycle and tray poll (the Windows/Linux tray runs `status --json`) adds to the usage history.
+    recordHistory(codexWindows: codex.windows, now: snapshot.now)
+    return snapshot
+}
+
+var lastHistoryResult = HistoryRecordResult()
+
+/// Adds the quota windows and token events of this poll to the local usage history (docs/usage-history.md). Never fails a command.
+@discardableResult
+func recordHistory(codexWindows: [WindowItem], now: Double) -> HistoryRecordResult {
+    let events = tokenState.pendingEvents
+    tokenState.pendingEvents = []
+    var quota = HistoryQuotaObservation.from(codexWindows, time: now, account: lastCodexAccount)
+    quota += HistoryQuotaObservation.fromBridges(directory: stateDirectory.appendingPathComponent("providers", isDirectory: true), now: now)
+    lastHistoryResult = UsageHistoryRecorder.record(quota: quota, tokenEvents: events, now: now, files: UsageHistoryFiles(directory: stateDirectory))
+    return lastHistoryResult
 }
 
 enum AgentDetectionCLI {
@@ -845,6 +870,14 @@ USAGE
   quotapilot route <web|review|plan|implement> [--json]
                                              Print the agent for a kind of task (exit 3 if none)
   quotapilot stats [--hours N] [--json]      Token totals, equivalent API cost, cache hit rate and shares by agent and model from local logs
+  quotapilot history [--agent A] [--window 5h|wk] [--since 24h] [--by window|session|task|hour] [--json|--csv]
+                                             Quota burn, pace and forecast per window, and which sessions or tasks used it (local history)
+  quotapilot history export --format csv|json [--out FILE]
+                                             The full attributed history (schema in docs/usage-history.md)
+  quotapilot history on|off|status           Turn recording on or off (default on; status, watch and the tray record)
+  quotapilot record [--hours N]              Record the current quota and recent token use now (also done by status and watch)
+  quotapilot tag LABEL [--agent A] [--here]  Label the work that follows (QUOTAPILOT_TASK is the default label);
+  quotapilot tag stop [LABEL] | list | run LABEL [--agent A] [--here] -- COMMAND...
   quotapilot local <status|stats|hardware|poll|proxy|config>
                                              Local model usage (Ollama, LM Studio, llama.cpp, oMLX); see docs/local-llm.md
   quotapilot config [show]                   Show router mode and task rules
@@ -982,6 +1015,57 @@ case "route":
         print(pick.agent ?? "none")
     }
     exit(pick.agent == nil ? 3 : 0)
+case "record":
+    let snapshot = collect(tokenHours: hours)
+    let r = lastHistoryResult
+    if let why = r.skipped { print("Nothing recorded: " + (why == "disabled" ? "history is off (`quotapilot history on`)" : "another process was writing the history, try again")) }
+    else if wantsJSON { printJSON(["quotaSamples": r.quotaRecords, "tokenBuckets": r.tokenRecords, "compacted": r.compacted, "recordedAt": snapshot.now]) }
+    else { print("Recorded \(r.quotaRecords) quota sample\(r.quotaRecords == 1 ? "" : "s") and \(r.tokenRecords) token bucket\(r.tokenRecords == 1 ? "" : "s").") }
+case "history":
+    let rest = Array(arguments.drop { $0 != "history" }.dropFirst())
+    let output = HistoryCommand.run(rest, files: UsageHistoryFiles(directory: stateDirectory))
+    FileHandle.standardOutput.write(Data(output.stdout.utf8)); FileHandle.standardError.write(Data(output.stderr.utf8))
+    exit(output.code)
+case "tag":
+    let rest = Array(arguments.drop { $0 != "tag" }.dropFirst())
+    let files = UsageHistoryFiles(directory: stateDirectory)
+    if rest.first == "run" {
+        #if os(Windows)
+        fail("tag run is not available on Windows; use `quotapilot tag LABEL`, run the work, then `quotapilot tag stop`.", code: 2)
+        #else
+        guard let split = rest.firstIndex(of: "--"), split > 1, split + 1 < rest.count,
+              let rawLabel = TagCommand.labelArgument(Array(rest[1..<split])) else { fail("usage: quotapilot tag run LABEL [--agent A] [--here] -- COMMAND...", code: 2) }
+        let started = TagCommand.run(Array(rest[1..<split]), files: files)
+        FileHandle.standardError.write(Data(started.stderr.utf8))
+        guard started.code == 0 else { exit(started.code) }
+        let label = HistoryTags.cleanLabel(rawLabel) ?? rawLabel
+        // Ctrl-C reaches the child through the terminal; this process must outlive it to end the tag, so it ignores SIGINT and
+        // passes SIGTERM and SIGHUP on. The tag always ends, however the command did.
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        child.arguments = Array(rest[(split + 1)...])
+        var environment = ProcessInfo.processInfo.environment
+        environment["QUOTAPILOT_TASK"] = label
+        child.environment = environment
+        func endTag() { for _ in 0..<5 where HistoryTags.stop(label, now: Date().timeIntervalSince1970, files: files) == nil { Thread.sleep(forTimeInterval: 0.5) } }
+        signal(SIGINT, SIG_IGN)
+        let forwarders = [SIGTERM, SIGHUP].map { number -> DispatchSourceSignal in
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler { if child.isRunning { kill(child.processIdentifier, number) } }
+            source.resume()
+            return source
+        }
+        do { try child.run() } catch { endTag(); fail("Could not start the command: " + error.localizedDescription) }
+        child.waitUntilExit()
+        forwarders.forEach { $0.cancel() }
+        endTag()
+        exit(child.terminationStatus)
+        #endif
+    }
+    let output = TagCommand.run(rest, files: files)
+    FileHandle.standardOutput.write(Data(output.stdout.utf8)); FileHandle.standardError.write(Data(output.stderr.utf8))
+    exit(output.code)
 case "stats":
     let summary = tokenSummary(hours: hours)
     let total = summary.values.reduce(into: TokenBreakdown()) { $0.add($1) }

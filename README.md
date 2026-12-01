@@ -90,6 +90,7 @@ quotapilot status            # quota per agent, tokens (24 h), routing by task
 quotapilot watch             # refresh in the terminal every 60 s
 quotapilot route review      # prints codex or claude, or the agent a rule names (exit 3 if both are low)
 quotapilot stats --hours 168 # tokens by agent and purpose for 7 days
+quotapilot history --since 24h --by task   # quota burn, forecast and who used it (recorded locally, see docs/usage-history.md)
 quotapilot config rule web codex           # or any detected agent: antigravity, gemini, ...
 quotapilot config mode prefer:antigravity  # "<agent> first" (agents with quota numbers); auto, preferCodex, preferClaude also work
 quotapilot status --json     # for scripts and skills

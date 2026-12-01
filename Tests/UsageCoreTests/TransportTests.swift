@@ -80,6 +80,25 @@ final class TransportTests: XCTestCase {
         XCTAssertFalse(methods.contains("turn/start"))
         XCTAssertFalse(methods.contains("thread/start"))
     }
+    /// The menu bar app and the CLI both record the account identity the transport delivers, never the raw account id.
+    func testDeliveredIdentityIsTheOneBothHistoryWritersRecord() throws {
+        let (executable, dir) = try fixture(mode: "success")
+        let client = UsageClient(executable: executable.path, requestTimeout: 3)
+        let received = expectation(description: "quota")
+        var identity = "", windows: [WindowItem] = []
+        client.onResult = { response, account in identity = account; windows = response.windows(); received.fulfill() }
+        client.refresh()
+        wait(for: [received], timeout: 5)
+        client.stop()
+        XCTAssertEqual(identity, Portable.sha256Hex("fixture-account"))
+        XCTAssertNotEqual(identity, "fixture-account")
+        let files = UsageHistoryFiles(directory: dir.appendingPathComponent("state"))
+        let now = Date().timeIntervalSince1970
+        // The app passes `identity`; the CLI session stores the same value. Two writers, one account, one series.
+        XCTAssertEqual(UsageHistoryRecorder.record(quota: HistoryQuotaObservation.from(windows, time: now, account: identity), tokenEvents: [], now: now, files: files, environment: [:]).quotaRecords, 1)
+        XCTAssertEqual(UsageHistoryRecorder.record(quota: HistoryQuotaObservation.from(windows, time: now + 1, account: identity), tokenEvents: [], now: now + 1, files: files, environment: [:]).quotaRecords, 0)
+        XCTAssertEqual(Set(UsageHistoryStore.load(files).compactMap(\.acct)).count, 1)
+    }
     func testErrorTimeoutAndUnexpectedExit() throws {
         for mode in ["error", "hang", "exit"] {
             let (executable, _) = try fixture(mode: mode)

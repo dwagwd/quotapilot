@@ -108,7 +108,7 @@ public struct L10n {
         "settingsNote": ["en": "Quota = observed plan percentage points. Tokens = account-wide reported activity; updates may lag. Shared quotas cannot be attributed to one model. While collecting, samples stay locally for up to 31 days.", "zh-Hant": "額度＝方案額度百分點；tokens＝帳號回報活動量，更新可能延遲。共享額度無法歸因到單一模型。收集時只在本機保留最近最多 31 天樣本。", "zh-Hans": "额度＝方案额度百分点；tokens＝账号报告活动量，更新可能延迟。共享额度无法归因到单一模型。收集时仅在本机保留最近最多 31 天样本。"],
         "invalidInterval": ["en": "Enter a whole-number duration between 1 minute and 30 days.", "zh-Hant": "請輸入介於 1 分鐘與 30 天之間的整數區間。", "zh-Hans": "请输入介于 1 分钟与 30 天之间的整数区间。"],
         "toggleVisible": ["en": "Show / hide widget", "zh-Hant": "顯示／隱藏小卡", "zh-Hans": "显示／隐藏小卡"],
-        "refresh": ["en": "Refresh now", "zh-Hant": "立即更新", "zh-Hans": "立即更新"],
+        "refresh": ["en": "Refresh now", "zh-Hant": "立即重新整理", "zh-Hans": "立即刷新"],
         "toggleCollapsed": ["en": "Collapse / expand", "zh-Hant": "收合／展開", "zh-Hans": "收起／展开"],
         "pin": ["en": "Always on top", "zh-Hant": "保持置頂", "zh-Hans": "保持置顶"],
         "quit": ["en": "Quit QuotaPilot", "zh-Hant": "退出 QuotaPilot", "zh-Hans": "退出 QuotaPilot"],

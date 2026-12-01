@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Updates inside the app, on every system.** Settings → General (macOS app and Windows/Linux tray, same wording in all ten languages) now has an **Updates** section: current version, latest version on your channel, time of the last check, **Check for updates**, and **Update now** when a newer version exists. **Update channel:** **Stable** (default, normal releases) or **Latest** (also pre-releases); the daily check uses it. The check is one request to the GitHub releases API (`/releases?per_page=30`, drafts ignored, newest by version) and still obeys **Check for updates automatically**; pre-release tags such as `0.9.15-rc.1` sort before `0.9.15`.
+- **Update now:** a Windows copy installed with `QuotaPilot-Setup-x64.exe` downloads the installer and `SHA256SUMS.txt` from the same release (https, GitHub hosts only, every redirect checked), verifies SHA-256 and runs the installer with `/SILENT`; the installer closes the running tray, replaces it and starts QuotaPilot again (`packaging/windows/quotapilot.iss`). Nothing runs if the checksum is missing or wrong. A Windows zip copy cannot update itself and opens the release page. Homebrew on macOS shows `brew upgrade dwagwd/quotapilot/quotapilot` with a Copy button; a non-Homebrew macOS app opens the release page (releases have no macOS app download). Linux shows the tarball link and the unpack command; nothing replaces itself.
+- New CLI commands: `quotapilot update check [--channel stable|latest] [--json]` and `quotapilot config update-channel stable|latest` (shown by `quotapilot config`).
+- Desktop CI builds the installer from the same script twice and checks the upgrade over a running tray on a Windows runner; `windows-clean-test.yml` can check an upgrade between two published releases (`previous_tag`).
+
 ## 0.9.14
 
 - **Windows/Linux tray: Claude quota needs the status line once after upgrading.** The old Claude login path is gone, so after upgrading from 0.9.x the tray card shows no Claude quota until Claude Code's status line is connected. The tray menu now has **Connect Claude Code status line…**, which runs the bundled `setup-provider.py` with an installed Python (`py -3`, `python3` or `python`; it says so when none is installed), keeps your existing status line and writes a backup first. The Windows zip and installer ship the two scripts in `cli\scripts`. Python 3 is required; by hand: `py -3 cli\scripts\setup-provider.py claude`. See docs/providers.md.

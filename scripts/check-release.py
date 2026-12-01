@@ -34,6 +34,7 @@ swift_uninstall = (ROOT / "Sources/UsageCore/Uninstall.swift").read_text()
 app_id = re.search(r"^AppId=\{\{([0-9A-F-]{36})\}$", iss, re.M)
 assert app_id, "quotapilot.iss has no AppId={{GUID}} line"
 assert f"{{{app_id.group(1)}}}_is1" in swift_uninstall, "Uninstall.swift looks for a different installer entry than quotapilot.iss writes"
+assert f"{{{app_id.group(1)}}}_is1" in iss, "quotapilot.iss [Code] looks up a different uninstall entry than AppId (the upgrade over a running tray finds the install folder there)"
 assert app_id.group(1) in (ROOT / ".github/workflows/windows-clean-test.yml").read_text(), "windows-clean-test.yml checks a different uninstall entry than quotapilot.iss"
 assert "PrivilegesRequired=lowest" in iss, "The Windows installer must not need administrator rights"
 assert "OutputBaseFilename=QuotaPilot-Setup-x64" in iss, "Installer asset name changed"

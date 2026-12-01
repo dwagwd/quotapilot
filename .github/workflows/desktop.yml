@@ -4,9 +4,9 @@ name: Desktop
 on:
   push:
     branches: ["**"]
-    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", ".github/workflows/desktop.yml", "VERSION"]
+    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", "packaging/windows/**", ".github/workflows/desktop.yml", "VERSION"]
   pull_request:
-    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", ".github/workflows/desktop.yml", "VERSION"]
+    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", "packaging/windows/**", ".github/workflows/desktop.yml", "VERSION"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -87,6 +87,94 @@ jobs:
           } finally {
             if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
           }
+      # The upgrade path of quotapilot.iss on a real Windows runner: two installers built from this commit's script (versions 0.0.1 and
+      # 0.0.2) around the published tray. Installs the old one, starts the tray, then runs the new one with /SILENT while the tray is open
+      # (what "Update now" does) and checks that the files and the registry version changed and that the tray runs again, as a new process.
+      - name: Installer upgrade over a running tray (quotapilot.iss)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail($message) { Write-Host "::error::$message"; throw $message }
+          $root = Join-Path $env:RUNNER_TEMP 'upgrade'
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          foreach ($v in 'old', 'new') {
+            $layout = Join-Path $root "layout-$v"
+            New-Item -ItemType Directory -Force -Path "$layout\cli" | Out-Null
+            Copy-Item desktop-publish\QuotaPilotTray.exe "$layout\QuotaPilot.exe"
+            Copy-Item LICENSE "$layout\LICENSE"
+            Set-Content -Encoding ascii "$layout\marker.txt" $v
+            Set-Content -Encoding ascii "$layout\cli\quotapilot.exe" 'not a program: this test never runs the command-line tool'
+          }
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (!$iscc) { $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }
+          if (!$iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          $iss = (Resolve-Path packaging\windows\quotapilot.iss).Path
+          $versions = @{ old = '0.0.1'; new = '0.0.2' }
+          foreach ($v in 'old', 'new') {
+            & $iscc /Qp "/DAppVersion=$($versions[$v])" "/DSourceDir=$root\layout-$v" "/DOutputDir=$root\out-$v" $iss
+            if ($LASTEXITCODE -ne 0) { Fail "ISCC failed for $v ($LASTEXITCODE)" }
+          }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\QuotaPilot'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1D2C7A-3B9E-4C58-A5D1-7E4B2F90C3A8}_is1'
+          $fake = Join-Path $root 'fakecli'
+          New-Item -ItemType Directory -Force -Path $fake | Out-Null
+          $status = Get-Content -Raw desktop/QuotaPilotTray.Tests/Fixtures/ok.json | ConvertFrom-Json
+          $status | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 (Join-Path $fake 'status.json')
+          Set-Content -Encoding ascii (Join-Path $fake 'quotapilot.cmd') "@type `"%~dp0status.json`""
+          $env:QUOTAPILOT_TRAY_CLI = Join-Path $fake 'quotapilot.cmd'
+          function Tray-Processes { @(Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" }) }
+          function Install($name, $arguments, $label) {
+            $log = Join-Path $root "$label.log"
+            $p = Start-Process -FilePath "$root\out-$name\QuotaPilot-Setup-x64.exe" -ArgumentList ($arguments + "/LOG=$log") -Wait -PassThru
+            Get-Content $log -ErrorAction SilentlyContinue | Select-String -Pattern 'tray was running|stopping the running tray' | ForEach-Object { Write-Host $_.Line }
+            if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40; Fail "$label exited $($p.ExitCode)" }
+          }
+          function Wait-Tray($seconds) {
+            $deadline = (Get-Date).AddSeconds($seconds)
+            while ((Get-Date) -lt $deadline) { $t = Tray-Processes; if ($t.Count -gt 0) { return $t }; Start-Sleep -Milliseconds 500 }
+            return @()
+          }
+          # 1. Old version installed (very silent: starts nothing), tray started by hand.
+          Install 'old' @('/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'install-old'
+          if ((Get-Content "$app\marker.txt").Trim() -ne 'old') { Fail 'old marker missing after the first install' }
+          if ((Get-ItemProperty $key).DisplayVersion -ne '0.0.1') { Fail 'old DisplayVersion is not 0.0.1' }
+          if ((Tray-Processes).Count -ne 0) { Fail 'a /VERYSILENT first install must not start the tray' }
+          Start-Process -FilePath "$app\QuotaPilot.exe" | Out-Null
+          $before = Wait-Tray 20
+          if ($before.Count -eq 0) { Fail 'the old tray did not start' }
+          Start-Sleep -Seconds 5
+          $oldIds = @($before | ForEach-Object Id)
+          Write-Host "Old tray running: $($oldIds -join ', ')"
+          # 2. The new installer, silent, while the tray runs; nothing tells it to restart the tray except that it was running.
+          Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS') 'upgrade-running'
+          if ((Get-Content "$app\marker.txt").Trim() -ne 'new') { Fail 'files were not replaced by the upgrade' }
+          if ((Get-ItemProperty $key).DisplayVersion -ne '0.0.2') { Fail 'DisplayVersion is not 0.0.2 after the upgrade' }
+          if (!(Test-Path "$app\unins000.exe")) { Fail 'the uninstaller is missing after the upgrade' }
+          $after = Wait-Tray 30
+          if ($after.Count -eq 0) { Fail 'the tray was not started again after the upgrade' }
+          if (@($after | Where-Object { $oldIds -contains $_.Id }).Count -ne 0) { Fail 'the old tray process is still the one running' }
+          foreach ($id in $oldIds) { if (Get-Process -Id $id -ErrorAction SilentlyContinue) { Fail "old tray process $id was not stopped" } }
+          Write-Host "Tray restarted after the upgrade: $(@($after | ForEach-Object Id) -join ', ')"
+          # 3. Tray not running, /RELAUNCH=1 (what the tray itself passes): started again.
+          Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/RELAUNCH=1') 'upgrade-relaunch-flag'
+          if ((Wait-Tray 30).Count -eq 0) { Fail '/RELAUNCH=1 did not start the tray' }
+          # 4. Tray not running and no flag: a silent upgrade starts nothing.
+          Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'upgrade-not-running'
+          Start-Sleep -Seconds 6
+          if ((Tray-Processes).Count -ne 0) { Fail 'a silent upgrade with no tray running started the tray' }
+          Write-Host 'Upgrade checks passed: running tray stopped and restarted, files and version replaced, /RELAUNCH=1 honoured, nothing started otherwise.'
+          Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: installer-upgrade-logs
+          path: ${{ runner.temp }}/upgrade/*.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -6,6 +6,9 @@
 #  4. The per-user installer (QuotaPilot-Setup-x64.exe) is run silently as a user would: files, Start menu entry, start-at-login value and
 #     the Settings > Apps entry are checked; its uninstaller is run silently; afterwards nothing may be left, and the changes made to
 #     Claude Code and Codex settings must be reverted without touching the user's own files.
+#  5. With previous_tag: the previous release's installer is installed, its tray is started, and the new release's installer is run with
+#     /SILENT while that tray is open (what the tray's "Update now" does). The registry version, the replaced files and a restarted
+#     tray (a new process) are checked.
 # Every check fails the run with a message saying what was found and what was expected.
 name: Windows clean test
 
@@ -19,6 +22,10 @@ on:
         description: "Also test the installer (turn off for tags published before the installer existed)"
         type: boolean
         default: true
+      previous_tag:
+        description: "Also test the upgrade from this earlier release to the tag above, e.g. v0.9.14 (empty: skip). Needs both releases to have the installer and SHA256SUMS.txt."
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -310,6 +317,60 @@ jobs:
           Write-Host '/KEEPDATA checks passed: settings kept, program, Run value and connections removed.'
           Remove-Item -Recurse -Force $state -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force "$claude\skills", "$claude\settings.json*", $codex -ErrorAction SilentlyContinue
+      # The in-app update on Windows: previous release installed and running, new release's installer run silently over it.
+      - name: Upgrade - previous release installer, then the new one over a running tray
+        if: ${{ inputs.installer && inputs.previous_tag != '' }}
+        shell: pwsh
+        env:
+          PREVIOUS: ${{ inputs.previous_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail($message) { Write-Host "::error::$message"; throw $message }
+          $work = Join-Path $env:RUNNER_TEMP 'upgrade'
+          New-Item -ItemType Directory -Path $work | Out-Null
+          function Get-Verified($tag, $name) {
+            $base = "https://github.com/dwagwd/quotapilot/releases/download/$tag"
+            $file = Join-Path $work "$tag-$name"
+            Invoke-WebRequest -Uri "$base/$name" -OutFile $file
+            $sums = Join-Path $work "$tag-SHA256SUMS.txt"
+            Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums
+            $line = Get-Content $sums | Where-Object { $_ -match "\s$([regex]::Escape($name))$" } | Select-Object -First 1
+            if (!$line) { Fail "$tag SHA256SUMS.txt has no line for $name" }
+            if (($line -split '\s+')[0].ToLower() -ne (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()) { Fail "$tag $name does not match SHA256SUMS.txt" }
+            return $file
+          }
+          $old = Get-Verified $env:PREVIOUS 'QuotaPilot-Setup-x64.exe'
+          $new = Get-Verified $env:TAG 'QuotaPilot-Setup-x64.exe'
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\QuotaPilot'
+          $oldVersion = $env:PREVIOUS.TrimStart('v'); $newVersion = $env:TAG.TrimStart('v')
+          function Run-Setup($file, $arguments, $label) {
+            $log = Join-Path $work "$label.log"
+            $p = Start-Process -FilePath $file -ArgumentList ($arguments + "/LOG=$log") -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40; Fail "$label exited $($p.ExitCode)" }
+          }
+          function Tray-Processes { @(Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" }) }
+          Run-Setup $old @('/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'install-previous'
+          if ((Get-ItemProperty $env:UNINSTALL_KEY).DisplayVersion -ne $oldVersion) { Fail "DisplayVersion after the first install is not $oldVersion" }
+          Start-Process -FilePath "$app\QuotaPilot.exe" | Out-Null
+          Start-Sleep -Seconds 10
+          $before = Tray-Processes
+          if ($before.Count -eq 0) { Fail "the $oldVersion tray did not start" }
+          $oldIds = @($before | ForEach-Object Id)
+          # Exactly the arguments the tray passes.
+          Run-Setup $new @('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH=1') 'upgrade'
+          if ((Get-ItemProperty $env:UNINSTALL_KEY).DisplayVersion -ne $newVersion) { Fail "DisplayVersion after the upgrade is not $newVersion" }
+          $deadline = (Get-Date).AddSeconds(40); $after = @()
+          while ((Get-Date) -lt $deadline -and $after.Count -eq 0) { Start-Sleep -Seconds 1; $after = Tray-Processes }
+          if ($after.Count -eq 0) { Fail "the tray was not started again after the upgrade to $newVersion" }
+          if (@($after | Where-Object { $oldIds -contains $_.Id }).Count -ne 0) { Fail 'the old tray process is still running' }
+          $exeVersion = (Get-Item "$app\QuotaPilot.exe").VersionInfo.ProductVersion
+          if ($exeVersion -notlike "$newVersion*") { Fail "QuotaPilot.exe is version $exeVersion after the upgrade, expected $newVersion" }
+          if (!(Test-Path "$app\cli\quotapilot.exe")) { Fail 'cli\quotapilot.exe is missing after the upgrade' }
+          & "$app\cli\quotapilot.exe" version
+          if ($LASTEXITCODE -ne 0) { Fail 'the upgraded quotapilot.exe version failed' }
+          Write-Host "Upgrade $oldVersion -> $newVersion over a running tray: version, files and restarted tray verified."
+          Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
+          Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait | Out-Null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -317,4 +378,5 @@ jobs:
           path: |
             tray-screenshot.png
             ${{ runner.temp }}/installer/*.log
+            ${{ runner.temp }}/upgrade/*.log
           if-no-files-found: warn

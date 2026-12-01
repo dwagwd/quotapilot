@@ -162,7 +162,7 @@ final class UpdateChannelTests: XCTestCase {
         func win(_ path: String, _ files: Set<String>) -> InstallKind { UpdatePlan.detect(os: .windows, executablePath: path, fileExists: { files.contains($0) }) }
         XCTAssertEqual(win("C:\\Users\\me\\AppData\\Local\\Programs\\QuotaPilot\\QuotaPilot.exe", installer), .windowsInstaller)
         XCTAssertEqual(win("C:\\Users\\me\\AppData\\Local\\Programs\\QuotaPilot\\cli\\quotapilot.exe", installer), .windowsInstaller, "the CLI sits in cli\\")
-        XCTAssertEqual(win("C:/Users/me/AppData/Local/Programs/QuotaPilot/QuotaPilot.exe", installer), .windowsInstaller)
+        XCTAssertEqual(win("C:/Apps/QuotaPilot/QuotaPilot.exe", ["C:\\Apps\\QuotaPilot\\unins000.exe"]), .windowsInstaller, "forward slashes are accepted")
         XCTAssertEqual(win("C:\\Tools\\qp\\QuotaPilot.exe", installer), .windowsZip)
         XCTAssertEqual(win("C:\\Tools\\qp\\cli\\quotapilot.exe", []), .windowsZip)
         func mac(_ path: String) -> InstallKind { UpdatePlan.detect(os: .macOS, executablePath: path, fileExists: { _ in false }) }
@@ -170,7 +170,7 @@ final class UpdateChannelTests: XCTestCase {
         XCTAssertEqual(mac("/usr/local/Cellar/quotapilot/0.9.14/bin/quotapilot"), .homebrew)
         XCTAssertEqual(mac("/opt/homebrew/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .homebrew)
         XCTAssertEqual(mac("/Applications/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp)
-        XCTAssertEqual(mac("/Users/me/dev/quotapilot/.build/debug/quotapilot"), .unknown)
+        XCTAssertEqual(mac("/tmp/build/.build/debug/quotapilot"), .unknown)
         XCTAssertEqual(UpdatePlan.detect(os: .linux, executablePath: "/usr/local/bin/quotapilot", fileExists: { _ in false }), .linux)
     }
 

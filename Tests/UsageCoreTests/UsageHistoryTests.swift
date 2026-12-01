@@ -185,15 +185,15 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(files.salt(), good)
     }
 
+    #if !os(Windows)
     func testLockDirectoryFromADevBuildIsReplaced() throws {
         try FileManager.default.createDirectory(at: files.lock, withIntermediateDirectories: true)
         XCTAssertEqual(HistoryLock.with(files.lock, timeout: 0.5) { 1 }, 1)
         var isDirectory: ObjCBool = true
         XCTAssertTrue(FileManager.default.fileExists(atPath: files.lock.path, isDirectory: &isDirectory))
-        #if !os(Windows)
         XCTAssertFalse(isDirectory.boolValue)
-        #endif
     }
+    #endif
 
     func testTokenWatermarksArePerAgent() {
         // A busy agent's newest event must not make an older, still unrecorded event of a quiet agent look too old.

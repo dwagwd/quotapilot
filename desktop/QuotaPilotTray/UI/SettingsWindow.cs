@@ -35,6 +35,10 @@ public sealed class SettingsWindow : Window
     // General
     ComboBox languageBox = new(); TextBox refreshBox = new(); ComboBox refreshUnit = new();
     CheckBox loginBox = new(), ecoBox = new(), updatesBox = new(), alertsBox = new();
+    ComboBox channelBox = new();
+    TextBlock updVersion = new(), updLatest = new(), updChecked = new(), updStatus = new(), updHow = new(), updCommand = new(), updError = new();
+    Button checkButton = new(), updateNowButton = new(), copyCommandButton = new();
+    Control updCommandRow = new StackPanel();
     // Agents
     ComboBox modeBox = new();
     readonly Dictionary<string, ComboBox> ruleBoxes = new();
@@ -230,11 +234,84 @@ public sealed class SettingsWindow : Window
             Row(loc["set.refresh"], refreshBox, refreshUnit),
             Note(loc["set.refreshHint"]),
             loginBox, Note(loc[help]),
-            updatesBox,
             alertsBox,
             Note(loc["set.alertsHelp"]),
             ecoBox,
+            .. UpdatesSection(),
+            updatesBox,
         ]);
+    }
+
+    /// <summary>Version, latest version on the channel, last check, channel and the two buttons: the same section and words as macOS Settings → General.</summary>
+    Control[] UpdatesSection()
+    {
+        updVersion = Text("", "QpText", 13); updLatest = Text("", "QpText", 13); updChecked = Text("", "QpText", 13);
+        updStatus = Text("", "QpText", 12, FontWeight.SemiBold); updStatus.Width = ContentWidth;
+        updHow = Text("", "QpMuted", 11); updHow.Width = ContentWidth;
+        updError = Text("", "QpDanger", 11); updError.Width = ContentWidth;
+        updCommand = Text("", "QpText", 11); updCommand.FontFamily = new FontFamily("Consolas, Menlo, monospace"); updCommand.MaxWidth = ContentWidth - 110;
+        channelBox = Combo(UpdateChannels.All.Select(c => loc["upd.channel." + c]), 0, 270);
+        channelBox.SelectionChanged += (_, _) =>
+        {
+            if (building || channelBox.SelectedIndex < 0) return;
+            _ = model.SetUpdateChannelAsync(UpdateChannels.All[channelBox.SelectedIndex]);
+        };
+        checkButton = SmallButton(loc["upd.check"], () => _ = model.CheckForUpdatesAsync());
+        updateNowButton = SmallButton(loc["upd.now"], () => _ = model.UpdateNowAsync());
+        copyCommandButton = SmallButton(loc["upd.copy"], () => _ = CopyUpdateCommandAsync());
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkButton, updateNowButton } };
+        var commandRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { updCommand, copyCommandButton } };
+        updCommand.VerticalAlignment = VerticalAlignment.Center;
+        updCommandRow = commandRow;
+        return [Heading(loc["upd.section"]), Row(loc["upd.version"], updVersion), Row(loc["upd.latest"], updLatest), Row(loc["upd.lastChecked"], updChecked),
+                Row(loc["upd.channel"], channelBox), Note(loc["upd.channelHelp"]), buttons, updStatus, updHow, updCommandRow, updError];
+    }
+
+    async Task CopyUpdateCommandAsync()
+    {
+        if (model.Updates.Summary.Command is not { } command || Clipboard is null) return;
+        await Clipboard.SetTextAsync(command);
+        copyCommandButton.Content = loc["upd.copied"];
+        await Task.Delay(1500);
+        copyCommandButton.Content = loc["upd.copy"];
+    }
+
+    /// <summary>Puts the Updates section to the service's state (also while a check or an update is running).</summary>
+    void SyncUpdates()
+    {
+        var updates = model.Updates;
+        var summary = updates.Summary;
+        updVersion.Text = summary.Current;
+        updLatest.Text = summary.LatestText;
+        updChecked.Text = updates.Summary.LastChecked > 0 ? FormatTime(updates.Summary.LastChecked) : loc["upd.never"];
+        channelBox.SelectedIndex = Math.Max(0, Array.IndexOf(UpdateChannels.All, updates.Channel));
+        var busy = updates.Busy;
+        checkButton.Content = updates.Phase == UpdatePhase.Checking ? loc["upd.checking"] : loc["upd.check"];
+        checkButton.IsEnabled = !busy;
+        updateNowButton.IsVisible = summary.CanUpdateNow;
+        updateNowButton.IsEnabled = !busy;
+        updStatus.Text = updates.Phase switch
+        {
+            UpdatePhase.Checking => loc["upd.checking"],
+            UpdatePhase.Downloading => loc.Format("upd.downloading", updates.Latest?.Version ?? ""),
+            UpdatePhase.Verifying => loc["upd.verifying"],
+            UpdatePhase.Installing => loc.Format("upd.installing", updates.Latest?.Version ?? ""),
+            _ => summary.Status(loc),
+        };
+        updHow.Text = summary.How(loc) ?? "";
+        updHow.IsVisible = updHow.Text.Length > 0;
+        var command = summary.Command;
+        updCommand.Text = command ?? "";
+        updCommandRow.IsVisible = command is not null;
+        updError.Text = updates.ErrorKey is { } key ? loc[key] : "";
+        updError.IsVisible = updError.Text.Length > 0;
+    }
+
+    string FormatTime(double unix)
+    {
+        System.Globalization.CultureInfo culture;
+        try { culture = new System.Globalization.CultureInfo(loc.Language); } catch (System.Globalization.CultureNotFoundException) { culture = System.Globalization.CultureInfo.InvariantCulture; }
+        return DateTimeOffset.FromUnixTimeSeconds((long)unix).ToLocalTime().ToString("g", culture);
     }
 
     void CommitRefresh()
@@ -639,6 +716,7 @@ public sealed class SettingsWindow : Window
             ecoBox.IsChecked = model.Tray.EnergySaver;
             updatesBox.IsChecked = model.Tray.UpdateChecks;
             alertsBox.IsChecked = model.Tray.QuotaAlerts;
+            SyncUpdates();
             SyncCard();
 
             logsBox.IsEnabled = cliOk; logsBox.IsChecked = cli?.AgentLogs ?? false;

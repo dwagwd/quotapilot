@@ -29,9 +29,7 @@ public sealed class TrayController : IDisposable
     readonly AlertState alertState;
     readonly QuotaAlertService alerts;
     readonly PaceTracker pace;
-    double updateRetryAt;
     readonly INotifier notifier;
-    bool updateChecking;
     readonly DispatcherTimer timer;
     readonly ISystemProbe probe = SystemProbes.Create();
     readonly DispatcherTimer systemTimer = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -54,6 +52,7 @@ public sealed class TrayController : IDisposable
         pace = new PaceTracker();
         alerts = new QuotaAlertService(alertState, pace);
         notifier = NotifierFactory.Create(a => Dispatcher.UIThread.Post(a));
+        UpdateService.SweepTemp(Path.GetTempPath(), TimeSpan.FromMinutes(10));
         settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
         card = new CardWindow(loc);
         card.RefreshRequested += () => _ = RefreshAsync();
@@ -153,7 +152,10 @@ public sealed class TrayController : IDisposable
 
     SettingsModel CreateSettingsModel(TraySettings initial)
     {
-        var model = new SettingsModel(cliConfig, autostart, loc, initial, settingsPath);
+        SettingsModel? created = null;
+        var model = new SettingsModel(cliConfig, autostart, loc, initial, settingsPath,
+            new UpdateService(alertState, statePath, () => created!.Tray.UpdateChannel, AppVersion.Current));
+        created = model;
         model.LanguageChanged += () => Dispatcher.UIThread.Post(() => ApplyLanguage(model.Loc));
         model.TrayChanged += () => Dispatcher.UIThread.Post(() =>
         {
@@ -211,8 +213,7 @@ public sealed class TrayController : IDisposable
         if (showCard && !card.IsVisible) card.Toggle();
     }
 
-    public static string TrayVersion =>
-        typeof(TrayController).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+    public static string TrayVersion => AppVersion.Current;
 
     void OnTrayClicked()
     {
@@ -287,27 +288,22 @@ public sealed class TrayController : IDisposable
         alertState.Save(statePath);
     }
 
-    /// <summary>The daily update check: one request to the GitHub releases API, only while the setting is on. Notifies once per new version; a click opens the release page.</summary>
+    /// <summary>The daily update check: one request to the GitHub releases list, only while the setting is on, on the chosen channel. Notifies once per new version; a click opens Settings → General.</summary>
     async Task CheckForUpdateAsync()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (updateChecking || now < updateRetryAt || !UpdateCheck.Due(prefs.UpdateChecks, alertState.LastUpdateCheck, now)) return;
-        updateChecking = true;
+        var updates = settingsModel.Updates;
+        if (updates.Busy || now < updates.RetryAt || !UpdateCheck.Due(prefs.UpdateChecks, alertState.LastUpdateCheck, now)) return;
         try
         {
-            var result = await UpdateCheck.FetchLatestAsync();
+            var result = await updates.CheckAsync();
             // The daily slot is used up only by an answer; a failed request (offline) is retried in an hour.
-            if (!result.Completed) { updateRetryAt = now + UpdateCheck.RetryAfterFailure; return; }
-            alertState.LastUpdateCheck = now;
-            alertState.Save(statePath);
-            var release = result.Release;
-            if (release is null || !UpdateCheck.CanCompare(TrayVersion) || !UpdateCheck.IsNewer(release.Version, TrayVersion) || alertState.UpdateNotified == release.Version) return;
-            if (!notifier.Show(loc.Format("update.title", release.Version), loc["update.body"], () => Shell.OpenUrl(release.PageUrl))) return;
-            alertState.UpdateNotified = release.Version;
-            alertState.Save(statePath);
+            if (!result.Completed) { updates.RetryAt = now + UpdateCheck.RetryAfterFailure; return; }
+            if (updates.NewerRelease is not { } release || updates.NotifiedAbout(release)) return;
+            if (!notifier.Show(loc.Format("update.title", release.Version), loc["update.body"], () => Dispatcher.UIThread.Post(() => OpenSettings(0)))) return;
+            updates.MarkNotified(release);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
-        finally { updateChecking = false; }
     }
 
     /// <summary>Connects Claude Code's status line with the bundled setup script and any installed Python, and says what happened.</summary>

@@ -280,7 +280,58 @@
  "uninstall.note.installer": "tray.uninstall.note.installer",
  "uninstall.title": "uninstallTitle",
  "uninstall.yes": "uninstallButton",
- "update.body": "tray.update.body",
+ "upd.channel": "upd.channel",
+ "upd.channel.latest": "upd.channel.latest",
+ "upd.channel.stable": "upd.channel.stable",
+ "upd.channelHelp": "upd.channelHelp",
+ "upd.check": "upd.check",
+ "upd.checking": "upd.checking",
+ "upd.copied": "upd.copied",
+ "upd.copy": "upd.copy",
+ "upd.devBuild": "upd.devBuild",
+ "upd.downloading": {
+  "key": "upd.downloading",
+  "replace": {
+   "%@": "{0}"
+  }
+ },
+ "upd.err.download": "upd.err.download",
+ "upd.err.host": "upd.err.host",
+ "upd.err.nosums": "upd.err.nosums",
+ "upd.err.start": "upd.err.start",
+ "upd.err.verify": "upd.err.verify",
+ "upd.failed": "upd.failed",
+ "upd.how.brew": "upd.how.brew",
+ "upd.how.installer": "upd.how.installer",
+ "upd.how.linux": "upd.how.linux",
+ "upd.how.macApp": "upd.how.macApp",
+ "upd.how.prerelease": "upd.how.prerelease",
+ "upd.how.zip": "upd.how.zip",
+ "upd.installing": {
+  "key": "upd.installing",
+  "replace": {
+   "%@": "{0}"
+  }
+ },
+ "upd.lastChecked": "upd.lastChecked",
+ "upd.latest": "upd.latest",
+ "upd.never": "upd.never",
+ "upd.newer": {
+  "key": "upd.newer",
+  "replace": {
+   "%@": "{0}"
+  }
+ },
+ "upd.noRelease": "upd.noRelease",
+ "upd.now": "upd.now",
+ "upd.openPage": "upd.openPage",
+ "upd.section": "upd.section",
+ "upd.upToDate": "upd.upToDate",
+ "upd.verifying": "upd.verifying",
+ "upd.version": "upd.version",
+ "update.body": {
+  "key": "upd.notifyBody"
+ },
  "update.title": {
   "key": "updateAvailable",
   "replace": {

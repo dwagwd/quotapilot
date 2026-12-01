@@ -185,7 +185,8 @@ public class AlertTests : IDisposable
     public void LatestReleaseJsonIsParsedAndSafetyChecked()
     {
         var ok = UpdateCheck.Parse("""{"tag_name":"v0.9.12","html_url":"https://github.com/dwagwd/quotapilot/releases/tag/v0.9.12","draft":false,"prerelease":false}""");
-        Assert.Equal(new ReleaseInfo("0.9.12", "https://github.com/dwagwd/quotapilot/releases/tag/v0.9.12"), ok);
+        Assert.Equal("0.9.12", ok!.Version);
+        Assert.Equal("https://github.com/dwagwd/quotapilot/releases/tag/v0.9.12", ok.PageUrl);
         Assert.Null(UpdateCheck.Parse("""{"tag_name":"v0.9.12","html_url":"https://evil.example/x"}"""));
         Assert.Null(UpdateCheck.Parse("""{"tag_name":"v../../x","html_url":"https://github.com/a/b"}"""));
         Assert.Null(UpdateCheck.Parse("""{"tag_name":"v0.9.12","html_url":"http://github.com/a/b"}"""));

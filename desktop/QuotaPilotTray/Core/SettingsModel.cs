@@ -14,12 +14,34 @@ public sealed class SettingsModel
     string? intervalError;
     string? actionError;
 
-    public SettingsModel(ICliConfig cli, IAutostart autostart, Loc loc, TraySettings? tray = null, string? settingsPath = null)
+    public SettingsModel(ICliConfig cli, IAutostart autostart, Loc loc, TraySettings? tray = null, string? settingsPath = null, UpdateService? updates = null)
     {
         this.cli = cli; this.autostart = autostart; this.settingsPath = settingsPath;
         Loc = loc;
         Tray = tray ?? TraySettings.Load(settingsPath);
+        var statePath = AlertState.PathNextTo(settingsPath);
+        Updates = updates ?? new UpdateService(AlertState.Load(statePath), statePath, () => Tray.UpdateChannel, AppVersion.Current);
+        Updates.Changed += () => Changed?.Invoke();
     }
+
+    /// <summary>The Updates section of General: latest release on the channel, last check, and what "Update now" does here.</summary>
+    public UpdateService Updates { get; }
+
+    /// <summary>Switches the channel (stable or latest), forgets what the other channel found and checks again at once.</summary>
+    public async Task SetUpdateChannelAsync(string channel)
+    {
+        channel = UpdateChannels.Normalize(channel);
+        if (channel == Tray.UpdateChannel) { Changed?.Invoke(); return; }
+        Tray = Tray with { UpdateChannel = channel };
+        Persist();
+        Updates.ChannelChanged();
+        TrayChanged?.Invoke();
+        Changed?.Invoke();
+        await Updates.CheckAsync().ConfigureAwait(false);
+    }
+
+    public Task CheckForUpdatesAsync() => Updates.CheckAsync();
+    public Task UpdateNowAsync() => Updates.UpdateNowAsync();
 
     public Loc Loc { get; set; }
     public TraySettings Tray { get; private set; }

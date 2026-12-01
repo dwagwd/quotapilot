@@ -26,6 +26,8 @@ public sealed record TraySettings
     /// <summary>Quota alerts (macOS default: off). Update checks (macOS default: on).</summary>
     public bool QuotaAlerts { get; init; }
     public bool UpdateChecks { get; init; } = true;
+    /// <summary>stable (default) or latest (also pre-releases). The CLI keeps its own value (<c>quotapilot config update-channel</c>).</summary>
+    public string UpdateChannel { get; init; } = UpdateChannels.Stable;
     public bool AlwaysOnTop { get; init; } = true;
     public bool Collapsed { get; init; }
     /// <summary>Last card position in screen pixels; null until the card was moved.</summary>
@@ -112,6 +114,7 @@ public sealed record TraySettings
             RefreshUnit = intervalOk ? RefreshUnit : "minutes",
             CardX = CardX is not null && CardY is not null && Math.Abs((long)CardX) < 100000 && Math.Abs((long)CardY) < 100000 ? CardX : null,
             CardY = CardX is not null && CardY is not null && Math.Abs((long)CardX) < 100000 && Math.Abs((long)CardY) < 100000 ? CardY : null,
+            UpdateChannel = UpdateChannels.Normalize(UpdateChannel),
             CardStyle = CardOptions.Styles.Contains(CardStyle) ? CardStyle : "bars",
             WindowIds = (WindowIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(64).ToArray(),
             SystemFields = KnownFields(SystemFields),

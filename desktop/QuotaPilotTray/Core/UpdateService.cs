@@ -1,0 +1,173 @@
+namespace QuotaPilotTray.Core;
+
+public enum UpdatePhase { Idle, Checking, Downloading, Verifying, Installing }
+
+/// <summary>
+/// The state behind the Updates section of Settings → General and behind the daily check: the latest release on the chosen channel, when it was
+/// found, and what "Update now" does on this install. No UI code. The only network requests are the one release-list request of a check and,
+/// for a Windows installer install after "Update now", two files from the same GitHub release (see <see cref="UpdateDownloader"/>).
+/// </summary>
+public sealed class UpdateService
+{
+    public const string TempPrefix = "QuotaPilot-update-";
+    /// <summary>/SILENT shows progress and asks nothing; /RELAUNCH=1 makes the installer start QuotaPilot again when it is done (see quotapilot.iss).</summary>
+    public static readonly string[] InstallerArguments = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1"];
+
+    readonly AlertState state;
+    readonly string? statePath;
+    readonly Func<string> channel;
+    readonly string currentVersion;
+    readonly Func<InstallKind> kind;
+    readonly Func<string, CancellationToken, Task<UpdateResult>> fetch;
+    readonly UpdateDownloader downloader;
+    readonly IInstallerLauncher launcher;
+    readonly Func<double> clock;
+    readonly string tempRoot;
+    readonly Action<string> openUrl;
+    readonly string arch;
+
+    public UpdateService(AlertState state, string? statePath, Func<string> channel, string currentVersion, Func<InstallKind>? kind = null,
+                         Func<string, CancellationToken, Task<UpdateResult>>? fetch = null, UpdateDownloader? downloader = null, IInstallerLauncher? launcher = null,
+                         Func<double>? clock = null, string? tempRoot = null, Action<string>? openUrl = null, string? arch = null)
+    {
+        this.state = state; this.statePath = statePath; this.channel = channel; this.currentVersion = currentVersion;
+        this.kind = kind ?? UpdatePlan.DetectHere;
+        this.fetch = fetch ?? ((c, ct) => UpdateCheck.FetchAsync(c, ct: ct));
+        this.downloader = downloader ?? new UpdateDownloader();
+        this.launcher = launcher ?? new ProcessInstallerLauncher();
+        this.clock = clock ?? (() => DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        this.tempRoot = tempRoot ?? Path.GetTempPath();
+        this.openUrl = openUrl ?? Shell.OpenUrl;
+        this.arch = arch ?? UpdatePlan.ArchHere;
+    }
+
+    public UpdatePhase Phase { get; private set; }
+    public bool Busy => Phase != UpdatePhase.Idle;
+    /// <summary>The key of the last failure of "Update now" (upd.err.*), or null.</summary>
+    public string? ErrorKey { get; private set; }
+    public bool Failed { get; private set; }
+    public double RetryAt { get; set; }
+    public event Action? Changed;
+
+    public string CurrentVersion => currentVersion;
+    public string Channel => UpdateChannels.Normalize(channel());
+    /// <summary>The newest release found on the current channel (kept between launches); null for a release found on the other channel.</summary>
+    public ReleaseInfo? Latest => state.LatestChannel == Channel ? state.LatestRelease : null;
+
+    public UpdateSummary Summary => UpdateSummary.Make(currentVersion, Channel, Latest, state.LastUpdateCheck, Failed, kind(), arch);
+
+    void Save() { if (statePath is not null) state.Save(statePath); }
+    void Raise() => Changed?.Invoke();
+
+    /// <summary>One request. A manual check always asks; the daily one is gated by the caller with <see cref="UpdateCheck.Due"/>.</summary>
+    public async Task<UpdateResult> CheckAsync(CancellationToken ct = default)
+    {
+        if (Busy) return new UpdateResult(false, null);
+        Phase = UpdatePhase.Checking; ErrorKey = null; Raise();
+        var wanted = Channel;
+        try
+        {
+            var result = await fetch(wanted, ct).ConfigureAwait(false);
+            // The channel may have changed while the request was out: that answer belongs to the other channel.
+            if (wanted != Channel) return new UpdateResult(false, null);
+            Failed = !result.Completed;
+            if (result.Completed)
+            {
+                state.LastUpdateCheck = clock();
+                state.LatestRelease = result.Release; state.LatestChannel = wanted;
+                Save();
+            }
+            return result;
+        }
+        finally { Phase = UpdatePhase.Idle; Raise(); }
+    }
+
+    /// <summary>The newest release when it is newer than this build (a development build never claims one); the daily notification asks this.</summary>
+    public ReleaseInfo? NewerRelease => Latest is { } r && UpdateCheck.CanCompare(currentVersion) && UpdateCheck.IsNewer(r.Version, currentVersion) ? r : null;
+
+    /// <summary>A version found on the other channel must not stay on the page: forget it and let the next check ask again.</summary>
+    public void ChannelChanged()
+    {
+        state.LatestRelease = null; state.LatestChannel = null; state.LastUpdateCheck = 0; state.UpdateNotified = null;
+        Failed = false; ErrorKey = null; RetryAt = 0;
+        Save(); Raise();
+    }
+
+    public bool NotifiedAbout(ReleaseInfo release) => state.UpdateNotified == release.Version;
+    public void MarkNotified(ReleaseInfo release) { state.UpdateNotified = release.Version; Save(); }
+
+    /// <summary>"Update now": the Windows installer is downloaded, verified and run; every other install opens the release page (the page shows the command).</summary>
+    public async Task UpdateNowAsync(CancellationToken ct = default)
+    {
+        if (Busy) return;
+        var summary = Summary;
+        if (!summary.CanUpdateNow) return;
+        ErrorKey = null;
+        if (summary.Action is UpdateAction.WindowsInstaller plan && Latest is { } release) { await InstallAsync(plan, release, ct).ConfigureAwait(false); return; }
+        if (summary.Page is { } page) openUrl(page);
+    }
+
+    async Task InstallAsync(UpdateAction.WindowsInstaller plan, ReleaseInfo release, CancellationToken ct)
+    {
+        var folder = Path.Combine(tempRoot, TempPrefix + Guid.NewGuid().ToString("N"));
+        void Fail(string key) { ErrorKey = key; }
+        try
+        {
+            Phase = UpdatePhase.Downloading; Raise();
+            Directory.CreateDirectory(folder);
+            var sums = await downloader.DownloadTextAsync(plan.Sums.Url, release.Tag, ct).ConfigureAwait(false);
+            if (!sums.Ok) { Fail(sums.Failure == DownloadFailure.Host ? "upd.err.host" : "upd.err.download"); return; }
+            var file = Path.Combine(folder, UpdatePlan.InstallerName);
+            var download = await downloader.DownloadFileAsync(plan.Installer.Url, release.Tag, file, UpdateDownloader.MaxInstallerBytes, ct).ConfigureAwait(false);
+            if (!download.Ok) { Fail(download.Failure == DownloadFailure.Host ? "upd.err.host" : "upd.err.download"); return; }
+
+            Phase = UpdatePhase.Verifying; Raise();
+            switch (Checksums.Verify(sums.Text, UpdatePlan.InstallerName, download.Sha256!))
+            {
+                case Checksums.Verdict.Missing: Fail("upd.err.nosums"); return;
+                case Checksums.Verdict.Mismatch: Fail("upd.err.verify"); return;
+            }
+            // GitHub reports its own digest of the asset: when it does, it must agree as well.
+            if (plan.Installer.Sha256 is { } reported && !string.Equals(reported, download.Sha256, StringComparison.OrdinalIgnoreCase)) { Fail("upd.err.verify"); return; }
+
+            Phase = UpdatePhase.Installing; Raise();
+            var code = await launcher.RunAsync(file, InstallerArguments, ct).ConfigureAwait(false);
+            if (code != 0) Fail("upd.err.start");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail("upd.err.download"); }
+        finally
+        {
+            Phase = UpdatePhase.Idle;
+            TryDelete(folder);
+            Raise();
+        }
+    }
+
+    static void TryDelete(string folder)
+    {
+        try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// Removes update folders an earlier run left behind (the installer replaced the tray while its own file was still in use).
+    /// Only folders made by <see cref="InstallAsync"/> and older than <paramref name="olderThan"/> are touched.
+    /// </summary>
+    public static int SweepTemp(string root, TimeSpan olderThan, DateTime? now = null)
+    {
+        var removed = 0;
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(root, TempPrefix + "*"))
+            {
+                var name = Path.GetFileName(dir);
+                if (name.Length != TempPrefix.Length + 32 || !name[TempPrefix.Length..].All(Uri.IsHexDigit)) continue;
+                if ((now ?? DateTime.UtcNow) - Directory.GetCreationTimeUtc(dir) < olderThan) continue;
+                TryDelete(dir);
+                if (!Directory.Exists(dir)) removed++;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return removed;
+    }
+}

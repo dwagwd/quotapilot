@@ -114,6 +114,9 @@ public sealed class AlertState
     public Dictionary<string, AlertCycle> Cycles { get; set; } = new();
     public double LastUpdateCheck { get; set; }
     public string? UpdateNotified { get; set; }
+    /// <summary>The newest release found by the last completed check and the channel it was found on (shown in Settings without a new request).</summary>
+    public ReleaseInfo? LatestRelease { get; set; }
+    public string? LatestChannel { get; set; }
 
     public static string PathNextTo(string? settingsPath) =>
         System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settingsPath ?? TraySettings.DefaultPath)!, "tray-state.json");
@@ -129,6 +132,7 @@ public sealed class AlertState
     {
         Cycles = (Cycles ?? new()).Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => { kv.Value.Sent ??= []; return kv.Value; });
         if (LastUpdateCheck < 0 || !double.IsFinite(LastUpdateCheck)) LastUpdateCheck = 0;
+        if (LatestRelease is null || LatestRelease.Assets is null || !UpdateChannels.IsValid(LatestChannel)) { LatestRelease = null; LatestChannel = null; }
         return this;
     }
 

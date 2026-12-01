@@ -501,7 +501,12 @@ final class UsageHistoryTests: XCTestCase {
     }
 
     func testEncodedDirectoriesMatchClaudeFolderNames() {
+        #if os(Windows)
+        XCTAssertEqual(HistoryKeys.encodedDirectory("C:\\Work\\App"), "c--work-app")
+        XCTAssertEqual(HistoryKeys.directory("C:\\Work\\App", salt: "s"), HistoryKeys.directory("c:\\work\\app", salt: "s"), "Windows paths ignore case")
+        #else
         XCTAssertEqual(HistoryKeys.encodedDirectory("/Volumes/5tb disk/coding"), "-Volumes-5tb-disk-coding")
+        #endif
         XCTAssertEqual(HistoryKeys.directory("/Volumes/5tb disk/coding", salt: "s"), HistoryKeys.directory("-Volumes-5tb-disk-coding", salt: "s"))
         XCTAssertEqual(HistoryKeys.directory("/work/a/", salt: "s"), HistoryKeys.directory("/work/a", salt: "s"))
         XCTAssertNil(HistoryKeys.directory("", salt: "s"))

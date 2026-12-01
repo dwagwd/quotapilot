@@ -43,13 +43,17 @@ public static class UpdatePlan
                 if (dir.EndsWith("\\cli", StringComparison.OrdinalIgnoreCase) && dir.LastIndexOf('\\') is var up and > 0) folders.Add(dir[..up]);
                 return folders.Any(f => fileExists(f + "\\" + UninstallerName)) ? InstallKind.WindowsInstaller : InstallKind.WindowsZip;
             case UpdateOs.MacOs:
-                if (path.Contains("/Cellar/quotapilot/") || path.StartsWith("/opt/homebrew/") || path.StartsWith("/usr/local/opt/quotapilot/")
-                    || path.StartsWith("/usr/local/Cellar/") || path.StartsWith("/usr/local/Homebrew/")) return InstallKind.Homebrew;
+                // Only a copy inside the Cellar of the quotapilot formula (or behind its opt link) is Homebrew's; any other file under
+                // /opt/homebrew or /usr/local is somebody else's (same rule as Uninstaller.homebrewInstall in Swift).
+                if (IsHomebrewQuotaPilot(path)) return InstallKind.Homebrew;
                 return path.Contains(".app/Contents/") ? InstallKind.MacApp : InstallKind.Unknown;
             default:
                 return InstallKind.Linux;
         }
     }
+
+    static readonly string[] BrewOptLinks = ["/homebrew/opt/quotapilot/", "/usr/local/opt/quotapilot/", "/.linuxbrew/opt/quotapilot/"];
+    public static bool IsHomebrewQuotaPilot(string path) => path.Contains("/Cellar/quotapilot/") || BrewOptLinks.Any(path.Contains);
 
     public static InstallKind DetectHere()
     {
@@ -122,10 +126,16 @@ public sealed record DownloadResult(DownloadFailure Failure, string? Sha256 = nu
 /// Downloads a release file over https from GitHub only. Redirects are followed by hand (at most 5 hops) and every hop must pass
 /// <see cref="DownloadPolicy.IsAllowed"/>; the first link must be a github.com release link. The SHA-256 is computed while the bytes are written.
 /// </summary>
-public sealed class UpdateDownloader(Func<HttpMessageHandler>? handlerFactory = null)
+public sealed class UpdateDownloader(Func<HttpMessageHandler>? handlerFactory = null, TimeSpan? idleTimeout = null, TimeSpan? totalTimeout = null)
 {
     public const int MaxHops = 5;
     public const long MaxInstallerBytes = 300_000_000, MaxTextBytes = 64_000;
+    /// <summary>
+    /// HttpClient.Timeout only covers the wait for the response headers (we read the body ourselves), so the body has its own limits: no
+    /// data for <see cref="IdleTimeout"/> ends the download, and a whole download may take at most <see cref="TotalTimeout"/>.
+    /// </summary>
+    public TimeSpan IdleTimeout { get; } = idleTimeout ?? TimeSpan.FromSeconds(30);
+    public TimeSpan TotalTimeout { get; } = totalTimeout ?? TimeSpan.FromMinutes(15);
 
     HttpClient NewClient()
     {
@@ -166,8 +176,10 @@ public sealed class UpdateDownloader(Func<HttpMessageHandler>? handlerFactory = 
     /// <summary>Saves the file at <paramref name="destination"/> (a new file in a folder made for this update) and returns its SHA-256 in lower-case hex.</summary>
     public async Task<DownloadResult> DownloadFileAsync(string url, string tag, string destination, long maxBytes, CancellationToken ct = default)
     {
+        using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        total.CancelAfter(TotalTimeout);
         using var http = NewClient();
-        var (response, failure) = await OpenAsync(http, url, tag, ct).ConfigureAwait(false);
+        var (response, failure) = await OpenAsync(http, url, tag, total.Token).ConfigureAwait(false);
         if (response is null) return new DownloadResult(failure);
         using (response)
         {
@@ -175,18 +187,21 @@ public sealed class UpdateDownloader(Func<HttpMessageHandler>? handlerFactory = 
             try
             {
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                long total = 0;
-                await using (var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+                long count = 0;
+                await using (var source = await response.Content.ReadAsStreamAsync(total.Token).ConfigureAwait(false))
                 await using (var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     var buffer = new byte[81920];
-                    int n;
-                    while ((n = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    while (true)
                     {
-                        total += n;
-                        if (total > maxBytes) return new DownloadResult(DownloadFailure.TooBig);
+                        using var idle = CancellationTokenSource.CreateLinkedTokenSource(total.Token);
+                        idle.CancelAfter(IdleTimeout);
+                        var n = await source.ReadAsync(buffer, idle.Token).ConfigureAwait(false);
+                        if (n == 0) break;
+                        count += n;
+                        if (count > maxBytes) return new DownloadResult(DownloadFailure.TooBig);
                         hash.AppendData(buffer, 0, n);
-                        await target.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+                        await target.WriteAsync(buffer.AsMemory(0, n), total.Token).ConfigureAwait(false);
                     }
                 }
                 return new DownloadResult(DownloadFailure.None, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant());
@@ -195,17 +210,32 @@ public sealed class UpdateDownloader(Func<HttpMessageHandler>? handlerFactory = 
         }
     }
 
+    /// <summary>A small text file (the checksum list): read in pieces, at most <see cref="MaxTextBytes"/> of it ever held, with the same time limits.</summary>
     public async Task<DownloadResult> DownloadTextAsync(string url, string tag, CancellationToken ct = default)
     {
+        using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        total.CancelAfter(TotalTimeout);
         using var http = NewClient();
-        var (response, failure) = await OpenAsync(http, url, tag, ct).ConfigureAwait(false);
+        var (response, failure) = await OpenAsync(http, url, tag, total.Token).ConfigureAwait(false);
         if (response is null) return new DownloadResult(failure);
         using (response)
         {
+            if (response.Content.Headers.ContentLength > MaxTextBytes) return new DownloadResult(DownloadFailure.TooBig);
             try
             {
-                var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-                return bytes.Length > MaxTextBytes ? new DownloadResult(DownloadFailure.TooBig) : new DownloadResult(DownloadFailure.None, Text: System.Text.Encoding.UTF8.GetString(bytes));
+                using var memory = new MemoryStream();
+                await using var source = await response.Content.ReadAsStreamAsync(total.Token).ConfigureAwait(false);
+                var buffer = new byte[8192];
+                while (true)
+                {
+                    using var idle = CancellationTokenSource.CreateLinkedTokenSource(total.Token);
+                    idle.CancelAfter(IdleTimeout);
+                    var n = await source.ReadAsync(buffer, idle.Token).ConfigureAwait(false);
+                    if (n == 0) break;
+                    if (memory.Length + n > MaxTextBytes) return new DownloadResult(DownloadFailure.TooBig);
+                    memory.Write(buffer, 0, n);
+                }
+                return new DownloadResult(DownloadFailure.None, Text: System.Text.Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length));
             }
             catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or OperationCanceledException) { return new DownloadResult(DownloadFailure.Network); }
         }

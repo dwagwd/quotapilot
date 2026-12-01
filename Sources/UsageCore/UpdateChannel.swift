@@ -204,9 +204,10 @@ public enum UpdatePlan {
             }
             return folders.contains { fileExists($0 + "\\unins000.exe") } ? .windowsInstaller : .windowsZip
         case .macOS:
+            // Only a copy inside the Cellar of the quotapilot formula (or behind its `opt` link) is Homebrew's; any other file under
+            // /opt/homebrew or /usr/local is somebody else's, and `brew upgrade` would update a different copy or fail.
             let lower = executablePath
-            if lower.contains("/Cellar/quotapilot/") || lower.hasPrefix("/opt/homebrew/") || lower.hasPrefix("/usr/local/opt/quotapilot/")
-                || lower.hasPrefix("/usr/local/Cellar/") || lower.hasPrefix("/usr/local/Homebrew/") { return .homebrew }
+            if Uninstaller.homebrewInstall(executable: lower) { return .homebrew }
             return lower.contains(".app/Contents/") ? .macApp : .unknown
         case .linux:
             return .linux

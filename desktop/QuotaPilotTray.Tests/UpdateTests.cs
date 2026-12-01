@@ -37,6 +37,48 @@ static class UpdateFixtures
         }
     }
 
+    /// <summary>A body that delivers <paramref name="first"/> bytes and then sends nothing more, as a connection that went quiet after the headers.</summary>
+    sealed class StallingStream(int first) : Stream
+    {
+        int sent;
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (sent < first) { var n = Math.Min(first - sent, buffer.Length); buffer.Span[..n].Fill(1); sent += n; return n; }
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
+    /// <summary>An endless body without Content-Length that counts how much of it was pulled.</summary>
+    public sealed class EndlessStream : Stream
+    {
+        public long Pulled;
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            buffer.Span.Fill((byte)'a'); Pulled += buffer.Length;
+            return ValueTask.FromResult(buffer.Length);
+        }
+    }
+
+    public static HttpResponseMessage Stalls(int firstBytes) => new(HttpStatusCode.OK) { Content = new StreamContent(new StallingStream(firstBytes)) };
+    public static HttpResponseMessage Endless(EndlessStream stream) => new(HttpStatusCode.OK) { Content = new StreamContent(stream) };
+
     public static HttpResponseMessage Redirect(string to, HttpStatusCode code = HttpStatusCode.Found) => new(code) { Headers = { Location = new Uri(to) } };
     public static HttpResponseMessage Ok(byte[] body) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
 
@@ -259,6 +301,69 @@ public class DownloadPolicyTests
     }
 }
 
+public class DownloadBodyLimitTests
+{
+    const string Url = "https://github.com/dwagwd/quotapilot/releases/download/v0.9.15/QuotaPilot-Setup-x64.exe";
+    const string Tag = "v0.9.15";
+
+    [Fact]
+    public async Task ABodyThatStopsAfterTheHeadersEndsWithinTheIdleLimit()
+    {
+        var stub = new UpdateFixtures.Stub(_ => UpdateFixtures.Stalls(1000));
+        var dir = Path.Combine(Path.GetTempPath(), "qp-dl-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var downloader = new UpdateDownloader(() => stub, idleTimeout: TimeSpan.FromMilliseconds(300), totalTimeout: TimeSpan.FromSeconds(30));
+            var started = DateTime.UtcNow;
+            var result = await downloader.DownloadFileAsync(Url, Tag, Path.Combine(dir, "a.exe"), 10_000);
+            Assert.Equal(DownloadFailure.Network, result.Failure);
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10), "ended by the idle limit, not by the 30 s total");
+            var text = await downloader.DownloadTextAsync(Url, Tag);
+            Assert.Equal(DownloadFailure.Network, text.Failure);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task TheWholeDownloadHasAnUpperLimitToo()
+    {
+        // Bytes keep coming, slowly enough to never be idle, but the total is over.
+        var stub = new UpdateFixtures.Stub(_ => UpdateFixtures.Stalls(1));
+        var downloader = new UpdateDownloader(() => stub, idleTimeout: TimeSpan.FromSeconds(30), totalTimeout: TimeSpan.FromMilliseconds(300));
+        var dir = Path.Combine(Path.GetTempPath(), "qp-dl-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var started = DateTime.UtcNow;
+            Assert.Equal(DownloadFailure.Network, (await downloader.DownloadFileAsync(Url, Tag, Path.Combine(dir, "a.exe"), 10_000)).Failure);
+            Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task AChecksumListWithoutLengthIsCutOffAtTheLimitWithoutBeingHeldWhole()
+    {
+        var endless = new UpdateFixtures.EndlessStream();
+        var stub = new UpdateFixtures.Stub(_ => UpdateFixtures.Endless(endless));
+        var result = await new UpdateDownloader(() => stub).DownloadTextAsync(Url, Tag);
+        Assert.Equal(DownloadFailure.TooBig, result.Failure);
+        Assert.InRange(endless.Pulled, 1, UpdateDownloader.MaxTextBytes + 2 * 8192);
+    }
+
+    [Fact]
+    public async Task ACancelledDownloadStopsAtOnce()
+    {
+        var stub = new UpdateFixtures.Stub(_ => UpdateFixtures.Stalls(10));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var downloader = new UpdateDownloader(() => stub, idleTimeout: TimeSpan.FromSeconds(60), totalTimeout: TimeSpan.FromSeconds(60));
+        var started = DateTime.UtcNow;
+        Assert.Equal(DownloadFailure.Network, (await downloader.DownloadTextAsync(Url, Tag, cts.Token)).Failure);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+    }
+}
+
 public class ChecksumTests
 {
     [Fact]
@@ -299,6 +404,12 @@ public class InstallKindTests
     [InlineData("/usr/local/Cellar/quotapilot/0.9.14/bin/quotapilot", InstallKind.Homebrew)]
     [InlineData("/Applications/QuotaPilot.app/Contents/MacOS/QuotaPilot", InstallKind.MacApp)]
     [InlineData("/tmp/build/.build/debug/quotapilot", InstallKind.Unknown)]
+    [InlineData("/Volumes/tools/brew/Cellar/quotapilot/0.9.15/bin/quotapilot", InstallKind.Homebrew)]
+    [InlineData("/usr/local/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot", InstallKind.Homebrew)]
+    [InlineData("/opt/homebrew/Cellar/wget/1.24/bin/wget", InstallKind.Unknown)]
+    [InlineData("/opt/homebrew/bin/quotapilot-copy", InstallKind.Unknown)]
+    [InlineData("/opt/homebrew/QuotaPilot.app/Contents/MacOS/QuotaPilot", InstallKind.MacApp)]
+    [InlineData("/usr/local/Homebrew/Library/quotapilot", InstallKind.Unknown)]
     public void MacKinds(string path, InstallKind kind) => Assert.Equal(kind, UpdatePlan.Detect(UpdateOs.MacOs, path, _ => false));
 
     [Fact]
@@ -503,6 +614,82 @@ public class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public void AFailureTheInstallerLeftBehindIsShownOnceWhenTheTrayStartsAgain()
+    {
+        // The installer stopped the tray, could not finish, started the installed tray again and wrote this file next to the tray state.
+        var resultFile = Path.Combine(dir, UpdateService.ResultFileName);
+        File.WriteAllText(resultFile, "failed:files-in-use\r\n");
+        var (service, _, _, _) = Make();
+        Assert.Equal("upd.err.interrupted", service.ErrorKey);
+        Assert.False(File.Exists(resultFile), "read once");
+        var (again, _, _, _) = Make();
+        Assert.Null(again.ErrorKey);
+        File.WriteAllText(resultFile, "ok");
+        Assert.Null(Make().Service.ErrorKey);
+    }
+
+    [Fact]
+    public async Task StartingAnInstallerForgetsAnOldFailureNote()
+    {
+        var resultFile = Path.Combine(dir, UpdateService.ResultFileName);
+        var (service, launcher, _, _) = Make();
+        await service.CheckAsync();
+        File.WriteAllText(resultFile, "failed:files-in-use");
+        await service.UpdateNowAsync();
+        Assert.Single(launcher.Runs);
+        Assert.False(File.Exists(resultFile));
+    }
+
+    [Fact]
+    public async Task SwitchingBackToStableWhileAPreviewDownloadsNeverStartsThePreviewInstaller()
+    {
+        var gate = new TaskCompletionSource();
+        var previewInstaller = Encoding.UTF8.GetBytes("preview installer");
+        var feed = UpdateFixtures.Feed(UpdateFixtures.Release("v0.9.16-rc.1", prerelease: true), UpdateFixtures.Release("v0.9.15"));
+        var channel = "latest";
+        var launcher = new UpdateFixtures.Launcher();
+        var asked = new List<string>();
+        var stub = new UpdateFixtures.Stub(r => r.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS.txt")
+            ? UpdateFixtures.Ok(Encoding.UTF8.GetBytes(UpdateFixtures.Sha(previewInstaller) + "  QuotaPilot-Setup-x64.exe\n"))
+            : UpdateFixtures.Ok(previewInstaller));
+        var held = new HoldingHandler(stub, gate.Task);
+        SettingsModel? model = null;
+        var service = new UpdateService(new AlertState(), statePath, () => channel, "0.9.14", () => InstallKind.WindowsInstaller,
+            (c, ct) => { asked.Add(c); return Task.FromResult(new UpdateResult(true, UpdateCheck.Parse(feed, c))); }, new UpdateDownloader(() => held), launcher, () => 1000, tempRoot, null, "x64");
+        model = new SettingsModel(new FakeCli(), new FakeAutostart(), En, new TraySettings { Language = "en", UpdateChannel = "latest" }, Path.Combine(dir, "tray-settings.json"), service);
+        await service.CheckAsync();
+        Assert.Equal("0.9.16-rc.1", service.Latest!.Version);
+
+        var install = service.UpdateNowAsync();
+        await held.FirstRequest;                       // the preview's download has started and is paused
+        channel = "stable";
+        var switched = model.SetUpdateChannelAsync("stable");
+        Assert.False(switched.IsCompleted, "the new check waits for the old download to end");
+        gate.SetResult();                              // let the paused download go on
+        await Task.WhenAll(install, switched);
+
+        Assert.Empty(launcher.Runs);                   // the preview installer never started
+        Assert.Null(service.ErrorKey);                 // and it is not reported as a failure
+        Assert.Equal(["latest", "stable"], asked);     // the stable channel was asked after the old work ended
+        Assert.Equal("0.9.15", service.Latest!.Version);
+        Assert.Equal(UpdatePhase.Idle, service.Phase);
+        Assert.Empty(Directory.GetDirectories(tempRoot));
+    }
+
+    /// <summary>Holds every request until released, so a download can be paused between its start and its end.</summary>
+    sealed class HoldingHandler(HttpMessageHandler inner, Task gate) : DelegatingHandler(inner)
+    {
+        readonly TaskCompletionSource first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task FirstRequest => first.Task;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            first.TrySetResult();
+            await gate;
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    [Fact]
     public void SweepRemovesOnlyOldUpdateFolders()
     {
         var old = Path.Combine(tempRoot, UpdateService.TempPrefix + Guid.NewGuid().ToString("N"));
@@ -542,7 +729,7 @@ public class UpdateStringsTests
         "upd.section", "upd.version", "upd.latest", "upd.lastChecked", "upd.channel", "upd.channel.stable", "upd.channel.latest", "upd.channelHelp", "upd.never", "upd.check",
         "upd.checking", "upd.now", "upd.upToDate", "upd.newer", "upd.noRelease", "upd.failed", "upd.devBuild", "upd.how.installer", "upd.how.zip", "upd.how.brew", "upd.how.macApp",
         "upd.how.prerelease", "upd.how.linux", "upd.copy", "upd.copied", "upd.downloading", "upd.verifying", "upd.installing", "upd.err.download", "upd.err.verify", "upd.err.nosums",
-        "upd.err.start", "upd.err.host", "upd.openPage", "update.body", "update.title",
+        "upd.err.start", "upd.err.interrupted", "upd.err.host", "upd.openPage", "update.body", "update.title",
     ];
 
     [Fact]

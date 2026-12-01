@@ -171,6 +171,16 @@ final class UpdateChannelTests: XCTestCase {
         XCTAssertEqual(mac("/opt/homebrew/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .homebrew)
         XCTAssertEqual(mac("/Applications/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp)
         XCTAssertEqual(mac("/tmp/build/.build/debug/quotapilot"), .unknown)
+        // UPD-10: only the quotapilot formula's own copy is Homebrew's.
+        XCTAssertEqual(mac("/opt/homebrew/Cellar/quotapilot/0.9.15/bin/quotapilot"), .homebrew, "Apple Silicon")
+        XCTAssertEqual(mac("/usr/local/Cellar/quotapilot/0.9.15/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .homebrew, "Intel")
+        XCTAssertEqual(mac("/Volumes/tools/brew/Cellar/quotapilot/0.9.15/bin/quotapilot"), .homebrew, "custom prefix")
+        XCTAssertEqual(mac("/usr/local/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .homebrew, "Intel opt link")
+        XCTAssertEqual(mac("/opt/homebrew/Cellar/wget/1.24/bin/wget"), .unknown, "another formula")
+        XCTAssertEqual(mac("/opt/homebrew/bin/quotapilot-copy"), .unknown, "a standalone copy under the prefix")
+        XCTAssertEqual(mac("/opt/homebrew/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp, "a standalone app under the prefix")
+        XCTAssertEqual(mac("/usr/local/Homebrew/Library/quotapilot"), .unknown, "Homebrew's own folder")
+        XCTAssertEqual(mac("/usr/local/Cellar/other/1/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp)
         XCTAssertEqual(UpdatePlan.detect(os: .linux, executablePath: "/usr/local/bin/quotapilot", fileExists: { _ in false }), .linux)
     }
 
@@ -215,7 +225,7 @@ final class UpdateChannelTests: XCTestCase {
         let keys = ["upd.section", "upd.version", "upd.latest", "upd.lastChecked", "upd.channel", "upd.channel.stable", "upd.channel.latest", "upd.channelHelp",
                     "upd.never", "upd.check", "upd.checking", "upd.now", "upd.upToDate", "upd.newer", "upd.noRelease", "upd.failed", "upd.devBuild",
                     "upd.how.installer", "upd.how.zip", "upd.how.brew", "upd.how.macApp", "upd.how.prerelease", "upd.how.linux", "upd.copy", "upd.copied",
-                    "upd.downloading", "upd.verifying", "upd.installing", "upd.err.download", "upd.err.verify", "upd.err.nosums", "upd.err.start",
+                    "upd.downloading", "upd.verifying", "upd.installing", "upd.err.download", "upd.err.verify", "upd.err.nosums", "upd.err.start", "upd.err.interrupted",
                     "upd.err.host", "upd.notifyBody", "upd.openPage"]
         for key in keys {
             for language in WidgetLanguage.allCases where language != .system {

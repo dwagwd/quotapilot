@@ -164,10 +164,35 @@ final class UsageHistoryTests: XCTestCase {
         try FileManager.default.removeItem(at: blocker)
         XCTAssertFalse(record([obs(t: now + 30, used: 2)], at: now + 30, retention: retention).compacted, "not retried within the back-off")
         XCTAssertGreaterThanOrEqual(UsageHistoryStore.fileSize(files), before)
+        XCTAssertFalse(record([obs(t: now + 1800, used: 3)], at: now + 1800, retention: retention).compacted, "the back-off is an hour")
         // After the back-off the file is over the hard cap, so it is compacted even though the normal interval has not passed.
-        let result = record([obs(t: now + 90, used: 3)], at: now + 90, retention: retention)
+        let result = record([obs(t: now + 3700, used: 4)], at: now + 3700, retention: retention)
         XCTAssertTrue(result.compacted)
         XCTAssertLessThanOrEqual(UsageHistoryStore.fileSize(files), 3000)
+    }
+
+    func testShortOrEmptySaltFileIsNotUsedAndNotOverwritten() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try "".write(to: files.saltFile, atomically: true, encoding: .utf8)
+        let temporary = files.salt()
+        XCTAssertGreaterThanOrEqual(temporary.count, 32)
+        XCTAssertEqual(try String(contentsOf: files.saltFile), "", "the damaged file is left alone")
+        try "short".write(to: files.saltFile, atomically: true, encoding: .utf8)
+        XCTAssertNotEqual(files.salt(), "short")
+        // A complete file is used as it is.
+        let good = String(repeating: "a", count: 40)
+        try good.write(to: files.saltFile, atomically: true, encoding: .utf8)
+        XCTAssertEqual(files.salt(), good)
+    }
+
+    func testLockDirectoryFromADevBuildIsReplaced() throws {
+        try FileManager.default.createDirectory(at: files.lock, withIntermediateDirectories: true)
+        XCTAssertEqual(HistoryLock.with(files.lock, timeout: 0.5) { 1 }, 1)
+        var isDirectory: ObjCBool = true
+        XCTAssertTrue(FileManager.default.fileExists(atPath: files.lock.path, isDirectory: &isDirectory))
+        #if !os(Windows)
+        XCTAssertFalse(isDirectory.boolValue)
+        #endif
     }
 
     func testTokenWatermarksArePerAgent() {

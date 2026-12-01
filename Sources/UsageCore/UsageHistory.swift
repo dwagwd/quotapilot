@@ -90,15 +90,25 @@ public struct UsageHistoryFiles {
     public var disabledMarker: URL { directory.appendingPathComponent("usage-history.disabled") }
     public var saltFile: URL { directory.appendingPathComponent("usage-history-salt") }
 
-    /// The per-install salt for the hashes, created on first use. Call it outside the history lock.
+    /// The per-install salt for the hashes, created on first use. Call it outside the history lock. A salt file that is empty or short
+    /// (another process is still writing it, or it was damaged) is not used: after a brief wait the run uses a throwaway in-memory
+    /// salt and writes nothing, so a good file is never overwritten.
     public func salt() -> String {
-        if let text = try? String(contentsOf: saltFile, encoding: .utf8), text.count >= 32 { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        func read() -> String? {
+            guard let text = try? String(contentsOf: saltFile, encoding: .utf8) else { return nil }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.count >= 32 ? trimmed : nil
+        }
+        if let good = read() { return good }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let fresh = UUID().uuidString + UUID().uuidString
         _ = HistoryIO.createExclusive(Data(fresh.utf8), at: saltFile)
-        return (try? String(contentsOf: saltFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? fresh
+        for _ in 0..<5 {
+            if let good = read() { return good }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return fresh
     }
-
     /// Recording is on unless `quotapilot history off` created the marker or QUOTAPILOT_HISTORY is 0/off.
     public func isEnabled(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         if let value = environment["QUOTAPILOT_HISTORY"]?.lowercased(), ["0", "off", "false", "no"].contains(value) { return false }
@@ -293,7 +303,7 @@ public enum UsageHistoryRecorder {
     /// The first run books at most this much token history from the logs.
     public static let bootstrap: Double = 7 * 86400
     /// A compaction attempt (successful or not) is not repeated sooner than this.
-    public static let compactRetryBackoff: Double = 60
+    public static let compactRetryBackoff: Double = 3600
 
     @discardableResult
     public static func record(quota: [HistoryQuotaObservation], tokenEvents: [AgentTokenEvent], now: Double = Date().timeIntervalSince1970,

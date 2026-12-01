@@ -1018,7 +1018,7 @@ case "route":
 case "record":
     let snapshot = collect(tokenHours: hours)
     let r = lastHistoryResult
-    if let why = r.skipped { print("Nothing recorded: " + (why == "disabled" ? "history is off (`quotapilot history on`)" : "another process was writing the history, try again")) }
+    if let why = r.skipped { print("Nothing recorded: " + (why == "disabled" ? "history is off (`quotapilot history on`)" : (why == "locked" ? "another process was writing the history, try again" : "the history could not be written (" + why + "); see docs/usage-history.md"))) }
     else if wantsJSON { printJSON(["quotaSamples": r.quotaRecords, "tokenBuckets": r.tokenRecords, "compacted": r.compacted, "recordedAt": snapshot.now]) }
     else { print("Recorded \(r.quotaRecords) quota sample\(r.quotaRecords == 1 ? "" : "s") and \(r.tokenRecords) token bucket\(r.tokenRecords == 1 ? "" : "s").") }
 case "history":
@@ -1039,6 +1039,8 @@ case "tag":
         FileHandle.standardError.write(Data(started.stderr.utf8))
         guard started.code == 0 else { exit(started.code) }
         let label = HistoryTags.cleanLabel(rawLabel) ?? rawLabel
+        // End exactly the tag this run started; another job's tag with the same label (another directory, another agent) stays open.
+        let tagID = started.tagID
         // Ctrl-C reaches the child through the terminal; this process must outlive it to end the tag, so it ignores SIGINT and
         // passes SIGTERM and SIGHUP on. The tag always ends, however the command did.
         let child = Process()
@@ -1047,7 +1049,10 @@ case "tag":
         var environment = ProcessInfo.processInfo.environment
         environment["QUOTAPILOT_TASK"] = label
         child.environment = environment
-        func endTag() { for _ in 0..<5 where HistoryTags.stop(label, now: Date().timeIntervalSince1970, files: files) == nil { Thread.sleep(forTimeInterval: 0.5) } }
+        func endTag() {
+            guard let tagID else { return }
+            for _ in 0..<5 where HistoryTags.stop(id: tagID, now: Date().timeIntervalSince1970, files: files) == nil { Thread.sleep(forTimeInterval: 0.5) }
+        }
         signal(SIGINT, SIG_IGN)
         let forwarders = [SIGTERM, SIGHUP].map { number -> DispatchSourceSignal in
             signal(number, SIG_IGN)

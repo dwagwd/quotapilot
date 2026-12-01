@@ -67,7 +67,7 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(record([], events).tokenRecords, 3)
         let tokens = UsageHistoryStore.load(files).filter(\.isTokens)
         XCTAssertEqual(tokens.count, 3)
-        let a = try XCTUnwrap(tokens.first { $0.sess == HistoryKeys.session(agent: "codex", raw: "rollout-A", salt: files.salt()) })
+        let a = try XCTUnwrap(tokens.first { $0.sess == HistoryKeys.session(agent: "codex", raw: "rollout-A", salt: files.salt()!) })
         XCTAssertEqual(a.inp, 150)
         XCTAssertEqual(a.calls, 2)
         XCTAssertEqual(a.t.truncatingRemainder(dividingBy: 60), 0)
@@ -118,7 +118,7 @@ final class UsageHistoryTests: XCTestCase {
         let result = HistoryLock.with(files.lock, timeout: 1) { () -> Bool in
             let old = Date().addingTimeInterval(-3600)
             try? FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: files.lock.path)
-            return HistoryLock.with(files.lock, timeout: 0.2, staleAfter: 1) { true } == nil
+            return HistoryLock.with(files.lock, timeout: 0.2) { true } == nil
         }
         XCTAssertEqual(result, true)
     }
@@ -174,15 +174,14 @@ final class UsageHistoryTests: XCTestCase {
     func testShortOrEmptySaltFileIsNotUsedAndNotOverwritten() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try "".write(to: files.saltFile, atomically: true, encoding: .utf8)
-        let temporary = files.salt()
-        XCTAssertGreaterThanOrEqual(temporary.count, 32)
+        XCTAssertNil(files.salt(), "a damaged salt is an error, not a throwaway value")
         XCTAssertEqual(try String(contentsOf: files.saltFile), "", "the damaged file is left alone")
         try "short".write(to: files.saltFile, atomically: true, encoding: .utf8)
-        XCTAssertNotEqual(files.salt(), "short")
+        XCTAssertNil(files.salt())
         // A complete file is used as it is.
         let good = String(repeating: "a", count: 40)
         try good.write(to: files.saltFile, atomically: true, encoding: .utf8)
-        XCTAssertEqual(files.salt(), good)
+        XCTAssertEqual(files.salt()!, good)
     }
 
     #if !os(Windows)
@@ -540,12 +539,12 @@ final class UsageHistoryTests: XCTestCase {
     }
 
     func testHashesUseAPerInstallSalt() throws {
-        let one = files.salt()
+        let one = files.salt()!
         XCTAssertGreaterThanOrEqual(one.count, 32)
-        XCTAssertEqual(files.salt(), one, "stable once created")
+        XCTAssertEqual(files.salt()!, one, "stable once created")
         let other = UsageHistoryFiles(directory: directory.appendingPathComponent("other", isDirectory: true))
-        XCTAssertNotEqual(other.salt(), one)
-        XCTAssertNotEqual(HistoryKeys.session(agent: "codex", raw: "x", salt: one), HistoryKeys.session(agent: "codex", raw: "x", salt: other.salt()))
+        XCTAssertNotEqual(other.salt()!, one)
+        XCTAssertNotEqual(HistoryKeys.session(agent: "codex", raw: "x", salt: one), HistoryKeys.session(agent: "codex", raw: "x", salt: other.salt()!))
         XCTAssertNotEqual(HistoryKeys.account("a", salt: one), HistoryKeys.account("a", salt: "different"))
         let attrs = try FileManager.default.attributesOfItem(atPath: files.saltFile.path)
         XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
@@ -594,7 +593,7 @@ final class UsageHistoryTests: XCTestCase {
         for i in 0...12 { records.append(q("codex:primary", t0 + Double(i) * 300, 10 + Double(i) * 2, reset: now + 7200, acct: "a")) }
         records.append(q("claude:five_hour", t0, 5, reset: now + 9000))
         records.append(q("claude:five_hour", now, 9, reset: now + 9000))
-        for i in 0..<12 { records.append(tok("codex", t0 + Double(i) * 300 + 60, i % 3 == 0 ? "sessionB" : "sessionA", input: 1000, cwd: HistoryKeys.directory("/work/a", salt: files.salt()))) }
+        for i in 0..<12 { records.append(tok("codex", t0 + Double(i) * 300 + 60, i % 3 == 0 ? "sessionB" : "sessionA", input: 1000, cwd: HistoryKeys.directory("/work/a", salt: files.salt()!))) }
         UsageHistoryStore.append(records, to: files)
         HistoryTags.start("builder", agent: "codex", now: t0 - 100, files: files)
     }
@@ -707,7 +706,7 @@ final class UsageHistoryTests: XCTestCase {
         var tags = HistoryTags.load(files)
         XCTAssertEqual(tags.first?.label, "Sol review")
         XCTAssertEqual(tags.first?.agent, "codex")
-        XCTAssertEqual(tags.first?.dir, HistoryKeys.directory("/work/a", salt: files.salt()))
+        XCTAssertEqual(tags.first?.dir, HistoryKeys.directory("/work/a", salt: files.salt()!))
         XCTAssertTrue(TagCommand.run(["list"], files: files, now: now, environment: noEnv).stdout.contains("open   Sol review"))
         // The environment supplies the label when none is given.
         XCTAssertEqual(TagCommand.run([], files: files, now: now + 5, environment: ["QUOTAPILOT_TASK": "from env"]).code, 0)

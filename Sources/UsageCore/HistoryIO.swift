@@ -64,42 +64,33 @@ enum HistoryIO {
     }
 }
 
-/// Cross-process lock. POSIX: `flock` on a lock file, released by the system when the holder dies, so there is no stale lock to
-/// take over and no way to delete another holder's lock. Windows: an atomically created directory with an owner token that only
-/// its owner removes; a lock older than `staleAfter` is taken over by renaming it away first.
+/// Cross-process lock on a lock file, released by the system when the holder's handle closes, which includes its death, so there is no
+/// stale lock to take over and no way to delete another holder's lock, however long the holder works. POSIX: `flock`. Windows:
+/// `LockFileEx` on the first byte.
 enum HistoryLock {
-    static func with<T>(_ url: URL, timeout: Double = 5, staleAfter: Double = 60, _ body: () -> T) -> T? {
+    static func with<T>(_ url: URL, timeout: Double = 5, _ body: () -> T) -> T? {
         let fm = FileManager.default
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let deadline = Date().addingTimeInterval(timeout)
-        #if os(Windows)
-        let token = UUID().uuidString
-        let owner = url.appendingPathComponent("owner")
-        while true {
-            do {
-                try fm.createDirectory(at: url, withIntermediateDirectories: false)
-                try? token.write(to: owner, atomically: false, encoding: .utf8)
-                break
-            } catch {
-                if let modified = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,
-                   Date().timeIntervalSince(modified) > staleAfter {
-                    // Take over only the lock that was seen stale: if its owner or time changed, someone else just took it.
-                    let seen = try? String(contentsOf: owner, encoding: .utf8)
-                    guard (try? String(contentsOf: owner, encoding: .utf8)) == seen,
-                          (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date == modified else { continue }
-                    let aside = url.deletingLastPathComponent().appendingPathComponent("usage-history.lock.stale-" + UUID().uuidString)
-                    if (try? fm.moveItem(at: url, to: aside)) != nil { try? fm.removeItem(at: aside); continue }
-                }
-                if Date() >= deadline { return nil }
-                Thread.sleep(forTimeInterval: 0.05)
-            }
-        }
-        defer { if (try? String(contentsOf: owner, encoding: .utf8)) == token { try? fm.removeItem(at: url) } }
-        return body()
-        #else
-        // A dev build once used a lock directory here; remove it once and carry on.
+        // Earlier builds used a lock directory here (the Windows lock of 0.9.15 and a dev build elsewhere); remove it once and carry on.
         var isDirectory: ObjCBool = false
         if fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue { try? fm.removeItem(at: url) }
+        #if os(Windows)
+        let handle = url.path.withCString(encodedAs: UTF16.self) {
+            // GENERIC_READ | GENERIC_WRITE, shared with every other opener, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL.
+            CreateFileW($0, DWORD(0xC0000000), DWORD(0x1 | 0x2 | 0x4), nil, DWORD(4), DWORD(0x80), nil)
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(handle) }
+        var overlapped = OVERLAPPED()
+        // LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY on one byte at offset 0.
+        while !LockFileEx(handle, DWORD(0x2 | 0x1), 0, 1, 0, &overlapped) {
+            if Date() >= deadline { return nil }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        defer { _ = UnlockFileEx(handle, 0, 1, 0, &overlapped) }
+        return body()
+        #else
         let fd = open(url.path, O_RDWR | O_CREAT, 0o600)
         guard fd >= 0 else { return nil }
         defer { close(fd) }

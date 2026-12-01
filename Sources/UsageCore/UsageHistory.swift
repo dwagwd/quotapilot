@@ -58,6 +58,12 @@ public enum HistoryKeys {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return "-" }
         return String(Portable.sha256Hex(salt + "|session|" + agent + "|" + raw).prefix(12))
     }
+    /// The key under which one model call is remembered in the dedupe state. The raw key can hold a provider's session id (Grok), so only
+    /// a salted hash is saved; the `h1:` prefix tells it from a key written by 0.9.15 and older.
+    public static let callKeyPrefix = "h1:"
+    public static func call(_ raw: String, salt: String) -> String {
+        callKeyPrefix + String(Portable.sha256Hex(salt + "|call|" + raw).prefix(24))
+    }
     /// Claude Code names a project's log folder after its directory with every non-alphanumeric character turned into `-`.
     /// Codex logs carry the real directory, so both are put in that form before hashing. Windows paths ignore case.
     public static func encodedDirectory(_ raw: String) -> String {
@@ -90,10 +96,10 @@ public struct UsageHistoryFiles {
     public var disabledMarker: URL { directory.appendingPathComponent("usage-history.disabled") }
     public var saltFile: URL { directory.appendingPathComponent("usage-history-salt") }
 
-    /// The per-install salt for the hashes, created on first use. Call it outside the history lock. A salt file that is empty or short
-    /// (another process is still writing it, or it was damaged) is not used: after a brief wait the run uses a throwaway in-memory
-    /// salt and writes nothing, so a good file is never overwritten.
-    public func salt() -> String {
+    /// The per-install salt for the hashes, created on first use. Call it outside the history lock. nil when there is no usable salt: the
+    /// file is empty or short (another process is still writing it, or it was damaged) and stayed that way after a brief wait, or it cannot
+    /// be created. Nothing is recorded or tagged without a stable salt, because identifiers made with a throwaway one never match again.
+    public func salt() -> String? {
         func read() -> String? {
             guard let text = try? String(contentsOf: saltFile, encoding: .utf8) else { return nil }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -107,17 +113,28 @@ public struct UsageHistoryFiles {
             if let good = read() { return good }
             Thread.sleep(forTimeInterval: 0.05)
         }
-        return fresh
+        return nil
     }
     /// Recording is on unless `quotapilot history off` created the marker or QUOTAPILOT_HISTORY is 0/off.
     public func isEnabled(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         if let value = environment["QUOTAPILOT_HISTORY"]?.lowercased(), ["0", "off", "false", "no"].contains(value) { return false }
         return !FileManager.default.fileExists(atPath: disabledMarker.path)
     }
-    public func setEnabled(_ on: Bool) {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if on { try? FileManager.default.removeItem(at: disabledMarker) }
-        else { FileManager.default.createFile(atPath: disabledMarker.path, contents: Data(), attributes: [.posixPermissions: 0o600]) }
+    /// Turns recording on or off. True only when it holds: the marker is in the state asked for and, for `off`, no recorder is in the
+    /// middle of a write any more (the recorder checks the marker again after it takes the lock, so once this has taken the lock a later
+    /// recorder sees the marker). False when the marker cannot be written or removed, or a recorder kept the lock for too long.
+    @discardableResult
+    public func setEnabled(_ on: Bool, lockTimeout: Double = 10) -> Bool {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if on {
+            try? FileManager.default.removeItem(at: disabledMarker)
+            return !FileManager.default.fileExists(atPath: disabledMarker.path)
+        }
+        if !FileManager.default.fileExists(atPath: disabledMarker.path) {
+            _ = FileManager.default.createFile(atPath: disabledMarker.path, contents: Data(), attributes: [.posixPermissions: 0o600])
+        }
+        guard FileManager.default.fileExists(atPath: disabledMarker.path) else { return false }
+        return HistoryLock.with(lock, timeout: lockTimeout) { true } ?? false
     }
 }
 
@@ -144,18 +161,52 @@ public enum UsageHistoryStore {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Every readable record, oldest first. A line that does not parse (a torn write, a future version) is skipped.
-    public static func load(_ files: UsageHistoryFiles, since: Double? = nil) -> [HistoryRecord] {
-        guard let data = try? Data(contentsOf: files.records) else { return [] }
+    /// Longest line read; a longer one is not a record and is skipped without being held in memory.
+    static let maxLineBytes = 1 << 20
+
+    /// Reads the file line by line in small chunks. nil when the file exists but cannot be read to its end (the caller must then leave it
+    /// alone); an empty array for a missing or empty file. A file bigger than `maxReadBytes` is read from its tail, because the oldest
+    /// records are the ones the size ceiling drops first. A line that does not parse (a torn write, a future version) is skipped.
+    static func readAll(_ files: UsageHistoryFiles, maxReadBytes: Int = 4 * HistoryRetention().maxBytes, since: Double? = nil) -> [HistoryRecord]? {
+        guard FileManager.default.fileExists(atPath: files.records.path) else { return [] }
+        guard let handle = try? FileHandle(forReadingFrom: files.records) else { return nil }
+        defer { try? handle.close() }
         let decoder = JSONDecoder()
         var result: [HistoryRecord] = []
-        for line in data.split(separator: 0x0A, omittingEmptySubsequences: true) {
-            guard let record = try? decoder.decode(HistoryRecord.self, from: Data(line)),
-                  record.t.isFinite, record.v >= 1, ["q", "t"].contains(record.k) else { continue }
-            if let since, record.t < since { continue }
+        func take(_ line: Data) {
+            guard !line.isEmpty, let record = try? decoder.decode(HistoryRecord.self, from: line),
+                  record.t.isFinite, record.v >= 1, ["q", "t"].contains(record.k) else { return }
+            if let since, record.t < since { return }
             result.append(record)
         }
-        return result.sorted { $0.t < $1.t }
+        do {
+            let size = try handle.seekToEnd()
+            let start: UInt64 = size > UInt64(maxReadBytes) ? size - UInt64(maxReadBytes) : 0
+            try handle.seek(toOffset: start)
+            var dropping = start > 0       // the first line of a tail read is cut off
+            var line = Data()
+            while let chunk = try handle.read(upToCount: 1 << 16), !chunk.isEmpty {
+                var from = chunk.startIndex
+                while let newline = chunk[from...].firstIndex(of: 0x0A) {
+                    if dropping { dropping = false } else if line.count + (newline - from) <= maxLineBytes {
+                        line.append(chunk[from..<newline]); take(line)
+                    }
+                    line.removeAll(keepingCapacity: true)
+                    from = newline + 1
+                }
+                if !dropping {
+                    if line.count + (chunk.endIndex - from) > maxLineBytes { line.removeAll(); dropping = true }
+                    else { line.append(chunk[from...]) }
+                }
+            }
+            if !dropping { take(line) }
+        } catch { return nil }
+        return result
+    }
+
+    /// Every readable record, oldest first (empty when the file is missing or cannot be read).
+    public static func load(_ files: UsageHistoryFiles, since: Double? = nil) -> [HistoryRecord] {
+        (readAll(files, since: since) ?? []).sorted { $0.t < $1.t }
     }
 
     static func append(_ records: [HistoryRecord], to files: UsageHistoryFiles) -> Bool {
@@ -178,26 +229,17 @@ public enum UsageHistoryStore {
     /// Thins old records and drops expired ones, then enforces the size ceiling. Newer records are never touched.
     /// Quota samples keep their reset boundaries (a sample before and after each change of reset time or drop in use),
     /// so attribution across a reset still works on compacted data.
-    public static func compacted(_ records: [HistoryRecord], now: Double, retention: HistoryRetention = HistoryRetention()) -> [HistoryRecord] {
+    public static func compacted(_ records: [HistoryRecord], now: Double, retention: HistoryRetention = HistoryRetention(),
+                                 tags: [HistoryTag] = []) -> [HistoryRecord] {
         let rawStart = now - retention.rawDays * 86400
         let expired = now - retention.keepDays * 86400
-        var recent: [HistoryRecord] = [], oldQuota: [String: [HistoryRecord]] = [:], oldTokens: [String: HistoryRecord] = [:]
+        var recent: [HistoryRecord] = [], oldQuota: [String: [HistoryRecord]] = [:], oldTokens: [HistoryRecord] = []
         for record in records where record.t >= expired {
             if record.t >= rawStart { recent.append(record); continue }
             if record.isQuota { oldQuota[record.win ?? "", default: []].append(record); continue }
-            let hour = (record.t / 3600).rounded(.down) * 3600
-            let key = [String(Int64(hour)), record.agent, record.sess ?? "", record.cwd ?? "", record.model ?? ""].joined(separator: "|")
-            if var merged = oldTokens[key] {
-                var sum = merged.tokens; sum.add(record.tokens)
-                merged.inp = sum.input; merged.cr = sum.cacheRead; merged.cw = sum.cacheWrite; merged.out = sum.output
-                merged.reason = sum.reasoning > 0 ? sum.reasoning : nil
-                merged.calls = (merged.calls ?? 0) + (record.calls ?? 0)
-                oldTokens[key] = merged
-            } else {
-                var first = record; first.t = hour; oldTokens[key] = first
-            }
+            oldTokens.append(record)
         }
-        var kept: [HistoryRecord] = Array(oldTokens.values)
+        var keptQuota: [HistoryRecord] = []
         for samples in oldQuota.values {
             let sorted = samples.sorted { $0.t < $1.t }
             var keep = Set<Int>(), lastKept = -Double.infinity
@@ -208,8 +250,50 @@ public enum UsageHistoryStore {
                 if i == 0 || sample.t - lastKept >= retention.thinSeconds || i == sorted.count - 1 { keep.insert(i) }
                 if keep.contains(i) { lastKept = sample.t }
             }
-            kept += keep.sorted().map { sorted[$0] }
+            keptQuota += keep.sorted().map { sorted[$0] }
         }
+        // Tokens of one session are merged per hour only where attribution would give the merged record the same answer as the
+        // parts: the same task label and the same stretch between two quota samples (or reset times) of that agent. Attribution places a
+        // bucket by its midpoint, so a record that spans a task change or a quota step would move its tokens to the wrong place.
+        var cuts: [String: [Double]] = [:]
+        for sample in keptQuota + recent where sample.isQuota {
+            cuts[sample.agent, default: []].append(sample.t)
+            if let reset = sample.reset, reset.isFinite { cuts[sample.agent, default: []].append(reset) }
+        }
+        for agent in cuts.keys { cuts[agent]?.sort() }
+        let half = UsageHistoryRecorder.tokenBucket / 2
+        func slot(_ agent: String, _ mid: Double) -> Int {
+            let list = cuts[agent] ?? []
+            var low = 0, high = list.count
+            while low < high { let m = (low + high) / 2; if list[m] < mid { low = m + 1 } else { high = m } }
+            return low
+        }
+        func task(_ record: HistoryRecord, _ mid: Double) -> String {
+            tags.isEmpty ? HistoryTags.untagged : HistoryTags.label(agent: record.agent, dir: record.cwd, at: mid, in: tags)
+        }
+        var merged: [String: (record: HistoryRecord, task: String)] = [:]
+        for record in oldTokens.sorted(by: { $0.t < $1.t }) {
+            let hour = (record.t / 3600).rounded(.down) * 3600
+            let mid = record.t + half
+            let label = task(record, mid)
+            let key = [String(Int64(hour)), record.agent, record.sess ?? "", record.cwd ?? "", record.model ?? "",
+                       label, String(slot(record.agent, mid))].joined(separator: "|")
+            if var (group, _) = merged[key] {
+                var sum = group.tokens; sum.add(record.tokens)
+                group.inp = sum.input; group.cr = sum.cacheRead; group.cw = sum.cacheWrite; group.out = sum.output
+                group.reason = sum.reasoning > 0 ? sum.reasoning : nil
+                group.calls = (group.calls ?? 0) + (record.calls ?? 0)
+                merged[key] = (group, label)
+            } else { merged[key] = (record, label) }
+        }
+        // A merged record sits at the start of its hour when that point is still in the same stretch and task, else at its first bucket.
+        var kept: [HistoryRecord] = merged.values.map { entry in
+            var out = entry.record
+            let hour = (out.t / 3600).rounded(.down) * 3600
+            if hour < out.t, slot(out.agent, hour + half) == slot(out.agent, out.t + half), task(out, hour + half) == entry.task { out.t = hour }
+            return out
+        }
+        kept += keptQuota
         var all = (kept + recent).sorted { $0.t < $1.t }
         let limit = Double(retention.maxBytes)
         var size = all.reduce(0.0) { $0 + Double(encode($1)?.utf8.count ?? 0) + 1 }
@@ -219,6 +303,13 @@ public enum UsageHistoryStore {
             all.removeFirst(index)
         }
         return all
+    }
+
+    /// Compacts the history file in place. The original is replaced only when it was read to its end and the replacement was written
+    /// completely; a read error (or an unwritable replacement) leaves the file exactly as it was and returns false.
+    static func compactFile(_ files: UsageHistoryFiles, now: Double, retention: HistoryRetention, tags: [HistoryTag]) -> Bool {
+        guard let before = readAll(files, maxReadBytes: 4 * retention.maxBytes) else { return false }
+        return rewrite(compacted(before, now: now, retention: retention, tags: tags), files: files)
     }
 
     static func rewrite(_ records: [HistoryRecord], files: UsageHistoryFiles) -> Bool {
@@ -273,24 +364,98 @@ public struct HistoryQuotaObservation: Equatable {
 
 struct UsageHistoryState: Codable {
     struct Last: Codable { var t: Double; var used: Double; var reset: Double?; var dur: Int?; var acct: String? }
-    var v: Int = 1
+    /// Records saved in the state before they are appended, so a failure between the two writes can be completed later (see `record`).
+    struct Pending: Codable { var records: [HistoryRecord] }
+    /// 2: dedupe keys are salted hashes (`HistoryKeys.call`); 1 (0.9.15 and older) kept the provider's raw keys.
+    var v: Int = 2
     var lastQuota: [String: Last] = [:]
     /// Newest token event booked per agent. Older events (beyond `overlap`) are not accepted again; one quiet agent
     /// must not move another agent's floor.
     var tokenWatermarks: [String: Double] = [:]
     var counted = CountedCalls()
+    /// The agent each remembered call belongs to, so a call is forgotten when its own agent's floor passes it, not before.
+    var owner: [String: String] = [:]
+    var pending: Pending?
     var lastCompactAt: Double?
     /// Last compaction attempt, successful or not, so a failing one is not retried on every call.
     var lastCompactAttemptAt: Double?
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        v = try c.decodeIfPresent(Int.self, forKey: .v) ?? 1
+        lastQuota = try c.decodeIfPresent([String: Last].self, forKey: .lastQuota) ?? [:]
+        tokenWatermarks = try c.decodeIfPresent([String: Double].self, forKey: .tokenWatermarks) ?? [:]
+        counted = try c.decodeIfPresent(CountedCalls.self, forKey: .counted) ?? CountedCalls()
+        owner = try c.decodeIfPresent([String: String].self, forKey: .owner) ?? [:]
+        pending = try c.decodeIfPresent(Pending.self, forKey: .pending)
+        lastCompactAt = try c.decodeIfPresent(Double.self, forKey: .lastCompactAt)
+        lastCompactAttemptAt = try c.decodeIfPresent(Double.self, forKey: .lastCompactAttemptAt)
+    }
+
+    /// Replaces 0.9.15's raw dedupe keys with hashes. The owner is the provider the raw key starts with.
+    mutating func migrateKeys(salt: String) {
+        guard v < 2 else { return }
+        var owners = owner
+        counted.rekey { raw in
+            if raw.hasPrefix(HistoryKeys.callKeyPrefix) { return raw }
+            let hashed = HistoryKeys.call(raw, salt: salt)
+            owners[hashed] = String(raw.prefix { $0 != "|" })
+            return hashed
+        }
+        owner = owners
+        v = 2
+    }
+
+    /// A state file that is missing starts fresh. One that exists but cannot be read is rebuilt from the history file (the newest quota
+    /// reading per window; each agent's token floor just past its newest record, so nothing already recorded is booked again), never
+    /// from nothing, which would book the last week of tokens a second time. nil when even the history cannot be read.
+    static func load(_ files: UsageHistoryFiles) -> UsageHistoryState? {
+        guard FileManager.default.fileExists(atPath: files.state.path) else { return UsageHistoryState() }
+        if let data = try? Data(contentsOf: files.state), let state = try? JSONDecoder().decode(UsageHistoryState.self, from: data) { return state }
+        guard let records = UsageHistoryStore.readAll(files) else { return nil }
+        var state = UsageHistoryState()
+        for record in records.sorted(by: { $0.t < $1.t }) {
+            if record.isQuota, let window = record.win, let used = record.used {
+                state.lastQuota[window] = .init(t: record.t, used: used, reset: record.reset, dur: record.dur, acct: record.acct)
+            } else if record.isTokens {
+                state.tokenWatermarks[record.agent] = max(state.tokenWatermarks[record.agent] ?? 0,
+                                                          record.t + UsageHistoryRecorder.tokenBucket + UsageHistoryRecorder.overlap)
+            }
+        }
+        return state
+    }
+
+    /// Writes the state through a temporary file, so a failed or interrupted write leaves the previous state in place.
+    func save(_ files: UsageHistoryFiles) -> Bool {
+        guard let data = try? JSONEncoder().encode(self) else { return false }
+        let temp = files.directory.appendingPathComponent("usage-history-state.json.tmp")
+        guard FileManager.default.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return false }
+        if Portable.atomicReplace(files.state, with: temp) { return true }
+        try? FileManager.default.removeItem(at: temp)
+        return false
+    }
 }
 
 public struct HistoryRecordResult: Equatable {
     public var quotaRecords = 0
     public var tokenRecords = 0
     public var compacted = false
-    /// Recording is turned off, or another process held the lock for too long.
+    /// Nothing (more) was recorded: `disabled` (recording is off), `locked` (another process held the lock for too long),
+    /// `salt-unavailable` (no stable salt for the hashes), `state-unreadable` (the dedupe state and the history cannot be read),
+    /// `state-write-failed` (the dedupe state could not be saved, so nothing was appended) or `append-failed` (the records are kept in
+    /// the state and are appended on the next run).
     public var skipped: String?
     public init() {}
+}
+
+extension AgentTokenEvent {
+    /// The same event under another dedupe key (the history stores hashes of the keys, not the keys).
+    func rekeyed(_ key: String) -> AgentTokenEvent {
+        var copy = AgentTokenEvent(provider: provider, timestamp: timestamp, usage: usage, dedupeKey: key, model: model, calls: calls)
+        copy.session = session; copy.project = project
+        return copy
+    }
 }
 
 public enum UsageHistoryRecorder {
@@ -304,6 +469,17 @@ public enum UsageHistoryRecorder {
     public static let bootstrap: Double = 7 * 86400
     /// A compaction attempt (successful or not) is not repeated sooner than this.
     public static let compactRetryBackoff: Double = 3600
+    /// How much of the end of the history file is searched for records of an interrupted write.
+    static let recoveryTailBytes = 16 * 1024 * 1024
+
+    /// Appends the records of an earlier run whose append did not finish, skipping the ones already in the file's tail.
+    private static func replay(_ pending: UsageHistoryState.Pending, files: UsageHistoryFiles) -> Bool {
+        var present = Set<String>()
+        if let tail = UsageHistoryStore.readAll(files, maxReadBytes: recoveryTailBytes) {
+            for record in tail { if let line = UsageHistoryStore.encode(record) { present.insert(line) } }
+        } else { return false }
+        return UsageHistoryStore.append(pending.records.filter { UsageHistoryStore.encode($0).map { !present.contains($0) } ?? false }, to: files)
+    }
 
     @discardableResult
     public static func record(quota: [HistoryQuotaObservation], tokenEvents: [AgentTokenEvent], now: Double = Date().timeIntervalSince1970,
@@ -313,9 +489,19 @@ public enum UsageHistoryRecorder {
         guard files.isEnabled(environment: environment) else { result.skipped = "disabled"; return result }
         guard now.isFinite else { return result }
         try? FileManager.default.createDirectory(at: files.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let salt = files.salt()
+        guard let salt = files.salt() else { result.skipped = "salt-unavailable"; return result }
         let outcome: HistoryRecordResult? = HistoryLock.with(files.lock) {
-            var state = (try? JSONDecoder().decode(UsageHistoryState.self, from: Data(contentsOf: files.state))) ?? UsageHistoryState()
+            // `history off` takes this lock after it writes its marker, so a recorder that is past this check is finished before `off` returns.
+            guard files.isEnabled(environment: environment) else { result.skipped = "disabled"; return result }
+            guard var state = UsageHistoryState.load(files) else { result.skipped = "state-unreadable"; return result }
+            state.migrateKeys(salt: salt)
+
+            // An earlier run saved its records in the state and then did not finish appending them (or did not finish saving afterwards).
+            if let pending = state.pending {
+                guard replay(pending, files: files) else { result.skipped = "append-failed"; return result }
+                state.pending = nil
+                guard state.save(files) else { result.skipped = "state-write-failed"; return result }
+            }
             var out: [HistoryRecord] = []
 
             for obs in quota.sorted(by: { $0.time < $1.time }) {
@@ -334,10 +520,12 @@ public enum UsageHistoryRecorder {
 
             var buckets: [String: HistoryRecord] = [:]
             var newest: [String: Double] = [:]
-            for event in tokenEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
-                let floor = state.tokenWatermarks[event.provider] ?? now - bootstrap
+            for raw in tokenEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
+                let floor = state.tokenWatermarks[raw.provider] ?? now - bootstrap
+                let event = raw.rekeyed(HistoryKeys.call(raw.dedupeKey, salt: salt))
                 guard event.timestamp.isFinite, event.timestamp > floor - overlap, event.timestamp <= now + 300,
                       let booked = state.counted.uncounted(event) else { continue }
+                if booked.isNew { state.owner[event.dedupeKey] = event.provider }
                 let start = (booked.timestamp / tokenBucket).rounded(.down) * tokenBucket
                 let session = HistoryKeys.session(agent: event.provider, raw: event.session, salt: salt)
                 let directory = HistoryKeys.directory(event.project, salt: salt)
@@ -351,33 +539,42 @@ public enum UsageHistoryRecorder {
                 buckets[key] = record
                 newest[event.provider] = max(newest[event.provider] ?? 0, event.timestamp)
             }
-            if !buckets.isEmpty {
-                out += buckets.values.sorted { $0.t < $1.t }
+            if !buckets.isEmpty { out += buckets.values.sorted { $0.t < $1.t } }
+            for (provider, time) in newest { state.tokenWatermarks[provider] = max(state.tokenWatermarks[provider] ?? 0, time) }
+            // A call is remembered for as long as its own agent still accepts events that old (its floor is its newest event minus
+            // `overlap`). One agent's silence therefore never forgets another's calls, nor its own.
+            let marks = state.tokenWatermarks, owners = state.owner
+            state.counted.keepEntries { key, first in first >= (owners[key].flatMap { marks[$0] }.map { $0 - overlap } ?? now - 86400) }
+            let counted = state.counted
+            state.owner = state.owner.filter { counted.contains($0.key) }
+
+            // Write ahead: the new state carries the records it stands for. If the append then fails or is cut short, the next run appends
+            // what is missing; if the state cannot be written, nothing was appended and the old state still matches the file.
+            if !out.isEmpty {
+                var ahead = state
+                ahead.pending = .init(records: out)
+                guard ahead.save(files) else {
+                    result.quotaRecords = 0; result.tokenRecords = 0; result.skipped = "state-write-failed"; return result
+                }
+                guard UsageHistoryStore.append(out, to: files) else {
+                    result.quotaRecords = 0; result.tokenRecords = 0; result.skipped = "append-failed"; return result
+                }
                 result.tokenRecords = buckets.count
             }
-            for (provider, time) in newest { state.tokenWatermarks[provider] = max(state.tokenWatermarks[provider] ?? 0, time) }
-            if let mark = state.tokenWatermarks.values.min() { state.counted.keep { $0 >= max(mark - overlap, now - 86400) } }
+            state.pending = nil
+            if !state.save(files) { result.skipped = "state-write-failed" }
 
-            // State first: a crash between the two writes then loses a few records instead of recording them twice.
-            let saveState = {
-                if let data = try? JSONEncoder().encode(state) {
-                    FileManager.default.createFile(atPath: files.state.path, contents: data, attributes: [.posixPermissions: 0o600])
-                }
-            }
-            saveState()
-            if !UsageHistoryStore.append(out, to: files) { result.quotaRecords = 0; result.tokenRecords = 0 }
             let size = UsageHistoryStore.fileSize(files)
             if state.lastCompactAt == nil { state.lastCompactAt = now }
             let since = state.lastCompactAt ?? now
             let due = size > retention.maxBytes || (size > retention.compactBytes && now - since >= retention.minCompactInterval) || now - since >= 86400
             if size > 0, due, now - (state.lastCompactAttemptAt ?? 0) >= compactRetryBackoff {
                 state.lastCompactAttemptAt = now
-                let before = UsageHistoryStore.load(files)
-                if UsageHistoryStore.rewrite(UsageHistoryStore.compacted(before, now: now, retention: retention), files: files) {
+                if UsageHistoryStore.compactFile(files, now: now, retention: retention, tags: HistoryTags.load(files)) {
                     state.lastCompactAt = now; result.compacted = true
                 }
             }
-            saveState()
+            _ = state.save(files)
             return result
         }
         guard let outcome else { result.skipped = "locked"; return result }

@@ -78,6 +78,17 @@ public enum HistoryTags {
         }
     }
 
+    /// Ends the one open tag with this id (a tag that was already ended, or replaced by a newer one for the same scope, is left as it is).
+    @discardableResult
+    public static func stop(id: String, now: Double, files: UsageHistoryFiles) -> Int? {
+        HistoryLock.with(files.lock) {
+            var tags = load(files), count = 0
+            for index in tags.indices where tags[index].end == nil && tags[index].id == id { tags[index].end = now; count += 1 }
+            if count > 0 { save(tags, files) }
+            return count
+        }
+    }
+
     /// The label for work by `agent` in `dir` at `time`: the most specific tag covering it (agent and directory beat agent only
     /// or directory only, which beat a tag for everything), the latest start among equals. `untagged` when none covers it.
     public static func label(agent: String, dir: String?, at time: Double, in tags: [HistoryTag]) -> String {
@@ -357,6 +368,21 @@ public struct WindowForecast: Equatable {
 }
 
 public enum UsageForecasts {
+    /// Two samples further apart than this say nothing about the hour between them: the same limit as the attribution's `coarseGap`
+    /// (the recorder writes at least every `UsageHistoryRecorder.heartbeat` seconds while a QuotaPilot process runs).
+    public static let maxSampleGap: Double = AttributionOptions().coarseGap
+
+    /// True when the trailing `lookback` of the cycle is covered by samples no further apart than `maxSampleGap`: the sample at or just
+    /// before the start of the lookback counts, so a reading from twelve hours ago is not stretched into a rate for the last hour.
+    static func sampledThroughout(_ times: [Double], lookback: Double) -> Bool {
+        guard let last = times.last else { return false }
+        let start = max(times[0], last - lookback)
+        guard let inside = times.firstIndex(where: { $0 >= start }) else { return false }
+        let from = times[inside] > start && inside > 0 ? inside - 1 : inside
+        for index in stride(from: from + 1, to: times.count, by: 1) where times[index] - times[index - 1] > maxSampleGap { return false }
+        return true
+    }
+
     /// A sample older than this makes the forecast `stale`.
     public static let staleAfter: Double = 2 * 3600
 
@@ -387,7 +413,9 @@ public enum UsageForecasts {
             }
             if status == "fresh" {
                 // Rate over the trailing lookback, measured to the last sample (observedRate needs a few minutes of span).
-                if let recent = observedRate(cycle.map { ($0.t, $0.used ?? 0) }, lookback: lookback) { rate = recent.perHour; basis = .recent }
+                if sampledThroughout(cycle.map(\.t), lookback: lookback), let recent = observedRate(cycle.map { ($0.t, $0.used ?? 0) }, lookback: lookback) {
+                    rate = recent.perHour; basis = .recent
+                }
                 else if let average { rate = average; basis = .cycle }
             }
             let forecast = status == "fresh" ? forecastQuota(used: used, perHour: rate, resetsAt: reset, now: last.t) : nil

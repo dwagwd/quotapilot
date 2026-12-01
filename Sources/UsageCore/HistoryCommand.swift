@@ -6,6 +6,8 @@ public struct HistoryCommandOutput: Equatable {
     public var stdout = ""
     public var stderr = ""
     public var code: Int32 = 0
+    /// `tag LABEL`: the id of the tag that was started, so a caller that ends it later (`tag run`) ends that one and no other.
+    public var tagID: String?
 }
 
 public enum HistorySchema {
@@ -122,7 +124,13 @@ public enum HistoryCommand {
             args.removeFirst()
             switch word {
             case "on", "off":
-                files.setEnabled(word == "on")
+                guard files.setEnabled(word == "on") else {
+                    out.stderr = word == "on"
+                        ? "could not turn usage history recording on: the marker file \(files.disabledMarker.path) could not be removed\n"
+                        : "usage history recording is NOT confirmed off: the marker \(files.disabledMarker.path) could not be written, or a recorder kept the history locked for 10 seconds; run `quotapilot history off` again\n"
+                    out.code = 1
+                    return out
+                }
                 let envOff = ["0", "off", "false", "no"].contains(environment["QUOTAPILOT_HISTORY"]?.lowercased() ?? "")
                 out.stdout = "usage history recording is \(word)\n" + (word == "on" && envOff ? "note: QUOTAPILOT_HISTORY is set in the environment and still turns recording off\n" : "")
                 return out
@@ -437,16 +445,26 @@ public enum TagCommand {
                            environment: [String: String] = ProcessInfo.processInfo.environment) -> HistoryCommandOutput {
         var out = HistoryCommandOutput()
         func fail(_ message: String) -> HistoryCommandOutput { out.stderr = message + "\n" + usage + "\n"; out.code = 2; return out }
+        func saltFailure() -> HistoryCommandOutput {
+            out.stderr = "the history's identifier salt \(files.saltFile.path) is damaged or cannot be written, so a directory tag cannot be matched to later records; nothing was tagged. Delete that file to start a new salt (older history then no longer joins), or fix its permissions.\n"
+            out.code = 1
+            return out
+        }
         var words: [String] = [], agent: String?, dir: String?, json = false, index = 0
         while index < args.count {
             switch args[index] {
             case "--json": json = true
-            case "--here": dir = HistoryKeys.directory(currentDirectory, salt: files.salt())
+            case "--here":
+                guard let salt = files.salt() else { return saltFailure() }
+                dir = HistoryKeys.directory(currentDirectory, salt: salt)
             case "--dir", "--agent":
                 let name = args[index]
                 index += 1
                 guard index < args.count, !args[index].hasPrefix("--") else { return fail(name + " needs a value") }
-                if name == "--agent" { agent = args[index].lowercased() } else { dir = HistoryKeys.directory(args[index], salt: files.salt()) }
+                if name == "--agent" { agent = args[index].lowercased() } else {
+                    guard let salt = files.salt() else { return saltFailure() }
+                    dir = HistoryKeys.directory(args[index], salt: salt)
+                }
             default:
                 if args[index].hasPrefix("--") { return fail("unknown option " + args[index]) }
                 words.append(args[index])
@@ -479,6 +497,7 @@ public enum TagCommand {
             guard let tag = HistoryTags.start(label, agent: agent, dir: dir, now: now, files: files) else {
                 out.stderr = "the usage history is busy (another QuotaPilot process holds it); try again\n"; out.code = 1; return out
             }
+            out.tagID = tag.id
             out.stdout = "tagging " + (agent ?? "all agents") + (dir != nil ? " in that directory" : "") + " as \"" + tag.label + "\"\n"
         }
         return out

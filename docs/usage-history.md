@@ -14,7 +14,7 @@ Everything stays on the computer. Nothing in the history is shared, and `quotapi
 | `quotapilot status`, `watch`, `route`, `record` | the same, once per run (`watch`: every cycle) |
 | Windows and Linux tray | it polls `quotapilot status --json`, which records |
 
-`quotapilot history on|off` turns recording off or on (it creates or removes a marker file). `QUOTAPILOT_HISTORY=0` in the environment also turns it off for that process and wins over the marker: `history on` does not override it (`history status` and `history on` say so). `quotapilot history status` shows the file and its size.
+`quotapilot history on|off` turns recording off or on (it creates or removes a marker file). `QUOTAPILOT_HISTORY=0` in the environment also turns it off for that process and wins over the marker: `history on` does not override it (`history status` and `history on` say so). `quotapilot history status` shows the file and its size. `history off` exits 0 only when recording really is off: it writes the marker, then waits for a recorder that is in the middle of a write (every recorder checks the marker again after taking the lock); if the marker cannot be written, or a recorder keeps the lock for 10 seconds, it says so and exits 1.
 Uninstall removes the state folder, history included.
 
 State folder: `~/Library/Application Support/QuotaPilot` (macOS), `$XDG_STATE_HOME/quotapilot` or `~/.local/state/quotapilot` (Linux),
@@ -23,17 +23,19 @@ State folder: `~/Library/Application Support/QuotaPilot` (macOS), `$XDG_STATE_HO
 | File | Content |
 | --- | --- |
 | `usage-history.jsonl` | the records, one JSON object per line |
-| `usage-history-state.json` | what was already recorded (dedupe, newest token event) |
+| `usage-history-state.json` | what was already recorded: newest quota reading and token event per agent, and salted hashes of the calls already counted (never the provider's own session or call ids). It also holds the batch being written until the write is complete, so an interruption is finished on the next run instead of losing or doubling it. An unreadable state is rebuilt from the history file. |
 | `usage-tags.json` | task labels with their start and end times |
 | `usage-history-salt` | the random salt for the hashes (keep private) |
-| `usage-history.lock` | lock file shared by every writer |
+| `usage-history.lock` | lock file shared by every writer: an operating-system lock (`flock`, `LockFileEx` on Windows) that is released when its holder ends, so a slow holder is never pushed aside and a dead one never blocks anyone |
 
 Records are `{"k":"q", ...}` quota samples (`t`, `agent`, `acct`, `win`, `name`, `dur`, `used`, `reset`) and `{"k":"t", ...}` token buckets of one
 minute (`t`, `agent`, `sess`, `cwd`, `model`, `inp`, `cr`, `cw`, `out`, `reason`, `calls`). Account, session and directory are SHA-256 hashes (truncated) made with a random per-install salt kept in `usage-history-salt` in the state folder; the salt is never exported, so the hashes cannot be looked up from a known id, and they differ between computers. They stay stable on this computer so rows can be joined.
 Prompts, outputs and file contents are never read into the history. The file is not a stable interface; read it through `quotapilot history`.
 
+If the salt file is damaged (shorter than 32 characters and not being written by another process) nothing is recorded and `tag --here` / `--dir` stop with an error, because identifiers made with a throwaway salt would never match again; delete `usage-history-salt` to start a new salt.
+
 Size is bounded: 14 days at full resolution, then thinned (quota samples every 30 minutes around the reset boundaries, tokens per hour), nothing after 180 days,
-and a hard limit of 24 MB (oldest records go first).
+and a hard limit of 24 MB (oldest records go first). Thinning keeps attribution intact: old token buckets are merged only within the same hour, session, directory, model, task label and the stretch between two quota samples (or reset times) of their agent, so `--by task` gives the same answer before and after. The file is replaced only after it was read completely and the new one was written completely; a read error leaves it untouched. Lines over 1 MiB are skipped, and a file bigger than four times the hard limit is read from its newest end.
 
 ## Labels
 
@@ -44,6 +46,8 @@ quotapilot tag stop [LABEL]
 quotapilot tag list [--json]
 quotapilot tag run "Sol review" --agent codex -- codex exec ...   # label while the command runs; it also sees QUOTAPILOT_TASK
 ```
+
+`tag run` ends exactly the tag it started (by id), so another job's open tag with the same label, in another directory or for another agent, stays open. `tag stop LABEL` ends every open tag with that label.
 
 `quotapilot tag` without a label uses `$QUOTAPILOT_TASK`. A token bucket takes the most specific label covering its minute (agent and directory, then
 one of them, then neither); the latest start wins between equals; no label means `untagged`. Directories match exactly (a worktree is a different directory).
@@ -100,7 +104,7 @@ reading is rounded and may lag.
 ```
 
 - `windows[]`: the latest sample of each recorded window. `status` is `fresh` (observed within 2 hours), `stale` or `reset` (its reset time passed); only `fresh` windows
-  have `ratePerHour`, `rateBasis` (`recent` = the last hour, `cycle` = average since the window began, `none`) and a `forecast`. `outlook` is `onTrack`, `tight`
+  have `ratePerHour`, `rateBasis` (`recent` = the last hour, only when samples cover that hour with no gap over 30 minutes; `cycle` = average since the window began, `none`) and a `forecast`. `outlook` is `onTrack`, `tight`
   (projected 90% or more at reset) or `exhausts` (`exhaustsAt` is then the epoch time it reaches 100%). `aheadOfEvenBurn` is used percent minus the percent an even
   burn would have used by now (positive = ahead of an even pace). `consumedPercent` is the percentage points of the window consumed in the range, and
   `unattributedPercent` the part no local session explains. Missing values are `null`.

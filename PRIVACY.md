@@ -84,6 +84,7 @@ In `~/Library/Application Support/QuotaPilot/`:
 - `history.json`: quota samples and a hashed account identifier.
 - `tokens.json`: cumulative token samples and a hashed account identifier.
 - `status.json`: current widget diagnostics, selected plan/window, operational settings, and the active task's title and optional project/issue/model labels.
+- `usage-history.jsonl`, `usage-history-state.json`, `usage-tags.json`, `usage-history-salt`: the local usage history (docs/usage-history.md). Account, session, directory and the calls already counted are stored only as hashes made with a random per-install salt, so a provider's own session ids are not kept; nothing here is sent anywhere. `quotapilot history off` stops it.
 - `task-ledger.json`: manually entered Codex task metadata, elapsed-time boundaries, retry counts, outcomes, and validation notes.
 - `account-observations.json`: quota and account-token snapshots captured at task boundaries, kept separate from task-attributed usage.
 - `usage-events.jsonl` (plus archived `usage-events-<time>.jsonl` files over 20 MB) and `usage-event-state.json`: append-only account-level quota/token checkpoints and source events, plus the latest checkpoint used to detect data gaps.

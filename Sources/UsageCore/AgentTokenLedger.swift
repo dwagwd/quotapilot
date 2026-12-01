@@ -48,9 +48,16 @@ struct CountedCalls: Codable {
         return (at, growth, false)
     }
     func contains(_ key: String) -> Bool { first[key] != nil }
-    mutating func keep(where include: (Double) -> Bool) {
-        first = first.filter { include($0.value) }
+    mutating func keep(where include: (Double) -> Bool) { keepEntries { _, first in include(first) } }
+    /// Forgets the calls for which `include(key, firstSeen)` is false.
+    mutating func keepEntries(_ include: (String, Double) -> Bool) {
+        first = first.filter { include($0.key, $0.value) }
         usage = usage.filter { first[$0.key] != nil }
+    }
+    /// Renames every key (the history stores hashes). Two keys that become one keep the earlier time and the larger usage.
+    mutating func rekey(_ transform: (String) -> String) {
+        first = Dictionary(first.map { (transform($0.key), $0.value) }, uniquingKeysWith: min)
+        usage = Dictionary(usage.map { (transform($0.key), $0.value) }, uniquingKeysWith: { $0.merged(with: $1) })
     }
 }
 

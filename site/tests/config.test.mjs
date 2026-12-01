@@ -50,3 +50,24 @@ test("plan field sources, when present, are https links for a known field", asyn
     assert.ok(S.safeHttps(v.url), `${pl.name}.${k} needs an https url`);
   }
 });
+
+test("the Windows install command stops at a failed download, checks the hash and only waits for the installer", () => {
+  const lines = cfg.install.platforms.windows;
+  const text = lines.join("\n");
+  const at = (needle) => { const i = lines.findIndex((l) => l.includes(needle)); assert.ok(i >= 0, needle); return i; };
+  assert.equal(lines[0], "$ErrorActionPreference = 'Stop'", "a failed download ends the whole pasted line");
+  assert.ok(lines.every((l) => !l.includes(" && ")), "the copy button splits on ' && ' and joins with '; '");
+  // One release tag for both files, and a new empty folder, so a same-named file from before is never started.
+  assert.match(text, /releases\/latest\)\.tag_name/);
+  assert.equal((text.match(/releases\/download\/\$tag/g) || []).length, 1);
+  assert.ok(at("NewGuid") < at("QuotaPilot-Setup-x64.exe\" -OutFile"));
+  assert.ok(at("SHA256SUMS.txt\" -OutFile") < at("Get-FileHash"), "the list is fetched before the check");
+  assert.ok(at("Get-FileHash") < at("Start-Process"), "the hash is checked before the installer starts");
+  assert.ok(at("Start-Process") < at("ExitCode -ne 0") && at("ExitCode -ne 0") < at("quotapilot.exe"), "status runs after a clean exit only");
+  assert.ok(!text.includes("-Wait"), "-Wait would also wait for the tray the installer starts; WaitForExit waits for the installer only");
+  assert.ok(text.includes("WaitForExit()"));
+  assert.ok(!/-OutFile QuotaPilot-Setup-x64\.exe/.test(text), "no fixed file name in the current folder");
+  // What a paste runs: the lines as the copy button joins them.
+  const pasted = lines.join(" && ").split(" && ").join("; ");
+  assert.ok(pasted.startsWith("$ErrorActionPreference = 'Stop'; $tag = "));
+});

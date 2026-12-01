@@ -16,9 +16,20 @@ window.SITE_CONFIG = {
     // Command-line tool for the other systems. The Linux command picks x64 or arm64 itself, so the page never guesses the CPU; Windows gets the per-user installer (tray app plus the command in its cli folder), the x64 build, which also runs on ARM PCs.
     platforms: {
       linux: ['curl -fsSL "https://github.com/dwagwd/quotapilot/releases/latest/download/quotapilot-linux-$(uname -m | sed \'s/x86_64/x64/;s/aarch64/arm64/\').tar.gz" | tar xz quotapilot', './quotapilot status'],
+      // Each line is one PowerShell statement (the Copy button joins them with "; "). Stops at the first failure ($ErrorActionPreference),
+      // works in a new empty folder (an old file with the same name is never started), pins both downloads to one release tag, checks the
+      // installer against that release's SHA256SUMS.txt before it runs, waits for the installer only (not for the tray it starts), and
+      // runs `status` only when the installer exited with 0.
       windows: [
-        'iwr "https://github.com/dwagwd/quotapilot/releases/latest/download/QuotaPilot-Setup-x64.exe" -OutFile QuotaPilot-Setup-x64.exe',
-        "Start-Process .\\QuotaPilot-Setup-x64.exe -Wait",
+        "$ErrorActionPreference = 'Stop'",
+        '$tag = (irm https://api.github.com/repos/dwagwd/quotapilot/releases/latest).tag_name',
+        "$dir = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('quotapilot-' + [guid]::NewGuid().ToString('N')))).FullName",
+        '$base = "https://github.com/dwagwd/quotapilot/releases/download/$tag"',
+        'iwr "$base/QuotaPilot-Setup-x64.exe" -OutFile "$dir\\QuotaPilot-Setup-x64.exe"',
+        'iwr "$base/SHA256SUMS.txt" -OutFile "$dir\\SHA256SUMS.txt"',
+        "if (-not (Select-String -Path \"$dir\\SHA256SUMS.txt\" -SimpleMatch ((Get-FileHash \"$dir\\QuotaPilot-Setup-x64.exe\").Hash.ToLower() + '  QuotaPilot-Setup-x64.exe') -Quiet)) { throw 'The installer does not match SHA256SUMS.txt' }",
+        '$setup = Start-Process "$dir\\QuotaPilot-Setup-x64.exe" -PassThru; $setup.WaitForExit()',
+        'if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)" }',
         '& "$env:LOCALAPPDATA\\Programs\\QuotaPilot\\cli\\quotapilot.exe" status'
       ]
     },

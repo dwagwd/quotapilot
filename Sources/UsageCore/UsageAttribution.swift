@@ -63,9 +63,10 @@ public enum HistoryTags {
         return result
     }
 
-    /// Ends open tags: those named `label`, or every open tag when `label` is nil. Returns how many ended.
+    /// Ends open tags: those named `label`, or every open tag when `label` is nil. Returns how many ended, or nil when the
+    /// history was locked by another process for too long.
     @discardableResult
-    public static func stop(_ label: String? = nil, now: Double, files: UsageHistoryFiles) -> Int {
+    public static func stop(_ label: String? = nil, now: Double, files: UsageHistoryFiles) -> Int? {
         let wanted = label.flatMap(cleanLabel)
         return HistoryLock.with(files.lock) {
             var tags = load(files), count = 0
@@ -74,7 +75,7 @@ public enum HistoryTags {
             }
             if count > 0 { save(tags, files) }
             return count
-        } ?? 0
+        }
     }
 
     /// The label for work by `agent` in `dir` at `time`: the most specific tag covering it (agent and directory beat agent only
@@ -141,6 +142,8 @@ public struct QuotaInterval: Equatable {
     public let deltaPercent: Double
     /// The samples were further apart than `coarseGap`.
     public let coarse: Bool
+    /// A model-specific window (for example `codex_spark`): only sessions whose model matches take part.
+    public let modelScoped: Bool
     /// After a reset: the reset time was not known, so the interval starts at the previous sample.
     public let resetEstimated: Bool
     /// Part of the delta no local session accounts for (no tokens in the interval: other devices, web use, other tools).
@@ -170,6 +173,7 @@ public enum UsageAttribution {
                                  options: AttributionOptions = AttributionOptions()) -> AttributionResult {
         var result = AttributionResult()
         let bucketsByAgent = Dictionary(grouping: tokens.filter { $0.isTokens }.sorted { $0.t < $1.t }, by: { $0.agent })
+        var scopedBuckets: [String: [HistoryRecord]] = [:]
         /// Index of the first bucket that starts after `time` (the list is sorted by start).
         func firstIndex(_ list: [HistoryRecord], after time: Double) -> Int {
             var low = 0, high = list.count
@@ -196,7 +200,18 @@ public enum UsageAttribution {
                 var weights: [String: (session: String?, directory: String?, task: String, weight: Double, tokens: TokenBreakdown)] = [:]
                 var total = 0.0
                 let agent = AgentRouter.agentID(windowID: windowID)
-                let list = bucketsByAgent[agent] ?? []
+                // A model bucket such as `codex_spark` counts only that model's tokens; the main limit counts every Codex session.
+                let provider = String(windowID.split(separator: ":").first ?? "")
+                let scope: String? = provider == agent || provider.isEmpty ? nil
+                    : (provider.hasPrefix(agent + "_") ? String(provider.dropFirst(agent.count + 1)) : provider).lowercased()
+                let cacheKey = agent + "|" + (scope ?? "")
+                if scopedBuckets[cacheKey] == nil {
+                    scopedBuckets[cacheKey] = (bucketsByAgent[agent] ?? []).filter { bucket in
+                        guard let scope else { return true }
+                        return bucket.model?.lowercased().contains(scope) ?? false
+                    }
+                }
+                let list = scopedBuckets[cacheKey] ?? []
                 let half = UsageHistoryRecorder.tokenBucket / 2
                 var cursor = firstIndex(list, after: start - half)
                 while cursor < list.count, list[cursor].t + half <= b.t {
@@ -221,7 +236,7 @@ public enum UsageAttribution {
                     } : []
                 result.intervals.append(QuotaInterval(agent: agent, windowID: windowID, windowName: b.name ?? a.name,
                                                       durationMins: b.dur, start: start, end: b.t, kind: kind, deltaPercent: delta,
-                                                      coarse: b.t - start > options.coarseGap, resetEstimated: estimated,
+                                                      coarse: b.t - start > options.coarseGap, modelScoped: scope != nil, resetEstimated: estimated,
                                                       unattributedPercent: total > 0 ? 0 : delta, pieces: pieces))
             }
         }
@@ -375,7 +390,7 @@ public enum UsageForecasts {
                 if let recent = observedRate(cycle.map { ($0.t, $0.used ?? 0) }, lookback: lookback) { rate = recent.perHour; basis = .recent }
                 else if let average { rate = average; basis = .cycle }
             }
-            let forecast = status == "fresh" ? forecastQuota(used: used, perHour: rate, resetsAt: reset, now: max(now, last.t)) : nil
+            let forecast = status == "fresh" ? forecastQuota(used: used, perHour: rate, resetsAt: reset, now: last.t) : nil
             return WindowForecast(agent: AgentRouter.agentID(windowID: id), windowID: id, windowName: last.name, durationMins: last.dur,
                                   observedAt: last.t, usedPercent: used, resetsAt: reset, status: status, ratePerHour: rate, rateBasis: basis,
                                   cycleAveragePerHour: average, projectedUsedAtReset: forecast?.projectedUsedAtReset,

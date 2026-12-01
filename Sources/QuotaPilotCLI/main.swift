@@ -69,7 +69,8 @@ final class CodexSession {
         client.overrides = loadSettings().agentOverrides
         // The session is refreshed explicitly each cycle; the client's own polling would only add requests.
         if keepAlive { client.pollInterval = 86400 }
-        client.onResult = { [weak self] response, _ in self?.windows = response.windows(); self?.accountId = response.accountId }
+        // The identity the transport delivers (a hash of the account id) is the one the menu bar app uses too, so both record the same account.
+        client.onResult = { [weak self] response, identity in self?.windows = response.windows(); self?.accountId = identity }
         client.onFailure = { [weak self] code in self?.failure = code }
         if ProcessInfo.processInfo.environment["QUOTAPILOT_DEBUG"] != nil {
             client.onDiagnostics = { [weak self] d in FileHandle.standardError.write(Data("diag connected=\(d.connected) inflight=\(d.requestInFlight) fail=\(d.lastFailureCode ?? "-") exe=\(self?.client.executable ?? "-")\n".utf8)) }
@@ -1027,20 +1028,33 @@ case "tag":
         #if os(Windows)
         fail("tag run is not available on Windows; use `quotapilot tag LABEL`, run the work, then `quotapilot tag stop`.", code: 2)
         #else
-        guard let split = rest.firstIndex(of: "--"), split > 1, split + 1 < rest.count else { fail("usage: quotapilot tag run LABEL [--agent A] [--here] -- COMMAND...", code: 2) }
+        guard let split = rest.firstIndex(of: "--"), split > 1, split + 1 < rest.count,
+              let rawLabel = TagCommand.labelArgument(Array(rest[1..<split])) else { fail("usage: quotapilot tag run LABEL [--agent A] [--here] -- COMMAND...", code: 2) }
         let started = TagCommand.run(Array(rest[1..<split]), files: files)
         FileHandle.standardError.write(Data(started.stderr.utf8))
         guard started.code == 0 else { exit(started.code) }
-        let label = HistoryTags.cleanLabel(rest[1]) ?? rest[1]
+        let label = HistoryTags.cleanLabel(rawLabel) ?? rawLabel
+        // Ctrl-C reaches the child through the terminal; this process must outlive it to end the tag, so it ignores SIGINT and
+        // passes SIGTERM and SIGHUP on. The tag always ends, however the command did.
         let child = Process()
         child.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         child.arguments = Array(rest[(split + 1)...])
         var environment = ProcessInfo.processInfo.environment
         environment["QUOTAPILOT_TASK"] = label
         child.environment = environment
-        do { try child.run() } catch { _ = HistoryTags.stop(label, now: Date().timeIntervalSince1970, files: files); fail("Could not start the command: " + error.localizedDescription) }
+        func endTag() { for _ in 0..<5 where HistoryTags.stop(label, now: Date().timeIntervalSince1970, files: files) == nil { Thread.sleep(forTimeInterval: 0.5) } }
+        signal(SIGINT, SIG_IGN)
+        let forwarders = [SIGTERM, SIGHUP].map { number -> DispatchSourceSignal in
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler { if child.isRunning { kill(child.processIdentifier, number) } }
+            source.resume()
+            return source
+        }
+        do { try child.run() } catch { endTag(); fail("Could not start the command: " + error.localizedDescription) }
         child.waitUntilExit()
-        _ = HistoryTags.stop(label, now: Date().timeIntervalSince1970, files: files)
+        forwarders.forEach { $0.cancel() }
+        endTag()
         exit(child.terminationStatus)
         #endif
     }

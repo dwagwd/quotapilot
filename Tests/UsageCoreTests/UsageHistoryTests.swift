@@ -16,7 +16,7 @@ final class UsageHistoryTests: XCTestCase {
     // MARK: helpers
 
     func obs(_ window: String = "codex:primary", t: Double, used: Double, reset: Double? = nil, dur: Int? = 300, account: String? = "acct") -> HistoryQuotaObservation {
-        HistoryQuotaObservation(time: t, windowID: window, name: "Codex", durationMins: dur, usedPercent: used, resetsAt: reset, account: HistoryKeys.account(account))
+        HistoryQuotaObservation(time: t, windowID: window, name: "Codex", durationMins: dur, usedPercent: used, resetsAt: reset, account: account)
     }
     func event(_ provider: String = "codex", t: Double, tokens: Double = 100, session: String? = "s1", project: String? = "/work/a", output: Double = 0,
                key: String? = nil) -> AgentTokenEvent {
@@ -67,7 +67,7 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(record([], events).tokenRecords, 3)
         let tokens = UsageHistoryStore.load(files).filter(\.isTokens)
         XCTAssertEqual(tokens.count, 3)
-        let a = try XCTUnwrap(tokens.first { $0.sess == HistoryKeys.session(agent: "codex", raw: "rollout-A") })
+        let a = try XCTUnwrap(tokens.first { $0.sess == HistoryKeys.session(agent: "codex", raw: "rollout-A", salt: files.salt()) })
         XCTAssertEqual(a.inp, 150)
         XCTAssertEqual(a.calls, 2)
         XCTAssertEqual(a.t.truncatingRemainder(dividingBy: 60), 0)
@@ -101,14 +101,100 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(UsageHistoryRecorder.record(quota: [obs(t: now + 1, used: 2)], tokenEvents: [], now: now + 1, files: files, environment: ["QUOTAPILOT_HISTORY": "0"]).skipped, "disabled")
     }
 
-    func testLockedHistorySkipsInsteadOfHanging() throws {
-        try FileManager.default.createDirectory(at: files.lock, withIntermediateDirectories: true)
-        let started = Date()
-        let result = HistoryLock.with(files.lock, timeout: 0.2) { 1 }
-        XCTAssertNil(result)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
-        // A stale lock (its owner died) is taken over.
-        XCTAssertEqual(HistoryLock.with(files.lock, timeout: 0.2, staleAfter: -1) { 1 }, 1)
+    func testLockIsExclusiveAndReleasedAfterwards() {
+        let inner = HistoryLock.with(files.lock, timeout: 5) { () -> Int? in
+            let started = Date()
+            let second = HistoryLock.with(files.lock, timeout: 0.2) { 1 }
+            XCTAssertNil(second, "a second holder is refused while the first holds it")
+            XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+            return 7
+        }
+        XCTAssertEqual(inner, 7)
+        XCTAssertEqual(HistoryLock.with(files.lock, timeout: 0.2) { 1 }, 1, "free again after release")
+    }
+
+    func testLongHolderDoesNotLoseItsLockToAnotherProcessOrDeleteIt() {
+        // An old lock file (the holder is slow, or died) is not "stale": whoever holds the flock owns it, nobody deletes the file.
+        let result = HistoryLock.with(files.lock, timeout: 1) { () -> Bool in
+            let old = Date().addingTimeInterval(-3600)
+            try? FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: files.lock.path)
+            return HistoryLock.with(files.lock, timeout: 0.2, staleAfter: 1) { true } == nil
+        }
+        XCTAssertEqual(result, true)
+    }
+
+    func testConcurrentWritersNeverLoseOrTearRecords() {
+        let group = DispatchGroup()
+        for writer in 0..<4 {
+            group.enter()
+            DispatchQueue.global().async {
+                for i in 0..<10 {
+                    let t = self.now + Double(writer * 1000 + i)
+                    _ = UsageHistoryRecorder.record(quota: [self.obs("codex:w\(writer)", t: t, used: Double(i)), self.obs("codex:w\(writer)", t: t, used: Double(i))], tokenEvents: [], now: t + 10, files: self.files, environment: self.noEnv)
+                }
+                group.leave()
+            }
+        }
+        group.wait()
+        let records = UsageHistoryStore.load(files)
+        XCTAssertEqual(records.count, 40, "every sample once, none torn")
+        let lines = (try? String(contentsOf: files.records))?.split(separator: "\n").count
+        XCTAssertEqual(lines, 40)
+    }
+
+    func testAppendRepairsAMissingTrailingNewline() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try "{\"v\":1,\"k\":\"q\",\"t\":1,\"agent\":\"codex\"".write(to: files.records, atomically: true, encoding: .utf8)   // torn line
+        XCTAssertTrue(UsageHistoryStore.append([q("codex:primary", now, 5)], to: files))
+        let records = UsageHistoryStore.load(files)
+        XCTAssertEqual(records.count, 1, "the new record is intact; the torn line is skipped")
+        XCTAssertEqual(records.first?.used, 5)
+    }
+
+    func testFailedCompactionBacksOffAndTheHardCapIsEnforced() throws {
+        var retention = HistoryRetention(); retention.maxBytes = 3000; retention.compactBytes = 1000; retention.minCompactInterval = 1000
+        let big = (0..<60).map { tok("codex", now - 3600 + Double($0) * 10, "s\($0)") }
+        UsageHistoryStore.append(big, to: files)
+        XCTAssertGreaterThan(UsageHistoryStore.fileSize(files), 3000)
+        // Make the rewrite fail: its temporary file name is taken by a directory.
+        let blocker = directory.appendingPathComponent("usage-history.jsonl.tmp", isDirectory: true)
+        try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true)
+        let before = UsageHistoryStore.fileSize(files)
+        XCTAssertFalse(record([obs(t: now, used: 1)], at: now, retention: retention).compacted, "rewrite fails")
+        try FileManager.default.removeItem(at: blocker)
+        XCTAssertFalse(record([obs(t: now + 30, used: 2)], at: now + 30, retention: retention).compacted, "not retried within the back-off")
+        XCTAssertGreaterThanOrEqual(UsageHistoryStore.fileSize(files), before)
+        // After the back-off the file is over the hard cap, so it is compacted even though the normal interval has not passed.
+        let result = record([obs(t: now + 90, used: 3)], at: now + 90, retention: retention)
+        XCTAssertTrue(result.compacted)
+        XCTAssertLessThanOrEqual(UsageHistoryStore.fileSize(files), 3000)
+    }
+
+    func testTokenWatermarksArePerAgent() {
+        // A busy agent's newest event must not make an older, still unrecorded event of a quiet agent look too old.
+        _ = record([], [event("claude", t: now - 10, key: "c1")])
+        _ = record([], [event("codex", t: now - 2000, key: "x1")])
+        XCTAssertEqual(UsageHistoryStore.load(files).filter { $0.isTokens && $0.agent == "codex" }.count, 1)
+        _ = record([], [event("claude", t: now - 5, key: "c2")])
+        XCTAssertEqual(record([], [event("codex", t: now - 400, key: "x2")]).tokenRecords, 1, "codex is judged against codex's own newest event")
+    }
+
+    func testStateIsSavedBeforeRecordsSoACrashDoesNotDuplicate() throws {
+        _ = record([obs(t: now, used: 4)], [event(t: now - 30, key: "k")])
+        let state = try JSONDecoder().decode(UsageHistoryState.self, from: Data(contentsOf: files.state))
+        XCTAssertEqual(state.tokenWatermarks["codex"], now - 30)
+        XCTAssertNotNil(state.lastQuota["codex:primary"])
+    }
+
+    func testTwoWritersWithTheSameAccountIdentityShareOneSeries() {
+        // The transport hands every writer the same identity string for an account; recorded twice, it is one series.
+        let identity = Portable.sha256Hex("account-id")
+        let app = obs(t: now, used: 10, account: identity), cli = obs(t: now + 5, used: 10, account: identity)
+        XCTAssertEqual(record([app]).quotaRecords, 1)
+        XCTAssertEqual(record([cli], at: now + 5).quotaRecords, 0)
+        _ = record([obs(t: now + 60, used: 12, account: identity)], at: now + 60)
+        let result = UsageAttribution.attribute(quota: UsageHistoryStore.load(files), tokens: [])
+        XCTAssertEqual(result.intervals.first?.deltaPercent, 2, "the samples join into one series, not skipped as different accounts")
     }
 
     func testBridgeSnapshotsUseTheirOwnTime() throws {
@@ -266,10 +352,37 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: result.intervals.map { ($0.windowID, $0.deltaPercent) })["codex:secondary"] ?? 0, 1, accuracy: 1e-9)
     }
 
+    func testModelScopedWindowsOnlyCountThatModel() throws {
+        var spark = tok("codex", now + 60, "S", input: 100); spark.model = "gpt-5.3-codex-spark"
+        var main = tok("codex", now + 60, "M", input: 900); main.model = "gpt-5.5"
+        let quota = [q("codex_spark:primary", now, 10, reset: now + 18000), q("codex_spark:primary", now + 120, 14, reset: now + 18000)]
+        let interval = try XCTUnwrap(UsageAttribution.attribute(quota: quota, tokens: [spark, main], options: { var o = AttributionOptions(); o.weights = .raw; return o }()).intervals.first)
+        XCTAssertTrue(interval.modelScoped)
+        XCTAssertEqual(interval.pieces.map(\.session), ["S"])
+        XCTAssertEqual(interval.pieces.first?.percent ?? 0, 4, accuracy: 1e-9)
+        let none = try XCTUnwrap(UsageAttribution.attribute(quota: quota, tokens: [main]).intervals.first)
+        XCTAssertEqual(none.unattributedPercent, 4, accuracy: 1e-9, "no session of that model: not attributable")
+        let plain = try XCTUnwrap(UsageAttribution.attribute(quota: [q("codex:primary", now, 10, reset: now + 18000), q("codex:primary", now + 120, 14, reset: now + 18000)], tokens: [spark, main]).intervals.first)
+        XCTAssertFalse(plain.modelScoped)
+        XCTAssertEqual(plain.pieces.count, 2)
+    }
+
+    func testTagLabelIsFoundWhenOptionsComeFirst() {
+        XCTAssertEqual(TagCommand.labelArgument(["--agent", "codex", "--here", "Sol review"]), "Sol review")
+        XCTAssertEqual(TagCommand.labelArgument(["Sol", "--agent", "codex"]), "Sol")
+        XCTAssertNil(TagCommand.labelArgument(["--agent", "codex"]))
+    }
+
+    func testDatesWithoutATimeAreLocalMidnight() throws {
+        let parsed = try XCTUnwrap(HistoryCommand.parseSince("2020-06-15", now: now))
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = .current
+        XCTAssertEqual(parsed, calendar.date(from: DateComponents(year: 2020, month: 6, day: 15))!.timeIntervalSince1970)
+    }
+
     // MARK: tags
 
     func testTagLabelsUseTheMostSpecificTag() {
-        let dirA = HistoryKeys.directory("/work/a")
+        let dirA = HistoryKeys.directory("/work/a", salt: "s")
         let tags = [HistoryTag(label: "all", start: 0), HistoryTag(label: "codex", start: 10, agent: "codex"),
                     HistoryTag(label: "codex-a", start: 5, agent: "codex", dir: dirA), HistoryTag(label: "ended", start: 20, end: 30)]
         XCTAssertEqual(HistoryTags.label(agent: "codex", dir: dirA, at: 100, in: tags), "codex-a")
@@ -389,11 +502,29 @@ final class UsageHistoryTests: XCTestCase {
 
     func testEncodedDirectoriesMatchClaudeFolderNames() {
         XCTAssertEqual(HistoryKeys.encodedDirectory("/Volumes/5tb disk/coding"), "-Volumes-5tb-disk-coding")
-        XCTAssertEqual(HistoryKeys.directory("/Volumes/5tb disk/coding"), HistoryKeys.directory("-Volumes-5tb-disk-coding"))
-        XCTAssertEqual(HistoryKeys.directory("/work/a/"), HistoryKeys.directory("/work/a"))
-        XCTAssertNil(HistoryKeys.directory(""))
-        XCTAssertEqual(HistoryKeys.session(agent: "codex", raw: nil), "-")
-        XCTAssertNotEqual(HistoryKeys.session(agent: "codex", raw: "x"), HistoryKeys.session(agent: "claude", raw: "x"))
+        XCTAssertEqual(HistoryKeys.directory("/Volumes/5tb disk/coding", salt: "s"), HistoryKeys.directory("-Volumes-5tb-disk-coding", salt: "s"))
+        XCTAssertEqual(HistoryKeys.directory("/work/a/", salt: "s"), HistoryKeys.directory("/work/a", salt: "s"))
+        XCTAssertNil(HistoryKeys.directory("", salt: "s"))
+        XCTAssertEqual(HistoryKeys.session(agent: "codex", raw: nil, salt: "s"), "-")
+        XCTAssertNotEqual(HistoryKeys.session(agent: "codex", raw: "x", salt: "s"), HistoryKeys.session(agent: "claude", raw: "x", salt: "s"))
+    }
+
+    func testHashesUseAPerInstallSalt() throws {
+        let one = files.salt()
+        XCTAssertGreaterThanOrEqual(one.count, 32)
+        XCTAssertEqual(files.salt(), one, "stable once created")
+        let other = UsageHistoryFiles(directory: directory.appendingPathComponent("other", isDirectory: true))
+        XCTAssertNotEqual(other.salt(), one)
+        XCTAssertNotEqual(HistoryKeys.session(agent: "codex", raw: "x", salt: one), HistoryKeys.session(agent: "codex", raw: "x", salt: other.salt()))
+        XCTAssertNotEqual(HistoryKeys.account("a", salt: one), HistoryKeys.account("a", salt: "different"))
+        let attrs = try FileManager.default.attributesOfItem(atPath: files.saltFile.path)
+        XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+        // The salt never leaves the state folder: not in the history file, not in an export.
+        _ = record([obs(t: now, used: 3)], [event(t: now - 10)])
+        XCTAssertFalse(try String(contentsOf: files.records).contains(one))
+        let export = HistoryCommand.run(["export", "--format", "json"], files: files, now: now, environment: noEnv).stdout
+        XCTAssertFalse(export.contains(one))
+        XCTAssertFalse(export.contains("\"account\""), "no account identifier in an export")
     }
 
     // MARK: scanner session metadata
@@ -419,7 +550,7 @@ final class UsageHistoryTests: XCTestCase {
         let codex = try XCTUnwrap(events.first { $0.provider == "codex" })
         XCTAssertEqual(codex.session, "rollout-2026-12-01-abc")
         XCTAssertEqual(codex.project, "/work/b")
-        XCTAssertEqual(HistoryKeys.directory(codex.project), HistoryKeys.directory("/work/b"))
+        XCTAssertEqual(HistoryKeys.directory(codex.project, salt: "s"), HistoryKeys.directory("/work/b", salt: "s"))
         _ = record([], events, at: real)
         XCTAssertFalse(try String(contentsOf: files.records).contains("SECRET"))
         XCTAssertEqual(UsageHistoryStore.load(files).filter(\.isTokens).count, 2)
@@ -433,7 +564,7 @@ final class UsageHistoryTests: XCTestCase {
         for i in 0...12 { records.append(q("codex:primary", t0 + Double(i) * 300, 10 + Double(i) * 2, reset: now + 7200, acct: "a")) }
         records.append(q("claude:five_hour", t0, 5, reset: now + 9000))
         records.append(q("claude:five_hour", now, 9, reset: now + 9000))
-        for i in 0..<12 { records.append(tok("codex", t0 + Double(i) * 300 + 60, i % 3 == 0 ? "sessionB" : "sessionA", input: 1000, cwd: HistoryKeys.directory("/work/a"))) }
+        for i in 0..<12 { records.append(tok("codex", t0 + Double(i) * 300 + 60, i % 3 == 0 ? "sessionB" : "sessionA", input: 1000, cwd: HistoryKeys.directory("/work/a", salt: files.salt()))) }
         UsageHistoryStore.append(records, to: files)
         HistoryTags.start("builder", agent: "codex", now: t0 - 100, files: files)
     }
@@ -500,7 +631,7 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertFalse((object["quotaSamples"] as? [[String: Any]] ?? []).isEmpty)
         XCTAssertFalse((object["tokenBuckets"] as? [[String: Any]] ?? []).isEmpty)
         let interval = try XCTUnwrap((object["intervals"] as? [[String: Any]])?.first)
-        XCTAssertEqual(Set(interval.keys), ["agent", "windowId", "label", "start", "end", "kind", "deltaPercent", "coarse", "resetEstimated", "unattributedPercent", "pieces"])
+        XCTAssertEqual(Set(interval.keys), ["agent", "windowId", "label", "start", "end", "kind", "deltaPercent", "coarse", "resetEstimated", "modelScoped", "unattributedPercent", "pieces"])
         XCTAssertEqual(HistoryCommand.run(["export", "--format", "csv", "--out", csvFile], files: files, now: now, environment: noEnv).code, 0)
         let csv = try String(contentsOfFile: csvFile)
         XCTAssertTrue(csv.hasPrefix("start,end,agent,window,window_label,kind,delta_percent,coarse,session,directory,task,percent,weight,input,cache_read,cache_write,output\n"))
@@ -546,7 +677,7 @@ final class UsageHistoryTests: XCTestCase {
         var tags = HistoryTags.load(files)
         XCTAssertEqual(tags.first?.label, "Sol review")
         XCTAssertEqual(tags.first?.agent, "codex")
-        XCTAssertEqual(tags.first?.dir, HistoryKeys.directory("/work/a"))
+        XCTAssertEqual(tags.first?.dir, HistoryKeys.directory("/work/a", salt: files.salt()))
         XCTAssertTrue(TagCommand.run(["list"], files: files, now: now, environment: noEnv).stdout.contains("open   Sol review"))
         // The environment supplies the label when none is given.
         XCTAssertEqual(TagCommand.run([], files: files, now: now + 5, environment: ["QUOTAPILOT_TASK": "from env"]).code, 0)

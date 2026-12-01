@@ -64,7 +64,9 @@ public enum HistoryCommand {
         }
         let formatter = ISO8601DateFormatter()
         if let date = formatter.date(from: text) { return date.timeIntervalSince1970 }
+        // A date without a time is local midnight, not UTC midnight.
         formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = TimeZone.current
         return formatter.date(from: text)?.timeIntervalSince1970
     }
 
@@ -121,7 +123,8 @@ public enum HistoryCommand {
             switch word {
             case "on", "off":
                 files.setEnabled(word == "on")
-                out.stdout = "usage history recording is \(word)\n"
+                let envOff = ["0", "off", "false", "no"].contains(environment["QUOTAPILOT_HISTORY"]?.lowercased() ?? "")
+                out.stdout = "usage history recording is \(word)\n" + (word == "on" && envOff ? "note: QUOTAPILOT_HISTORY is set in the environment and still turns recording off\n" : "")
                 return out
             case "status":
                 out.stdout = statusText(files, environment: environment) + "\n"
@@ -344,7 +347,9 @@ public enum HistoryCommand {
 
     private static func statusText(_ files: UsageHistoryFiles, environment: [String: String]) -> String {
         let records = UsageHistoryStore.load(files)
-        var lines = ["recording: " + (files.isEnabled(environment: environment) ? "on" : "off"),
+        let envOff = ["0", "off", "false", "no"].contains(environment["QUOTAPILOT_HISTORY"]?.lowercased() ?? "")
+        var lines = ["recording: " + (files.isEnabled(environment: environment) ? "on" : "off")
+                     + (envOff ? " (QUOTAPILOT_HISTORY in the environment turns it off; `history on` does not override it)" : ""),
                      "file: " + files.records.path + " (\(UsageHistoryStore.fileSize(files)) bytes)",
                      "quota samples: \(records.filter(\.isQuota).count) · token buckets: \(records.filter(\.isTokens).count)"]
         if let first = records.first, let last = records.last { lines.append("from \(iso(first.t)) to \(iso(last.t))") }
@@ -394,14 +399,13 @@ public enum HistoryCommand {
 
     private static func intervalJSON(_ i: QuotaInterval) -> [String: Any] {
         ["agent": i.agent, "windowId": i.windowID, "label": HistoryWindows.label(i.durationMins) ?? NSNull(), "start": i.start, "end": i.end,
-         "kind": i.kind.rawValue, "deltaPercent": round(i.deltaPercent, 1000), "coarse": i.coarse, "resetEstimated": i.resetEstimated,
+         "kind": i.kind.rawValue, "deltaPercent": round(i.deltaPercent, 1000), "coarse": i.coarse, "resetEstimated": i.resetEstimated, "modelScoped": i.modelScoped,
          "unattributedPercent": round(i.unattributedPercent, 1000),
          "pieces": i.pieces.map { ["session": $0.session ?? NSNull(), "directory": $0.directory ?? NSNull(), "task": $0.task,
                                    "percent": round($0.percent, 1000), "weight": round($0.weight), "tokens": tokensJSON($0.tokens)] as [String: Any] }]
     }
     private static func sampleJSON(_ r: HistoryRecord) -> [String: Any] {
-        ["t": r.t, "agent": r.agent, "windowId": r.win ?? NSNull(), "used": r.used ?? NSNull(), "resetsAt": r.reset ?? NSNull(), "durationMins": r.dur ?? NSNull(),
-         "account": r.acct ?? NSNull()]
+        ["t": r.t, "agent": r.agent, "windowId": r.win ?? NSNull(), "used": r.used ?? NSNull(), "resetsAt": r.reset ?? NSNull(), "durationMins": r.dur ?? NSNull()]
     }
     private static func bucketJSON(_ r: HistoryRecord) -> [String: Any] {
         ["t": r.t, "agent": r.agent, "session": r.sess ?? NSNull(), "directory": r.cwd ?? NSNull(), "model": r.model ?? NSNull(), "tokens": tokensJSON(r.tokens),
@@ -411,6 +415,17 @@ public enum HistoryCommand {
 
 /// `quotapilot tag`: label what is running so the history can say which task used the quota.
 public enum TagCommand {
+    /// The label among `tag` arguments: the first word that is not an option or an option's value (`--agent codex --here Sol` gives Sol).
+    public static func labelArgument(_ args: [String]) -> String? {
+        var index = 0
+        while index < args.count {
+            if ["--agent", "--dir"].contains(args[index]) { index += 2; continue }
+            if args[index].hasPrefix("--") { index += 1; continue }
+            return args[index]
+        }
+        return nil
+    }
+
     static let usage = """
     usage: quotapilot tag LABEL [--agent AGENT] [--here | --dir PATH]    start a label (QUOTAPILOT_TASK is used when LABEL is omitted)
            quotapilot tag stop [LABEL]                                   end that label, or every open one
@@ -426,12 +441,12 @@ public enum TagCommand {
         while index < args.count {
             switch args[index] {
             case "--json": json = true
-            case "--here": dir = HistoryKeys.directory(currentDirectory)
+            case "--here": dir = HistoryKeys.directory(currentDirectory, salt: files.salt())
             case "--dir", "--agent":
                 let name = args[index]
                 index += 1
                 guard index < args.count, !args[index].hasPrefix("--") else { return fail(name + " needs a value") }
-                if name == "--agent" { agent = args[index].lowercased() } else { dir = HistoryKeys.directory(args[index]) }
+                if name == "--agent" { agent = args[index].lowercased() } else { dir = HistoryKeys.directory(args[index], salt: files.salt()) }
             default:
                 if args[index].hasPrefix("--") { return fail("unknown option " + args[index]) }
                 words.append(args[index])
@@ -454,11 +469,16 @@ public enum TagCommand {
             }
         case "stop":
             let label = words.count > 1 ? words[1] : nil
-            let count = HistoryTags.stop(label, now: now, files: files)
+            guard let count = HistoryTags.stop(label, now: now, files: files) else {
+                out.stderr = "the usage history is busy (another QuotaPilot process holds it); try again\n"; out.code = 1; return out
+            }
             out.stdout = count == 0 ? "no open tag\n" : "ended \(count) tag\(count == 1 ? "" : "s")\n"
         default:
             guard let label = words.first ?? environment["QUOTAPILOT_TASK"], words.count <= 1 else { return fail("tag needs a label (one word or a quoted phrase)") }
-            guard let tag = HistoryTags.start(label, agent: agent, dir: dir, now: now, files: files) else { return fail("the label is empty") }
+            guard HistoryTags.cleanLabel(label) != nil else { return fail("the label is empty") }
+            guard let tag = HistoryTags.start(label, agent: agent, dir: dir, now: now, files: files) else {
+                out.stderr = "the usage history is busy (another QuotaPilot process holds it); try again\n"; out.code = 1; return out
+            }
             out.stdout = "tagging " + (agent ?? "all agents") + (dir != nil ? " in that directory" : "") + " as \"" + tag.label + "\"\n"
         }
         return out

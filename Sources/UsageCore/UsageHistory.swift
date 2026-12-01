@@ -47,29 +47,35 @@ public struct HistoryRecord: Codable, Equatable {
     }
 }
 
-/// Hashed identifiers. A hash is stable across runs, so rows can be joined, but it does not reveal the original value.
+/// Hashed identifiers. Each is a SHA-256 of the value with a random per-install salt (kept in the state folder, never exported),
+/// truncated. A hash is stable on this computer, so rows can be joined, but it cannot be looked up or guessed from the original.
 public enum HistoryKeys {
-    public static func account(_ raw: String?) -> String? {
+    public static func account(_ raw: String?, salt: String) -> String? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        return String(Portable.sha256Hex("account|" + raw).prefix(12))
+        return String(Portable.sha256Hex(salt + "|account|" + raw).prefix(12))
     }
-    public static func session(agent: String, raw: String?) -> String {
+    public static func session(agent: String, raw: String?, salt: String) -> String {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return "-" }
-        return String(Portable.sha256Hex("session|" + agent + "|" + raw).prefix(12))
+        return String(Portable.sha256Hex(salt + "|session|" + agent + "|" + raw).prefix(12))
     }
     /// Claude Code names a project's log folder after its directory with every non-alphanumeric character turned into `-`.
-    /// Codex logs carry the real directory, so both are put in that form before hashing.
+    /// Codex logs carry the real directory, so both are put in that form before hashing. Windows paths ignore case.
     public static func encodedDirectory(_ raw: String) -> String {
-        String(raw.unicodeScalars.map { scalar -> Character in
+        let encoded = String(raw.unicodeScalars.map { scalar -> Character in
             let c = scalar.value
             let alnum = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
             return alnum ? Character(scalar) : "-"
         })
+        #if os(Windows)
+        return encoded.lowercased()
+        #else
+        return encoded
+        #endif
     }
-    public static func directory(_ raw: String?) -> String? {
+    public static func directory(_ raw: String?, salt: String) -> String? {
         guard var raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         while raw.count > 1, raw.hasSuffix("/") || raw.hasSuffix("\\") { raw.removeLast() }
-        return String(Portable.sha256Hex("dir|" + encodedDirectory(raw)).prefix(10))
+        return String(Portable.sha256Hex(salt + "|dir|" + encodedDirectory(raw)).prefix(10))
     }
 }
 
@@ -80,8 +86,18 @@ public struct UsageHistoryFiles {
     public var records: URL { directory.appendingPathComponent("usage-history.jsonl") }
     public var state: URL { directory.appendingPathComponent("usage-history-state.json") }
     public var tags: URL { directory.appendingPathComponent("usage-tags.json") }
-    public var lock: URL { directory.appendingPathComponent("usage-history.lock", isDirectory: true) }
+    public var lock: URL { directory.appendingPathComponent("usage-history.lock") }
     public var disabledMarker: URL { directory.appendingPathComponent("usage-history.disabled") }
+    public var saltFile: URL { directory.appendingPathComponent("usage-history-salt") }
+
+    /// The per-install salt for the hashes, created on first use. Call it outside the history lock.
+    public func salt() -> String {
+        if let text = try? String(contentsOf: saltFile, encoding: .utf8), text.count >= 32 { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let fresh = UUID().uuidString + UUID().uuidString
+        _ = HistoryIO.createExclusive(Data(fresh.utf8), at: saltFile)
+        return (try? String(contentsOf: saltFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? fresh
+    }
 
     /// Recording is on unless `quotapilot history off` created the marker or QUOTAPILOT_HISTORY is 0/off.
     public func isEnabled(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
@@ -110,28 +126,6 @@ public struct HistoryRetention: Equatable {
     public init() {}
 }
 
-/// A cross-process lock made of a directory: `mkdir` is atomic on every file system and platform. A lock older than
-/// `staleAfter` seconds belongs to a process that died and is taken over.
-enum HistoryLock {
-    static func with<T>(_ url: URL, timeout: Double = 5, staleAfter: Double = 30, _ body: () -> T) -> T? {
-        let fm = FileManager.default
-        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let deadline = Date().addingTimeInterval(timeout)
-        var held = false
-        while !held {
-            do { try fm.createDirectory(at: url, withIntermediateDirectories: false); held = true }
-            catch {
-                if let modified = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,
-                   Date().timeIntervalSince(modified) > staleAfter { try? fm.removeItem(at: url); continue }
-                if Date() >= deadline { return nil }
-                Thread.sleep(forTimeInterval: 0.05)
-            }
-        }
-        defer { try? fm.removeItem(at: url) }
-        return body()
-    }
-}
-
 public enum UsageHistoryStore {
     private static let encoder: JSONEncoder = { let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]; return e }()
 
@@ -154,18 +148,17 @@ public enum UsageHistoryStore {
         return result.sorted { $0.t < $1.t }
     }
 
-    static func append(_ records: [HistoryRecord], to files: UsageHistoryFiles) {
-        guard !records.isEmpty else { return }
-        let text = records.compactMap(encode).joined(separator: "\n") + "\n"
-        let fm = FileManager.default
-        try? fm.createDirectory(at: files.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        if !fm.fileExists(atPath: files.records.path) {
-            fm.createFile(atPath: files.records.path, contents: nil, attributes: [.posixPermissions: 0o600])
+    static func append(_ records: [HistoryRecord], to files: UsageHistoryFiles) -> Bool {
+        guard !records.isEmpty else { return true }
+        try? FileManager.default.createDirectory(at: files.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var text = records.compactMap(encode).joined(separator: "\n") + "\n"
+        // A torn earlier write must not glue its partial line to the first new record.
+        if Portable.status(files.records.path)?.size ?? 0 > 0, let handle = try? FileHandle(forReadingFrom: files.records) {
+            defer { try? handle.close() }
+            if let size = try? handle.seekToEnd(), size > 0, (try? handle.seek(toOffset: size - 1)) != nil,
+               let last = try? handle.read(upToCount: 1), last != Data([0x0A]) { text = "\n" + text }
         }
-        guard let handle = try? FileHandle(forWritingTo: files.records) else { return }
-        defer { try? handle.close() }
-        _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: Data(text.utf8))
+        return HistoryIO.append(Data(text.utf8), to: files.records)
     }
 
     public static func fileSize(_ files: UsageHistoryFiles) -> Int {
@@ -237,6 +230,7 @@ public struct HistoryQuotaObservation: Equatable {
     public let durationMins: Int?
     public let usedPercent: Double
     public let resetsAt: Double?
+    /// The account identity as the transport reports it (already a hash of the Codex account id); hashed again with the salt when recorded.
     public let account: String?
     public var agent: String { AgentRouter.agentID(windowID: windowID) }
 
@@ -249,7 +243,7 @@ public struct HistoryQuotaObservation: Equatable {
         items.compactMap { item in
             guard let used = item.window.validUsedPercent else { return nil }
             return HistoryQuotaObservation(time: time, windowID: item.id, name: item.name, durationMins: item.window.windowDurationMins,
-                                           usedPercent: used, resetsAt: item.window.resetsAt, account: HistoryKeys.account(account))
+                                           usedPercent: used, resetsAt: item.window.resetsAt, account: account)
         }
     }
 
@@ -271,10 +265,13 @@ struct UsageHistoryState: Codable {
     struct Last: Codable { var t: Double; var used: Double; var reset: Double?; var dur: Int?; var acct: String? }
     var v: Int = 1
     var lastQuota: [String: Last] = [:]
-    /// Newest token event booked. Older events (beyond `overlap`) are not accepted again.
-    var tokenWatermark: Double?
+    /// Newest token event booked per agent. Older events (beyond `overlap`) are not accepted again; one quiet agent
+    /// must not move another agent's floor.
+    var tokenWatermarks: [String: Double] = [:]
     var counted = CountedCalls()
     var lastCompactAt: Double?
+    /// Last compaction attempt, successful or not, so a failing one is not retried on every call.
+    var lastCompactAttemptAt: Double?
 }
 
 public struct HistoryRecordResult: Equatable {
@@ -295,6 +292,8 @@ public enum UsageHistoryRecorder {
     public static let overlap: Double = 900
     /// The first run books at most this much token history from the logs.
     public static let bootstrap: Double = 7 * 86400
+    /// A compaction attempt (successful or not) is not repeated sooner than this.
+    public static let compactRetryBackoff: Double = 60
 
     @discardableResult
     public static func record(quota: [HistoryQuotaObservation], tokenEvents: [AgentTokenEvent], now: Double = Date().timeIntervalSince1970,
@@ -304,32 +303,34 @@ public enum UsageHistoryRecorder {
         guard files.isEnabled(environment: environment) else { result.skipped = "disabled"; return result }
         guard now.isFinite else { return result }
         try? FileManager.default.createDirectory(at: files.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let salt = files.salt()
         let outcome: HistoryRecordResult? = HistoryLock.with(files.lock) {
             var state = (try? JSONDecoder().decode(UsageHistoryState.self, from: Data(contentsOf: files.state))) ?? UsageHistoryState()
             var out: [HistoryRecord] = []
 
             for obs in quota.sorted(by: { $0.time < $1.time }) {
+                let account = HistoryKeys.account(obs.account, salt: salt)
                 guard obs.time.isFinite, obs.time <= now + 5, obs.usedPercent.isFinite, (0...100).contains(obs.usedPercent) else { continue }
                 if let last = state.lastQuota[obs.windowID] {
                     if obs.time < last.t { continue }
-                    let same = last.used == obs.usedPercent && sameReset(last.reset, obs.resetsAt) && last.dur == obs.durationMins && last.acct == obs.account
+                    let same = last.used == obs.usedPercent && sameReset(last.reset, obs.resetsAt) && last.dur == obs.durationMins && last.acct == account
                     if same && obs.time - last.t < heartbeat { continue }
                 }
-                out.append(.quota(t: obs.time, agent: obs.agent, account: obs.account, window: obs.windowID, name: obs.name,
+                out.append(.quota(t: obs.time, agent: obs.agent, account: account, window: obs.windowID, name: obs.name,
                                   durationMins: obs.durationMins, used: obs.usedPercent, resetsAt: obs.resetsAt))
-                state.lastQuota[obs.windowID] = .init(t: obs.time, used: obs.usedPercent, reset: obs.resetsAt, dur: obs.durationMins, acct: obs.account)
+                state.lastQuota[obs.windowID] = .init(t: obs.time, used: obs.usedPercent, reset: obs.resetsAt, dur: obs.durationMins, acct: account)
                 result.quotaRecords += 1
             }
 
-            let floor = state.tokenWatermark ?? now - bootstrap
             var buckets: [String: HistoryRecord] = [:]
-            var newest = state.tokenWatermark ?? 0
+            var newest: [String: Double] = [:]
             for event in tokenEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
+                let floor = state.tokenWatermarks[event.provider] ?? now - bootstrap
                 guard event.timestamp.isFinite, event.timestamp > floor - overlap, event.timestamp <= now + 300,
                       let booked = state.counted.uncounted(event) else { continue }
                 let start = (booked.timestamp / tokenBucket).rounded(.down) * tokenBucket
-                let session = HistoryKeys.session(agent: event.provider, raw: event.session)
-                let directory = HistoryKeys.directory(event.project)
+                let session = HistoryKeys.session(agent: event.provider, raw: event.session, salt: salt)
+                let directory = HistoryKeys.directory(event.project, salt: salt)
                 let key = [String(Int64(start)), event.provider, session, directory ?? "", event.model ?? ""].joined(separator: "|")
                 var record = buckets[key] ?? .tokenBucket(t: start, agent: event.provider, session: session, directory: directory,
                                                           model: event.model, usage: TokenBreakdown(), calls: 0)
@@ -338,28 +339,35 @@ public enum UsageHistoryRecorder {
                 record.reason = sum.reasoning > 0 ? sum.reasoning : nil
                 record.calls = (record.calls ?? 0) + (booked.isNew ? event.calls : 0)
                 buckets[key] = record
-                newest = max(newest, event.timestamp)
+                newest[event.provider] = max(newest[event.provider] ?? 0, event.timestamp)
             }
             if !buckets.isEmpty {
                 out += buckets.values.sorted { $0.t < $1.t }
                 result.tokenRecords = buckets.count
             }
-            if newest > 0 { state.tokenWatermark = max(state.tokenWatermark ?? 0, newest) }
-            if let mark = state.tokenWatermark { state.counted.keep { $0 >= mark - overlap } }
+            for (provider, time) in newest { state.tokenWatermarks[provider] = max(state.tokenWatermarks[provider] ?? 0, time) }
+            if let mark = state.tokenWatermarks.values.min() { state.counted.keep { $0 >= max(mark - overlap, now - 86400) } }
 
-            UsageHistoryStore.append(out, to: files)
+            // State first: a crash between the two writes then loses a few records instead of recording them twice.
+            let saveState = {
+                if let data = try? JSONEncoder().encode(state) {
+                    FileManager.default.createFile(atPath: files.state.path, contents: data, attributes: [.posixPermissions: 0o600])
+                }
+            }
+            saveState()
+            if !UsageHistoryStore.append(out, to: files) { result.quotaRecords = 0; result.tokenRecords = 0 }
             let size = UsageHistoryStore.fileSize(files)
             if state.lastCompactAt == nil { state.lastCompactAt = now }
             let since = state.lastCompactAt ?? now
-            if size > 0, (size > retention.compactBytes && now - since >= retention.minCompactInterval) || now - since >= 86400 {
+            let due = size > retention.maxBytes || (size > retention.compactBytes && now - since >= retention.minCompactInterval) || now - since >= 86400
+            if size > 0, due, now - (state.lastCompactAttemptAt ?? 0) >= compactRetryBackoff {
+                state.lastCompactAttemptAt = now
                 let before = UsageHistoryStore.load(files)
                 if UsageHistoryStore.rewrite(UsageHistoryStore.compacted(before, now: now, retention: retention), files: files) {
                     state.lastCompactAt = now; result.compacted = true
                 }
             }
-            if let data = try? JSONEncoder().encode(state) {
-                FileManager.default.createFile(atPath: files.state.path, contents: data, attributes: [.posixPermissions: 0o600])
-            }
+            saveState()
             return result
         }
         guard let outcome else { result.skipped = "locked"; return result }

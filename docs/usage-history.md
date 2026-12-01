@@ -14,7 +14,7 @@ Everything stays on the computer. Nothing in the history is shared, and `quotapi
 | `quotapilot status`, `watch`, `route`, `record` | the same, once per run (`watch`: every cycle) |
 | Windows and Linux tray | it polls `quotapilot status --json`, which records |
 
-`quotapilot history on|off` (or `QUOTAPILOT_HISTORY=0`) turns recording off or on. `quotapilot history status` shows the file and its size.
+`quotapilot history on|off` turns recording off or on (it creates or removes a marker file). `QUOTAPILOT_HISTORY=0` in the environment also turns it off for that process and wins over the marker: `history on` does not override it (`history status` and `history on` say so). `quotapilot history status` shows the file and its size.
 Uninstall removes the state folder, history included.
 
 State folder: `~/Library/Application Support/QuotaPilot` (macOS), `$XDG_STATE_HOME/quotapilot` or `~/.local/state/quotapilot` (Linux),
@@ -25,9 +25,11 @@ State folder: `~/Library/Application Support/QuotaPilot` (macOS), `$XDG_STATE_HO
 | `usage-history.jsonl` | the records, one JSON object per line |
 | `usage-history-state.json` | what was already recorded (dedupe, newest token event) |
 | `usage-tags.json` | task labels with their start and end times |
+| `usage-history-salt` | the random salt for the hashes (keep private) |
+| `usage-history.lock` | lock file shared by every writer |
 
 Records are `{"k":"q", ...}` quota samples (`t`, `agent`, `acct`, `win`, `name`, `dur`, `used`, `reset`) and `{"k":"t", ...}` token buckets of one
-minute (`t`, `agent`, `sess`, `cwd`, `model`, `inp`, `cr`, `cw`, `out`, `reason`, `calls`). Account, session and directory are truncated SHA-256 hashes.
+minute (`t`, `agent`, `sess`, `cwd`, `model`, `inp`, `cr`, `cw`, `out`, `reason`, `calls`). Account, session and directory are SHA-256 hashes (truncated) made with a random per-install salt kept in `usage-history-salt` in the state folder; the salt is never exported, so the hashes cannot be looked up from a known id, and they differ between computers. They stay stable on this computer so rows can be joined.
 Prompts, outputs and file contents are never read into the history. The file is not a stable interface; read it through `quotapilot history`.
 
 Size is bounded: 14 days at full resolution, then thinned (quota samples every 30 minutes around the reset boundaries, tokens per hour), nothing after 180 days,
@@ -55,6 +57,8 @@ quotapilot history export --format csv|json [--out FILE] [same filters]
 
 `--by` chooses how consumption is grouped. `window` (default) gives the per-window summary and forecast, `session` the hashed session ids, `task` the labels
 (`untagged`, `unattributed` for the part no local session explains), `hour` UTC hours.
+
+A model-specific window (`codex_spark:*`) is attributed only to sessions whose model name contains that model (`spark`); with none it is `unattributed` and the interval has `modelScoped: true`. The main Codex limit counts every Codex session. A date without a time in `--since` is local midnight.
 
 How consumption is attributed: between two samples of one window, the percentage points it grew are split across the sessions of the same agent that used tokens
 in that interval, by weighted token share (default weights follow list-price ratios: input 1, cache read 0.1, cache write 1.25, output 5; `--weights tokens` counts raw
@@ -107,8 +111,8 @@ reading is rounded and may lag.
 `history --csv` prints `rows` as `agent,window,window_label,by,group,percent,share_of_window,weight,input,cache_read,cache_write,output,reasoning,intervals`.
 
 `history export --format json` prints schema `quotapilot.history.export/1`: the same object plus `intervals[]` (`agent, windowId, label, start, end, kind` (`increase` or `reset`),
-`deltaPercent, coarse, resetEstimated, unattributedPercent, pieces[]` with `session, directory, task, percent, weight, tokens`), `quotaSamples[]` and `tokenBuckets[]`
-(hashed ids). `--format csv` prints one line per interval piece: `start,end,agent,window,window_label,kind,delta_percent,coarse,session,directory,task,percent,weight,input,cache_read,cache_write,output`.
+`deltaPercent, coarse, resetEstimated, modelScoped, unattributedPercent, pieces[]` with `session, directory, task, percent, weight, tokens`), `quotaSamples[]` and `tokenBuckets[]`
+(hashed ids; no account identifier). `--format csv` prints one line per interval piece: `start,end,agent,window,window_label,kind,delta_percent,coarse,session,directory,task,percent,weight,input,cache_read,cache_write,output`.
 
 Exit codes: 0 done (also when nothing is recorded yet), 2 bad arguments, 1 a file could not be written.
 

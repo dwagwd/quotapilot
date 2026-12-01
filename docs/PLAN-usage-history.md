@@ -28,7 +28,7 @@ Windows and Linux tray polls `quotapilot status --json`, so each poll records wi
 cross-process lock (an atomically created directory) and one dedupe state, so running the app and the CLI together never doubles samples.
 
 Privacy: no prompt, output or file content is read or stored. Session ids, account ids and project directories are one-way hashes
-(SHA-256, truncated). Token usage comes from the numeric usage fields the scanner already reads. A Codex rollout contributes its working
+(SHA-256 with a random per-install salt, truncated). Token usage comes from the numeric usage fields the scanner already reads. A Codex rollout contributes its working
 directory (hashed) from the `session_meta` line. `quotapilot history off` (or `QUOTAPILOT_HISTORY=0`) stops recording; uninstall removes the
 state folder.
 

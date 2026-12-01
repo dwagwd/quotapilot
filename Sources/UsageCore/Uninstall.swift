@@ -501,6 +501,33 @@ public enum Uninstaller {
         return words
     }
 
+    /// Splits a command the way Windows does (`CommandLineToArgvW`, which is what Python's `subprocess.list2cmdline` writes for): a
+    /// backslash is a plain character unless it comes right before a double quote, spaces separate words outside quotes.
+    public static func windowsWords(_ text: String) -> [String] {
+        var words: [String] = [], current = "", started = false, inQuotes = false
+        let chars = Array(text)
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            if ch == "\\" {
+                var slashes = 0
+                while i < chars.count, chars[i] == "\\" { slashes += 1; i += 1 }
+                if i < chars.count, chars[i] == "\"" {
+                    current += String(repeating: "\\", count: slashes / 2)
+                    if slashes % 2 == 1 { current.append("\""); i += 1 }
+                } else { current += String(repeating: "\\", count: slashes) }
+                started = true
+                continue
+            }
+            if ch == "\"" { inQuotes.toggle(); started = true }
+            else if (ch == " " || ch == "\t") && !inQuotes { if started { words.append(current); current = ""; started = false } }
+            else { current.append(ch); started = true }
+            i += 1
+        }
+        if started { words.append(current) }
+        return words
+    }
+
     public enum PythonLiteral: Equatable { case none, string(String), unparseable }
 
     /// Reads the right-hand side of `ORIGINAL = …` in a bridge script: `None` or a Python string literal.
@@ -544,9 +571,12 @@ public enum Uninstaller {
     /// The script word of a status-line command when it is exactly what the bridge installer writes: `<provider>-statusline.py`
     /// inside one of QuotaPilot's own bridge folders.
     static func ourBridgeScript(command: String, _ c: UninstallContext) -> String? {
-        for word in shellWords(command) where word.range(of: #"[/\\]bridges[/\\](claude|antigravity)-statusline\.py$"#, options: .regularExpression) != nil {
-            let folder = URL(fileURLWithPath: word).deletingLastPathComponent().path
-            if bridgeDirectories(c).contains(where: { samePath($0.path, folder, c) }) { return word }
+        // The installer writes the command with `shlex.quote` on macOS and Linux and with `list2cmdline` on Windows, which do not agree on
+        // backslashes: read it both ways. Only a word that is a script of ours in one of our bridge folders counts.
+        for word in shellWords(command) + windowsWords(command) where word.range(of: #"[/\\]bridges[/\\](claude|antigravity)-statusline\.py$"#, options: .regularExpression) != nil {
+            let script = word.replacingOccurrences(of: "\\", with: "/")
+            let folder = URL(fileURLWithPath: script).deletingLastPathComponent().path
+            if bridgeDirectories(c).contains(where: { samePath($0.path, folder, c) }) { return script }
         }
         return nil
     }

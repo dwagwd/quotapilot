@@ -96,6 +96,16 @@ final class UninstallTests: XCTestCase {
         XCTAssertEqual(Uninstaller.parsePythonLiteral("os.environ['X']"), .unparseable)
     }
 
+    func testWindowsCommandLineWordsKeepBackslashes() {
+        // What subprocess.list2cmdline writes on Windows (UPD-05): backslashes are plain characters, quotes only around spaces.
+        XCTAssertEqual(Uninstaller.windowsWords(#""C:\Program Files\Python\python.exe" C:\Users\me\AppData\Local\QuotaPilot\bridges\claude-statusline.py"#),
+                       [#"C:\Program Files\Python\python.exe"#, #"C:\Users\me\AppData\Local\QuotaPilot\bridges\claude-statusline.py"#])
+        XCTAssertEqual(Uninstaller.windowsWords(#"a "b c\\" d"#), ["a", #"b c\"#, "d"], "backslashes before a closing quote are halved")
+        XCTAssertEqual(Uninstaller.windowsWords(#"x \"q\" y"#), ["x", "\"q\"", "y"])
+        // The macOS/Linux reader would have eaten every one of those backslashes.
+        XCTAssertNotEqual(Uninstaller.shellWords(#"C:\Users\me"#), [#"C:\Users\me"#])
+    }
+
     func testSafeRemovalRefusesHomeAndShortPaths() {
         XCTAssertFalse(Uninstaller.isSafeToRemove(home.path, home: home))
         XCTAssertFalse(Uninstaller.isSafeToRemove(home.deletingLastPathComponent().path, home: home))
@@ -141,6 +151,24 @@ final class UninstallTests: XCTestCase {
         XCTAssertFalse(exists("Library/Application Support/QuotaPilot/bridges"))
         // Nothing left to do on a second run.
         XCTAssertTrue(changes(Uninstaller.plan(context(.macOS))).isEmpty)
+    }
+
+    func testWindowsStyleStatusLineCommandIsRecognisedAndPutBack() throws {
+        // UPD-05: on Windows the installer writes the command with list2cmdline: backslashes stay, quotes only around spaces. The reader
+        // for macOS and Linux used to eat the backslashes, so the status line was left pointing at the deleted script.
+        try installBridge(provider: "claude", settings: ".claude/settings.json", original: "\"~/bin/mystatus --fast\"")
+        let script = home.appendingPathComponent("Library/Application Support/QuotaPilot/bridges/claude-statusline.py").path
+        let windows = script.replacingOccurrences(of: "/", with: "\\")
+        var object = try json(".claude/settings.json")
+        var status = object["statusLine"] as! [String: Any]
+        status["command"] = "\"C:\\Program Files\\Python\\python.exe\" \"\(windows)\""
+        object["statusLine"] = status
+        try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: home.appendingPathComponent(".claude/settings.json"))
+        XCTAssertEqual(Uninstaller.statusLineOwnership(home.appendingPathComponent(".claude/settings.json"), context(.macOS)), .ours)
+        let outcomes = Uninstaller.run(Uninstaller.plan(context(.macOS)), context(.macOS))
+        XCTAssertTrue(outcomes.allSatisfy { $0.status != .failed }, "\(outcomes)")
+        XCTAssertEqual((try json(".claude/settings.json")["statusLine"] as? [String: Any])?["command"] as? String, "~/bin/mystatus --fast", "the user's own command is back")
+        XCTAssertFalse(exists("Library/Application Support/QuotaPilot/bridges"))
     }
 
     func testStatusLineWithoutEarlierCommandIsRemovedAndAntigravityToo() throws {

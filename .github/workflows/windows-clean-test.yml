@@ -136,7 +136,9 @@ jobs:
             Set-Content -Encoding utf8 "$state\cli-config.json" '{}'
             Set-Content -Encoding utf8 "$state\tray-settings.json" '{}'
             Set-Content -Encoding utf8 "$state\bridges\claude-statusline.py" "import sys`nORIGINAL = 'echo kept'`n"
-            $command = "python '$state\bridges\claude-statusline.py'"
+            # The command exactly as scripts/setup-provider.py writes it on Windows (list2cmdline).
+            $command = (python -c "import subprocess, sys; print(subprocess.list2cmdline(['python', sys.argv[1]]))" "$state\bridges\claude-statusline.py" | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $command -notmatch 'bridges\\claude-statusline\.py') { Fail "could not build the Windows status line command: $command" }
             $settings = [ordered]@{ theme = 'dark'; statusLine = [ordered]@{ type = 'command'; command = $command } } | ConvertTo-Json -Depth 5
             Set-Content -Encoding utf8 "$claude\settings.json" $settings
             Set-Content -Encoding utf8 "$claude\skills\codex-review\SKILL.md" "---`nname: codex-review`n---`n<!-- installed by QuotaPilot -->`n"
@@ -250,7 +252,11 @@ jobs:
             Set-Content -Encoding utf8 "$state\tray-settings.json" '{}'
             Set-Content -Encoding utf8 "$state\cli-config.json" '{}'
             Set-Content -Encoding utf8 "$state\bridges\claude-statusline.py" "import sys`nORIGINAL = 'echo kept'`n"
-            $settings = [ordered]@{ theme = 'dark'; statusLine = [ordered]@{ type = 'command'; command = "python '$state\bridges\claude-statusline.py'" } } | ConvertTo-Json -Depth 5
+            # The command exactly as scripts/setup-provider.py writes it on Windows (list2cmdline: backslashes stay, quotes only around spaces),
+            # not a hand-written single-quoted one that the uninstaller happened to understand.
+            $bridgeCommand = (python -c "import subprocess, sys; print(subprocess.list2cmdline(['python', sys.argv[1]]))" "$state\bridges\claude-statusline.py" | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $bridgeCommand -notmatch 'bridges\\claude-statusline\.py') { Fail "could not build the Windows status line command: $bridgeCommand" }
+            $settings = [ordered]@{ theme = 'dark'; statusLine = [ordered]@{ type = 'command'; command = $bridgeCommand } } | ConvertTo-Json -Depth 5
             Set-Content -Encoding utf8 "$claude\settings.json" $settings
             Set-Content -Encoding utf8 "$claude\skills\codex-review\SKILL.md" "---`nname: codex-review`n---`n<!-- installed by QuotaPilot -->`n"
             Set-Content -Encoding utf8 "$claude\skills\my-own-skill\SKILL.md" "---`nname: my-own-skill`n---`nmine`n"
@@ -365,11 +371,14 @@ jobs:
           while ((Get-Date) -lt $deadline -and $after.Count -eq 0) { Start-Sleep -Seconds 1; $after = Tray-Processes }
           if ($after.Count -eq 0) { Fail "the tray was not started again after the upgrade to $newVersion" }
           if (@($after | Where-Object { $oldIds -contains $_.Id }).Count -ne 0) { Fail 'the old tray process is still running' }
-          $exeVersion = (Get-Item "$app\QuotaPilot.exe").VersionInfo.ProductVersion
-          if ($exeVersion -notlike "$newVersion*") { Fail "QuotaPilot.exe is version $exeVersion after the upgrade, expected $newVersion" }
+          # Exact versions, not prefixes (0.9.1 must not accept 0.9.10): the tray's product version without build metadata, and the version the
+          # command-line tool itself reports, which proves the old cli folder was replaced and that the new tool runs.
+          $exeVersion = ((Get-Item "$app\QuotaPilot.exe").VersionInfo.ProductVersion -split '\+')[0]
+          if ($exeVersion -cne $newVersion) { Fail "QuotaPilot.exe is version $exeVersion after the upgrade, expected exactly $newVersion" }
           if (!(Test-Path "$app\cli\quotapilot.exe")) { Fail 'cli\quotapilot.exe is missing after the upgrade' }
-          & "$app\cli\quotapilot.exe" version
+          $cliOutput = (& "$app\cli\quotapilot.exe" version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0) { Fail 'the upgraded quotapilot.exe version failed' }
+          if ($cliOutput -cne "quotapilot $newVersion") { Fail "quotapilot.exe reports '$cliOutput' after the upgrade, expected exactly 'quotapilot $newVersion'" }
           Write-Host "Upgrade $oldVersion -> $newVersion over a running tray: version, files and restarted tray verified."
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
           Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait | Out-Null

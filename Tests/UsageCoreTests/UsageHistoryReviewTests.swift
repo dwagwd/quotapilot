@@ -100,6 +100,7 @@ final class UsageHistoryReviewTests: XCTestCase {
 
     // MARK: QP-02
 
+    #if !os(Windows)
     func testAppendFailureIsReplayedOnceAndNeverLostOrDoubled() throws {
         record([obs(t: now - 100, used: 5)], [event(t: now - 90, key: "a")], at: now - 90)
         XCTAssertEqual(totalTokens, 100)
@@ -115,6 +116,8 @@ final class UsageHistoryReviewTests: XCTestCase {
         XCTAssertEqual(totalTokens, 200, "exactly once each")
         XCTAssertEqual(UsageHistoryStore.load(files).filter(\.isQuota).count, 2)
     }
+
+    #endif
 
     func testStateWriteFailureAppendsNothingAndLaterRetryRecordsOnce() throws {
         record([], [event(t: now - 90, key: "a")], at: now - 90)

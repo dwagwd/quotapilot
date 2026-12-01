@@ -87,8 +87,8 @@ var
   R: String;
 begin
   R := S;
-  StringChangeEx(R, , '', True);
-  Result :=  + R + ;
+  StringChangeEx(R, '''', '''''', True);
+  Result := '''' + R + '''';
 end;
 
 function InstalledDir: String;

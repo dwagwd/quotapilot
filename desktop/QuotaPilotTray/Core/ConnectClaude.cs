@@ -15,18 +15,24 @@ public static class ConnectClaude
             ? [("py", ["-3"]), ("python3", []), ("python", [])]
             : [("python3", []), ("python", [])];
 
-    /// <summary>The installer script: <c>cli\scripts</c> next to the tray (zip, installer), <c>scripts</c> there, or a <c>scripts</c> folder above it (a source checkout).</summary>
-    public static string? FindScript(string? appDirectory, Func<string, bool>? exists = null)
+    /// <summary>The installer script, looked up only in the app's own folder (<c>cli\scripts</c>, then <c>scripts</c>) — never in parent
+    /// folders, so a script planted higher up (for example <c>C:\scripts</c>) is never run. A source checkout can point at its
+    /// <c>scripts</c> folder with <c>QUOTAPILOT_SCRIPTS_DIR</c>.</summary>
+    public static string? FindScript(string? appDirectory, Func<string, bool>? exists = null, string? overrideDirectory = null)
     {
         exists ??= File.Exists;
-        if (string.IsNullOrEmpty(appDirectory)) return null;
-        for (var dir = appDirectory; dir is not null; dir = Path.GetDirectoryName(dir))
+        overrideDirectory ??= Environment.GetEnvironmentVariable("QUOTAPILOT_SCRIPTS_DIR");
+        var folders = new List<string>();
+        if (!string.IsNullOrEmpty(appDirectory))
         {
-            foreach (var relative in new[] { Path.Combine("cli", "scripts"), "scripts" })
-            {
-                var path = Path.Combine(dir, relative, "setup-provider.py");
-                if (exists(path) && exists(Path.Combine(dir, relative, "provider_bridge.py"))) return path;
-            }
+            folders.Add(Path.Combine(appDirectory, "cli", "scripts"));
+            folders.Add(Path.Combine(appDirectory, "scripts"));
+        }
+        if (!string.IsNullOrEmpty(overrideDirectory) && Path.IsPathRooted(overrideDirectory)) folders.Add(overrideDirectory);
+        foreach (var folder in folders)
+        {
+            var path = Path.Combine(folder, "setup-provider.py");
+            if (exists(path) && exists(Path.Combine(folder, "provider_bridge.py"))) return path;
         }
         return null;
     }

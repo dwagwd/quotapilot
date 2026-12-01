@@ -23,6 +23,14 @@ public class ConnectClaudeTests
         Assert.Null(ConnectClaude.FindScript(null, has));
     }
 
+    [Fact]
+    public void FindScriptNeverLooksInParentFolders()
+    {
+        var root = Path.Combine("C", "scripts");
+        bool has(string p) => p == Path.Combine(root, "setup-provider.py") || p == Path.Combine(root, "provider_bridge.py");
+        Assert.Null(ConnectClaude.FindScript(Path.Combine("C", "Users", "me", "QuotaPilot"), has, overrideDirectory: ""));
+    }
+
     static string MakeCheckout()
     {
         var dir = Path.Combine(Path.GetTempPath(), "qp-cc-" + Guid.NewGuid().ToString("N"), "cli", "scripts");

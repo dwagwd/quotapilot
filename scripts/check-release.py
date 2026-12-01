@@ -11,7 +11,9 @@ required = list(FILES) + [".codex-plugin/plugin.json", ".github/workflows/ci.yml
 for name in required:
     assert (ROOT / name).is_file(), f"Missing release file: {name}"
 version = (ROOT / "VERSION").read_text().strip()
-assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Invalid VERSION"
+from release_tools import parse as parse_release_version
+parse_release_version(version)  # 1.2.3 or 1.2.3-rc.N
+core_version = parse_release_version(version)[0]
 manifest = json.loads((ROOT / ".codex-plugin/plugin.json").read_text())
 assert manifest["name"] == "quotapilot"
 assert manifest["version"].split("+")[0] == version, "Plugin and app versions differ"
@@ -50,16 +52,23 @@ assert 'case "uninstall"' in (ROOT / "Sources/QuotaPilotCLI/main.swift").read_te
 # The formula links the CLI that the website's install steps invoke; it must point where build.sh puts it.
 formula = (ROOT / "Formula/quotapilot.rb").read_text()
 build = (ROOT / "scripts/build.sh").read_text()
+# A release candidate is not in the formula: Homebrew keeps following the newest stable release (the tag the formula already names).
+if parse_release_version(version)[1] is None:
+    formula_version = version
+else:
+    pinned = re.search(r'tag: "v([0-9]+\.[0-9]+\.[0-9]+)"', formula)
+    assert pinned, "Formula has no stable tag: next to revision:"
+    formula_version = pinned.group(1)
 cli_path = re.search(r'bin\.install_symlink prefix/"QuotaPilot\.app/(Contents/[^"]+)"', formula)
 assert cli_path, "Formula does not link the quotapilot command"
 assert f'"$APP/{cli_path.group(1)}"' in build, "build.sh does not place the CLI where the formula links it"
-assert f'tag: "v{version}"' in formula, "Formula does not build the current VERSION"
+assert f'tag: "v{formula_version}"' in formula, "Formula does not build the current VERSION"
 # A bottle block belongs to one release: bumping the version must drop the old one (scripts/add-bottle.sh adds the new one).
 bottle_root = re.search(r'^  bottle do\n\s*root_url "([^"]+)"', formula, re.M)
 assert not re.search(r"^  bottle do$", formula, re.M) or bottle_root, "Formula bottle block has no root_url"
 if bottle_root:
-    expected_root = f"https://github.com/dwagwd/quotapilot/releases/download/v{version}"
-    assert bottle_root.group(1) == expected_root, f"Formula bottle is for {bottle_root.group(1)}, not v{version}; remove the bottle block when bumping the version"
+    expected_root = f"https://github.com/dwagwd/quotapilot/releases/download/v{formula_version}"
+    assert bottle_root.group(1) == expected_root, f"Formula bottle is for {bottle_root.group(1)}, not v{formula_version}; remove the bottle block when bumping the version"
 # The tag alone can be moved; the formula must also pin the commit.
 PLACEHOLDER_REVISION = "0" * 40
 revision = re.search(r'revision: "([0-9a-f]{40})"', formula)
@@ -101,23 +110,23 @@ def remote_tag_commit(tag):
     return ("ok", commit) if commit else ("missing", None)
 
 
-state, commit = tag_commit(f"v{version}")
+state, commit = tag_commit(f"v{formula_version}")
 if state == "nogit":
     print("Notice: git is unavailable here; skipped the formula revision check.")
 else:
     if state == "missing":
-        state, commit = remote_tag_commit(f"v{version}")
+        state, commit = remote_tag_commit(f"v{formula_version}")
     head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     # The release workflow builds the tag commit itself; its formula is pinned by the next commit (docs/releasing.md).
     if state == "ok" and os.environ.get("QUOTAPILOT_RELEASE_BUILD") == "1" and commit == head and revision == PLACEHOLDER_REVISION:
-        print(f"Notice: building tag v{version} itself; the formula is pinned by the next commit.")
+        print(f"Notice: building tag v{formula_version} itself; the formula is pinned by the next commit.")
     elif state == "ok":
-        assert revision != PLACEHOLDER_REVISION, f"Tag v{version} exists; run scripts/pin-formula.sh v{version} and commit the result"
-        assert revision == commit, f"Formula revision {revision} differs from v{version} commit {commit}"
+        assert revision != PLACEHOLDER_REVISION, f"Tag v{formula_version} exists; run scripts/pin-formula.sh v{formula_version} and commit the result"
+        assert revision == commit, f"Formula revision {revision} differs from v{formula_version} commit {commit}"
     elif state == "unreachable":
-        print(f"Notice: tag v{version} is not present locally and origin could not be queried; cannot verify the formula revision.")
+        print(f"Notice: tag v{formula_version} is not present locally and origin could not be queried; cannot verify the formula revision.")
     elif revision != PLACEHOLDER_REVISION:
-        print(f"Notice: tag v{version} does not exist locally or on origin; cannot verify the formula revision.")
+        print(f"Notice: tag v{formula_version} does not exist locally or on origin; cannot verify the formula revision.")
 # The tray app's string tables are generated from the macOS Swift tables; a stale file would ship wrong or missing text.
 subprocess.run([sys.executable, str(ROOT / "scripts" / "export-tray-strings.py"), "--check"], check=True)
 print(f"Release hygiene passed ({len(public_files())} source files, version {version}).")

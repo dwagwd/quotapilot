@@ -1,4 +1,7 @@
-# Publishes a source-only GitHub Release when a version tag is pushed: release notes from CHANGELOG.md,
+# Builds a GitHub Release when a version tag is pushed. It stays a DRAFT until every file is attached (source archive, command-line
+# tools, Windows installer, bottle); the last job then writes SHA256SUMS.txt from the finished files, checks them and publishes. Nobody
+# who checks for updates sees a release without its installer or with a list that does not cover it. A tag with -rc.N is a prerelease.
+# Release notes from CHANGELOG.md,
 # the source archive and its SHA-256, plus command-line binaries for Linux and Windows built on GitHub's own runners
 # (no personal machine involved), and the Homebrew bottle for the macOS app, built and ad-hoc signed on the runner.
 # After this workflow finishes, scripts/add-bottle.sh writes the bottle into the formula (docs/releasing.md); until that
@@ -19,6 +22,8 @@ env:
 jobs:
   release:
     runs-on: macos-15
+    outputs:
+      prerelease: ${{ steps.kind.outputs.prerelease }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -33,30 +38,43 @@ jobs:
           VERSION="${TAG#v}"
           [ "$VERSION" = "$(cat VERSION)" ] || { echo "::error::tag $TAG does not match VERSION $(cat VERSION)"; exit 1; }
           ./scripts/check.sh
+      - name: Stable or release candidate
+        id: kind
+        run: echo "prerelease=$(python3 scripts/release_tools.py prerelease "${TAG#v}")" >> "$GITHUB_OUTPUT"
       - name: Source archive and notes
         run: |
           VERSION="${TAG#v}"
           mkdir -p dist
           python3 scripts/source-archive.py "dist/QuotaPilot-$VERSION-source.zip"
-          (cd dist && shasum -a 256 "QuotaPilot-$VERSION-source.zip" > SHA256SUMS.txt)
+          (cd dist && shasum -a 256 "QuotaPilot-$VERSION-source.zip" > "QuotaPilot-$VERSION-source.zip.sha256")
           # The CHANGELOG section for this version, up to the next "## " heading.
           awk -v v="## $VERSION" '$0==v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > dist/notes.md
           printf '\n\nInstall or update (macOS):\n\n```sh\nbrew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot\nbrew install dwagwd/quotapilot/quotapilot   # or: brew upgrade quotapilot\n```\n\nApple Silicon Macs on macOS 15 or later get a prebuilt package; other Macs build from source (about 2 minutes, needs the Xcode Command Line Tools).\n\nWindows: run `QuotaPilot-Setup-x64.exe` (per user, no administrator rights; it shows up in Settings > Apps, where Uninstall removes it completely) or use the zip. Any system: `quotapilot uninstall` removes everything QuotaPilot created.\n' >> dist/notes.md
           printf '\n[Code signing policy](https://github.com/dwagwd/quotapilot/blob/main/docs/code-signing-policy.md)\n' >> dist/notes.md
-      - name: Publish
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.kind.outputs.prerelease }}
         run: |
           VERSION="${TAG#v}"
-          # A retry by workflow_dispatch finds the release already there: keep it and only add the missing files.
+          # A retry by workflow_dispatch finds the release already there. A published one is left exactly as it is (its files and list keep
+          # working for everyone who updates); a draft gets the files again.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "dist/QuotaPilot-$VERSION-source.zip" dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+            if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = "true" ]; then
+              gh release upload "$TAG" "dist/QuotaPilot-$VERSION-source.zip" "dist/QuotaPilot-$VERSION-source.zip.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+            else
+              echo "$TAG is already published: its files stay as they are until the final job checks and replaces them." >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "QuotaPilot $VERSION" \
-            --notes-file dist/notes.md --verify-tag "dist/QuotaPilot-$VERSION-source.zip" dist/SHA256SUMS.txt
+          flags=(--draft)
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "QuotaPilot $VERSION" "${flags[@]}" \
+            --notes-file dist/notes.md --verify-tag "dist/QuotaPilot-$VERSION-source.zip" "dist/QuotaPilot-$VERSION-source.zip.sha256"
   bottle:
     needs: release
+    # The Homebrew formula follows stable releases only.
+    if: ${{ needs.release.outputs.prerelease != 'true' }}
     runs-on: macos-15
     env:
       GH_TOKEN: ${{ github.token }}
@@ -127,11 +145,12 @@ jobs:
           $env:PATH = "$runtimeBin;$swiftBin;$env:PATH"
 
           $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
-          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
-            throw "Expected a major.minor.patch VERSION, got '$version'"
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$') {
+            throw "Expected a major.minor.patch (or -rc.N) VERSION, got '$version'"
           }
-          # Windows stores the fixed version as four 16-bit numbers.
-          $versionParts = [uint16[]] ($version -split '\.')
+          # Windows stores the fixed version as four 16-bit numbers: a release candidate has the numbers of its release.
+          $numericVersion = ($version -split '-')[0]
+          $versionParts = [uint16[]] ($numericVersion -split '\.')
           $versionParts += 0
           $fixedVersion = $versionParts -join ','
           $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
@@ -423,7 +442,8 @@ jobs:
             }
             if (!$iscc) { throw 'Inno Setup (ISCC.exe) was not found' }
             $setup = 'QuotaPilot-Setup-x64.exe'
-            & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$layout" "/DOutputDir=$($PWD.Path)" $iss
+            $numericFixed = $fixedVersion -replace ',', '.'
+            & $iscc /Qp "/DAppVersion=$version" "/DNumericVersion=$numericFixed" "/DSourceDir=$layout" "/DOutputDir=$($PWD.Path)" $iss
             if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
             if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "ISCC did not produce $setup" }
             $setupInfo = (Get-Item -LiteralPath $setup).VersionInfo
@@ -435,13 +455,34 @@ jobs:
         shell: bash
         run: |
           gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY" --clobber
-          # The Windows installer, when this build made one: asset, its .sha256, and a line in SHA256SUMS.txt next to the source archive's.
+          # The Windows installer, when this build made one: asset and its .sha256 (the final job writes SHA256SUMS.txt from all the files).
           if [ -f QuotaPilot-Setup-x64.exe ]; then
             gh release upload "$TAG" QuotaPilot-Setup-x64.exe QuotaPilot-Setup-x64.exe.sha256 --repo "$GITHUB_REPOSITORY" --clobber
-            mkdir -p sums
-            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir sums --clobber
-            grep -v ' QuotaPilot-Setup-x64.exe$' sums/SHA256SUMS.txt > sums/next.txt || true
-            tr -d '\r' < QuotaPilot-Setup-x64.exe.sha256 >> sums/next.txt
-            mv sums/next.txt sums/SHA256SUMS.txt
-            gh release upload "$TAG" sums/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
           fi
+  publish:
+    needs: [release, bottle, cli]
+    # Every build must have succeeded (the bottle is skipped for a release candidate); otherwise the release stays a draft.
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.cli.result == 'success' && (needs.bottle.result == 'success' || needs.bottle.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Write SHA256SUMS.txt from the finished files and publish
+        env:
+          PRERELEASE: ${{ needs.release.outputs.prerelease }}
+        run: |
+          VERSION="${TAG#v}"
+          mkdir assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets --clobber
+          rm -f assets/SHA256SUMS.txt
+          python3 scripts/release_tools.py sums assets "$VERSION"
+          cat assets/SHA256SUMS.txt
+          gh release upload "$TAG" assets/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          flags=(--draft=false)
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease) || flags+=(--prerelease=false)
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          echo "Published $TAG with $(wc -l < assets/SHA256SUMS.txt) files in SHA256SUMS.txt." >> "$GITHUB_STEP_SUMMARY"

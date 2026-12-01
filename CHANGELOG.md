@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.15
 
+- Chinese: the refresh button now reads 立即重新整理 / 立即刷新; it reloads quota and never updated the app (in-app updates come next).
 - **Usage history for balancing quota.** QuotaPilot now records a local, bounded time series of quota windows (Codex, Claude status line, Antigravity, Cursor) and of tokens per agent session: the macOS app records on each reading, and `quotapilot status`, `watch`, `route` and the new `record` record on each run (the Windows and Linux tray polls `status --json`, so it records too). Sessions and directories are stored as one-way hashes, never prompts or file contents. `quotapilot history [--agent] [--window 5h|wk] [--since 24h] [--by window|session|task|hour] [--json|--csv]` shows each window's pace, projected use and room left at the reset, how far it is ahead of an even burn, and which sessions or tasks used it (a quota change is split across the sessions active in that interval by token share); `quotapilot history export --format csv|json --out FILE` writes the full attributed history. `quotapilot tag LABEL` (or `QUOTAPILOT_TASK`, `tag run LABEL -- COMMAND`) names work so a pacer can read "Sol review" or "builder" use. `quotapilot history off` stops recording. Schema and details: [docs/usage-history.md](docs/usage-history.md).
 
 ## 0.9.14

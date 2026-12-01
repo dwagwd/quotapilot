@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.14
 
 - **Windows/Linux tray: Claude quota needs the status line once after upgrading.** The old Claude login path is gone, so after upgrading from 0.9.x the tray card shows no Claude quota until Claude Code's status line is connected. The tray menu now has **Connect Claude Code status line…**, which runs the bundled `setup-provider.py` with an installed Python (`py -3`, `python3` or `python`; it says so when none is installed), keeps your existing status line and writes a backup first. The Windows zip and installer ship the two scripts in `cli\scripts`. Python 3 is required; by hand: `py -3 cli\scripts\setup-provider.py claude`. See docs/providers.md.
 - Claude status-line readings are checked for age: a window whose reset time has passed is dropped, a five-hour reading older than 6 hours is treated as unknown (a seven-day one stays valid until its reset), and unknown readings are never shared or used by the router. The status-line installer no longer loses your original status line when the previous bridge path contains spaces on Windows, and aborts without changes when it cannot read an earlier bridge. The bridge ignores snapshots that have no usable percentage, and the DeepSeek key in Claude Code's settings is read only while Automatic connection is on.

@@ -65,6 +65,10 @@ public struct AgentTokenEvent: Equatable {
     public var model: String?
     /// Model calls this event stands for (1 for a log line; more for a summarized local-model event).
     public var calls: Int = 1
+    /// The session this call belongs to (the log file's session id) and its project directory (Claude's folder name or the
+    /// working directory a Codex rollout started in). Set by `AgentLogScanner`; the history hashes both before saving them.
+    public var session: String?
+    public var project: String?
     public init(provider: String, timestamp: Double, usage: TokenBreakdown, dedupeKey: String, model: String? = nil, calls: Int = 1) {
         self.provider = provider; self.timestamp = timestamp; self.usage = usage; self.dedupeKey = dedupeKey; self.model = model
         self.calls = max(0, calls)
@@ -356,6 +360,57 @@ public final class AgentLogScanner {
     }
 
     private func scanFile(_ url: URL, source: Source, windowStart: Double) -> [AgentTokenEvent] {
+        let events = scanFileEvents(url, source: source, windowStart: windowStart)
+        guard !events.isEmpty else { return events }
+        let meta = sessionMeta(url, source: source)
+        return events.map { event in
+            var stamped = event
+            if stamped.session == nil { stamped.session = meta.session }
+            if stamped.project == nil { stamped.project = meta.project }
+            return stamped
+        }
+    }
+
+    private var codexDirectories: [String: String?] = [:]
+
+    /// The session id and project directory a log file stands for. Only the file name and folder names are used, plus the
+    /// `cwd` field of a Codex rollout's first line; no conversation text is read.
+    func sessionMeta(_ url: URL, source: Source) -> (session: String?, project: String?) {
+        let root = source.root.resolvingSymlinksInPath().pathComponents
+        let parts = Array(url.resolvingSymlinksInPath().pathComponents.dropFirst(root.count))
+        let stem = url.deletingPathExtension().lastPathComponent
+        switch source.provider {
+        case "claude":
+            guard parts.count >= 2 else { return (stem, nil) }
+            return (parts.count >= 3 ? parts[1] : stem, parts[0])
+        case "codex":
+            if let known = codexDirectories[url.path] { return (stem, known) }
+            let cwd = Self.codexWorkingDirectory(url)
+            codexDirectories[url.path] = cwd
+            return (stem, cwd)
+        case "gemini":
+            return (stem, parts.count >= 2 ? parts[0] : nil)
+        default:
+            return (nil, nil)
+        }
+    }
+
+    /// `cwd` of the `session_meta` line at the start of a Codex rollout file.
+    static func codexWorkingDirectory(_ url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var data = Data()
+        while data.count < 512 * 1024, let chunk = try? handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            data.append(chunk)
+            if data.contains(0x0A) { break }
+        }
+        let line = data.split(separator: 0x0A, maxSplits: 1, omittingEmptySubsequences: true).first.map { Data($0) } ?? data
+        guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+              let payload = object["payload"] as? [String: Any] else { return nil }
+        return payload["cwd"] as? String
+    }
+
+    private func scanFileEvents(_ url: URL, source: Source, windowStart: Double) -> [AgentTokenEvent] {
         let key = url.path
         // POSIX stat: FileManager.attributesOfItem can take ~100 ms per file on some external volumes.
         guard let info = Portable.status(key), info.isRegular else {

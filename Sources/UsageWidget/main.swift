@@ -619,6 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             if provider == "claude" { enableProviderRowsOnce(provider: "claude", windows: snapshot.limits.windows().map(\.id)) }
             var history = bridgeHistories[provider] ?? History()
             history.record(account: snapshot.account, items: snapshot.limits.windows(), now: snapshot.updatedAt)
+            recordUsageHistory(quota: HistoryQuotaObservation.from(snapshot.limits.windows(), time: snapshot.updatedAt, account: snapshot.account), events: [])
             bridgeHistories[provider] = history; changed = true
         }
         if changed { ratesDirty = true; rebuildItems(); resize(); screensChanged(); render(); writeStatus() }
@@ -822,6 +823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if !items.contains(where: { $0.id == selectedID }) { selectedID = items.first?.id }
         if tokenHistory.account != account { tokenAvailable = false }
         history.record(account: account, items: codexItems, now: Date().timeIntervalSince1970)
+        recordUsageHistory(quota: HistoryQuotaObservation.from(codexItems, time: Date().timeIntervalSince1970, account: account), events: [])
         checkAutoContinue(account: account, now: Date().timeIntervalSince1970)
         if let data = try? JSONEncoder().encode(history) { writePrivate(data, to: support.appendingPathComponent("history.json")) }
         ratesDirty = true; resize(); render(); writeStatus()
@@ -1014,6 +1016,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 for event in events where !LocalLLMIntegration.skipsAgentEvent(event, settings: self.settings.localLLM) && self.agentLedger.add(event) {
                     self.statsStore.add(event)
                 }
+                self.recordUsageHistory(quota: [], events: events.filter { !LocalLLMIntegration.skipsAgentEvent($0, settings: self.settings.localLLM) })
                 self.statsStore.completeScan(at: now)
                 self.saveStats(now: now)
                 self.agentLedger.prune(now: now)
@@ -1021,6 +1024,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 self.render(); self.writeStatus()
             }
         }
+    }
+
+    /// Adds quota readings and token events to the local usage history (docs/usage-history.md) off the main thread.
+    private func recordUsageHistory(quota: [HistoryQuotaObservation], events: [AgentTokenEvent]) {
+        let now = Date().timeIntervalSince1970, files = UsageHistoryFiles(directory: support)
+        agentScanQueue.async { UsageHistoryRecorder.record(quota: quota, tokenEvents: events, now: now, files: files) }
     }
 
     private func providerName(_ id: String) -> String {

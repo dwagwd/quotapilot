@@ -309,7 +309,7 @@ public struct WidgetSettings: Codable, Equatable {
     public var isValid: Bool { intervalValue > 0 && (60...30*86400).contains(lookback) && options.foreground.isValid && options.background.isValid }
 }
 
-private func observedRate(_ samples: [(Double, Double)], lookback: Double) -> Rate? {
+func observedRate(_ samples: [(Double, Double)], lookback: Double) -> Rate? {
     guard lookback.isFinite, (60...30*86400).contains(lookback),
           let first = samples.first, let last = samples.last else { return nil }
     let start = max(first.0, last.0-lookback)

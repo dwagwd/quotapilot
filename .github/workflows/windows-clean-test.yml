@@ -345,7 +345,9 @@ jobs:
           $oldVersion = $env:PREVIOUS.TrimStart('v'); $newVersion = $env:TAG.TrimStart('v')
           function Run-Setup($file, $arguments, $label) {
             $log = Join-Path $work "$label.log"
-            $p = Start-Process -FilePath $file -ArgumentList ($arguments + "/LOG=$log") -Wait -PassThru
+            # WaitForExit, not Start-Process -Wait: -Wait also waits for the tray the installer starts again.
+            $p = Start-Process -FilePath $file -ArgumentList ($arguments + "/LOG=$log") -PassThru
+            $p.WaitForExit()
             if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40; Fail "$label exited $($p.ExitCode)" }
           }
           function Tray-Processes { @(Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" }) }

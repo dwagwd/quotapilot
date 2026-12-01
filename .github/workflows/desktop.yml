@@ -92,6 +92,7 @@ jobs:
       # (what "Update now" does) and checks that the files and the registry version changed and that the tray runs again, as a new process.
       - name: Installer upgrade over a running tray (quotapilot.iss)
         if: runner.os == 'Windows'
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -126,7 +127,9 @@ jobs:
           function Tray-Processes { @(Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" }) }
           function Install($name, $arguments, $label) {
             $log = Join-Path $root "$label.log"
-            $p = Start-Process -FilePath "$root\out-$name\QuotaPilot-Setup-x64.exe" -ArgumentList ($arguments + "/LOG=$log") -Wait -PassThru
+            # WaitForExit, not Start-Process -Wait: -Wait also waits for the tray the installer starts again.
+            $p = Start-Process -FilePath "$root\out-$name\QuotaPilot-Setup-x64.exe" -ArgumentList ($arguments + "/LOG=$log") -PassThru
+            $p.WaitForExit()
             Get-Content $log -ErrorAction SilentlyContinue | Select-String -Pattern 'tray was running|stopping the running tray' | ForEach-Object { Write-Host $_.Line }
             if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40; Fail "$label exited $($p.ExitCode)" }
           }

@@ -8,6 +8,10 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#ifndef NumericVersion
+  ; The version resource needs four numbers; a release candidate (0.9.16-rc.1) uses the numbers of its release.
+  #define NumericVersion AppVersion
+#endif
 #ifndef SourceDir
   #error SourceDir must point at the staged layout (QuotaPilot.exe, cli\, notices)
 #endif
@@ -38,7 +42,7 @@ WizardStyle=modern
 LicenseFile={#SourceDir}\LICENSE
 UninstallDisplayName=QuotaPilot
 UninstallDisplayIcon={app}\QuotaPilot.exe
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 VersionInfoProductName=QuotaPilot
 VersionInfoDescription=QuotaPilot installer
 CloseApplications=yes
@@ -79,8 +83,16 @@ Filename: "{app}\QuotaPilot.exe"; Flags: nowait skipifnotsilent; Check: Relaunch
 // installer file is verified against SHA256SUMS.txt by the tray before it runs). A silent run stops only the tray process of the installed
 // copy (matched by its full path, so the command-line tool and other programs called QuotaPilot are left alone) before any file is
 // replaced, then [Run] starts it again from the new files. An interactive run keeps Inno Setup's own "close applications" page.
+//
+// The tray is the process that would report a failure, and it is gone once it has been stopped. So: (1) before it is stopped, the install
+// folder must be writable (otherwise setup ends with exit code 1 and the tray, still running, reports it); (2) after it is stopped and
+// before any file is replaced, every installed file is test-renamed, which fails for a file that is in use or protected (setup then
+// stops and the tray is started again from the untouched files); (3) whatever happens after that, DeinitializeSetup starts the tray again
+// when it was stopped and no install completed, and writes update-result.txt next to the tray's settings. The tray reads it when it
+// starts and shows the failure. A failure in the middle of copying files is rolled back by Inno Setup itself before DeinitializeSetup runs.
 var
-  TrayWasRunning: Boolean;
+  TrayWasRunning, TrayStopped, InstallDone: Boolean;
+  FailureReason: String;
 
 function PsQuote(const S: String): String;
 var
@@ -124,13 +136,137 @@ begin
   Result := RelaunchRequested;
 end;
 
+function ResultFile: String;
+begin
+  Result := ExpandConstant('{localappdata}\QuotaPilot\update-result.txt');
+end;
+
+procedure WriteResult(const Text: String);
+begin
+  ForceDirectories(ExtractFileDir(ResultFile));
+  if not SaveStringToFile(ResultFile, Text + #13#10, False) then
+    Log('could not write ' + ResultFile);
+end;
+
+// True when files can be added to the folder of the installed copy (setup has not touched anything yet).
+function InstallFolderWritable: Boolean;
+var
+  Probe: String;
+begin
+  Result := True;
+  if not DirExists(InstalledDir) then
+    Exit;
+  Probe := InstalledDir + '\.update-probe';
+  Result := SaveStringToFile(Probe, 'x', False);
+  if Result then
+    DeleteFile(Probe)
+  else
+    Log('the install folder is not writable: ' + InstalledDir);
+end;
+
+// Renames the file away and back: fails for a file that is open in another process or that this user may not replace.
+function FileReplaceable(const Path: String): Boolean;
+var
+  Aside: String;
+  Attempt: Integer;
+begin
+  Aside := Path + '.qp-probe';
+  Result := False;
+  for Attempt := 1 to 20 do
+  begin
+    if RenameFile(Path, Aside) then
+    begin
+      Result := RenameFile(Aside, Path);
+      if not Result then
+        Log('could not put back ' + Path);
+      Exit;
+    end;
+    Sleep(250);
+  end;
+  Log('cannot be replaced: ' + Path);
+end;
+
+function FolderReplaceable(const Dir: String): Boolean;
+var
+  Find: TFindRec;
+  Path: String;
+begin
+  Result := True;
+  if not FindFirst(Dir + '\*', Find) then
+    Exit;
+  try
+    repeat
+      if (Find.Name = '.') or (Find.Name = '..') then
+        Continue;
+      Path := Dir + '\' + Find.Name;
+      if (Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+      begin
+        if not FolderReplaceable(Path) then
+          Result := False;
+      end
+      else if (Pos('unins', Find.Name) <> 1) and not FileReplaceable(Path) then
+        Result := False;
+    until not FindNext(Find) or not Result;
+  finally
+    FindClose(Find);
+  end;
+end;
+
+function StartTray: Boolean;
+var
+  Code: Integer;
+begin
+  Result := FileExists(InstalledDir + '\QuotaPilot.exe') and
+            Exec(InstalledDir + '\QuotaPilot.exe', '', InstalledDir, SW_SHOWNORMAL, ewNoWait, Code);
+  Log('starting the tray again: ' + IntToStr(Ord(Result)));
+end;
+
 function InitializeSetup: Boolean;
 begin
   Result := True;
   TrayWasRunning := FileExists(InstalledDir + '\QuotaPilot.exe') and (RunTrayQuery('ForEach-Object { exit 0 }; exit 1') = 0);
   Log('tray was running: ' + IntToStr(Ord(TrayWasRunning)));
-  if WizardSilent and RelaunchRequested then
+  // Nothing has been stopped yet: when the folder cannot be written, say no now, while the tray that started this setup can report it.
+  if WizardSilent and RelaunchRequested and not InstallFolderWritable then
+    Result := False;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not (WizardSilent and RelaunchRequested) then
+    Exit;
+  if TrayWasRunning then
+  begin
     Log('stopping the running tray: exit ' + IntToStr(RunTrayQuery('Stop-Process -Force -PassThru | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue')));
+    TrayStopped := True;
+  end;
+  if DirExists(InstalledDir) and not FolderReplaceable(InstalledDir) then
+  begin
+    FailureReason := 'files-in-use';
+    Result := 'Some of the installed files are in use or cannot be replaced, so nothing was changed.';
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    InstallDone := True;
+end;
+
+procedure DeinitializeSetup;
+begin
+  if InstallDone then
+    DeleteFile(ResultFile)
+  else if TrayStopped then
+  begin
+    // The tray was stopped for this update and no update happened: start what is installed (the untouched or rolled-back files) and leave
+    // the reason for it to show.
+    if FailureReason = '' then
+      FailureReason := 'not-installed';
+    WriteResult('failed:' + FailureReason);
+    StartTray;
+  end;
 end;
 
 // Uninstall: first the command-line tool removes everything QuotaPilot created outside this folder (settings, history,

@@ -99,19 +99,25 @@ jobs:
           function Fail($message) { Write-Host "::error::$message"; throw $message }
           $root = Join-Path $env:RUNNER_TEMP 'upgrade'
           New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $versions = @{ old = '0.0.1'; new = '0.0.2' }
           foreach ($v in 'old', 'new') {
             $layout = Join-Path $root "layout-$v"
             New-Item -ItemType Directory -Force -Path "$layout\cli" | Out-Null
             Copy-Item desktop-publish\QuotaPilotTray.exe "$layout\QuotaPilot.exe"
             Copy-Item LICENSE "$layout\LICENSE"
             Set-Content -Encoding ascii "$layout\marker.txt" $v
-            Set-Content -Encoding ascii "$layout\cli\quotapilot.exe" 'not a program: this test never runs the command-line tool'
+            # A real program that prints its own version like `quotapilot version`, so the upgrade check can tell the old tool from the new
+            # one by running it (Add-Type -OutputAssembly needs Windows PowerShell 5.1, not pwsh).
+            $stub = Join-Path $root "stub-$v.ps1"
+            $source = 'public static class P { public static int Main(string[] a) { System.Console.WriteLine("quotapilot VER"); return 0; } }'.Replace('VER', $versions[$v])
+            Set-Content -Encoding ascii $stub ("Add-Type -OutputType ConsoleApplication -OutputAssembly '" + "$layout\cli\quotapilot.exe" + "' -TypeDefinition '" + $source + "'")
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stub
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path "$layout\cli\quotapilot.exe")) { Fail "could not build the command-line stand-in for $v" }
           }
           $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
           if (!$iscc) { $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }
           if (!$iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           $iss = (Resolve-Path packaging\windows\quotapilot.iss).Path
-          $versions = @{ old = '0.0.1'; new = '0.0.2' }
           foreach ($v in 'old', 'new') {
             & $iscc /Qp "/DAppVersion=$($versions[$v])" "/DSourceDir=$root\layout-$v" "/DOutputDir=$root\out-$v" $iss
             if ($LASTEXITCODE -ne 0) { Fail "ISCC failed for $v ($LASTEXITCODE)" }
@@ -141,7 +147,9 @@ jobs:
           # 1. Old version installed (very silent: starts nothing), tray started by hand.
           Install 'old' @('/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'install-old'
           if ((Get-Content "$app\marker.txt").Trim() -ne 'old') { Fail 'old marker missing after the first install' }
-          if ((Get-ItemProperty $key).DisplayVersion -ne '0.0.1') { Fail 'old DisplayVersion is not 0.0.1' }
+          if ((Get-ItemProperty $key).DisplayVersion -cne '0.0.1') { Fail 'old DisplayVersion is not 0.0.1' }
+          # The check below must be able to tell the tools apart: before the upgrade the command-line tool says 0.0.1.
+          if ((& "$app\cli\quotapilot.exe" version | Out-String).Trim() -cne 'quotapilot 0.0.1') { Fail 'the old command-line stand-in does not report 0.0.1' }
           if ((Tray-Processes).Count -ne 0) { Fail 'a /VERYSILENT first install must not start the tray' }
           Start-Process -FilePath "$app\QuotaPilot.exe" | Out-Null
           $before = Wait-Tray 20
@@ -152,7 +160,10 @@ jobs:
           # 2. The new installer, silent, while the tray runs; nothing tells it to restart the tray except that it was running.
           Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS') 'upgrade-running'
           if ((Get-Content "$app\marker.txt").Trim() -ne 'new') { Fail 'files were not replaced by the upgrade' }
-          if ((Get-ItemProperty $key).DisplayVersion -ne '0.0.2') { Fail 'DisplayVersion is not 0.0.2 after the upgrade' }
+          if ((Get-ItemProperty $key).DisplayVersion -cne '0.0.2') { Fail 'DisplayVersion is not 0.0.2 after the upgrade' }
+          # Exact, not a prefix: the tool in cli\ must be the new one, run from the installed folder.
+          $cliVersion = (& "$app\cli\quotapilot.exe" version | Out-String).Trim()
+          if ($cliVersion -cne 'quotapilot 0.0.2') { Fail "the command-line tool reports '$cliVersion' after the upgrade, expected exactly 'quotapilot 0.0.2' (old files left behind?)" }
           if (!(Test-Path "$app\unins000.exe")) { Fail 'the uninstaller is missing after the upgrade' }
           $after = Wait-Tray 30
           if ($after.Count -eq 0) { Fail 'the tray was not started again after the upgrade' }
@@ -170,7 +181,49 @@ jobs:
           Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'upgrade-not-running'
           Start-Sleep -Seconds 6
           if ((Tray-Processes).Count -ne 0) { Fail 'a silent upgrade with no tray running started the tray' }
-          Write-Host 'Upgrade checks passed: running tray stopped and restarted, files and version replaced, /RELAUNCH=1 honoured, nothing started otherwise.'
+          # 5. Failures, with the tray running and the flags the tray passes. Each must leave the installed version (0.0.2) in place, a tray
+          #    running, and a note for the tray to show. The "old" installer (0.0.1) would change marker.txt and the version if it got through.
+          $resultFile = Join-Path $env:LOCALAPPDATA 'QuotaPilot\update-result.txt'
+          Remove-Item -Force $resultFile -ErrorAction SilentlyContinue
+          function Run-Failing($label) {
+            $p = Start-Process -FilePath "$root\out-old\QuotaPilot-Setup-x64.exe" -ArgumentList @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH=1', "/LOG=$(Join-Path $root "$label.log")") -PassThru
+            $p.WaitForExit()
+            return $p.ExitCode
+          }
+          function Assert-Unchanged($label) {
+            if ((Get-Content "$app\marker.txt").Trim() -ne 'new') { Fail "$label : files were replaced" }
+            if ((Get-ItemProperty $key).DisplayVersion -cne '0.0.2') { Fail "$label : the registered version changed" }
+            if ((& "$app\cli\quotapilot.exe" version | Out-String).Trim() -cne 'quotapilot 0.0.2') { Fail "$label : the command-line tool changed" }
+          }
+          # 5a. Before the tray is stopped: the folder cannot be written. Setup says no at once; the tray that started it is still the same process.
+          Start-Process -FilePath "$app\QuotaPilot.exe" | Out-Null
+          $running = Wait-Tray 20
+          if ($running.Count -eq 0) { Fail 'no tray to test the failure cases with' }
+          $ids = @($running | ForEach-Object Id)
+          icacls $app /deny "$($env:USERNAME):(W)" | Out-Null
+          try { $code = Run-Failing 'fail-readonly' } finally { icacls $app /remove:d $env:USERNAME | Out-Null }
+          if ($code -eq 0) { Fail 'setup succeeded although the install folder could not be written' }
+          foreach ($id in $ids) { if (!(Get-Process -Id $id -ErrorAction SilentlyContinue)) { Fail "the tray ($id) was stopped although setup could not even start" } }
+          if (Test-Path $resultFile) { Fail 'a note was left although the tray was never stopped (it reports the exit code itself)' }
+          Assert-Unchanged 'fail-readonly'
+          Write-Host "Failure before the tray stops: setup exited $code, tray untouched."
+          # 5b. After the tray is stopped: one installed file is in use (a program file, and an ordinary one). Nothing may be replaced, the
+          #     tray must be started again, and the note must say so.
+          foreach ($locked in 'cli\quotapilot.exe', 'marker.txt') {
+            Remove-Item -Force $resultFile -ErrorAction SilentlyContinue
+            $held = [System.IO.File]::Open("$app\$locked", 'Open', 'Read', 'None')
+            try { $code = Run-Failing "fail-locked-$($locked -replace '[\\.]', '-')" } finally { $held.Dispose() }
+            if ($code -eq 0) { Fail "setup succeeded although $locked was in use" }
+            $back = Wait-Tray 40
+            if ($back.Count -eq 0) { Fail "the tray was not started again after a failed update ($locked in use)" }
+            if (@($back | Where-Object { $ids -contains $_.Id }).Count -ne 0) { Fail "the old tray process survived although setup stopped it ($locked)" }
+            $ids = @($back | ForEach-Object Id)
+            if (!(Test-Path $resultFile) -or (Get-Content -Raw $resultFile) -notmatch '^failed') { Fail "no failure note was left for the tray ($locked in use)" }
+            Assert-Unchanged "fail-locked $locked"
+            Write-Host "Failure after the tray stops ($locked in use): setup exited $code, tray started again, note left, files unchanged."
+          }
+          Remove-Item -Force $resultFile -ErrorAction SilentlyContinue
+          Write-Host 'Upgrade checks passed: running tray stopped and restarted, files and version replaced (exact versions), /RELAUNCH=1 honoured, nothing started otherwise, failures leave the installed version and a running tray.'
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && runner.os == 'Windows'

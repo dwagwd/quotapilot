@@ -37,7 +37,9 @@ public sealed class SettingsModel
         Updates.ChannelChanged();
         TrayChanged?.Invoke();
         Changed?.Invoke();
-        await Updates.CheckAsync().ConfigureAwait(false);
+        // A check or download of the old channel may still be running: let it end (it drops its own answer), then ask the new channel.
+        await Updates.WhenIdleAsync().ConfigureAwait(false);
+        if (UpdateChannels.Normalize(Tray.UpdateChannel) == channel) await Updates.CheckAsync().ConfigureAwait(false);
     }
 
     public Task CheckForUpdatesAsync() => Updates.CheckAsync();

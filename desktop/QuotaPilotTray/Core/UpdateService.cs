@@ -25,6 +25,12 @@ public sealed class UpdateService
     readonly string tempRoot;
     readonly Action<string> openUrl;
     readonly string arch;
+    readonly string? resultPath;
+    CancellationTokenSource? installCts;
+    TaskCompletionSource? idle;
+
+    /// <summary>Written by quotapilot.iss when it stopped the tray for an update that did not happen (see its [Code] comment).</summary>
+    public const string ResultFileName = "update-result.txt";
 
     public UpdateService(AlertState state, string? statePath, Func<string> channel, string currentVersion, Func<InstallKind>? kind = null,
                          Func<string, CancellationToken, Task<UpdateResult>>? fetch = null, UpdateDownloader? downloader = null, IInstallerLauncher? launcher = null,
@@ -39,6 +45,36 @@ public sealed class UpdateService
         this.tempRoot = tempRoot ?? Path.GetTempPath();
         this.openUrl = openUrl ?? Shell.OpenUrl;
         this.arch = arch ?? UpdatePlan.ArchHere;
+        resultPath = statePath is null ? null : Path.Combine(Path.GetDirectoryName(statePath) ?? "", ResultFileName);
+        ConsumeInstallerResult();
+    }
+
+    /// <summary>
+    /// The installer stops the tray before it replaces files, so the tray that started it cannot report a failure afterwards. The installer
+    /// leaves <c>failed:reason</c> in <see cref="ResultFileName"/> and starts the installed tray again; this reads it once, as the new tray
+    /// starts, and shows it in Settings.
+    /// </summary>
+    void ConsumeInstallerResult()
+    {
+        if (resultPath is null) return;
+        try
+        {
+            if (!File.Exists(resultPath)) return;
+            var text = File.ReadAllText(resultPath).Trim();
+            File.Delete(resultPath);
+            if (text.StartsWith("failed", StringComparison.OrdinalIgnoreCase)) ErrorKey = "upd.err.interrupted";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Completes when no check or update is running (at once when none is).</summary>
+    public Task WhenIdleAsync() => Busy ? (idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task : Task.CompletedTask;
+
+    void SetIdle()
+    {
+        Phase = UpdatePhase.Idle;
+        var waiting = idle; idle = null;
+        waiting?.TrySetResult();
     }
 
     public UpdatePhase Phase { get; private set; }
@@ -79,7 +115,7 @@ public sealed class UpdateService
             }
             return result;
         }
-        finally { Phase = UpdatePhase.Idle; Raise(); }
+        finally { SetIdle(); Raise(); }
     }
 
     /// <summary>The newest release when it is newer than this build (a development build never claims one); the daily notification asks this.</summary>
@@ -88,6 +124,9 @@ public sealed class UpdateService
     /// <summary>A version found on the other channel must not stay on the page: forget it and let the next check ask again.</summary>
     public void ChannelChanged()
     {
+        // A download or verification of a release from the other channel stops here and its installer never starts; one that is already
+        // running (Installing) cannot be taken back.
+        if (Phase is UpdatePhase.Downloading or UpdatePhase.Verifying) installCts?.Cancel();
         state.LatestRelease = null; state.LatestChannel = null; state.LastUpdateCheck = 0; state.UpdateNotified = null;
         Failed = false; ErrorKey = null; RetryAt = 0;
         Save(); Raise();
@@ -110,15 +149,21 @@ public sealed class UpdateService
     async Task InstallAsync(UpdateAction.WindowsInstaller plan, ReleaseInfo release, CancellationToken ct)
     {
         var folder = Path.Combine(tempRoot, TempPrefix + Guid.NewGuid().ToString("N"));
-        void Fail(string key) { ErrorKey = key; }
+        var wanted = Channel;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        installCts = cts;
+        // The person switched channels while this release was downloading: it is not the release they asked for any more.
+        bool Abandoned() => cts.IsCancellationRequested || wanted != Channel;
+        void Fail(string key) { if (!Abandoned()) ErrorKey = key; }
         try
         {
             Phase = UpdatePhase.Downloading; Raise();
             Directory.CreateDirectory(folder);
-            var sums = await downloader.DownloadTextAsync(plan.Sums.Url, release.Tag, ct).ConfigureAwait(false);
+            var sums = await downloader.DownloadTextAsync(plan.Sums.Url, release.Tag, cts.Token).ConfigureAwait(false);
             if (!sums.Ok) { Fail(sums.Failure == DownloadFailure.Host ? "upd.err.host" : "upd.err.download"); return; }
+            if (Abandoned()) return;
             var file = Path.Combine(folder, UpdatePlan.InstallerName);
-            var download = await downloader.DownloadFileAsync(plan.Installer.Url, release.Tag, file, UpdateDownloader.MaxInstallerBytes, ct).ConfigureAwait(false);
+            var download = await downloader.DownloadFileAsync(plan.Installer.Url, release.Tag, file, UpdateDownloader.MaxInstallerBytes, cts.Token).ConfigureAwait(false);
             if (!download.Ok) { Fail(download.Failure == DownloadFailure.Host ? "upd.err.host" : "upd.err.download"); return; }
 
             Phase = UpdatePhase.Verifying; Raise();
@@ -129,15 +174,19 @@ public sealed class UpdateService
             }
             // GitHub reports its own digest of the asset: when it does, it must agree as well.
             if (plan.Installer.Sha256 is { } reported && !string.Equals(reported, download.Sha256, StringComparison.OrdinalIgnoreCase)) { Fail("upd.err.verify"); return; }
+            if (Abandoned()) return;
 
             Phase = UpdatePhase.Installing; Raise();
+            if (resultPath is not null) { try { File.Delete(resultPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+            // The caller's token, not the channel's: once the installer runs, switching channels cannot take it back.
             var code = await launcher.RunAsync(file, InstallerArguments, ct).ConfigureAwait(false);
             if (code != 0) Fail("upd.err.start");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail("upd.err.download"); }
         finally
         {
-            Phase = UpdatePhase.Idle;
+            installCts = null;
+            SetIdle();
             TryDelete(folder);
             Raise();
         }

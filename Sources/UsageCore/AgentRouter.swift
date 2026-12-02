@@ -171,7 +171,8 @@ public enum AgentRouter {
 
     public static func headroom(items: [WindowItem], now: Double) -> [AgentHeadroom] {
         var result: [String: AgentHeadroom] = [:]
-        for item in items {
+        // Routing guard: an estimate (the Claude desktop app's anchors) is unknown to the router, never a number it ranks on.
+        for item in items where !item.isEstimate {
             let provider = providerID(item)
             guard !provider.isEmpty, decidesHeadroom(windowID: item.id), let used = item.window.validUsedPercent else { continue }
             // An exhausted window blocks work now, however close its reset is: the agent stays unavailable
@@ -190,7 +191,7 @@ public enum AgentRouter {
     /// is detected (it has quota windows, or `otherDetected` names it: installed, token logs, a balance and so on).
     /// Always a subset of the catalog, which is also what the command line accepts.
     public static func routableAgents(items: [WindowItem], otherDetected: Set<String> = []) -> [RoutableAgent] {
-        let quota = Set(items.filter { $0.window.validUsedPercent != nil }.map(providerID).filter { AgentCatalog.isKnown($0) })
+        let quota = Set(items.filter { !$0.isEstimate && $0.window.validUsedPercent != nil }.map(providerID).filter { AgentCatalog.isKnown($0) })
         let detected = quota.union(otherDetected.filter { AgentCatalog.isKnown($0) })
         let ids = order(Array(detected.union(agents)))
         return ids.map { RoutableAgent(id: $0, name: AgentCatalog.displayName($0), detected: detected.contains($0), hasQuota: quota.contains($0)) }

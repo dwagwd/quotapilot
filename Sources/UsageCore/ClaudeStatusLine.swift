@@ -10,6 +10,7 @@ public enum ClaudeStatusLine {
 
     public struct Reading {
         public let snapshot: ProviderSnapshot
+        public init(snapshot: ProviderSnapshot) { self.snapshot = snapshot }
         public var updatedAt: Double { snapshot.updatedAt }
         public func isStale(now: Double) -> Bool { now < snapshot.updatedAt || now - snapshot.updatedAt > ClaudeStatusLine.freshFor }
     }

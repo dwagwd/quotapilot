@@ -49,6 +49,9 @@ public struct WindowItem {
     public var planType: String? = nil
     /// The backend reports this bucket as rate-limited, independently of `usedPercent`.
     public var limitReached: Bool = false
+    /// An approximate value (the Claude desktop app's anchor plus a token-based estimate, see `ClaudeDesktopUsage`), never an exact
+    /// reading. Shown with "≈" and greyed; the router and the alerts ignore it.
+    public var isEstimate: Bool = false
     public var title: String { name + " · " + durationLabel(window.windowDurationMins) }
 }
 public func durationLabel(_ minutes: Int?) -> String {

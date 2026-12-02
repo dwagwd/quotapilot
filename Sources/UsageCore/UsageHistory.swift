@@ -31,6 +31,9 @@ public struct HistoryRecord: Codable, Equatable {
     /// The write that appended this record (see `UsageHistoryRecorder.record`): lets an interrupted write be told from an earlier one
     /// that happens to have identical numbers. Dropped when the history is compacted.
     public var bid: String? = nil
+    /// Where a quota sample came from when it is not an exact reading: `claude-desktop-anchor` (the Claude desktop app's own file, an
+    /// estimate). nil for exact readings. Older versions ignore the field.
+    public var src: String? = nil
 
     public var isQuota: Bool { k == "q" }
     public var isTokens: Bool { k == "t" }
@@ -38,9 +41,11 @@ public struct HistoryRecord: Codable, Equatable {
         TokenBreakdown(input: inp ?? 0, cacheRead: cr ?? 0, cacheWrite: cw ?? 0, output: out ?? 0, reasoning: reason ?? 0)
     }
 
+    public var isEstimate: Bool { src == ClaudeDesktopUsage.sourceTag }
+
     public static func quota(t: Double, agent: String, account: String?, window: String, name: String?, durationMins: Int?,
-                             used: Double, resetsAt: Double?) -> HistoryRecord {
-        HistoryRecord(k: "q", t: t, agent: agent, acct: account, win: window, name: name, dur: durationMins, used: used, reset: resetsAt)
+                             used: Double, resetsAt: Double?, source: String? = nil) -> HistoryRecord {
+        HistoryRecord(k: "q", t: t, agent: agent, acct: account, win: window, name: name, dur: durationMins, used: used, reset: resetsAt, src: source)
     }
     public static func tokenBucket(t: Double, agent: String, session: String, directory: String?, model: String?,
                                    usage: TokenBreakdown, calls: Int) -> HistoryRecord {
@@ -353,11 +358,14 @@ public struct HistoryQuotaObservation: Equatable {
     public let resetsAt: Double?
     /// The account identity as the transport reports it (already a hash of the Codex account id); hashed again with the salt when recorded.
     public let account: String?
+    /// Set for an estimate (`claude-desktop-anchor`), nil for an exact reading.
+    public let source: String?
     public var agent: String { AgentRouter.agentID(windowID: windowID) }
 
-    public init(time: Double, windowID: String, name: String?, durationMins: Int?, usedPercent: Double, resetsAt: Double?, account: String?) {
+    public init(time: Double, windowID: String, name: String?, durationMins: Int?, usedPercent: Double, resetsAt: Double?, account: String?,
+                source: String? = nil) {
         self.time = time; self.windowID = windowID; self.name = name; self.durationMins = durationMins
-        self.usedPercent = usedPercent; self.resetsAt = resetsAt; self.account = account
+        self.usedPercent = usedPercent; self.resetsAt = resetsAt; self.account = account; self.source = source
     }
 
     public static func from(_ items: [WindowItem], time: Double, account: String?) -> [HistoryQuotaObservation] {
@@ -541,7 +549,7 @@ public enum UsageHistoryRecorder {
                     if same && obs.time - last.t < heartbeat { continue }
                 }
                 out.append(.quota(t: obs.time, agent: obs.agent, account: account, window: obs.windowID, name: obs.name,
-                                  durationMins: obs.durationMins, used: obs.usedPercent, resetsAt: obs.resetsAt))
+                                  durationMins: obs.durationMins, used: obs.usedPercent, resetsAt: obs.resetsAt, source: obs.source))
                 state.lastQuota[obs.windowID] = .init(t: obs.time, used: obs.usedPercent, reset: obs.resetsAt, dur: obs.durationMins, acct: account)
                 result.quotaRecords += 1
             }

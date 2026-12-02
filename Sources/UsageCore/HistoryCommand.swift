@@ -168,6 +168,8 @@ public enum HistoryCommand {
         let tags: [HistoryTag]
         let result: AttributionResult
         let forecasts: [WindowForecast]
+        /// Quota samples that are estimates (`src` = `claude-desktop-anchor`), kept apart and labelled in the exports.
+        let estimates: [HistoryRecord]
 
         init(_ options: Options, files: UsageHistoryFiles, now: Double, environment: [String: String]) {
             self.options = options; self.now = now; self.files = files
@@ -181,7 +183,9 @@ public enum HistoryCommand {
                 return true
             }
             let floor = options.since - attribution.maxGap
-            quota = all.filter { $0.isQuota && keep($0) }
+            // Estimates (the Claude desktop app's anchors) never feed the pace, forecast or attribution, which are exact-reading maths.
+            quota = all.filter { $0.isQuota && !$0.isEstimate && keep($0) }
+            estimates = all.filter { $0.isQuota && $0.isEstimate && keep($0) }
             tokens = all.filter { $0.isTokens && keep($0) && $0.t >= floor }
             tags = HistoryTags.load(files)
             var settings = attribution; settings.weights = options.weights
@@ -377,6 +381,7 @@ public enum HistoryCommand {
             object["schema"] = HistorySchema.export
             object["intervals"] = data.result.intervals.map(intervalJSON)
             object["quotaSamples"] = data.quota.filter { $0.t >= o.since }.map(sampleJSON)
+            object["estimateSamples"] = data.estimates.filter { $0.t >= o.since }.map(sampleJSON)
             object["tokenBuckets"] = data.tokens.filter { $0.t >= o.since }.map(bucketJSON)
             body = json(object, pretty: true) + "\n"
         } else {
@@ -413,7 +418,9 @@ public enum HistoryCommand {
                                    "percent": round($0.percent, 1000), "weight": round($0.weight), "tokens": tokensJSON($0.tokens)] as [String: Any] }]
     }
     private static func sampleJSON(_ r: HistoryRecord) -> [String: Any] {
-        ["t": r.t, "agent": r.agent, "windowId": r.win ?? NSNull(), "used": r.used ?? NSNull(), "resetsAt": r.reset ?? NSNull(), "durationMins": r.dur ?? NSNull()]
+        var sample: [String: Any] = ["t": r.t, "agent": r.agent, "windowId": r.win ?? NSNull(), "used": r.used ?? NSNull(), "resetsAt": r.reset ?? NSNull(), "durationMins": r.dur ?? NSNull()]
+        if r.isEstimate { sample["source"] = r.src ?? ""; sample["estimate"] = true }
+        return sample
     }
     private static func bucketJSON(_ r: HistoryRecord) -> [String: Any] {
         ["t": r.t, "agent": r.agent, "session": r.sess ?? NSNull(), "directory": r.cwd ?? NSNull(), "model": r.model ?? NSNull(), "tokens": tokensJSON(r.tokens),

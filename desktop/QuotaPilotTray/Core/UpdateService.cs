@@ -28,6 +28,8 @@ public sealed class UpdateService
     readonly string? resultPath;
     CancellationTokenSource? installCts;
     TaskCompletionSource? idle;
+    /// <summary>Guards the moments that must not interleave: the end of a run (idle), waiting for it, and the decision to start the installer.</summary>
+    readonly object gate = new();
 
     /// <summary>Written by quotapilot.iss when it stopped the tray for an update that did not happen (see its [Code] comment).</summary>
     public const string ResultFileName = "update-result.txt";
@@ -68,12 +70,16 @@ public sealed class UpdateService
     }
 
     /// <summary>Completes when no check or update is running (at once when none is).</summary>
-    public Task WhenIdleAsync() => Busy ? (idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task : Task.CompletedTask;
+    public Task WhenIdleAsync()
+    {
+        // Under the same lock as SetIdle: a run that ends right now either is seen as idle here or finds this waiter and wakes it.
+        lock (gate) return Busy ? (idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task : Task.CompletedTask;
+    }
 
     void SetIdle()
     {
-        Phase = UpdatePhase.Idle;
-        var waiting = idle; idle = null;
+        TaskCompletionSource? waiting;
+        lock (gate) { Phase = UpdatePhase.Idle; waiting = idle; idle = null; }
         waiting?.TrySetResult();
     }
 
@@ -126,7 +132,7 @@ public sealed class UpdateService
     {
         // A download or verification of a release from the other channel stops here and its installer never starts; one that is already
         // running (Installing) cannot be taken back.
-        if (Phase is UpdatePhase.Downloading or UpdatePhase.Verifying) installCts?.Cancel();
+        lock (gate) { if (Phase is UpdatePhase.Downloading or UpdatePhase.Verifying) installCts?.Cancel(); }
         state.LatestRelease = null; state.LatestChannel = null; state.LastUpdateCheck = 0; state.UpdateNotified = null;
         Failed = false; ErrorKey = null; RetryAt = 0;
         Save(); Raise();
@@ -174,9 +180,14 @@ public sealed class UpdateService
             }
             // GitHub reports its own digest of the asset: when it does, it must agree as well.
             if (plan.Installer.Sha256 is { } reported && !string.Equals(reported, download.Sha256, StringComparison.OrdinalIgnoreCase)) { Fail("upd.err.verify"); return; }
-            if (Abandoned()) return;
-
-            Phase = UpdatePhase.Installing; Raise();
+            // Decide and start in one step against a channel change: from here on the installer is going to run and cannot be taken back,
+            // before it a change cancels it. (ChannelChanged takes the same lock.)
+            lock (gate)
+            {
+                if (Abandoned()) return;
+                Phase = UpdatePhase.Installing;
+            }
+            Raise();
             if (resultPath is not null) { try { File.Delete(resultPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
             // The caller's token, not the channel's: once the installer runs, switching channels cannot take it back.
             var code = await launcher.RunAsync(file, InstallerArguments, ct).ConfigureAwait(false);

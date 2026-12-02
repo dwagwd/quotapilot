@@ -98,20 +98,35 @@ class InstallTests(unittest.TestCase):
     def test_two_installs_at_once_do_not_share_a_folder(self):
         self.old_app()
         lock = self.home / 'Applications/.QuotaPilot.install.lock'
-        lock.mkdir()
-        (lock / 'pid').write_text(str(os.getpid()))   # a live process owns the lock
+        os.symlink(str(os.getpid()), lock)   # a live process owns the lock (the pid is the link's target: no moment without an owner)
         result = self.install()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Another QuotaPilot install', result.stderr)
         self.assertEqual((self.installed / 'Contents/Info.plist').read_text(), 'old plist')
-        self.assertTrue(lock.exists(), 'the other run keeps its lock')
+        self.assertTrue(lock.is_symlink(), 'the other run keeps its lock')
 
     def test_lock_of_a_dead_run_is_taken_over(self):
         lock = self.home / 'Applications/.QuotaPilot.install.lock'
-        lock.mkdir(parents=True)
-        (lock / 'pid').write_text('99999999')
+        lock.parent.mkdir(parents=True)
+        os.symlink('99999999', lock)
         self.assertEqual(self.install().returncode, 0)
         self.assertEqual(self.leftovers(), [])
+
+    def test_the_lock_never_exists_without_its_owner(self):
+        text = (Path(__file__).parents[1] / 'build-install.sh').read_text()
+        self.assertIn('ln -s "$$" "$LOCK"', text)
+        self.assertNotIn('mkdir "$LOCK"', text)
+
+    def test_the_old_named_app_is_removed_only_after_the_new_one_is_in_place(self):
+        legacy = self.home / 'Applications/Codex Usage Widget.app'
+        legacy.mkdir(parents=True)
+        (legacy / 'x').write_text('old name')
+        self.executable(self.root / 'bin/ditto', 'exit 1')
+        self.assertNotEqual(self.install().returncode, 0)
+        self.assertTrue(legacy.exists(), 'a failed copy must not cost the person the app they have')
+        self.executable(self.root / 'bin/ditto', 'cp -R "$1/." "$2/"')
+        self.assertEqual(self.install().returncode, 0)
+        self.assertFalse(legacy.exists())
 
     def test_each_run_stages_in_its_own_folder(self):
         text = (Path(__file__).parents[1] / 'build-install.sh').read_text()

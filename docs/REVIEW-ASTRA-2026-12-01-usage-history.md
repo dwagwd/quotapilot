@@ -95,3 +95,17 @@ All ten findings are accepted and fixed in commit e42496f ("Usage history: fix t
 | QP-10 | Fixed | `rateBasis == recent` needs samples through the whole lookback with no gap over 30 minutes (including the sample before the window); otherwise the cycle average or none | `testTwoReadingsTwelveHoursApartAreNotARecentRate`, `testFiveMinuteSamplingStillGivesARecentRate`, `testASingleGapInsideTheLastHourIsNotARecentRate`, existing `testForecastUsesOnlyTheCurrentCycle` unchanged |
 
 Rejected: none. Deferred: none. Limits worth knowing: after a damaged state is rebuilt, events newer than the newest recorded bucket but inside the same minute can be dropped rather than doubled (by design: lose a few tokens, never double); the Windows lock was written against the WinSDK API without a Windows machine here; its first compile and run is the Windows CI job.
+
+## Ruling (recheck)
+
+Codex Astra's recheck (`docs/RECHECK-ASTRA-2026-12-02-usage-history.md`) rated QP-03, 05, 07, 08, 09 FIXED and QP-01, 02, 04, 06, 10 PARTIAL, plus two new HIGH items. All accepted and fixed in the recheck commit.
+
+| Item | Ruling | Change | Test |
+|---|---|---|---|
+| QP-01 | Fixed | `setEnabled(false)` re-reads the marker inside the lock and returns that, so an `on` that ran while it waited makes it report failure | `testHistoryOffIsNotReportedWhenAnOnRemovedTheMarkerWhileItWaited` |
+| QP-02 | Fixed | Every record of a write carries a unique batch id (`bid`, dropped at compaction); the replay of an interrupted write matches records by their full line including that id, so two batches with identical numbers in one minute are never confused | `testTwoIdenticalBatchesInOneMinuteAreToldApartWhenTheSecondAppendFails` |
+| QP-04 | Fixed | A leftover lock directory (0.9.15's Windows lock) is no longer deleted at once on Windows: the new lock waits until its owner removes it, and takes it over only when it is over ten minutes old (`HistoryLock.legacyLockMayBeRemoved`); other systems keep removing it immediately | `testAnOlderBuildsLockDirectoryIsNotRemovedWhileItCouldBeLive` (the helper everywhere; the real wait on Windows CI) |
+| QP-06 | Fixed | The recheck was right: thinning itself moved quota steps. A quota sample is now dropped only when no token bucket of its agent lies in the stretch dropping it would merge and the merged stretch is at most `thinSeconds`; change points with tokens stay. The regression test now uses the default retention | `testCompactionKeepsTaskAndQuotaIntervalOfMergedTokens` (default retention, `:20` sample kept), `testThinningStillDropsQuotaSamplesThatNoTokenDependsOn`; existing `testCompactionThinsOldQuotaButKeepsResetBoundaries` unchanged |
+| QP-10 | Fixed | `recent` also requires the samples to reach back over at least half of the lookback | `testTwoSamplesFromTheLastFiveMinutesAreNotARecentHour` |
+| New HIGH: `FileReplaceable` rename (in-app update) | Fixed, see the update ruling | | |
+| New HIGH: `build-install.sh` lock gap (in-app update) | Fixed, see the update ruling | | |

@@ -68,13 +68,31 @@ enum HistoryIO {
 /// stale lock to take over and no way to delete another holder's lock, however long the holder works. POSIX: `flock`. Windows:
 /// `LockFileEx` on the first byte.
 enum HistoryLock {
+    /// A lock directory of an older build is left alone while it could belong to a live holder. Outside Windows (where only a dev build
+    /// ever made one) it goes at once; on Windows, 0.9.15 took over locks older than 60 seconds, so one older than ten minutes is dead's.
+    static func legacyLockMayBeRemoved(_ url: URL, now: Date, windows: Bool = HistoryLock.isWindows) -> Bool {
+        guard windows else { return true }
+        guard let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { return true }
+        return now.timeIntervalSince(modified) > 600
+    }
+    #if os(Windows)
+    static let isWindows = true
+    #else
+    static let isWindows = false
+    #endif
+
     static func with<T>(_ url: URL, timeout: Double = 5, _ body: () -> T) -> T? {
         let fm = FileManager.default
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let deadline = Date().addingTimeInterval(timeout)
-        // Earlier builds used a lock directory here (the Windows lock of 0.9.15 and a dev build elsewhere); remove it once and carry on.
+        // Earlier builds used a lock directory here (0.9.15 on Windows, a dev build elsewhere). On Windows an old process may still hold
+        // it, so wait until its owner removes it, and take it over only when it is old enough to be a dead holder's.
         var isDirectory: ObjCBool = false
-        if fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue { try? fm.removeItem(at: url) }
+        while fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            if legacyLockMayBeRemoved(url, now: Date()) { try? fm.removeItem(at: url); break }
+            if Date() >= deadline { return nil }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
         #if os(Windows)
         let handle = url.path.withCString(encodedAs: UTF16.self) {
             // GENERIC_READ | GENERIC_WRITE, shared with every other opener, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL.

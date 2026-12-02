@@ -27,9 +27,14 @@ class InstallerScriptTests(unittest.TestCase):
 
     def test_files_are_probed_after_the_stop_and_before_anything_is_replaced(self):
         prepare = pascal_body("PrepareToInstall")
-        self.assertLess(prepare.index("Stop-Process"), prepare.index("FolderReplaceable"))
+        self.assertLess(prepare.index("Stop-Process"), prepare.index("FilesReplaceable"))
         self.assertIn("Result := '", prepare, "a file in use aborts setup with a message")
-        self.assertIn("RenameFile", pascal_body("FileReplaceable"))
+        self.assertIn("[System.IO.File]::Open", pascal_body("FilesReplaceable"))
+
+    def test_the_probe_never_renames_or_moves_an_installed_file(self):
+        # A probe that renamed QuotaPilot.exe away and back could leave no program at all if setup stopped in between.
+        self.assertNotIn("RenameFile", ISS)
+        self.assertNotIn(".qp-probe", ISS)
 
     def test_a_stopped_tray_is_started_again_and_the_failure_is_left_for_it(self):
         deinit = pascal_body("DeinitializeSetup")

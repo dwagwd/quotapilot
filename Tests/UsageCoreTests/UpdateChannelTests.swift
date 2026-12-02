@@ -165,7 +165,7 @@ final class UpdateChannelTests: XCTestCase {
         XCTAssertEqual(win("C:/Apps/QuotaPilot/QuotaPilot.exe", ["C:\\Apps\\QuotaPilot\\unins000.exe"]), .windowsInstaller, "forward slashes are accepted")
         XCTAssertEqual(win("C:\\Tools\\qp\\QuotaPilot.exe", installer), .windowsZip)
         XCTAssertEqual(win("C:\\Tools\\qp\\cli\\quotapilot.exe", []), .windowsZip)
-        func mac(_ path: String) -> InstallKind { UpdatePlan.detect(os: .macOS, executablePath: path, fileExists: { _ in false }) }
+        func mac(_ path: String) -> InstallKind { UpdatePlan.detect(os: .macOS, executablePath: path, fileExists: { $0 == "/Volumes/tools/brew/bin/brew" }) }
         XCTAssertEqual(mac("/opt/homebrew/Cellar/quotapilot/0.9.14/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .homebrew)
         XCTAssertEqual(mac("/usr/local/Cellar/quotapilot/0.9.14/bin/quotapilot"), .homebrew)
         XCTAssertEqual(mac("/opt/homebrew/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .homebrew)
@@ -181,6 +181,10 @@ final class UpdateChannelTests: XCTestCase {
         XCTAssertEqual(mac("/opt/homebrew/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp, "a standalone app under the prefix")
         XCTAssertEqual(mac("/usr/local/Homebrew/Library/quotapilot"), .unknown, "Homebrew's own folder")
         XCTAssertEqual(mac("/usr/local/Cellar/other/1/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp)
+        // Recheck: a standalone copy whose path merely contains the Cellar names is not Homebrew's.
+        XCTAssertEqual(mac("/srv/me/Downloads/Cellar/quotapilot/0.9.15/bin/quotapilot"), .unknown)
+        XCTAssertEqual(mac("/srv/me/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp)
+        XCTAssertEqual(mac("/srv/me/homebrew/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot"), .macApp, "a prefix without bin/brew")
         XCTAssertEqual(UpdatePlan.detect(os: .linux, executablePath: "/usr/local/bin/quotapilot", fileExists: { _ in false }), .linux)
     }
 

@@ -410,7 +410,9 @@ public class InstallKindTests
     [InlineData("/opt/homebrew/bin/quotapilot-copy", InstallKind.Unknown)]
     [InlineData("/opt/homebrew/QuotaPilot.app/Contents/MacOS/QuotaPilot", InstallKind.MacApp)]
     [InlineData("/usr/local/Homebrew/Library/quotapilot", InstallKind.Unknown)]
-    public void MacKinds(string path, InstallKind kind) => Assert.Equal(kind, UpdatePlan.Detect(UpdateOs.MacOs, path, _ => false));
+    [InlineData("/srv/me/Downloads/Cellar/quotapilot/0.9.15/bin/quotapilot", InstallKind.Unknown)]
+    [InlineData("/srv/me/opt/quotapilot/QuotaPilot.app/Contents/MacOS/QuotaPilot", InstallKind.MacApp)]
+    public void MacKinds(string path, InstallKind kind) => Assert.Equal(kind, UpdatePlan.Detect(UpdateOs.MacOs, path, p => p == "/Volumes/tools/brew/bin/brew"));
 
     [Fact]
     public void LinuxIsLinux() => Assert.Equal(InstallKind.Linux, UpdatePlan.Detect(UpdateOs.Linux, "/opt/qp/QuotaPilot", _ => false));
@@ -674,6 +676,62 @@ public class UpdateServiceTests : IDisposable
         Assert.Equal("0.9.15", service.Latest!.Version);
         Assert.Equal(UpdatePhase.Idle, service.Phase);
         Assert.Empty(Directory.GetDirectories(tempRoot));
+    }
+
+    [Fact]
+    public async Task WaitingForIdleNeverMissesTheEndOfARun()
+    {
+        // Many runs end at the moment someone starts waiting for them: every waiter must be released (a lost wake-up would hang here).
+        for (var round = 0; round < 200; round++)
+        {
+            var (service, _, _, _) = Make();
+            await service.CheckAsync();
+            var run = Task.Run(() => service.UpdateNowAsync());
+            var waiters = Enumerable.Range(0, 4).Select(_ => Task.Run(async () => { await Task.Yield(); await service.WhenIdleAsync(); })).ToArray();
+            var all = Task.WhenAll(waiters.Append(run));
+            Assert.Same(all, await Task.WhenAny(all, Task.Delay(TimeSpan.FromSeconds(10))));
+            Assert.Equal(UpdatePhase.Idle, service.Phase);
+        }
+    }
+
+    [Fact]
+    public async Task AChannelChangeAfterTheInstallerStartedDoesNotCancelItAndTheNewCheckWaitsForIt()
+    {
+        var feed = UpdateFixtures.Feed(UpdateFixtures.Release("v0.9.16-rc.1", prerelease: true), UpdateFixtures.Release("v0.9.15"));
+        var channel = "latest";
+        var entered = new TaskCompletionSource(); var release = new TaskCompletionSource();
+        var launcher = new BlockingLauncher(entered, release.Task);
+        var asked = new List<string>();
+        var bytes = Encoding.UTF8.GetBytes("installer");
+        var stub = new UpdateFixtures.Stub(r => r.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS.txt")
+            ? UpdateFixtures.Ok(Encoding.UTF8.GetBytes(UpdateFixtures.Sha(bytes) + "  QuotaPilot-Setup-x64.exe\n")) : UpdateFixtures.Ok(bytes));
+        var service = new UpdateService(new AlertState(), statePath, () => channel, "0.9.14", () => InstallKind.WindowsInstaller,
+            (c, ct) => { asked.Add(c); return Task.FromResult(new UpdateResult(true, UpdateCheck.Parse(feed, c))); }, new UpdateDownloader(() => stub), launcher, () => 1000, tempRoot, null, "x64");
+        var model = new SettingsModel(new FakeCli(), new FakeAutostart(), En, new TraySettings { Language = "en", UpdateChannel = "latest" }, Path.Combine(dir, "tray-settings.json"), service);
+        await service.CheckAsync();
+        var install = service.UpdateNowAsync();
+        await entered.Task;                                  // the installer is running
+        channel = "stable";
+        var switched = model.SetUpdateChannelAsync("stable");
+        await Task.Delay(100);
+        Assert.False(launcher.Cancelled, "a running installer is not cancelled by a channel change");
+        Assert.False(switched.IsCompleted);
+        release.SetResult();
+        await Task.WhenAll(install, switched);
+        Assert.Equal(1, launcher.Runs);
+        Assert.Equal(["latest", "stable"], asked);
+    }
+
+    sealed class BlockingLauncher(TaskCompletionSource entered, Task release) : IInstallerLauncher
+    {
+        public int Runs; public bool Cancelled;
+        public async Task<int?> RunAsync(string installerPath, IReadOnlyList<string> arguments, CancellationToken ct)
+        {
+            Runs++; entered.TrySetResult();
+            await release;
+            Cancelled = ct.IsCancellationRequested;
+            return 0;
+        }
     }
 
     /// <summary>Holds every request until released, so a download can be paused between its start and its end.</summary>

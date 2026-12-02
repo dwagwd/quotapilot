@@ -98,6 +98,21 @@ final class UsageHistoryReviewTests: XCTestCase {
         XCTAssertEqual(UsageHistoryStore.load(files).count, 0)
     }
 
+    func testHistoryOffIsNotReportedWhenAnOnRemovedTheMarkerWhileItWaited() {
+        let started = DispatchSemaphore(value: 0), finished = expectation(description: "off returned")
+        var reported: Bool?
+        DispatchQueue.global().async {
+            _ = HistoryLock.with(self.files.lock, timeout: 5) { started.signal(); Thread.sleep(forTimeInterval: 0.8) }
+        }
+        started.wait()
+        DispatchQueue.global().async { reported = self.files.setEnabled(false); finished.fulfill() }
+        Thread.sleep(forTimeInterval: 0.3)
+        files.setEnabled(true)   // runs while off waits for the lock
+        wait(for: [finished], timeout: 6)
+        XCTAssertEqual(reported, false, "recording is on, so off must not say it is off")
+        XCTAssertTrue(files.isEnabled(environment: noEnv))
+    }
+
     // MARK: QP-02
 
     #if !os(Windows)
@@ -117,6 +132,17 @@ final class UsageHistoryReviewTests: XCTestCase {
         XCTAssertEqual(UsageHistoryStore.load(files).filter(\.isQuota).count, 2)
     }
 
+    func testTwoIdenticalBatchesInOneMinuteAreToldApartWhenTheSecondAppendFails() throws {
+        // Same minute, same session, same numbers, different calls: the replay must not take the first batch for the second.
+        record([], [event(t: now - 50, tokens: 100, key: "a")], at: now - 40)
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: files.records.path)
+        XCTAssertEqual(record([], [event(t: now - 45, tokens: 100, key: "b")], at: now - 35).skipped, "append-failed")
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: files.records.path)
+        record([], [], at: now - 30)
+        XCTAssertEqual(totalTokens, 200, "the second batch is appended, not mistaken for the first")
+        record([], [], at: now - 20)
+        XCTAssertEqual(totalTokens, 200)
+    }
     #endif
 
     func testStateWriteFailureAppendsNothingAndLaterRetryRecordsOnce() throws {
@@ -195,6 +221,16 @@ final class UsageHistoryReviewTests: XCTestCase {
 
     // MARK: QP-04
 
+    func testAnOlderBuildsLockDirectoryIsNotRemovedWhileItCouldBeLive() throws {
+        try FileManager.default.createDirectory(at: files.lock, withIntermediateDirectories: true)
+        XCTAssertFalse(HistoryLock.legacyLockMayBeRemoved(files.lock, now: Date(), windows: true), "a fresh directory may have a live owner")
+        XCTAssertTrue(HistoryLock.legacyLockMayBeRemoved(files.lock, now: Date().addingTimeInterval(3600), windows: true), "an hour old: its owner is gone")
+        XCTAssertTrue(HistoryLock.legacyLockMayBeRemoved(files.lock, now: Date(), windows: false), "only a dev build made one elsewhere")
+        #if os(Windows)
+        XCTAssertNil(HistoryLock.with(files.lock, timeout: 0.3) { 1 }, "the new lock does not run beside an old holder")
+        #endif
+    }
+
     func testLockHeldFarLongerThanAnyStalenessLimitIsNeverTakenOver() {
         let result = HistoryLock.with(files.lock, timeout: 1) { () -> Bool in
             Thread.sleep(forTimeInterval: 1.5)
@@ -240,12 +276,21 @@ final class UsageHistoryReviewTests: XCTestCase {
             return Dictionary(UsageSummary.rows(result.intervals, by: .task).map { ($0.group, $0.percent) }, uniquingKeysWith: +)
         }
         let before = byTask(quota + tokens)
-        var retention = HistoryRetention(); retention.thinSeconds = 1  // keep every quota sample, so only the token merge differs
-        let compact = UsageHistoryStore.compacted(quota + tokens, now: now, retention: retention, tags: tags)
+        // Default retention (recheck): thinning must not change the answer either; the :20 sample has tokens on both sides, so it stays.
+        let compact = UsageHistoryStore.compacted(quota + tokens, now: now, tags: tags)
+        XCTAssertTrue(compact.contains { $0.isQuota && $0.t == hour + 1200 })
         XCTAssertEqual(compact.filter(\.isTokens).count, 2, "buckets of different tasks and quota steps stay apart")
         let after = byTask(compact)
         XCTAssertEqual(Set(after.keys), Set(before.keys))
         for (task, percent) in before { XCTAssertEqual(after[task] ?? -1, percent, accuracy: 1e-9, task) }
+    }
+
+    func testThinningStillDropsQuotaSamplesThatNoTokenDependsOn() {
+        let hour = ((now - 30 * 86400) / 3600).rounded(.down) * 3600
+        let quota = (0..<6).map { q("codex:primary", hour + Double($0) * 300, Double($0), reset: hour + 18000) }
+        let thinned = UsageHistoryStore.compacted(quota, now: now).filter(\.isQuota)
+        XCTAssertLessThan(thinned.count, quota.count)
+        XCTAssertEqual(thinned.first?.t, hour); XCTAssertEqual(thinned.last?.t, hour + 1500)
     }
 
     func testCompactionStillMergesBucketsOfTheSameTaskAndInterval() {
@@ -318,6 +363,12 @@ final class UsageHistoryReviewTests: XCTestCase {
         XCTAssertEqual(record([], [grok], at: now + 1).tokenRecords, 0, "the migrated key still recognises the call")
         XCTAssertEqual(totalTokens, 100)
         XCTAssertFalse(String(decoding: try Data(contentsOf: files.state), as: UTF8.self).contains("SECRET-SESSION-ID-123"))
+    }
+
+    func testTwoSamplesFromTheLastFiveMinutesAreNotARecentHour() {
+        let reset = now + 3600
+        let quota = [q("codex:primary", now - 300, 20, reset: reset), q("codex:primary", now, 30, reset: reset)]
+        XCTAssertNotEqual(UsageForecasts.forecasts(quota: quota, now: now + 30).first?.rateBasis, .recent)
     }
 
     // MARK: QP-10

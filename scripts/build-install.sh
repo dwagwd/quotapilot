@@ -22,25 +22,30 @@ if pgrep -x CodexUsageWidget >/dev/null && [ -x "$LEGACY/Contents/MacOS/CodexUsa
     "$LEGACY/Contents/MacOS/CodexUsageWidget" --quit || true
     for attempt in {1..30}; do pgrep -x CodexUsageWidget >/dev/null || break; sleep 0.1; done
 fi
-if [ -d "$LEGACY" ] && ! pgrep -x CodexUsageWidget >/dev/null; then rm -rf "$LEGACY"; fi
 # Replace instead of merging, so files removed from the bundle (and stale signatures) do not linger. The working app is never removed
 # before the new one is complete: the copy is made in a folder of its own, checked, and then swapped in with two renames inside
 # ~/Applications (one file system). If a run is cut off between the renames, the next run puts the previous app back first.
 INSTALLED="$HOME/Applications/QuotaPilot.app"
 PREVIOUS="$HOME/Applications/.QuotaPilot.app.previous"
 LOCK="$HOME/Applications/.QuotaPilot.install.lock"
-# One install at a time: the lock is a folder (mkdir is atomic) holding the pid of the run that owns it.
-if ! mkdir "$LOCK" 2>/dev/null; then
-    owner="$(cat "$LOCK/pid" 2>/dev/null || true)"
+# One install at a time. The lock is a symbolic link whose target is the pid of the run that owns it: ln -s creates it atomically and
+# with its owner already in place, so there is no moment when a live lock looks ownerless.
+take_lock() { ln -s "$$" "$LOCK" 2>/dev/null; }
+if ! take_lock; then
+    owner="$(readlink "$LOCK" 2>/dev/null || true)"
     if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
         echo "Another QuotaPilot install is running (process $owner); try again when it has finished." >&2; exit 1
     fi
-    rm -rf "$LOCK"
-    mkdir "$LOCK" || { echo 'Could not take the install lock.' >&2; exit 1; }
+    # A dead run's lock: move it aside (atomic) and check that it was the dead one's before dropping it, then try once more.
+    aside="$LOCK.stale.$$"
+    if mv "$LOCK" "$aside" 2>/dev/null; then
+        if [ "$(readlink "$aside" 2>/dev/null || true)" = "$owner" ]; then rm -f "$aside"
+        else mv -n "$aside" "$LOCK" 2>/dev/null || rm -f "$aside"; fi
+    fi
+    take_lock || { echo 'Another QuotaPilot install is starting; try again.' >&2; exit 1; }
 fi
-echo $$ > "$LOCK/pid"
 STAGING=""
-cleanup() { [ -n "$STAGING" ] && rm -rf "$STAGING"; rm -rf "$LOCK"; }
+cleanup() { if [ -n "$STAGING" ]; then rm -rf "$STAGING"; fi; rm -f "$LOCK"; }
 trap cleanup EXIT
 # A cut-off earlier run: the app was moved aside and the new one never arrived.
 if [ ! -e "$INSTALLED" ] && [ -d "$PREVIOUS" ]; then mv "$PREVIOUS" "$INSTALLED"; fi
@@ -61,4 +66,6 @@ if ! mv "$STAGING" "$INSTALLED"; then
 fi
 STAGING=""
 rm -rf "$PREVIOUS"
+# The pre-rename app goes only now that the new one is in place, so a failed install never leaves the person with neither.
+if [ -d "$LEGACY" ] && ! pgrep -x CodexUsageWidget >/dev/null; then rm -rf "$LEGACY"; fi
 echo "Installed: $HOME/Applications/QuotaPilot.app"

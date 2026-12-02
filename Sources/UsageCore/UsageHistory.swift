@@ -28,6 +28,9 @@ public struct HistoryRecord: Codable, Equatable {
     public var out: Double? = nil
     public var reason: Double? = nil
     public var calls: Int? = nil
+    /// The write that appended this record (see `UsageHistoryRecorder.record`): lets an interrupted write be told from an earlier one
+    /// that happens to have identical numbers. Dropped when the history is compacted.
+    public var bid: String? = nil
 
     public var isQuota: Bool { k == "q" }
     public var isTokens: Bool { k == "t" }
@@ -134,7 +137,8 @@ public struct UsageHistoryFiles {
             _ = FileManager.default.createFile(atPath: disabledMarker.path, contents: Data(), attributes: [.posixPermissions: 0o600])
         }
         guard FileManager.default.fileExists(atPath: disabledMarker.path) else { return false }
-        return HistoryLock.with(lock, timeout: lockTimeout) { true } ?? false
+        // Checked again under the lock: an `on` that ran while this waited has removed the marker, and then recording is not off.
+        return HistoryLock.with(lock, timeout: lockTimeout) { FileManager.default.fileExists(atPath: disabledMarker.path) } ?? false
     }
 }
 
@@ -239,6 +243,18 @@ public enum UsageHistoryStore {
             if record.isQuota { oldQuota[record.win ?? "", default: []].append(record); continue }
             oldTokens.append(record)
         }
+        // Attribution splits each quota step over the tokens inside it, so a quota sample may only be dropped when that changes no
+        // answer: no token bucket of its agent falls in the stretch that dropping it would merge, and the merged stretch is no longer
+        // than `thinSeconds` (so it is not newly "coarse"). Everything else keeps full resolution.
+        var tokenMids: [String: [Double]] = [:]
+        for record in records where record.isTokens { tokenMids[record.agent, default: []].append(record.t + UsageHistoryRecorder.tokenBucket / 2) }
+        for agent in tokenMids.keys { tokenMids[agent]?.sort() }
+        func hasTokens(_ agent: String, after: Double, upTo: Double) -> Bool {
+            let list = tokenMids[agent] ?? []
+            var low = 0, high = list.count
+            while low < high { let m = (low + high) / 2; if list[m] <= after { low = m + 1 } else { high = m } }
+            return low < list.count && list[low] <= upTo
+        }
         var keptQuota: [HistoryRecord] = []
         for samples in oldQuota.values {
             let sorted = samples.sorted { $0.t < $1.t }
@@ -246,9 +262,12 @@ public enum UsageHistoryStore {
             for (i, sample) in sorted.enumerated() {
                 let boundary = i > 0 && (!sameReset(sorted[i - 1].reset, sample.reset) || (sample.used ?? 0) < (sorted[i - 1].used ?? 0)
                                          || sorted[i - 1].dur != sample.dur || sorted[i - 1].acct != sample.acct)
-                if boundary { keep.insert(i - 1); keep.insert(i) }
-                if i == 0 || sample.t - lastKept >= retention.thinSeconds || i == sorted.count - 1 { keep.insert(i) }
-                if keep.contains(i) { lastKept = sample.t }
+                if boundary { keep.insert(i - 1); keep.insert(i); lastKept = sample.t; continue }
+                let last = i == sorted.count - 1
+                let next = last ? sample.t : sorted[i + 1].t
+                let droppable = i > 0 && !last && sample.t - lastKept < retention.thinSeconds && next - lastKept <= retention.thinSeconds
+                    && !hasTokens(sample.agent, after: lastKept, upTo: next)
+                if !droppable { keep.insert(i); lastKept = sample.t }
             }
             keptQuota += keep.sorted().map { sorted[$0] }
         }
@@ -295,6 +314,7 @@ public enum UsageHistoryStore {
         }
         kept += keptQuota
         var all = (kept + recent).sorted { $0.t < $1.t }
+        for index in all.indices { all[index].bid = nil }
         let limit = Double(retention.maxBytes)
         var size = all.reduce(0.0) { $0 + Double(encode($1)?.utf8.count ?? 0) + 1 }
         if size > limit {
@@ -551,6 +571,8 @@ public enum UsageHistoryRecorder {
             // Write ahead: the new state carries the records it stands for. If the append then fails or is cut short, the next run appends
             // what is missing; if the state cannot be written, nothing was appended and the old state still matches the file.
             if !out.isEmpty {
+                let batch = UUID().uuidString
+                for index in out.indices { out[index].bid = batch }
                 var ahead = state
                 ahead.pending = .init(records: out)
                 guard ahead.save(files) else {

@@ -378,6 +378,8 @@ public enum UsageForecasts {
         guard let last = times.last else { return false }
         let start = max(times[0], last - lookback)
         guard let inside = times.firstIndex(where: { $0 >= start }) else { return false }
+        // The samples must also reach back over at least half of the lookback: two readings from the last five minutes are not "the last hour".
+        guard last - start >= lookback / 2 else { return false }
         let from = times[inside] > start && inside > 0 ? inside - 1 : inside
         for index in stride(from: from + 1, to: times.count, by: 1) where times[index] - times[index - 1] > maxSampleGap { return false }
         return true

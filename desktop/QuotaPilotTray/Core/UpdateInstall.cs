@@ -45,15 +45,30 @@ public static class UpdatePlan
             case UpdateOs.MacOs:
                 // Only a copy inside the Cellar of the quotapilot formula (or behind its opt link) is Homebrew's; any other file under
                 // /opt/homebrew or /usr/local is somebody else's (same rule as Uninstaller.homebrewInstall in Swift).
-                if (IsHomebrewQuotaPilot(path)) return InstallKind.Homebrew;
+                if (IsHomebrewQuotaPilot(path, fileExists)) return InstallKind.Homebrew;
                 return path.Contains(".app/Contents/") ? InstallKind.MacApp : InstallKind.Unknown;
             default:
                 return InstallKind.Linux;
         }
     }
 
-    static readonly string[] BrewOptLinks = ["/homebrew/opt/quotapilot/", "/usr/local/opt/quotapilot/", "/.linuxbrew/opt/quotapilot/"];
-    public static bool IsHomebrewQuotaPilot(string path) => path.Contains("/Cellar/quotapilot/") || BrewOptLinks.Any(path.Contains);
+    static readonly string[] BrewPrefixes = ["/opt/homebrew", "/usr/local", "/home/linuxbrew/.linuxbrew"];
+    /// <summary>
+    /// Inside <c>&lt;prefix&gt;/Cellar/quotapilot/&lt;version&gt;/</c> or behind <c>&lt;prefix&gt;/opt/quotapilot/</c> of a real Homebrew prefix (a known one, or
+    /// one that has <c>bin/brew</c>). Same rule as <c>Uninstaller.homebrewInstall</c> in Swift.
+    /// </summary>
+    public static bool IsHomebrewQuotaPilot(string path, Func<string, bool> fileExists)
+    {
+        foreach (var marker in new[] { "/Cellar/quotapilot/", "/opt/quotapilot/" })
+        {
+            var at = path.IndexOf(marker, StringComparison.Ordinal);
+            if (at <= 0) continue;
+            var prefix = path[..at];
+            if (marker == "/Cellar/quotapilot/" && !path[(at + marker.Length)..].Contains('/')) continue;
+            if (BrewPrefixes.Contains(prefix) || fileExists(prefix + "/bin/brew")) return true;
+        }
+        return false;
+    }
 
     public static InstallKind DetectHere()
     {

@@ -726,9 +726,20 @@ public enum Uninstaller {
 
     // MARK: Install kind
 
-    /// True when `path` lives in Homebrew's Cellar for quotapilot, or behind its stable `opt` link.
-    public static func homebrewInstall(executable path: String) -> Bool {
-        path.contains("/Cellar/quotapilot/") || ["/homebrew/opt/quotapilot/", "/usr/local/opt/quotapilot/", "/.linuxbrew/opt/quotapilot/"].contains { path.contains($0) }
+    /// Homebrew prefixes that need no check; any other prefix counts only when it has `bin/brew`.
+    static let homebrewPrefixes = ["/opt/homebrew", "/usr/local", "/home/linuxbrew/.linuxbrew"]
+
+    /// True when `path` is inside the Cellar of the quotapilot formula, or behind its stable `opt` link, of a real Homebrew prefix:
+    /// `<prefix>/Cellar/quotapilot/<version>/...` or `<prefix>/opt/quotapilot/...`. A standalone copy in a folder that merely has such
+    /// names in its path is not Homebrew's, and `brew upgrade` would update another copy.
+    public static func homebrewInstall(executable path: String, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Bool {
+        for marker in ["/Cellar/quotapilot/", "/opt/quotapilot/"] {
+            guard let range = path.range(of: marker) else { continue }
+            let prefix = String(path[..<range.lowerBound]), rest = path[range.upperBound...]
+            guard !prefix.isEmpty, marker == "/opt/quotapilot/" || rest.contains("/") else { continue }
+            if homebrewPrefixes.contains(prefix) || fileExists(prefix + "/bin/brew") { return true }
+        }
+        return false
     }
 }
 

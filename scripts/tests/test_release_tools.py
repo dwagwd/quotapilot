@@ -78,6 +78,16 @@ class SumsTests(unittest.TestCase):
             self.assertEqual(release_tools.main(["x", "sums", tmp, "0.9.16"]), 0)
             self.assertNotIn("0" * 64, (Path(tmp) / "SHA256SUMS.txt").read_text())
 
+    def test_a_published_release_is_never_overwritten_by_a_rerun(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        draft = workflow[workflow.index("# A retry by workflow_dispatch"):workflow.index("flags=(--draft)")]
+        self.assertIn("isDraft", draft)
+        self.assertIn("exit 1", draft, "a published tag stops the run before any upload")
+        self.assertEqual(draft.count("--clobber"), 1, "only the draft branch uploads over files")
+        self.assertLess(draft.index("--clobber"), draft.index("exit 1"))
+        # The jobs that follow run only when the first one succeeded, so they never reach a published release either.
+        self.assertIn("needs: release", workflow)
+
     def test_the_release_stays_a_draft_until_the_last_job(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         create = workflow[workflow.index("flags=(--draft)"):workflow.index("  bottle:")]

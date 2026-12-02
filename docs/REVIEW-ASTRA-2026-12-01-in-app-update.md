@@ -83,3 +83,17 @@ Reviewed at `ffd9f56`; fixed on `in-app-update` in the commits below. Windows in
 | UPD-10 | Fixed (6582a94) | Swift `UpdatePlan.detect` and C# `UpdatePlan.Detect` use the same rule as `Uninstaller.homebrewInstall`: only `Cellar/quotapilot/` or the formula's `opt` link | `testInstallKindDetection` (Apple Silicon, Intel, custom prefix, opt link, other formula, standalone copy, Homebrew's own folder), C# `MacKinds` |
 
 Rejected: none. Deferred: none. Not verified here: the Inno Setup `[Code]`, the PowerShell in the workflows and site command, and `release.yml` itself; each runs for the first time on the Windows and release runners.
+
+## Ruling (recheck)
+
+Codex Astra's recheck (`docs/RECHECK-ASTRA-2026-12-02-in-app-update.md`) rated UPD-03, 05, 06, 08, 09 FIXED and UPD-01, 02, 04, 07, 10 PARTIAL, plus one new HIGH. All accepted and fixed in the recheck commit. Windows and workflow behaviour is again covered here by static and unit tests, and in CI by the Windows jobs.
+
+| Item | Ruling | Change | Test |
+|---|---|---|---|
+| UPD-01 and the new HIGH (`FileReplaceable` renamed installed files) | Fixed | The probe no longer renames anything: one PowerShell call opens every installed file for writing with no sharing and closes it again (`FilesReplaceable` in `quotapilot.iss`), so nothing can be left missing; the leftover `.qp-probe` handling is gone | `scripts/tests/test_installer_script.py` (`test_the_probe_never_renames_or_moves_an_installed_file`, order test); CI: the locked-file cases in Desktop "Installer upgrade over a running tray" |
+| UPD-02 | Fixed | A re-run on an already published tag now stops at once with an error and uploads nothing; only a draft is completed. No job can overwrite a published installer or list | `test_a_published_release_is_never_overwritten_by_a_rerun` |
+| UPD-04 | Fixed | The lock is a symbolic link whose target is the owner pid (`ln -s "$$"`), so it never exists without an owner; a dead owner's lock is moved aside atomically and checked before it is dropped; the pre-rename `Codex Usage Widget.app` is removed only after the new app is in place | `test_install.py`: `test_the_lock_never_exists_without_its_owner`, `test_the_old_named_app_is_removed_only_after_the_new_one_is_in_place`, lock tests now use symlinks |
+| UPD-07 | Fixed | The decision to start the installer, the cancel on a channel change and the end of a run (`SetIdle`/`WhenIdleAsync`) share one lock: a change either cancels before the installer starts or finds it running and leaves it alone; a waiter can no longer miss the end of a run | `WaitingForIdleNeverMissesTheEndOfARun` (200 rounds, concurrent waiters), `AChannelChangeAfterTheInstallerStartedDoesNotCancelItAndTheNewCheckWaitsForIt`, existing `SwitchingBackToStable...` |
+| UPD-10 | Fixed | The rule is now structural, in Swift (`Uninstaller.homebrewInstall`, shared by uninstall and update) and C#: `<prefix>/Cellar/quotapilot/<version>/` or `<prefix>/opt/quotapilot/` where the prefix is `/opt/homebrew`, `/usr/local`, `/home/linuxbrew/.linuxbrew` or has `bin/brew`; a path that merely contains those names is not Homebrew's | Swift `testInstallKindDetection`, C# `MacKinds` (Downloads/Cellar/quotapilot, a prefix without `bin/brew`, custom prefix with it) |
+
+Rejected: none. Deferred: none.

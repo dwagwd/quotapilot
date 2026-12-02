@@ -207,7 +207,7 @@ public enum UpdatePlan {
             // Only a copy inside the Cellar of the quotapilot formula (or behind its `opt` link) is Homebrew's; any other file under
             // /opt/homebrew or /usr/local is somebody else's, and `brew upgrade` would update a different copy or fail.
             let lower = executablePath
-            if Uninstaller.homebrewInstall(executable: lower) { return .homebrew }
+            if Uninstaller.homebrewInstall(executable: lower, fileExists: fileExists) { return .homebrew }
             return lower.contains(".app/Contents/") ? .macApp : .unknown
         case .linux:
             return .linux

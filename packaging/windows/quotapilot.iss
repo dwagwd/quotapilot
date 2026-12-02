@@ -86,7 +86,7 @@ Filename: "{app}\QuotaPilot.exe"; Flags: nowait skipifnotsilent; Check: Relaunch
 //
 // The tray is the process that would report a failure, and it is gone once it has been stopped. So: (1) before it is stopped, the install
 // folder must be writable (otherwise setup ends with exit code 1 and the tray, still running, reports it); (2) after it is stopped and
-// before any file is replaced, every installed file is test-renamed, which fails for a file that is in use or protected (setup then
+// before any file is replaced, every installed file is test-opened for writing without sharing (nothing is renamed or changed), which fails for a file that is in use or protected (setup then
 // stops and the tray is started again from the untouched files); (3) whatever happens after that, DeinitializeSetup starts the tray again
 // when it was stopped and no install completed, and writes update-result.txt next to the tray's settings. The tray reads it when it
 // starts and shows the failure. A failure in the middle of copying files is rolled back by Inno Setup itself before DeinitializeSetup runs.
@@ -164,52 +164,28 @@ begin
     Log('the install folder is not writable: ' + InstalledDir);
 end;
 
-// Renames the file away and back: fails for a file that is open in another process or that this user may not replace.
-function FileReplaceable(const Path: String): Boolean;
+// Opens every installed file for writing with no sharing, then closes it again, without renaming or changing anything: fails for a file
+// that is open in another process or that this user may not replace. (An earlier version renamed each file away and back, which could
+// leave the program missing if setup stopped in between.) Retried for a few seconds because a stopped tray lets go of its files a moment late.
+function FilesReplaceable(const Dir: String): Boolean;
 var
-  Aside: String;
-  Attempt: Integer;
+  Attempt, Code: Integer;
+  Args: String;
 begin
-  Aside := Path + '.qp-probe';
+  Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$bad = @(Get-ChildItem -LiteralPath ' + PsQuote(Dir) +
+          ' -Recurse -File -Force | Where-Object { $_.Name -notlike ''unins*'' } | ForEach-Object { try { $s = [System.IO.File]::Open($_.FullName, ''Open'', ''ReadWrite'', ''None''); $s.Dispose() } catch { $_.FullName } }); ' +
+          'if ($bad.Count -gt 0) { Write-Output ($bad -join '';''); exit 1 }"';
   Result := False;
   for Attempt := 1 to 20 do
   begin
-    if RenameFile(Path, Aside) then
+    if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
     begin
-      Result := RenameFile(Aside, Path);
-      if not Result then
-        Log('could not put back ' + Path);
+      Result := True;
       Exit;
     end;
     Sleep(250);
   end;
-  Log('cannot be replaced: ' + Path);
-end;
-
-function FolderReplaceable(const Dir: String): Boolean;
-var
-  Find: TFindRec;
-  Path: String;
-begin
-  Result := True;
-  if not FindFirst(Dir + '\*', Find) then
-    Exit;
-  try
-    repeat
-      if (Find.Name = '.') or (Find.Name = '..') then
-        Continue;
-      Path := Dir + '\' + Find.Name;
-      if (Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
-      begin
-        if not FolderReplaceable(Path) then
-          Result := False;
-      end
-      else if (Pos('unins', Find.Name) <> 1) and not FileReplaceable(Path) then
-        Result := False;
-    until not FindNext(Find) or not Result;
-  finally
-    FindClose(Find);
-  end;
+  Log('files that cannot be replaced were found in ' + Dir);
 end;
 
 function StartTray: Boolean;
@@ -241,7 +217,7 @@ begin
     Log('stopping the running tray: exit ' + IntToStr(RunTrayQuery('Stop-Process -Force -PassThru | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue')));
     TrayStopped := True;
   end;
-  if DirExists(InstalledDir) and not FolderReplaceable(InstalledDir) then
+  if DirExists(InstalledDir) and not FilesReplaceable(InstalledDir) then
   begin
     FailureReason := 'files-in-use';
     Result := 'Some of the installed files are in use or cannot be replaced, so nothing was changed.';

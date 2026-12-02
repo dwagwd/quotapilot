@@ -57,15 +57,16 @@ jobs:
           PRERELEASE: ${{ steps.kind.outputs.prerelease }}
         run: |
           VERSION="${TAG#v}"
-          # A retry by workflow_dispatch finds the release already there. A published one is left exactly as it is (its files and list keep
-          # working for everyone who updates); a draft gets the files again.
+          # A retry by workflow_dispatch finds the release already there. A draft gets the files again. A PUBLISHED release is never touched:
+          # people are downloading its installer and checking it against its SHA256SUMS.txt, and overwriting one file of the pair, then failing
+          # before the other, would leave them with a list that does not match. Fix a published release by making a new one.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = "true" ]; then
               gh release upload "$TAG" "dist/QuotaPilot-$VERSION-source.zip" "dist/QuotaPilot-$VERSION-source.zip.sha256" --repo "$GITHUB_REPOSITORY" --clobber
-            else
-              echo "$TAG is already published: its files stay as they are until the final job checks and replaces them." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
             fi
-            exit 0
+            echo "::error::$TAG is already published; its files are not replaced. Publish a new version instead."
+            exit 1
           fi
           flags=(--draft)
           [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)

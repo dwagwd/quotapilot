@@ -51,6 +51,7 @@ QuotaPilot never reads or sends your Claude login or token (or any other subscri
 |---|---|---|
 | Codex | The official Codex app-server (`codex app-server`) run with your own Codex, plus local session logs | Nothing from QuotaPilot: only your own Codex talks to OpenAI |
 | Claude | Claude Code's status line (`rate_limits`), plus local logs for token estimates | Nothing |
+| Claude (desktop app, estimate) | The Claude desktop app's own `plan-usage-history.json` (read only: timestamps and the two plan percentages), plus local Claude Code logs; shown as "≈ estimate", never used for routing or alerts | Nothing |
 | Antigravity | Its status line, through the optional bridge | Nothing |
 | Gemini CLI, Grok CLI | Local logs only (token counts) | Nothing |
 | Cursor | The official Team Admin API with your admin key and member email (`scripts/cursor-collector.py`, opt-in) | The key goes only to `api.cursor.com` |

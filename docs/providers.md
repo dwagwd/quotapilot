@@ -8,12 +8,24 @@ All integrations are optional. Enable **Import other agents** in the gear menu a
 |---|---|---|---|
 | Codex | Managed local app-server | Actual plan quota; account-reported token counter | Existing Codex ChatGPT login |
 | Claude Code | Official status-line JSON bridge | Five-hour and seven-day quota | A Claude Code version/account that emits `rate_limits`; active CLI session |
+| Claude desktop app (supplement) | The app's own `plan-usage-history.json` plus local Claude Code logs | Approximate five-hour and seven-day percentages, always labelled as an estimate | The Claude desktop app; see [Claude desktop app usage](#claude-desktop-app-usage-estimate) |
 | Antigravity CLI | Official status-line JSON bridge | Model/bucket quotas from `quota` | CLI status-line support; active CLI session. IDE-only installation is not enough |
 | Gemini CLI | Local chat recordings (`~/.gemini/tmp/*/chats/*.jsonl`) | Tokens (input, cache, output, thoughts) and output speed per model | Token usage only; Gemini app plan quota is not exposed to local tools |
 | Grok CLI | Local unified log (`~/.grok/logs/unified.jsonl`) | Tokens (prompt, cache, completion, reasoning) | Token usage only. The log has no model name or request start, so no per-model speed |
 | Cursor Teams | Official Team Admin API collector | On-demand spend as a percentage of the enforced per-user spending cap | Team Admin API key and exact member email. **Not personal plan quota or included usage** |
 
 Claude and Antigravity integrations are event-driven: when their CLI stops reporting, the card retains the last value, marks it stale after five minutes, and hides its rate. A sleeping or idle CLI may therefore show stale data. The widget checks changed snapshot files every 15 seconds. No prompts or model turns are created.
+
+## Claude desktop app usage (estimate)
+
+Most people now run Claude Code inside the Claude desktop app, which never runs the status line, so the status-line numbers go quiet. QuotaPilot therefore also reads one file the desktop app keeps for itself, `plan-usage-history.json`, and fills the gaps with an estimate. The Claude Code status line stays the authoritative source and wins whenever it has a fresh reading (or one newer than the desktop app's last entry) for a window; the estimate only appears for windows the status line does not currently cover.
+
+- **Where:** macOS `~/Library/Application Support/Claude/plan-usage-history.json`, Windows `%APPDATA%\Claude\plan-usage-history.json`, Linux `$XDG_CONFIG_HOME/Claude/plan-usage-history.json` (`~/.config/Claude/` by default). Set `QUOTAPILOT_CLAUDE_DESKTOP_USAGE_FILE` to point at another file. Only the macOS location was checked on a real install; the Windows and Linux locations follow the app's usual per-user config folders and are overridable.
+- **What is read:** the file's format version (only `2` is accepted; anything else, or a damaged file, is ignored) and, for each sample, its time and two plan percentages (five-hour and seven-day). The organization id in each sample is used only to tell organizations apart (the newest sample's organization is the one shown); it is kept in memory as a hash made with a value that exists only for that run, never printed, saved, exported or sent. **What is not read:** credentials, cookies, tokens, and every other Claude app file. No network request is made.
+- **Anchors, not live data:** the desktop app writes the file mostly when it starts, so a sample is an anchor. Between anchors QuotaPilot adds the Claude Code tokens logged since the anchor (`~/.claude/projects`, input + cache writes + output; cache reads are not counted), divided by the tokens per percentage point it saw between recent anchors (the median of at least two recent anchor pairs, saved in `claude-desktop-calibration.json` as a few numbers). Without such a calibration, or with the agent-log setting off, only the anchor itself is shown. A five-hour anchor older than five hours, a seven-day anchor older than a week, or one the status line shows was followed by a reset is not used.
+- **Labelling:** values are shown with "≈" and greyed, with the card note "Estimate · includes Claude desktop app usage, as of HH:MM" (all ten languages). In `status --json` they are in `claudeEstimate`, never in `windows`.
+- **Never used for decisions:** the router treats an estimate as unknown (`WindowItem.isEstimate`), quota alerts, the daily forecast, the pace in `history`, `share` and the community comparison never include one.
+- **History:** anchors are recorded in the usage history with `"src": "claude-desktop-anchor"` under the window ids `claude:five_hour:desktop` and `claude:seven_day:desktop`; `history export --format json` lists them under `estimateSamples`, flagged `estimate: true`, apart from exact samples.
 
 ## Claude Code and Antigravity CLI
 

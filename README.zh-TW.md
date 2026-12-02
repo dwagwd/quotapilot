@@ -45,7 +45,7 @@ Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯�
 
 ## 各 provider 的資料從哪裡來
 
-QuotaPilot 絕不讀取或傳送你的 Claude 登入或任何訂閱登入 token。Claude 額度只來自 Claude Code 自己的狀態列（`rate_limits`）與本機紀錄；Codex 來自官方 Codex app-server（用你自己的 Codex）與本機紀錄；Antigravity 來自它的狀態列；Gemini／Grok 只讀本機紀錄；Cursor 與 DeepSeek 只用你自己提供的金鑰呼叫官方 API；本機模型只連你自己的伺服器。完整表格見 [README.md](README.md#where-each-providers-data-comes-from)。
+QuotaPilot 絕不讀取或傳送你的 Claude 登入或任何訂閱登入 token。Claude 額度以 Claude Code 自己的狀態列（`rate_limits`）與本機紀錄為準；另外補充讀取 Claude 桌面版自己的 `plan-usage-history.json`（只讀時間戳與兩個方案百分比），再依本機 Claude Code 紀錄估算，顯示為「≈ 估算」，不用於路由與提醒；Codex 來自官方 Codex app-server（用你自己的 Codex）與本機紀錄；Antigravity 來自它的狀態列；Gemini／Grok 只讀本機紀錄；Cursor 與 DeepSeek 只用你自己提供的金鑰呼叫官方 API；本機模型只連你自己的伺服器。完整表格見 [README.md](README.md#where-each-providers-data-comes-from)。
 
 ## 功能
 

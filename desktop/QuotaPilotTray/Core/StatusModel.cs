@@ -14,7 +14,14 @@ public sealed record RoutableAgent(string Id, string Name, bool Detected, bool H
 public sealed record RouterInfo(string? Agent, string? Reason, IReadOnlyList<RoutableAgent>? Routable = null);
 
 /// <summary>Where Claude's numbers come from: Claude Code's status line. <c>UpdatedAt</c> is null when it never wrote any; <c>Hint</c> asks to connect it.</summary>
-public sealed record ClaudeSource(double? UpdatedAt, bool Stale, string? Hint);
+public sealed record ClaudeSource(double? UpdatedAt, bool Stale, string? Hint, ClaudeEstimate? Estimate = null);
+
+/// <summary>One approximate Claude window (<c>claudeEstimate.windows</c> in <c>status --json</c>): the Claude desktop app's own anchor, plus an estimate from local
+/// logs. Display only: it is never part of <c>Windows</c>, so alerts and the router never see it.</summary>
+public sealed record EstimateWindow(string Id, string Name, double UsedPercent, int? WindowDurationMins, bool Estimated);
+
+/// <summary><c>AsOf</c> is the time of the newest anchor behind the numbers.</summary>
+public sealed record ClaudeEstimate(double AsOf, IReadOnlyList<EstimateWindow> Windows);
 
 /// <summary>The parts of <c>status --json</c> the tray shows. Everything else in the output is ignored.</summary>
 public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOnlyList<QuotaWindow> Windows,
@@ -85,8 +92,24 @@ public static class StatusParser
 
     static ClaudeSource? ParseClaude(JsonElement root)
     {
-        if (!root.TryGetProperty("claude", out var c) || c.ValueKind != JsonValueKind.Object) return null;
-        return new ClaudeSource(Num(c, "updatedAt"), Bool(c, "stale"), Str(c, "hint"));
+        var estimate = ParseEstimate(root);
+        if (!root.TryGetProperty("claude", out var c) || c.ValueKind != JsonValueKind.Object)
+            return estimate is null ? null : new ClaudeSource(null, false, null, estimate);
+        return new ClaudeSource(Num(c, "updatedAt"), Bool(c, "stale"), Str(c, "hint"), estimate);
+    }
+
+    static ClaudeEstimate? ParseEstimate(JsonElement root)
+    {
+        if (!root.TryGetProperty("claudeEstimate", out var e) || e.ValueKind != JsonValueKind.Object || Num(e, "asOf") is not { } asOf) return null;
+        if (!e.TryGetProperty("windows", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+        var windows = new List<EstimateWindow>();
+        foreach (var w in list.EnumerateArray())
+        {
+            if (w.ValueKind != JsonValueKind.Object || Str(w, "id") is not { Length: > 0 } id || Num(w, "usedPercent") is not { } used || !double.IsFinite(used)) continue;
+            windows.Add(new EstimateWindow(id, Str(w, "name") ?? "Claude Code", Math.Clamp(used, 0, 100),
+                Num(w, "windowDurationMins") is { } m ? (int)m : null, Str(w, "kind") == "estimate"));
+        }
+        return windows.Count == 0 ? null : new ClaudeEstimate(asOf, windows);
     }
 
     static string? Str(JsonElement o, string name) =>

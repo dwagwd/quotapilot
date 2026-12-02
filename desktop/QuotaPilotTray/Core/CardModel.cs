@@ -3,7 +3,8 @@ namespace QuotaPilotTray.Core;
 /// <summary>One quota window. <c>Agent</c>, <c>Plan</c>, <c>Tag</c> and <c>Compact</c> feed the macOS-style bar rows ("5h", "7% ↻4h42m").</summary>
 public sealed record WindowRow(string Title, string Percent, double Fraction, Severity Severity, string ResetLine,
                                string Agent = "", string? Plan = null, string Tag = "?", string Compact = "",
-                               string Id = "", string Provider = "", double? Used = null, double? ResetsAt = null, int? DurationMins = null, bool Stale = false);
+                               string Id = "", string Provider = "", double? Used = null, double? ResetsAt = null, int? DurationMins = null, bool Stale = false,
+                               bool Estimate = false);
 
 /// <summary>One agent's windows, in display order. <c>Line</c> is the compact one-line text ("Claude  5h 24% ↻2h10m  wk 95% ↻4h5m").</summary>
 public sealed record CardGroup(string Provider, string Name, string? Plan, IReadOnlyList<WindowRow> Rows, string Line);
@@ -69,6 +70,20 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
                                  w.Id, ProviderOf(w), w.UsedPercent, w.ResetsAt, w.WindowDurationMins,
                                  Stale: s.Claude is { Stale: true } && ProviderOf(w) == "claude");
         }).ToList();
+        // Approximate Claude numbers (the Claude desktop app's anchors): shown after the exact rows with "≈", greyed (Stale), never given a
+        // Used value, so sorting by use, alerts and the router treat them as unknown.
+        if (s.Claude?.Estimate is { } est)
+        {
+            foreach (var w in est.Windows)
+            {
+                var percent = "≈" + Format.Percent(w.UsedPercent);
+                var tag = Format.ShortWindow(w.WindowDurationMins, loc);
+                var duration = Format.DurationLabel(w.WindowDurationMins, loc);
+                rows.Add(new WindowRow(string.Join(" · ", new[] { w.Name, duration }.Where(x => !string.IsNullOrEmpty(x))), percent, Math.Clamp(w.UsedPercent, 0, 100) / 100,
+                                       Severity.Unknown, loc.Format("card.claude.estimate", Hm(est.AsOf)), w.Name, null, tag, percent,
+                                       w.Id, "claude", null, null, w.WindowDurationMins, Stale: true, Estimate: true));
+            }
+        }
         var groups = Arrange(rows, options, now);
         rows = groups.SelectMany(g => g.Rows).ToList();
 
@@ -99,13 +114,21 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             var when = DateTimeOffset.FromUnixTimeSeconds((long)at).ToLocalTime().ToString(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - at > 86400 ? "MM-dd HH:mm" : "HH:mm");
             claudeNote = loc["card.claude.source"] + " · " + (s.Claude.Stale ? loc["card.stale"] + " · " : "") + loc.Format("card.updated", when);
         }
-        else if (s.Claude is { Hint: { Length: > 0 } }) claudeNote = loc["card.claude.hint"];
+        else if (s.Claude is { Hint: { Length: > 0 } } && s.Claude.Estimate is null) claudeNote = loc["card.claude.hint"];
+        // The note says where the approximate numbers come from; the status line's own note stays when it also has a reading.
+        if (s.Claude?.Estimate is { } estimate)
+        {
+            var asOf = loc.Format("card.claude.estimate", Hm(estimate.AsOf));
+            claudeNote = claudeNote is null ? asOf : claudeNote + "\n" + asOf;
+        }
         return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header, groups, options)
         {
             ClaudeNote = claudeNote,
             ApiLines = (s.Api ?? []).Select(a => ApiUsageFormat.Line(a, loc)).ToList(),
         };
     }
+
+    static string Hm(double seconds) => DateTimeOffset.FromUnixTimeSeconds((long)seconds).ToLocalTime().ToString("HH:mm");
 
     static string ProviderOf(QuotaWindow w)
     {

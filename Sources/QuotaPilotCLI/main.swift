@@ -129,14 +129,17 @@ func fetchClaudeWindows() -> (windows: [WindowItem], error: String?, updatedAt: 
 /// The supplementary Claude numbers from the Claude desktop app's own file (see `ClaudeDesktopUsage`). Estimates only: they are returned
 /// separately from the exact windows, so the router, alerts and `share` never see them. Local logs are read only while the agent-log
 /// setting is on.
-let desktopEstimator = ClaudeDesktopEstimator(scanner: {
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    let sources = loadSettings().agentLogsEnabled
-        ? AgentLogScanner.defaultSources(home: home, overrides: loadSettings().agentOverrides).filter { $0.provider == "claude" } : []
-    return AgentLogScanner(sources: sources)
-})
+let desktopEstimator = ClaudeDesktopEstimator(configuration: .init(logSources: nil))
+/// The estimator's switches follow the settings of the moment: `config claude-desktop`, `config agent-logs` and the folders chosen by hand.
+func desktopConfiguration() -> ClaudeDesktopEstimator.Configuration {
+    let settings = loadSettings()
+    let sources = settings.agentLogsEnabled
+        ? AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides).filter { $0.provider == "claude" } : nil
+    return .init(enabled: settings.claudeDesktopEnabled, logSources: sources)
+}
 func fetchClaudeEstimate() -> ClaudeDesktopUsage.Result? {
-    desktopEstimator.current(status: ClaudeStatusLine.latest(), now: Date().timeIntervalSince1970)
+    desktopEstimator.configuration = desktopConfiguration()
+    return desktopEstimator.current(status: ClaudeStatusLine.latest(), now: Date().timeIntervalSince1970)
 }
 
 var modelTracker = AgentModelTracker()
@@ -915,7 +918,7 @@ USAGE
   quotapilot local <status|stats|hardware|poll|proxy|config>
                                              Local model usage (Ollama, LM Studio, llama.cpp, oMLX); see docs/local-llm.md
   quotapilot config [show]                   Show router mode and task rules
-  quotapilot config <claude-plan|agent-logs> <on|off>
+  quotapilot config <claude-plan|agent-logs|claude-desktop> <on|off>
                                              Choose credential access and local log collection
   quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
@@ -1199,9 +1202,14 @@ case "config":
     var settings = loadSettings()
     let rest = Array(arguments.drop { $0 != "config" }.dropFirst())
     switch rest.first ?? "show" {
-    case "claude-plan", "agent-logs":
+    case "claude-plan", "agent-logs", "claude-desktop":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else {
-            fail("usage: quotapilot config <claude-plan|agent-logs> <on|off>", code: 2)
+            fail("usage: quotapilot config <claude-plan|agent-logs|claude-desktop> <on|off>", code: 2)
+        }
+        if rest[0] == "claude-desktop" {
+            settings.claudeDesktopEnabled = rest[1] == "on"
+            saveCLISettings(settings); print("claude-desktop = \(rest[1])")
+            exit(0)
         }
         if rest[0] == "claude-plan" {
             // Retired: QuotaPilot no longer reads the Claude Code login, so there is nothing to switch.
@@ -1265,6 +1273,7 @@ case "config":
         saveCLISettings(settings); print("\(kind.rawValue) → \(who)")
     default:
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
+        print("claude-desktop: " + (settings.claudeDesktopEnabled ? "on" : "off"))
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
         print("mode: " + settings.routerPreference.raw)
@@ -1309,7 +1318,8 @@ case "update":
 case "api-usage":
     apiUsageCommand(Array(arguments.drop { $0 != "api-usage" }.dropFirst()), settings: loadSettings())
 case "doctor":
-    let report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: loadSettings().agentOverrides)
+    var report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: loadSettings().agentOverrides)
+    report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: loadSettings().claudeDesktopEnabled)
     if wantsJSON { printJSON(report.json()) } else { print(report.text()) }
 case "uninstall":
     let keepData = arguments.contains("--keep-data"), dryRun = arguments.contains("--dry-run"), assumeYes = arguments.contains("--yes")

@@ -114,7 +114,7 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             var when = DateTimeOffset.FromUnixTimeSeconds((long)at).ToLocalTime().ToString(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - at > 86400 ? "MM-dd HH:mm" : "HH:mm");
             claudeNote = loc["card.claude.source"] + " · " + (s.Claude.Stale ? loc["card.stale"] + " · " : "") + loc.Format("card.updated", when);
         }
-        else if (s.Claude is { Hint: { Length: > 0 } } && s.Claude.Estimate is null) claudeNote = loc["card.claude.hint"];
+        else if (s.Claude is { Hint: { Length: > 0 } }) claudeNote = loc["card.claude.hint"];
         // The note says where the approximate numbers come from; the status line's own note stays when it also has a reading.
         if (s.Claude?.Estimate is { } estimate)
         {

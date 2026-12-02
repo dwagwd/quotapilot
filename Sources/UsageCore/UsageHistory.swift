@@ -545,6 +545,8 @@ public enum UsageHistoryRecorder {
                 guard obs.time.isFinite, obs.time <= now + 5, obs.usedPercent.isFinite, (0...100).contains(obs.usedPercent) else { continue }
                 if let last = state.lastQuota[obs.windowID] {
                     if obs.time < last.t { continue }
+                    // An estimate (a desktop anchor) keeps its own time: the same anchor read again is never a new sample.
+                    if obs.source != nil && obs.time <= last.t { continue }
                     let same = last.used == obs.usedPercent && sameReset(last.reset, obs.resetsAt) && last.dur == obs.durationMins && last.acct == account
                     if same && obs.time - last.t < heartbeat { continue }
                 }

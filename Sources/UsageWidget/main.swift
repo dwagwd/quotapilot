@@ -157,12 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// Approximate Claude numbers from the Claude desktop app's own file (`ClaudeDesktopUsage`): display only, flagged `isEstimate`.
     private var desktopEstimate: ClaudeDesktopUsage.Result?
     private var desktopEstimateBusy = false
-    private lazy var desktopEstimator = ClaudeDesktopEstimator(scanner: { [support, settings] in
+    private let desktopEstimator = ClaudeDesktopEstimator(configuration: .init(logSources: nil))
+    /// The estimator follows the settings of the moment (read on the main thread): "Include Claude desktop app usage", "Local agent logs"
+    /// and the Claude folder chosen by hand. Turning agent logs off stops the log reading at once; nothing is kept from before.
+    private func desktopConfiguration() -> ClaudeDesktopEstimator.Configuration {
         let sources = settings.agentLogsEnabled
-            ? AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides).filter { $0.provider == "claude" } : []
-        _ = support
-        return AgentLogScanner(sources: sources)
-    })
+            ? AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides).filter { $0.provider == "claude" } : nil
+        return .init(enabled: settings.claudeDesktopEnabled, logSources: sources)
+    }
     private var extraLabels: [NSTextField] = []
     private var cachedRates: [String: Rate] = [:]
     private var cachedTokenRate: Rate?
@@ -607,8 +609,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// Recomputes the Claude desktop-app estimate off the main thread (it may read log bytes) and rebuilds the card when it changed.
     /// The Claude Code status line wins whenever it is fresh or newer than the anchor (`ClaudeDesktopUsage.estimate`).
     private func refreshDesktopEstimate() {
-        guard settings.options.bridges, !desktopEstimateBusy else { return }
+        guard !desktopEstimateBusy else { return }
+        // Switched off (here, or the status-line imports are off): the estimate disappears from the card straight away.
+        guard settings.options.bridges, settings.claudeDesktopEnabled else {
+            if desktopEstimate != nil { desktopEstimate = nil; ratesDirty = true; rebuildItems(); resize(); screensChanged(); render() }
+            return
+        }
         desktopEstimateBusy = true
+        desktopEstimator.configuration = desktopConfiguration()
         let status = bridgeSnapshots["claude"].map { ClaudeStatusLine.Reading(snapshot: $0) }
         let estimator = desktopEstimator
         agentScanQueue.async { [weak self] in
@@ -909,7 +917,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let sourceUpdated = item.flatMap { sourceUpdate(for: $0) }
         let sourceError = item.flatMap { providerFor($0) } == nil ? (claudeOnly ? "claudeOnlyHint" : errorMessage) : nil
         let planUnavailable = itemStale || item?.isEstimate == true || item?.window.validUsedPercent == nil || (item?.window.resetsAt.map { $0 <= now } ?? false)
-        resetLabel.stringValue = item?.isEstimate == true ? l.text("estimate") + " · " + l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdated.map { shortTime($0) } ?? "—") : itemStale ? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.text("updated") + " " + shortTime(sourceUpdated!) + " · " + l.countdown(item?.window.resetsAt, now: now)) :
+        resetLabel.stringValue = item?.isEstimate == true ? l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdated.map { shortTime($0) } ?? "—") : itemStale ? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.text("updated") + " " + shortTime(sourceUpdated!) + " · " + l.countdown(item?.window.resetsAt, now: now)) :
             (item.map { resetText($0, now: now) } ?? l.countdown(nil, now: now))
         rateLabel.stringValue = rateText(planRate, metric: "quota", unavailable: planUnavailable)
         // The account token counter is Codex's; for another agent show its own total from the local logs, or nothing.
@@ -925,7 +933,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         tokenLabel.textColor = codexTokens && tokenStale ? .secondaryLabelColor : .labelColor
         let partial = [planRate, tokenRate].compactMap { $0 }.contains { $0.observedSeconds < settings.lookback }
         observationLabel.stringValue = l.text("last") + " \(settings.intervalValue) " + l.unit(settings.intervalUnit, short: true) + (partial ? " · " + l.text("estimate") : "")
-            + (item?.isEstimate == true ? " · " + l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdated.map { shortTime($0) } ?? "—")
+            + (item?.isEstimate == true ? ""   // the note is already on the line above; not repeated
                : item.map { $0.id.hasPrefix("claude:") } == true ? " · " + l.text("claudeSource") + (sourceUpdated.map { " · " + shortTime($0) } ?? "") : "")
             + (systemFieldsSelected.isEmpty ? "" : " · " + systemText)
         let formatter = dateFormatter; formatter.locale = l.locale; formatter.dateStyle = .medium; formatter.timeStyle = .medium
@@ -2574,6 +2582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let now = Date().timeIntervalSince1970
         var data: [String: Any] = ["schemaVersion": 4, "stale": current.map { isStale($0, now: now) } ?? stale, "collapsed": collapsed, "pinned": pinned,
             "visible": panel?.isVisible ?? false, "pid": ProcessInfo.processInfo.processIdentifier,
+            "selectedIsEstimate": current?.isEstimate ?? false,
             "windows": items.map { ["id": $0.id, "title": title(for: $0), "estimate": $0.isEstimate] as [String: Any] },
             "frame": NSStringFromRect(panel?.frame ?? .zero)]
         data["displayedWindows"] = ([current].compactMap { $0 } + extraItems).map(\.id)

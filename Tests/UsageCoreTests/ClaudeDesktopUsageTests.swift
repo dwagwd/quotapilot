@@ -1,5 +1,6 @@
 import XCTest
 @testable import UsageCore
+import UsageTransport
 
 /// The Claude desktop app's `plan-usage-history.json` as a supplementary, approximate Claude source (docs/providers.md).
 final class ClaudeDesktopUsageTests: XCTestCase {
@@ -220,7 +221,7 @@ final class ClaudeDesktopUsageTests: XCTestCase {
             XCTAssertFalse(text.contains(secretOrg), name.lastPathComponent)
         }
         XCTAssertFalse(String(describing: list).contains(secretOrg)); XCTAssertFalse(String(describing: observations).contains(secretOrg))
-        XCTAssertNotNil(records.first?.acct); XCTAssertNotEqual(records.first?.acct, secretOrg)
+        XCTAssertNil(records.first?.acct, "no per-run value is attached: it would make every run look like a new account")
     }
 
     func testEstimatesStayOutOfPaceAndForecastsButAppearLabelledInTheExport() throws {
@@ -258,9 +259,8 @@ final class ClaudeDesktopUsageTests: XCTestCase {
         let anchorsFile = directory.appendingPathComponent("plan-usage-history.json")
         try file([sample(now - 4 * 3600, fh: 5, sd: 40), sample(now - 3 * 3600, fh: 15, sd: 41), sample(now - 2 * 3600, fh: 25, sd: 42), sample(now - 3000, fh: 35, sd: 43)]).write(to: anchorsFile)
         let root = directory.appendingPathComponent("projects", isDirectory: true)
-        let estimator = ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory) {
-            AgentLogScanner(sources: [.init(provider: "claude", root: root, parse: AgentLogParser.claudeEvent)])
-        }
+        let sources: [AgentLogScanner.Source] = [.init(provider: "claude", root: root, parse: AgentLogParser.claudeEvent)]
+        let estimator = ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory, configuration: .init(logSources: sources), environment: [:])
         let result = try XCTUnwrap(estimator.current(status: nil, now: now))
         let five = try XCTUnwrap(result.readings.first { $0.id == ClaudeDesktopUsage.fiveHourID })
         XCTAssertEqual(five.anchorPercent, 35)
@@ -269,13 +269,172 @@ final class ClaudeDesktopUsageTests: XCTestCase {
         let saved = try String(contentsOf: directory.appendingPathComponent("claude-desktop-calibration.json"), encoding: .utf8)
         XCTAssertFalse(saved.contains(secretOrg)); XCTAssertTrue(saved.contains("anchorAt"))
         // A second run (a new process) reuses the saved calibration and reads only the logs since the anchor.
-        let again = ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory) {
-            AgentLogScanner(sources: [.init(provider: "claude", root: root, parse: AgentLogParser.claudeEvent)])
-        }
+        let again = ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory, configuration: .init(logSources: sources), environment: [:])
         XCTAssertEqual(try XCTUnwrap(again.current(status: nil, now: now)).readings.first?.usedPercent ?? 0, 40, accuracy: 0.01)
         XCTAssertEqual(again.lastAnchors.count, 4)
         // With a fresh status line covering both windows nothing is computed or read.
         let fresh = try statusReading(updatedAt: now - 10)
         XCTAssertNil(again.current(status: fresh, now: now))
+        // M2: the agent-log setting is switched off while the estimator lives: no log is read any more, only the anchors remain.
+        try Data((lines + [logLine(now - 300, id: "more", output: 1000)]).joined(separator: "\n").appending("\n").utf8).write(to: logs.appendingPathComponent("s.jsonl"))
+        estimator.configuration = .init(logSources: nil)
+        let off = try XCTUnwrap(estimator.current(status: nil, now: now)).readings.first { $0.id == ClaudeDesktopUsage.fiveHourID }
+        XCTAssertEqual(off?.usedPercent, 35); XCTAssertEqual(off?.kind, .anchor)
+        // Switched on again it reads again (the new line counts: 1500 tokens since the anchor).
+        estimator.configuration = .init(logSources: sources)
+        XCTAssertEqual(try XCTUnwrap(estimator.current(status: nil, now: now)).readings.first { $0.id == ClaudeDesktopUsage.fiveHourID }?.usedPercent ?? 0, 50, accuracy: 0.01)
+    }
+
+    // MARK: review fixes
+
+    func testNoRecordIsAppendedTwiceForTheSameAnchorsWhateverAccountOrRun() throws {
+        let files = UsageHistoryFiles(directory: directory.appendingPathComponent("m1", isDirectory: true))
+        let list = anchors([(now - 7200, 20, 50), (now - 3600, 30, 52)])
+        let first = UsageHistoryRecorder.record(quota: ClaudeDesktopUsage.historyObservations(list, now: now), tokenEvents: [], now: now, files: files, environment: [:])
+        XCTAssertEqual(first.quotaRecords, 4)
+        // The same anchors again, as another process (a different per-run hash) would deliver them.
+        let relabelled = ClaudeDesktopUsage.historyObservations(list, now: now).map {
+            HistoryQuotaObservation(time: $0.time, windowID: $0.windowID, name: $0.name, durationMins: $0.durationMins, usedPercent: $0.usedPercent,
+                                    resetsAt: $0.resetsAt, account: "another-run-" + UUID().uuidString, source: $0.source)
+        }
+        for later in [now + 10, now + 4000, now + 90_000] {
+            XCTAssertEqual(UsageHistoryRecorder.record(quota: relabelled, tokenEvents: [], now: later, files: files, environment: [:]).quotaRecords, 0, "at \(later)")
+            XCTAssertEqual(UsageHistoryRecorder.record(quota: ClaudeDesktopUsage.historyObservations(list, now: later), tokenEvents: [], now: later, files: files, environment: [:]).quotaRecords, 0)
+        }
+        XCTAssertEqual(try XCTUnwrap(UsageHistoryStore.readAll(files)).count, 4)
+    }
+
+    func testSevenDayAnchorFromBeforeAnInferredWeeklyResetIsRefused() throws {
+        let day = 86400.0
+        // sd falls from 80 to 5 between day -10 and day -9: the weekly reset is in that gap and repeats 7 days later (day -3 ... day -2).
+        func sevenDay(_ a: [ClaudeDesktopUsage.Anchor]) -> ClaudeDesktopUsage.Reading? {
+            ClaudeDesktopUsage.estimate(anchors: a, status: nil, now: now, tokensSince: { _ in 0 }, calibration: (nil, nil))?.readings.first { $0.id == ClaudeDesktopUsage.sevenDayID }
+        }
+        XCTAssertEqual(ClaudeDesktopUsage.weeklyCadence(anchors: anchors([(now - 10 * day, 10, 80), (now - 9 * day, 10, 5)]), status: nil), .init(lo: now - 10 * day, hi: now - 9 * day))
+        XCTAssertNil(sevenDay(anchors([(now - 10 * day, 10, 80), (now - 9 * day, 10, 5), (now - 4 * day, 10, 40)])), "a reset fell at about day -2, after this anchor")
+        XCTAssertNotNil(sevenDay(anchors([(now - 10 * day, 10, 80), (now - 9 * day, 10, 5), (now - day, 10, 40)])), "written after the projected reset")
+        // Without any drop there is no cadence: only 24 hours are trusted.
+        XCTAssertNil(sevenDay(anchors([(now - 30 * 3600, 10, 40)])))
+        XCTAssertNotNil(sevenDay(anchors([(now - 10 * 3600, 10, 40)])))
+    }
+
+    func testSevenDayAnchorIsRefusedWhenTheStatusLinesWeeklyResetProjectsPastIt() throws {
+        let day = 86400.0
+        // The status line was written 10 days ago and said the weekly window resets 9 days ago: so also 2 days ago.
+        let old = try statusReading(updatedAt: now - 10 * day)
+        XCTAssertEqual(ClaudeDesktopUsage.weeklyCadence(anchors: [], status: old), .init(lo: now - 9 * day, hi: now - 9 * day))
+        func shown(_ age: Double) -> Bool {
+            ClaudeDesktopUsage.estimate(anchors: anchors([(now - age, 10, 50)]), status: old, now: now, tokensSince: { _ in 0 }, calibration: (nil, nil))?
+                .readings.contains { $0.id == ClaudeDesktopUsage.sevenDayID } ?? false
+        }
+        XCTAssertFalse(shown(4 * day), "the projected reset (2 days ago) came after this anchor")
+        XCTAssertTrue(shown(20 * 3600), "written after the projected reset")
+    }
+
+    func testCadenceArithmetic() {
+        let c = ClaudeDesktopUsage.Cadence(lo: 1000, hi: 2000), week = 604_800.0
+        XCTAssertTrue(c.resetPossible(from: 500, to: 1500))
+        XCTAssertFalse(c.resetPossible(from: 2000, to: 2000 + week - 1500 - 1))
+        XCTAssertTrue(c.resetPossible(from: 2500, to: 1000 + week + 1))
+        XCTAssertFalse(c.resetPossible(from: 5, to: 5))
+        XCTAssertTrue(ClaudeDesktopUsage.Cadence(lo: 0, hi: week).resetPossible(from: 10, to: 11), "a bracket as wide as a week says nothing")
+    }
+
+    func testAnchorAFewSecondsInTheFutureIsSkippedNotBlanking() throws {
+        let list = anchors([(now - 3600, 30, 60), (now + 120, 31, 61)])
+        XCTAssertEqual(list.count, 2)
+        let shown = try XCTUnwrap(ClaudeDesktopUsage.estimate(anchors: list, status: nil, now: now, tokensSince: { _ in 0 }, calibration: (nil, nil)))
+        XCTAssertEqual(shown.readings.map(\.anchorAt), [now - 3600, now - 3600])
+    }
+
+    func testCalibrationIgnoresAPairThatMayContainAReset() {
+        let list = anchors([(now - 4 * 3600, 10, 10), (now - 3 * 3600, 20, 20), (now - 2 * 3600, 30, 30)])
+        let tokens = [ClaudeDesktopUsage.WeightedTokens(time: now - 3.5 * 3600, weight: 1000), .init(time: now - 2.5 * 3600, weight: 1000)]
+        XCTAssertEqual(ClaudeDesktopUsage.tokensPerPercent(anchors: list, value: { $0.sevenDay }, maxGap: 7 * 86400, tokens: tokens), 100)
+        XCTAssertNil(ClaudeDesktopUsage.tokensPerPercent(anchors: list, value: { $0.sevenDay }, maxGap: 7 * 86400, tokens: tokens,
+                                                         spansReset: { a, _ in a < now - 3.5 * 3600 }), "one pair is rejected, one is not enough")
+    }
+
+    func testTheNewestSamplesSurviveAnUnsortedOverlongFile() {
+        let samples = (0..<4010).map { sample(now - 100 - Double($0) * 10, fh: 10, sd: 10) }   // newest first
+        let list = ClaudeDesktopUsage.parse(file(samples), now: now)
+        XCTAssertEqual(list.count, 4000); XCTAssertEqual(list.last?.time, now - 100)
+    }
+
+    // The estimator must not read logs when no reading can come out of it, or when the person switched it off.
+    private func countingSource(_ counter: Counter, root: URL) -> [AgentLogScanner.Source] {
+        [.init(provider: "claude", root: root, parse: { line in counter.value += 1; return AgentLogParser.claudeEvent(line) })]
+    }
+    private final class Counter { var value = 0 }
+
+    func testNoLogIsReadWhenNoReadingIsPossible() throws {
+        let logs = directory.appendingPathComponent("projects/p", isDirectory: true)
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        try Data((logLine(now - 100, id: "a", output: 10) + "\n").utf8).write(to: logs.appendingPathComponent("s.jsonl"))
+        let counter = Counter(), root = directory.appendingPathComponent("projects", isDirectory: true)
+        let anchorsFile = directory.appendingPathComponent("plan-usage-history.json")
+        func estimator() -> ClaudeDesktopEstimator {
+            ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory, configuration: .init(logSources: countingSource(counter, root: root)), environment: [:])
+        }
+        // An anchor older than seven days: nothing to show, nothing read.
+        try file([sample(now - 8 * 86400, fh: 5, sd: 40)]).write(to: anchorsFile)
+        XCTAssertNil(estimator().current(status: nil, now: now)); XCTAssertEqual(counter.value, 0)
+        // A fresh status line covering both windows: nothing to compute, nothing read.
+        try file([sample(now - 600, fh: 5, sd: 40)]).write(to: anchorsFile)
+        XCTAssertNil(estimator().current(status: try statusReading(updatedAt: now - 10), now: now)); XCTAssertEqual(counter.value, 0)
+        // Calibration known to be absent (saved): the anchor alone is returned without scanning.
+        _ = estimator().current(status: nil, now: now)           // computes and saves "no calibration" (this scan is the one allowed)
+        let afterCalibration = counter.value
+        XCTAssertGreaterThan(afterCalibration, 0)
+        let result = try XCTUnwrap(estimator().current(status: nil, now: now))
+        XCTAssertEqual(counter.value, afterCalibration, "a saved nil calibration means no scan on later runs")
+        XCTAssertEqual(result.readings.map(\.kind), [.anchor, .anchor])
+    }
+
+    func testSwitchedOffEstimatorReadsNothingAndHasNoAnchors() throws {
+        let anchorsFile = directory.appendingPathComponent("plan-usage-history.json")
+        try file([sample(now - 600, fh: 5, sd: 40)]).write(to: anchorsFile)
+        let off = ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory, configuration: .init(enabled: false, logSources: nil), environment: [:])
+        XCTAssertNil(off.current(status: nil, now: now)); XCTAssertEqual(off.lastAnchors, [], "disabled: not even the history gets anchors")
+        for value in ["off", "OFF", "0", "false"] {
+            let env = ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory, configuration: .init(logSources: nil),
+                                             environment: [ClaudeDesktopUsage.pathEnvironmentKey: value])
+            XCTAssertNil(env.current(status: nil, now: now), value)
+        }
+        let on = ClaudeDesktopEstimator(anchorsURL: anchorsFile, stateDirectory: directory, configuration: .init(logSources: nil), environment: [:])
+        XCTAssertNotNil(on.current(status: nil, now: now))
+    }
+
+    func testDoctorDiagnosticsShowPathAnchorsAndAgeButNoOrganization() throws {
+        let file = directory.appendingPathComponent("plan-usage-history.json")
+        try self.file([sample(now - 7200, fh: 5, sd: 40), sample(now - 600, fh: 6, sd: 41)]).write(to: file)
+        let d = ClaudeDesktopUsage.diagnostics(enabled: true, environment: [ClaudeDesktopUsage.pathEnvironmentKey: file.path], stateDirectory: directory, now: now)
+        XCTAssertTrue(d.enabled && d.exists); XCTAssertEqual(d.anchors, 2); XCTAssertEqual(d.newestAgeSeconds, 600); XCTAssertEqual(d.calibration, "none")
+        XCTAssertFalse(String(describing: d).contains(secretOrg))
+        let off = ClaudeDesktopUsage.diagnostics(enabled: false, environment: [:], home: "/mac/home", platform: .macOS, stateDirectory: directory, now: now)
+        XCTAssertFalse(off.enabled); XCTAssertEqual(off.path, "/mac/home/Library/Application Support/Claude/plan-usage-history.json")
+        XCTAssertFalse(ClaudeDesktopUsage.diagnostics(enabled: true, environment: [ClaudeDesktopUsage.pathEnvironmentKey: "off"], stateDirectory: directory, now: now).enabled)
+    }
+
+    func testDoctorReportPrintsTheDesktopLine() {
+        var report = DoctorReport.make(version: "1", environment: [:], home: "/nonexistent", overrides: .none)
+        report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: false, environment: [:], home: "/nonexistent", platform: .linux, stateDirectory: directory, now: now)
+        XCTAssertTrue(report.text().contains("Claude desktop app usage (estimate): OFF"))
+        let object = report.json()["claudeDesktop"] as? [String: Any]
+        XCTAssertEqual(object?["enabled"] as? Bool, false); XCTAssertNotNil(object?["anchors"]); XCTAssertNotNil(object?["calibration"])
+        report.claudeDesktop = nil
+        XCTAssertFalse(report.text().contains("Claude desktop app usage"))
+    }
+
+    func testTheSettingDefaultsToOnAndRoundTrips() throws {
+        var settings = WidgetSettings()
+        XCTAssertTrue(settings.claudeDesktopEnabled)
+        settings.claudeDesktopEnabled = false
+        let decoded = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertFalse(decoded.claudeDesktopEnabled)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
+        object.removeValue(forKey: "claudeDesktop")
+        XCTAssertTrue(try JSONDecoder().decode(WidgetSettings.self, from: JSONSerialization.data(withJSONObject: object)).claudeDesktopEnabled,
+                      "settings written by older versions (no key) keep it on")
     }
 }

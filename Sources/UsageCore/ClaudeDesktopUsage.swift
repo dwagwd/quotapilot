@@ -22,6 +22,11 @@ public enum ClaudeDesktopUsage {
     public static let sevenDayID = "claude:seven_day:desktop"
     /// Names the file for tests and for people whose app keeps it elsewhere.
     public static let pathEnvironmentKey = "QUOTAPILOT_CLAUDE_DESKTOP_USAGE_FILE"
+    /// `QUOTAPILOT_CLAUDE_DESKTOP_USAGE_FILE=off` (or 0, false, none) switches the source off, like `quotapilot config claude-desktop off`.
+    public static func disabledByEnvironment(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        guard let value = environment[pathEnvironmentKey]?.lowercased() else { return false }
+        return ["off", "0", "false", "no", "none"].contains(value)
+    }
     /// The file is a few KB; anything larger is not the file we expect.
     static let maxFileBytes = 8 * 1_048_576
     static let maxSamples = 4000
@@ -89,7 +94,10 @@ public enum ClaudeDesktopUsage {
               object["version"] as? Int == 2,
               let samples = object["samples"] as? [Any] else { return [] }
         var anchors: [Anchor] = []
-        for case let sample as [String: Any] in samples.suffix(maxSamples) {
+        // Newest samples win when the file is over the cap, whatever order it is written in.
+        let dictionaries = samples.compactMap { $0 as? [String: Any] }
+            .sorted { (($0["t"] as? NSNumber)?.doubleValue ?? 0) < (($1["t"] as? NSNumber)?.doubleValue ?? 0) }
+        for sample in dictionaries.suffix(maxSamples) {
             guard let millis = (sample["t"] as? NSNumber)?.doubleValue, millis.isFinite, millis > 0,
                   let org = sample["org"] as? String, !org.isEmpty,
                   let usage = sample["u"] as? [String: Any] else { continue }
@@ -146,6 +154,8 @@ public enum ClaudeDesktopUsage {
 
     static let fiveHourSeconds: Double = 5 * 3600
     static let sevenDaySeconds: Double = 7 * 86400
+    /// Without a known weekly reset time, a seven-day anchor is trusted for this long only (a reset it cannot see would make it wrong).
+    public static let sevenDayCapWithoutCadence: Double = 24 * 3600
     /// Anchors used for calibration reach this far back, and so do the token logs read for it.
     public static let calibrationLookback: Double = 8 * 86400
     /// Pairs of anchors (consecutive, same window, a rise of at least `minimumRise` points) needed before tokens are turned into percent.
@@ -153,15 +163,43 @@ public enum ClaudeDesktopUsage {
     static let minimumRise: Double = 2
     static let maxPairs = 6
 
+    /// When the weekly window resets, as far as it is known. Seven-day windows reset on a fixed weekly rhythm, so one observed reset
+    /// predicts all the others: the reset happened somewhere in `lo ... hi`, and again every 7 days after and before.
+    public struct Cadence: Equatable {
+        public let lo: Double, hi: Double
+        /// Whether a reset may fall in `(from, to]`.
+        public func resetPossible(from: Double, to: Double) -> Bool {
+            guard to > from else { return false }
+            if hi - lo >= ClaudeDesktopUsage.sevenDaySeconds { return true }
+            let week = ClaudeDesktopUsage.sevenDaySeconds
+            let k = ((to - lo) / week).rounded(.down)
+            return hi + k * week > from
+        }
+    }
+
+    /// The weekly cadence: the status line's own seven-day `resetsAt` when it has one (exact), otherwise the newest drop of `sd` between two
+    /// anchors (the reset fell between them). nil when neither exists.
+    public static func weeklyCadence(anchors: [Anchor], status: ClaudeStatusLine.Reading?) -> Cadence? {
+        if let reset = status?.snapshot.limits.windows().first(where: { $0.id.hasPrefix("claude:seven_day") })?.window.resetsAt, reset.isFinite {
+            return Cadence(lo: reset, hi: reset)
+        }
+        let seven = anchors.filter { $0.sevenDay != nil }
+        for (first, second) in zip(seven, seven.dropFirst()).reversed() where second.sevenDay! < first.sevenDay! - 1 {
+            return Cadence(lo: first.time, hi: second.time)
+        }
+        return nil
+    }
+
     /// Tokens per percentage point from consecutive anchors: for each pair inside one window cycle whose percentage rose, the weighted
     /// tokens logged between the two anchors divided by the rise. The median of the newest pairs, or nil when fewer than
-    /// `minimumPairs` exist (the estimate then shows the anchor alone).
-    static func tokensPerPercent(anchors: [Anchor], value: (Anchor) -> Double?, maxGap: Double, tokens: [WeightedTokens]) -> Double? {
+    /// `minimumPairs` exist (the estimate then shows the anchor alone). `spansReset` rejects a pair a reset may fall inside.
+    static func tokensPerPercent(anchors: [Anchor], value: (Anchor) -> Double?, maxGap: Double, tokens: [WeightedTokens],
+                                 spansReset: (Double, Double) -> Bool = { _, _ in false }) -> Double? {
         let dated = anchors.compactMap { anchor in value(anchor).map { (time: anchor.time, percent: $0) } }
         var ratios: [Double] = []
         for (first, second) in zip(dated, dated.dropFirst()) {
             let rise = second.percent - first.percent
-            guard rise >= minimumRise, second.time - first.time <= maxGap, second.time > first.time else { continue }
+            guard rise >= minimumRise, second.time - first.time <= maxGap, second.time > first.time, !spansReset(first.time, second.time) else { continue }
             let used = tokens.filter { $0.time > first.time && $0.time <= second.time }.reduce(0) { $0 + $1.weight }
             if used > 0 { ratios.append(used / rise) }
         }
@@ -181,6 +219,9 @@ public enum ClaudeDesktopUsage {
     /// The estimate for each window, or nil when there is nothing to show. `status` is the Claude Code status-line reading (the
     /// authoritative source): a window it has a current reading for that is fresh, or newer than the anchor, gets no estimate.
     /// `tokensSince(t)` returns the weighted Claude Code tokens logged after `t`; `calibration` the tokens per percent for each window.
+    /// Known limitation: a five-hour window can reset at any time (it starts with the first message), so a five-hour anchor can describe
+    /// a window that already ended; that is why it expires after five hours. A seven-day anchor is refused when a weekly reset may have
+    /// fallen after it (see `Cadence`), and without any known weekly reset it is trusted for 24 hours only.
     public static func estimate(anchors: [Anchor], status: ClaudeStatusLine.Reading?, now: Double,
                                 tokensSince: (Double) -> Double, calibration: (fiveHour: Double?, sevenDay: Double?)) -> Result? {
         let current = status.map { ClaudeStatusLine.currentWindows($0, now: now) } ?? []
@@ -196,13 +237,19 @@ public enum ClaudeDesktopUsage {
                 return reset > anchorTime && reset <= now
             } ?? false
         }
+        let cadence = weeklyCadence(anchors: anchors, status: status)
         var readings: [Reading] = []
-        func reading(id: String, name: String, minutes: Int, maxAge: Double, prefix: String, calibration: Double?,
+        func reading(id: String, name: String, minutes: Int, maxAge: Double, prefix: String, calibration: Double?, weekly: Bool,
                      pick: (Anchor) -> Double?) {
-            guard let anchor = anchors.last(where: { pick($0) != nil }), let anchored = pick(anchor) else { return }
+            // A sample a few seconds in the future (clock skew) is skipped in favour of the newest one that is not.
+            guard let anchor = anchors.last(where: { $0.time <= now && pick($0) != nil }), let anchored = pick(anchor) else { return }
             let age = now - anchor.time
-            guard age >= 0, age <= maxAge, !statusWins(prefix: prefix, anchorTime: anchor.time),
-                  !resetSince(prefix: prefix, anchorTime: anchor.time) else { return }
+            var limit = maxAge
+            if weekly {
+                if let cadence { if cadence.resetPossible(from: anchor.time, to: now) { return } }
+                else { limit = min(limit, sevenDayCapWithoutCadence) }
+            }
+            guard age <= limit, !statusWins(prefix: prefix, anchorTime: anchor.time), !resetSince(prefix: prefix, anchorTime: anchor.time) else { return }
             var value = anchored, kind = Kind.anchor
             if let calibration, calibration > 0 {
                 let used = tokensSince(anchor.time)
@@ -212,64 +259,116 @@ public enum ClaudeDesktopUsage {
                                     anchorAt: anchor.time, kind: kind))
         }
         reading(id: fiveHourID, name: "Claude Code", minutes: 300, maxAge: fiveHourSeconds, prefix: "claude:five_hour",
-                calibration: calibration.fiveHour) { $0.fiveHour }
+                calibration: calibration.fiveHour, weekly: false) { $0.fiveHour }
         reading(id: sevenDayID, name: "Claude Code", minutes: 10080, maxAge: sevenDaySeconds, prefix: "claude:seven_day",
-                calibration: calibration.sevenDay) { $0.sevenDay }
+                calibration: calibration.sevenDay, weekly: true) { $0.sevenDay }
         return readings.isEmpty ? nil : Result(readings: readings)
     }
 
     /// The anchors as usage-history observations (source `claude-desktop-anchor`), so the trend can show them next to the exact readings.
-    /// The window ids end in `:desktop`, which keeps them apart from the status line's own windows.
+    /// The window ids end in `:desktop`, which keeps them apart from the status line's own windows. No account is attached: `parse` already
+    /// separates organizations, and a per-run value would make every run look like a new account (and record the same anchor again).
     public static func historyObservations(_ anchors: [Anchor], now: Double) -> [HistoryQuotaObservation] {
         anchors.flatMap { anchor -> [HistoryQuotaObservation] in
             var list: [HistoryQuotaObservation] = []
             if let v = anchor.fiveHour {
                 list.append(HistoryQuotaObservation(time: anchor.time, windowID: fiveHourID, name: "Claude desktop app (estimate)", durationMins: 300,
-                                                    usedPercent: v, resetsAt: nil, account: anchor.organization, source: sourceTag))
+                                                    usedPercent: v, resetsAt: nil, account: nil, source: sourceTag))
             }
             if let v = anchor.sevenDay {
                 list.append(HistoryQuotaObservation(time: anchor.time, windowID: sevenDayID, name: "Claude desktop app (estimate)", durationMins: 10080,
-                                                    usedPercent: v, resetsAt: nil, account: anchor.organization, source: sourceTag))
+                                                    usedPercent: v, resetsAt: nil, account: nil, source: sourceTag))
             }
             return list
         }
+    }
+
+    // MARK: Diagnostics (`quotapilot doctor`)
+
+    public struct Diagnostics: Equatable {
+        public let enabled: Bool
+        public let path: String
+        public let exists: Bool
+        public let anchors: Int
+        public let newestAgeSeconds: Double?
+        /// `none`, or the windows that have a tokens-per-percent calibration (`five_hour`, `seven_day`).
+        public let calibration: String
+    }
+
+    /// What `doctor` reports: the resolved path, whether it exists, how many usable anchors it holds, how old the newest is and the saved
+    /// calibration. Never the organization id.
+    public static func diagnostics(enabled: Bool, environment: [String: String] = ProcessInfo.processInfo.environment,
+                                   home: String = FileManager.default.homeDirectoryForCurrentUser.path, platform: Platform = .current,
+                                   stateDirectory: URL = Portable.stateDirectory(), now: Double = Date().timeIntervalSince1970) -> Diagnostics {
+        let on = enabled && !disabledByEnvironment(environment)
+        let path = pathString(environment: environment, home: home, platform: platform)
+        let exists = !disabledByEnvironment(environment) && (Portable.status(path)?.isRegular ?? false)
+        let anchors = exists ? load(at: URL(fileURLWithPath: path), now: now) : []
+        var calibration = "none"
+        if let data = try? Data(contentsOf: stateDirectory.appendingPathComponent("claude-desktop-calibration.json")),
+           let cache = try? JSONDecoder().decode(ClaudeDesktopEstimator.Cache.self, from: data) {
+            let names = [cache.fiveHour != nil ? "five_hour" : nil, cache.sevenDay != nil ? "seven_day" : nil].compactMap { $0 }
+            if !names.isEmpty { calibration = names.joined(separator: ",") }
+        }
+        return Diagnostics(enabled: on, path: path, exists: exists, anchors: anchors.count,
+                           newestAgeSeconds: anchors.last.map { max(0, now - $0.time) }, calibration: calibration)
     }
 }
 
 /// Reads the anchors and the Claude Code logs and answers "what is Claude's usage now, as an estimate". One instance per process; the
 /// macOS app keeps it so the log scanner reads only appended bytes. Calibration is saved next to the history (`claude-desktop-calibration.json`)
-/// and recomputed only when a new anchor appears, so the many short-lived `status --json` runs of the tray read just the logs
-/// written since the newest anchor.
+/// and recomputed only when a new anchor appears (or the log sources change), so the many short-lived `status --json` runs of the tray
+/// read just the logs written since the newest anchor, and nothing at all when no reading is possible.
 public final class ClaudeDesktopEstimator {
-    struct Cache: Codable { var anchorAt: Double; var fiveHour: Double?; var sevenDay: Double?; var computedAt: Double }
+    struct Cache: Codable { var anchorAt: Double; var fiveHour: Double?; var sevenDay: Double?; var computedAt: Double; var key: String? }
 
-    private let anchorsURL: URL
-    private let cacheURL: URL
-    private let makeScanner: () -> AgentLogScanner
-    private var scanner: AgentLogScanner?
-    private var scannedFrom: Double = .infinity
-    private var tokens: [ClaudeDesktopUsage.WeightedTokens] = []
-    private var seen = Set<String>()
-    public private(set) var lastAnchors: [ClaudeDesktopUsage.Anchor] = []
-
-    public init(anchorsURL: URL = ClaudeDesktopUsage.path(), stateDirectory: URL = Portable.stateDirectory(),
-                scanner makeScanner: @escaping () -> AgentLogScanner) {
-        self.anchorsURL = anchorsURL
-        self.cacheURL = stateDirectory.appendingPathComponent("claude-desktop-calibration.json")
-        self.makeScanner = makeScanner
+    /// What the estimator may do right now. Set it before each `current` call from the person's settings: nothing is cached across a change.
+    public struct Configuration {
+        /// `quotapilot config claude-desktop off` (or the environment switch): no file is read, no estimate exists.
+        public var enabled = true
+        /// The Claude Code log sources, or nil while the agent-log setting is off (then only the anchors are shown, no log is read).
+        public var logSources: [AgentLogScanner.Source]?
+        public init(enabled: Bool = true, logSources: [AgentLogScanner.Source]?) { self.enabled = enabled; self.logSources = logSources }
+        var key: String? { logSources.map { $0.map(\.root.path).sorted().joined(separator: "|") } }
     }
 
-    /// Adds the Claude events logged since `from` (never reads earlier ones twice).
-    private func ensureTokens(from: Double, now: Double) {
-        if scanner == nil || from < scannedFrom {
-            scanner = makeScanner(); scannedFrom = from; tokens = []; seen = []
+    public var configuration: Configuration
+    private let anchorsURL: URL
+    private let cacheURL: URL
+    private let environment: [String: String]
+    private var scanner: AgentLogScanner?
+    private var scannerKey: String?
+    private var scannedFrom: Double = .infinity
+    private var tokens: [ClaudeDesktopUsage.WeightedTokens] = []
+    private var seen: [String: Double] = [:]
+    public private(set) var lastAnchors: [ClaudeDesktopUsage.Anchor] = []
+
+    public init(anchorsURL: URL = ClaudeDesktopUsage.path(), stateDirectory: URL = Portable.stateDirectory(), configuration: Configuration,
+                environment: [String: String] = ProcessInfo.processInfo.environment) {
+        self.anchorsURL = anchorsURL
+        self.cacheURL = stateDirectory.appendingPathComponent("claude-desktop-calibration.json")
+        self.configuration = configuration
+        self.environment = environment
+    }
+
+    /// Adds the Claude events logged since `from` (never reads earlier ones twice) and forgets those older than the calibration lookback.
+    private func ensureTokens(from: Double, now: Double, sources: [AgentLogScanner.Source]) {
+        let key = configuration.key
+        if scanner == nil || from < scannedFrom || scannerKey != key {
+            scanner = AgentLogScanner(sources: sources.filter { $0.provider == "claude" }); scannerKey = key
+            scannedFrom = from; tokens = []; seen = [:]
         }
         guard let scanner else { return }
         for event in scanner.scan(windowStart: scannedFrom, now: now) where event.provider == "claude" {
-            guard seen.insert(event.dedupeKey).inserted else { continue }
+            guard seen.updateValue(event.timestamp, forKey: event.dedupeKey) == nil else { continue }
             tokens.append(.init(time: event.timestamp, weight: ClaudeDesktopUsage.weight(event.usage)))
         }
+        let floor = now - ClaudeDesktopUsage.calibrationLookback
+        tokens.removeAll { $0.time < floor }
+        seen = seen.filter { $0.value >= floor }
     }
+
+    private func dropScanner() { scanner = nil; scannerKey = nil; scannedFrom = .infinity; tokens = []; seen = [:] }
 
     private func loadCache() -> Cache? {
         guard let data = try? Data(contentsOf: cacheURL) else { return nil }
@@ -285,28 +384,35 @@ public final class ClaudeDesktopEstimator {
 
     /// The current estimate. `status` is the Claude Code status-line reading; it wins whenever it is fresh or newer than the anchor.
     public func current(status: ClaudeStatusLine.Reading?, now: Double = Date().timeIntervalSince1970) -> ClaudeDesktopUsage.Result? {
+        guard configuration.enabled, !ClaudeDesktopUsage.disabledByEnvironment(environment) else { dropScanner(); lastAnchors = []; return nil }
         let anchors = ClaudeDesktopUsage.load(at: anchorsURL, now: now)
         lastAnchors = anchors
-        guard let newest = anchors.last else { return nil }
-        // Nothing is needed when the status line already covers both windows and is fresh: no log is read at all.
-        if let status, !status.isStale(now: now) {
-            let ids = ClaudeStatusLine.currentWindows(status, now: now).map(\.id)
-            if ids.contains(where: { $0.hasPrefix("claude:five_hour") }) && ids.contains(where: { $0.hasPrefix("claude:seven_day") }) { return nil }
-        }
-        var calibration: (fiveHour: Double?, sevenDay: Double?) = (nil, nil)
-        if let cache = loadCache(), cache.anchorAt == newest.time {
+        let none: (fiveHour: Double?, sevenDay: Double?) = (nil, nil)
+        // Nothing to compute (the anchors are too old, or the status line covers every window): no log is read.
+        guard let newest = anchors.last, now - newest.time <= ClaudeDesktopUsage.sevenDaySeconds,
+              let anchorOnly = ClaudeDesktopUsage.estimate(anchors: anchors, status: status, now: now, tokensSince: { _ in 0 }, calibration: none) else { return nil }
+        // Agent logs off: the anchors alone, and the scanner of an earlier run is gone.
+        guard let sources = configuration.logSources else { dropScanner(); return anchorOnly }
+        let key = configuration.key
+        let cadence = ClaudeDesktopUsage.weeklyCadence(anchors: anchors, status: status)
+        var calibration = none
+        if let cache = loadCache(), cache.anchorAt == newest.time, cache.key == key {
             calibration = (cache.fiveHour, cache.sevenDay)
-            ensureTokens(from: max(newest.time, now - ClaudeDesktopUsage.calibrationLookback), now: now)
+            if calibration.fiveHour == nil && calibration.sevenDay == nil { return anchorOnly }   // no calibration: no scan
+            ensureTokens(from: max(newest.time, now - ClaudeDesktopUsage.calibrationLookback), now: now, sources: sources)
         } else {
             let from = now - ClaudeDesktopUsage.calibrationLookback
-            ensureTokens(from: from, now: now)
-            let recent = anchors.filter { $0.time >= from - ClaudeDesktopUsage.fiveHourSeconds }
+            ensureTokens(from: from, now: now, sources: sources)
+            // Only anchors whose whole interval is inside the scanned range: a pair that straddles `from` would count too few tokens.
+            let recent = anchors.filter { $0.time >= from }
+            let weekly: (Double, Double) -> Bool = { a, b in cadence?.resetPossible(from: a, to: b) ?? false }
             calibration = (ClaudeDesktopUsage.tokensPerPercent(anchors: recent, value: { $0.fiveHour }, maxGap: ClaudeDesktopUsage.fiveHourSeconds, tokens: tokens),
-                           ClaudeDesktopUsage.tokensPerPercent(anchors: recent, value: { $0.sevenDay }, maxGap: ClaudeDesktopUsage.sevenDaySeconds, tokens: tokens))
-            saveCache(Cache(anchorAt: newest.time, fiveHour: calibration.fiveHour, sevenDay: calibration.sevenDay, computedAt: now))
+                           ClaudeDesktopUsage.tokensPerPercent(anchors: recent, value: { $0.sevenDay }, maxGap: ClaudeDesktopUsage.sevenDaySeconds, tokens: tokens,
+                                                               spansReset: weekly))
+            saveCache(Cache(anchorAt: newest.time, fiveHour: calibration.fiveHour, sevenDay: calibration.sevenDay, computedAt: now, key: key))
         }
         return ClaudeDesktopUsage.estimate(anchors: anchors, status: status, now: now, tokensSince: { [tokens] since in
             tokens.filter { $0.time > since }.reduce(0) { $0 + $1.weight }
-        }, calibration: calibration)
+        }, calibration: calibration) ?? anchorOnly
     }
 }

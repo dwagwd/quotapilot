@@ -54,6 +54,7 @@ public sealed class SettingsWindow : Window
     Button copyDiagnosticsButton = new(), autoDetectButton = new();
     // Privacy
     CheckBox logsBox = new();
+    CheckBox desktopBox = new();
     bool refreshCommitting, forceRefreshText;
 
     public SettingsWindow(SettingsModel model, int tab = 0, Func<string?>? locateCli = null)
@@ -562,12 +563,19 @@ public sealed class SettingsWindow : Window
             Confirm("set.agentLogs", "set.agentLogsHelp", yes => { if (yes) _ = model.SetAgentLogsAsync(true); else Sync(); });
         };
 
+        desktopBox = Check(loc["set.claudeDesktop"], false);
+        desktopBox.IsCheckedChanged += (_, _) =>
+        {
+            if (building) return;
+            _ = model.SetClaudeDesktopAsync(desktopBox.IsChecked == true);
+        };
+
         var kinds = new StackPanel { Spacing = 4, Margin = new Thickness(18, 0, 0, 0) };
         foreach (var k in new[] { "speed", "promptCache", "quota", "limitEvents" }) kinds.Children.Add(Check(loc["set.shareKind." + k], false, false));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { SmallButton(loc["set.previewShare"], () => _ = PreviewShareAsync()), SmallButton(loc["set.forgetShared"], () => { }, false) } };
 
         return Page([
-            Heading(loc["set.sectionThisComputer"]), logsBox, Note(loc["set.agentLogsHelp"]),
+            Heading(loc["set.sectionThisComputer"]), logsBox, Note(loc["set.agentLogsHelp"]), desktopBox, Note(loc["set.claudeDesktopHelp"]),
             Heading(loc["set.sectionSharing"]), Check(loc["set.autoShare"], false, false), Note(loc["set.shareNote"]),
             Note(loc["set.gap.share"]),
             Heading(loc["set.shareKinds"]), kinds, buttons,
@@ -720,6 +728,7 @@ public sealed class SettingsWindow : Window
             SyncCard();
 
             logsBox.IsEnabled = cliOk; logsBox.IsChecked = cli?.AgentLogs ?? false;
+            desktopBox.IsEnabled = cliOk; desktopBox.IsChecked = cli?.ClaudeDesktop ?? true;
 
             var modeChoices = RouterOptions.ModeChoices(loc, model.Status, cli?.Mode);
             modeValues.Clear(); modeValues.AddRange(modeChoices.Select(c => c.Value));

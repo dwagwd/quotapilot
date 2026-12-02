@@ -57,7 +57,7 @@ public class ClaudeEstimateTests
         Assert.Contains("includes Claude desktop app usage, as of", five.ResetLine);
         Assert.Equal("claude", five.Provider);
         Assert.Contains("includes Claude desktop app usage, as of", m.ClaudeNote);
-        Assert.DoesNotContain("not connected yet", m.ClaudeNote);   // the connect hint would contradict the estimate
+        Assert.Contains("not connected yet", m.ClaudeNote);   // the route to exact numbers stays visible next to the estimate
     }
 
     [Fact]
@@ -86,5 +86,13 @@ public class ClaudeEstimateTests
         var s = StatusParser.Parse(Json(Estimate));
         Assert.DoesNotContain(s.Windows, w => w.Id.EndsWith(":desktop"));
         Assert.Null(s.Router);
+    }
+
+    [Fact]
+    public void ClaudeDesktopSettingParsesFromConfigAndDefaultsToOn()
+    {
+        Assert.False(CliConfig.Parse("agent-logs: on\nclaude-desktop: off\nmode: auto\n")!.ClaudeDesktop);
+        Assert.True(CliConfig.Parse("agent-logs: on\nclaude-desktop: on\nmode: auto\n")!.ClaudeDesktop);
+        Assert.True(CliConfig.Parse("agent-logs: on\nmode: auto\n")!.ClaudeDesktop);   // an older CLI does not know the line
     }
 }

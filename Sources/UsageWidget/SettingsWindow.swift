@@ -82,6 +82,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private let bridges = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     // Privacy
     private let agentLogs = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let claudeDesktop = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let autoShare = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private var shareBoxes: [(ShareCategory, NSButton)] = []
     // Advanced
@@ -167,6 +168,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         autoContinue.state = on(app.autoContinueEnabled)
         bridges.state = on(app.options.bridges)
         agentLogs.state = on(app.agentLogsEnabled)
+        claudeDesktop.state = on(app.claudeDesktopEnabled)
         autoShare.state = on(app.autoShareEnabled)
         for (category, box) in shareBoxes { box.state = on(app.sharedCategories.contains(category)) }
         if intervalField.currentEditor() == nil { intervalField.stringValue = String(app.intervalValue) }
@@ -625,6 +627,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
 
     private func privacyPage() -> NSView {
         let logs = check(agentLogs, "agentLogs", on: settings.agentLogsEnabled, action: #selector(consentToggled(_:)), id: "agentLogs")
+        let desktop = check(claudeDesktop, "claudeDesktopSetting", on: settings.claudeDesktopEnabled)
         let share = check(autoShare, "autoShare", on: settings.autoShareEnabled, action: #selector(autoShareClicked))
         let boxes = ShareCategory.allCases.map { category -> NSView in
             let box = NSButton(checkboxWithTitle: "", target: self, action: #selector(shareCategoryClicked(_:)))
@@ -640,7 +643,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         indent.views[0].widthAnchor.constraint(equalToConstant: 18).isActive = true
         let buttons = NSStackView(views: [button(l.text("previewShare"), #selector(previewShare)), button(l.text("forgetShared"), #selector(forgetShared))])
         buttons.orientation = .horizontal; buttons.spacing = 10
-        return page([heading("sectionThisMac"), logs, note(l.text("agentLogsHelp")),
+        return page([heading("sectionThisMac"), logs, note(l.text("agentLogsHelp")), desktop, note(l.text("claudeDesktopSettingHelp")),
                      heading("sectionSharing"), share, note(l.text("consentShareNote")),
                      heading("shareKinds"), indent, buttons])
     }
@@ -808,6 +811,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         next.quotaAlertsEnabled = alerts.state == .on
         next.autoContinueEnabled = autoContinue.state == .on
         next.agentLogsEnabled = agentLogs.state == .on
+        next.claudeDesktopEnabled = claudeDesktop.state == .on
         next.autoConnectEnabled = autoConnect.state == .on
         next.cardStyle = CardStyle.allCases[max(0, styleMenu.indexOfSelectedItem)]
         next.quotaSort = QuotaSort.allCases[max(0, sortMenu.indexOfSelectedItem)]

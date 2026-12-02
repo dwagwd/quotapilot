@@ -198,6 +198,8 @@ public struct WidgetSettings: Codable, Equatable {
     public var shareCategories: [String]? = nil
     public var autoContinue: Bool? = nil
     public var agentLogs: Bool? = nil
+    /// Include the Claude desktop app's own usage file as an approximate Claude source (`ClaudeDesktopUsage`); on unless switched off.
+    public var claudeDesktop: Bool? = nil
     /// Local model usage (Ollama, LM Studio, llama.cpp, oMLX); off unless turned on. See docs/local-llm.md.
     public var localLLM: LocalLLMSettings? = nil
     public var localModels: LocalLLMSettings {
@@ -288,6 +290,10 @@ public struct WidgetSettings: Codable, Equatable {
     public var agentLogsEnabled: Bool {
         get { agentLogs ?? true }
         set { agentLogs = newValue }
+    }
+    public var claudeDesktopEnabled: Bool {
+        get { claudeDesktop ?? true }
+        set { claudeDesktop = newValue }
     }
     public var updateChecksEnabled: Bool {
         get { updateChecks ?? true }

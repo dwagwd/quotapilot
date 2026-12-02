@@ -11,6 +11,8 @@ public struct DoctorReport {
     public let claudeData: DataLocation
     public let overrides: AgentOverrides
     public let home: String
+    /// The Claude desktop app usage source (`ClaudeDesktopUsage`): resolved path, whether it exists, anchors, age, calibration. Set by the CLI.
+    public var claudeDesktop: ClaudeDesktopUsage.Diagnostics?
 
     public static var platformName: String {
         #if os(Windows)
@@ -77,6 +79,12 @@ public struct DoctorReport {
         }
         data("Codex data", codexData)
         data("Claude Code data", claudeData)
+        if let desktop = claudeDesktop {
+            lines.append("Claude desktop app usage (estimate): " + (desktop.enabled ? "on" : "OFF (quotapilot config claude-desktop on)"))
+            lines.append("  file: \(shown(desktop.path)) · " + (desktop.exists ? "found" : "not found") + " · \(desktop.anchors) usable samples"
+                         + (desktop.newestAgeSeconds.map { " · newest \(Int($0 / 60)) min old" } ?? "") + " · calibration: " + desktop.calibration)
+            lines.append("")
+        }
         lines.append("Chosen by you: codex-home=\(overrides.codexHome.map(shown) ?? "auto") codex-path=\(overrides.codexPath.map(shown) ?? "auto") claude-home=\(overrides.claudeHome.map(shown) ?? "auto")")
         for warning in warnings { lines.append("WARNING: " + warning) }
         lines.append("Change with: quotapilot config codex-home|codex-path|claude-home <path|auto>  (or Settings → Agents → Choose folder…)")
@@ -93,6 +101,8 @@ public struct DoctorReport {
                 "codex": ["program": ["found": codexProgram.chosen.map(program) ?? NSNull(), "searched": codexProgram.searched.map(program)] as [String: Any],
                           "data": data(codexData)] as [String: Any],
                 "claude": ["data": data(claudeData)] as [String: Any],
+                "claudeDesktop": claudeDesktop.map { ["enabled": $0.enabled, "path": shown($0.path), "exists": $0.exists, "anchors": $0.anchors,
+                                                      "newestAgeSeconds": $0.newestAgeSeconds ?? NSNull(), "calibration": $0.calibration] as [String: Any] } ?? NSNull(),
                 "warnings": warnings,
                 "overrides": ["codexHome": overrides.codexHome ?? NSNull(), "codexPath": overrides.codexPath ?? NSNull(), "claudeHome": overrides.claudeHome ?? NSNull()] as [String: Any]]
     }

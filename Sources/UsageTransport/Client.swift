@@ -30,7 +30,7 @@ private func forceKill(_ process: Process) {
 public final class UsageClient {
     private let overrideExecutable: String?
     /// Program and data folder the user chose in Settings (Choose codex.exe… / Choose folder…); nil means detect automatically.
-    public var overrides = AgentOverrides.none
+    public var overrides = AgentOverrides.none { didSet { if overrides != oldValue { rejectedExecutables = [] } } }
     private let requestTimeout: Double
     public var pollInterval: Double
     private let retryBase: Double
@@ -73,6 +73,11 @@ public final class UsageClient {
     private var lastFailureCode: String?
     private var lastTokenErrorCode: String?
     private var nextAttemptAt: Double?
+    /// Programs that exited or hung up before they answered `initialize` in this run: not a Codex app server (a helper program, a stub, a
+    /// wrong version). They are skipped so the next candidate is tried at once; when none is left the failure is `clientUnusable`.
+    private var rejectedExecutables = Set<String>()
+    private var stderrBuffer = Data()
+    private var log: AppLog { AppLog.shared }
 
     public var diagnostics: ClientDiagnostics {
         ClientDiagnostics(lastAttemptAt: lastAttemptAt, lastQuotaSuccessAt: lastQuotaSuccessAt,
@@ -101,7 +106,7 @@ public final class UsageClient {
         send(["id": 2, "method": "account/read", "params": [:]])
     }
     public func suspend() { suspended = true; disconnect(); retryTimer?.invalidate(); nextAttemptAt = nil; publishDiagnostics() }
-    public func resume() { suspended = false; publishDiagnostics(); refresh() }
+    public func resume() { suspended = false; rejectedExecutables = []; publishDiagnostics(); refresh() }
     public func stop() {
         stopping = true; retryTimer?.invalidate()
         let child = process
@@ -219,10 +224,15 @@ public final class UsageClient {
         let environment = ProcessInfo.processInfo.environment
         let located = ProgramLocator.codex(environment: environment, home: NSHomeDirectory(), overrides: overrides)
         let explicit = overrideExecutable.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil }
-        guard let path = explicit ?? located.chosen?.path else {
-            fail("clientMissing"); return
+        let usable = located.searched.filter { $0.exists && !rejectedExecutables.contains($0.path) }
+        log.debug("codex.candidates", ["found": String(located.searched.filter { $0.exists }.count), "rejected": String(rejectedExecutables.count)])
+        guard let path = explicit ?? usable.first?.path else {
+            let code = rejectedExecutables.isEmpty ? "clientMissing" : "clientUnusable"
+            log.warn("codex.noProgram", ["code": code, "checked": String(located.searched.count)])
+            fail(code); return
         }
         executable = path
+        log.info("codex.program.chosen", ["path": path, "source": located.searched.first { $0.path == path }?.source ?? "given"])
         let p = Process(), stdin = Pipe(), stdout = Pipe()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = ["app-server", "--stdio"]
@@ -236,20 +246,27 @@ public final class UsageClient {
         if let home = validCodexHome { var childEnvironment = environment; childEnvironment["CODEX_HOME"] = home; p.environment = childEnvironment }
         #endif
         p.standardInput = stdin; p.standardOutput = stdout
-        p.standardError = FileHandle.nullDevice
+        // The first lines of the program's own error output go to the log when it exits early, so "why did it stop" can be answered.
+        let stderr = Pipe(); p.standardError = stderr; stderrBuffer = Data()
+        stderr.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
+            DispatchQueue.main.async { guard let self, self.stderrBuffer.count < 2048 else { return }; self.stderrBuffer.append(data.prefix(2048 - self.stderrBuffer.count)) }
+        }
         generation = UUID(); let token = generation
         stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             DispatchQueue.main.async {
                 guard let self, self.generation == token else { return }
-                if data.isEmpty { self.fail("disconnected"); return }
+                if data.isEmpty { self.startupAware("disconnected", exitCode: nil); return }
                 self.receive(data)
             }
         }
-        p.terminationHandler = { [weak self] _ in
+        p.terminationHandler = { [weak self] finished in
+            let status = finished.terminationStatus
             DispatchQueue.main.async {
                 guard let self, self.generation == token else { return }
-                self.fail("serviceStopped")
+                self.startupAware("serviceStopped", exitCode: status)
             }
         }
         process = p; input = stdin; output = stdout; inFlight = true; publishDiagnostics()
@@ -260,7 +277,40 @@ public final class UsageClient {
             send(["id": 1, "method": "initialize", "params": [
                 "clientInfo": ["name": "quotapilot", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"],
                 "capabilities": [:]]])
-        } catch { fail("startFailed") }
+            log.debug("codex.appserver.started", ["pid": String(p.processIdentifier)])
+        } catch {
+            rejectedExecutables.insert(path)
+            log.error("codex.appserver.startFailed", ["path": path, "error": String(describing: type(of: error))])
+            fail(usableCandidatesRemain() ? "startFailed" : "clientUnusable"); if usableCandidatesRemain() { schedule(after: 0.5) }
+        }
+    }
+
+    private func usableCandidatesRemain() -> Bool {
+        ProgramLocator.codex(environment: ProcessInfo.processInfo.environment, home: NSHomeDirectory(), overrides: overrides)
+            .searched.contains { $0.exists && !rejectedExecutables.contains($0.path) }
+    }
+
+    /// The app server went away. Before it answered `initialize` it never worked: the program is set aside and the next one is tried
+    /// at once (or `clientUnusable` is reported when none is left). Afterwards it is an ordinary disconnect and the usual retry applies.
+    private func startupAware(_ code: String, exitCode: Int32?) {
+        // The pipe closing and the exit status arrive separately, and the error output a moment later: wait briefly so the log has all three.
+        let token = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, self.generation == token else { return }
+            let status = exitCode ?? (self.process.flatMap { $0.isRunning ? nil : $0.terminationStatus })
+            self.handleExit(code, exitCode: status)
+        }
+    }
+
+    private func handleExit(_ code: String, exitCode: Int32?) {
+        let neverReady = !ready, path = executable ?? "-"
+        let lines = String(data: stderrBuffer, encoding: .utf8)?.split(whereSeparator: \.isNewline).prefix(3).joined(separator: " | ") ?? ""
+        log.warn("codex.appserver.exited", ["code": code, "exit": exitCode.map(String.init) ?? "-", "ready": String(!neverReady), "path": path, "stderr": lines])
+        guard neverReady, executable != nil else { fail(code); return }
+        rejectedExecutables.insert(path)
+        let more = usableCandidatesRemain()
+        fail(more ? code : "clientUnusable")
+        if more { schedule(after: 0.5) }
     }
     private func send(_ object: [String: Any]) {
         do {
@@ -291,7 +341,7 @@ public final class UsageClient {
         guard buffer.count < 8 * 1024 * 1024 else { fail("responseTooLarge"); return }
         while let newline = buffer.firstIndex(of: 10) {
             let line = buffer.prefix(upTo: newline); buffer.removeSubrange(...newline)
-            guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+            guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { log.debug("codex.parse.skipped", ["bytes": String(line.count)]); continue }
             if json["id"] == nil, let method = json["method"] as? String, method.lowercased().contains("reroute") {
                 let params = json["params"] as? [String: Any] ?? [:]
                 let reason = (params["reason"] as? String) ?? ((params["reason"] as? [String: Any])?["type"] as? String)
@@ -302,13 +352,14 @@ public final class UsageClient {
             // Ignore other notifications and server requests: this client only reads account limits.
             guard let id = json["id"] as? Int, (1...4).contains(id) else { continue }
             if id == 4, pendingTokenAccount != nil, json["error"] != nil { finishTokens(nil, errorCode: "tokenReadFailed"); continue }
-            if json["error"] != nil { fail("readFailed"); return }
+            if json["error"] != nil { log.warn("codex.read.error", ["id": String(id)]); fail("readFailed"); return }
             guard let result = json["result"] as? [String: Any] else {
                 if id == 4 { finishTokens(nil, errorCode: "invalidTokenResponse") }; continue
             }
             switch id {
             case 1:
                 timeout?.invalidate(); ready = true; inFlight = false
+                log.info("codex.appserver.ready", ["path": executable ?? "-"])
                 publishDiagnostics()
                 send(["method": "initialized"]); refresh()
             case 2:
@@ -354,7 +405,7 @@ public final class UsageClient {
             if self.pendingTokenAccount != nil {
                 self.finishTokens(nil, errorCode: "tokenTimeout")
                 self.disconnect() // Tokens are optional; a token timeout must not invalidate fresh quota.
-            } else { self.fail("timeout") }
+            } else if !self.ready { self.startupAware("timeout", exitCode: nil) } else { self.fail("timeout") }
         }
         // Common modes, so the timeout still fires while a menu is open or a window is being dragged.
         // An explicit fire date: on Linux, Timer(timeInterval:) fires immediately instead of after the interval.
@@ -363,6 +414,7 @@ public final class UsageClient {
     }
     private func fail(_ message: String) {
         guard !stopping, !suspended else { return }
+        log.warn("codex.failure", ["code": message, "attempt": String(failures + 1)])
         if pendingTokenAccount != nil { finishTokens(nil, errorCode: message) }
         disconnect(); failures += 1; lastFailureCode = message; onFailure?(message)
         schedule(after: min(300, retryBase * pow(2, Double(min(failures-1, 5)))))

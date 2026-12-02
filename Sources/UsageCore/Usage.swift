@@ -200,6 +200,12 @@ public struct WidgetSettings: Codable, Equatable {
     public var agentLogs: Bool? = nil
     /// Include the Claude desktop app's own usage file as an approximate Claude source (`ClaudeDesktopUsage`); on unless switched off.
     public var claudeDesktop: Bool? = nil
+    /// Local log detail (`normal` or `debug`, see `AppLog`); nil means normal. `QUOTAPILOT_DEBUG=1` forces debug.
+    public var logLevel: String? = nil
+    public var logLevelValue: LogLevel {
+        get { logLevel.flatMap(LogLevel.parse) ?? .normal }
+        set { logLevel = newValue.rawValue }
+    }
     /// Local model usage (Ollama, LM Studio, llama.cpp, oMLX); off unless turned on. See docs/local-llm.md.
     public var localLLM: LocalLLMSettings? = nil
     public var localModels: LocalLLMSettings {

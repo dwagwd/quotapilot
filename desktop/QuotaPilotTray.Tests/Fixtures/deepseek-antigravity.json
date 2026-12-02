@@ -1,0 +1,57 @@
+{
+  "errors": {
+    "codex": "clientUnusable"
+  },
+  "generatedAt": 1795854366.9,
+  "router": {
+    "agent": "claude",
+    "byTask": {},
+    "minimumHeadroom": 10,
+    "mode": "auto",
+    "reason": "onlyAvailable",
+    "agents": []
+  },
+  "tokens": {
+    "hours": 24,
+    "providers": {},
+    "total": {
+      "total": 1234
+    }
+  },
+  "version": "0.9.7",
+  "windows": [
+    {
+      "id": "claude:five_hour:primary",
+      "limitReached": false,
+      "name": "Claude",
+      "planName": "Pro",
+      "planType": "pro",
+      "resetsAt": 1795857600,
+      "usedPercent": 12,
+      "windowDurationMins": 300
+    },
+    {
+      "id": "antigravity:main:primary",
+      "limitReached": false,
+      "name": "Antigravity",
+      "planName": null,
+      "planType": null,
+      "resetsAt": 1795857600,
+      "usedPercent": 40,
+      "windowDurationMins": 300
+    }
+  ],
+  "deepSeek": {
+    "storeAvailable": true,
+    "hasKey": true,
+    "masked": "\u2022\u2022\u2022\u2022cdef",
+    "balances": [
+      {
+        "currency": "USD",
+        "total": 12.5
+      }
+    ],
+    "error": null,
+    "fetchedAt": 1795854000
+  }
+}

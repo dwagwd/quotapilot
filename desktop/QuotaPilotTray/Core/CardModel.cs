@@ -124,8 +124,16 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header, groups, options)
         {
             ClaudeNote = claudeNote,
-            ApiLines = (s.Api ?? []).Select(a => ApiUsageFormat.Line(a, loc)).ToList(),
+            ApiLines = (s.Api ?? []).Select(a => ApiUsageFormat.Line(a, loc)).Concat(DeepSeekLines(s.DeepSeek, loc)).ToList(),
         };
+    }
+
+    /// <summary>"DeepSeek balance: 12.50 USD" per currency, or the plain error line (as on macOS). No key, no line.</summary>
+    static IEnumerable<string> DeepSeekLines(DeepSeekInfo? d, Loc loc)
+    {
+        if (d is null) yield break;
+        foreach (var b in d.Balances) yield return loc["card.deepSeekBalance"] + ": " + b.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " " + b.Currency;
+        if (d.Error is not null && d.Balances.Count == 0) yield return loc["card.deepSeekError"];
     }
 
     static string Hm(double seconds) => DateTimeOffset.FromUnixTimeSeconds((long)seconds).ToLocalTime().ToString("HH:mm");

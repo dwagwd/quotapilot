@@ -599,10 +599,22 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         buildTabs()
     }
 
+    private let logLevelMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    @objc private func logLevelChanged() {
+        var next = settings
+        next.logLevelValue = logLevelMenu.indexOfSelectedItem == 1 ? .debug : .normal
+        settings = next; applySettings(next)
+    }
+    @objc private func openLogFolder() {
+        let directory = AppLog.directory()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(directory)
+    }
+
     @objc private func copyDiagnostics(_ sender: NSButton) {
         let overrides = settings.agentOverrides
         DispatchQueue.global(qos: .userInitiated).async {
-            let text = DoctorReport.make(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: overrides).text()
+            let text = DoctorReport.make(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: overrides).diagnosticsText()
             DispatchQueue.main.async {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
@@ -662,9 +674,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let rate = popup(rateMenu, TimeUnit.rateUnits.map { l.unit($0) },
                          selected: TimeUnit.rateUnits.firstIndex(of: settings.rateUnit) ?? 2, width: 130)
         rate.setAccessibilityLabel(l.text("speedUnit"))
+        let level = popup(logLevelMenu, [l.text("log.level.normal"), l.text("log.level.debug")], selected: settings.logLevelValue == .debug ? 1 : 0, width: 170)
+        level.action = #selector(logLevelChanged)
+        level.setAccessibilityLabel(l.text("log.level"))
+        let logButtons = row([button(l.text("log.open"), #selector(openLogFolder)), button(l.text("log.copy"), #selector(copyDiagnostics(_:)))])
         return page([row("rateWindow", [intervalField, unit]), note(l.text("rangeHint")), row("speedUnit", [rate]),
                      note(l.text("settingsNote"), size: 12),
-                     button(l.text("exportUsageEvents"), #selector(exportEvents)), button(l.text("localModels"), #selector(showLocalModels))])
+                     button(l.text("exportUsageEvents"), #selector(exportEvents)), button(l.text("localModels"), #selector(showLocalModels)),
+                     heading("log.title"), row("log.level", [level]), logButtons, note(l.text("log.help"))])
     }
 
     // MARK: Colours and preview

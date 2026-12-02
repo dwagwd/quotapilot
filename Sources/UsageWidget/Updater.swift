@@ -159,10 +159,12 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
         guard self.release == release else { return }
         switch result {
         case .success(let app):
+            AppLog.shared.info("update.staged")
             stagedApp = app; state = .ready(release)
             if installAfterDownload { swapAndRelaunch() }
         case .failure(let error):
             installAfterDownload = false
+            AppLog.shared.error("update.install.failed", ["error": String(describing: error)])
             state = .failed(release, String(describing: error))
         }
     }

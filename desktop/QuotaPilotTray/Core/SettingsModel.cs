@@ -83,7 +83,7 @@ public sealed class SettingsModel
     public async Task ReloadAsync()
     {
         await gate.WaitAsync().ConfigureAwait(false);
-        try { await ReadCliAsync().ConfigureAwait(false); await ReadDoctorAsync().ConfigureAwait(false); await ReadApiKeysAsync().ConfigureAwait(false); }
+        try { await ReadCliAsync().ConfigureAwait(false); await ReadDoctorAsync().ConfigureAwait(false); await ReadApiKeysAsync().ConfigureAwait(false); await ReadDeepSeekAsync().ConfigureAwait(false); }
         finally { gate.Release(); }
         Changed?.Invoke();
     }
@@ -131,6 +131,46 @@ public sealed class SettingsModel
         return result.Ok;
     }
 
+    /// <summary>The DeepSeek key state (<c>deepseek key status --json</c>); null until read or when the CLI has no such command.</summary>
+    public DeepSeekKeyStatus? DeepSeekKey { get; private set; }
+    /// <summary>A short, key-free message after a DeepSeek key action.</summary>
+    public string? DeepSeekMessage { get; private set; }
+
+    async Task ReadDeepSeekAsync()
+    {
+        var found = DeepSeekKeyStatus.Parse(await cli.RunAsync(["deepseek", "key", "status", "--json"]).ConfigureAwait(false));
+        if (found is not null) DeepSeekKey = found;
+    }
+
+    /// <summary>Stores a DeepSeek key through <c>quotapilot deepseek key set --stdin</c>: on standard input only, never on a command line, never kept by the tray.</summary>
+    public async Task<bool> SetDeepSeekKeyAsync(string key)
+    {
+        var result = await cli.RunWithInputAsync(["deepseek", "key", "set", "--stdin"], key).ConfigureAwait(false);
+        DeepSeekMessage = result.Ok ? null : Loc[result.Detail is { } d && d.Contains("secret store", StringComparison.OrdinalIgnoreCase) ? "set.api.storeUnavailable"
+                                                 : result.ErrorKey == "err.cliFailed" ? "set.api.invalidKey" : (result.ErrorKey ?? "err.cliFailed")];
+        TrayLog.Info("deepseek.key.set", ("ok", result.Ok.ToString()));
+        await AfterDeepSeekAsync().ConfigureAwait(false);
+        return result.Ok;
+    }
+
+    public async Task<bool> DeleteDeepSeekKeyAsync()
+    {
+        var result = await cli.RunWithInputAsync(["deepseek", "key", "delete"], "").ConfigureAwait(false);
+        DeepSeekMessage = result.Ok ? null : Loc["set.api.deleteFailed"];
+        TrayLog.Info("deepseek.key.deleted", ("ok", result.Ok.ToString()));
+        await AfterDeepSeekAsync().ConfigureAwait(false);
+        return result.Ok;
+    }
+
+    async Task AfterDeepSeekAsync()
+    {
+        await gate.WaitAsync().ConfigureAwait(false);
+        try { await ReadDeepSeekAsync().ConfigureAwait(false); }
+        finally { gate.Release(); }
+        Changed?.Invoke();
+        CardRefreshNeeded?.Invoke();
+    }
+
     async Task ReadDoctorAsync()
     {
         var found = DoctorInfo.Parse(await cli.RunAsync(["doctor", "--json"]).ConfigureAwait(false));
@@ -159,7 +199,49 @@ public sealed class SettingsModel
     public async Task<string?> GetDiagnosticsAsync()
     {
         var text = await cli.RunAsync(["doctor"]).ConfigureAwait(false);
-        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        // The last 200 log lines (the CLI redacts them again on the way out, and shows the home folder as ~).
+        var log = await cli.RunAsync(["logs", "--tail", "200"]).ConfigureAwait(false);
+        return text.Trim() + "\n\nLog (last 200 lines):\n" + (string.IsNullOrWhiteSpace(log) ? "(no log lines yet)" : log.Trim());
+    }
+
+    /// <summary>The log folder the "Open log folder" button shows (the same place for the CLI, the tray and the macOS app).</summary>
+    public string LogFolder => TrayLog.Directory;
+    public Task<bool> SetLogLevelAsync(string level) => WriteCliAsync("log-level", level == "debug" ? "debug" : "normal");
+    public Task<bool> SetBridgesAsync(bool on) => WriteCliAsync("bridges", on ? "on" : "off");
+
+    /// <summary>"Connect detected agents automatically" as shown: the person agreed here and the CLI switch is on.</summary>
+    public bool AutoConnectOn => Tray.AutoConnectConsent && Cli?.AutoConnect == true;
+
+    public async Task<bool> SetAutoConnectAsync(bool on)
+    {
+        Update(t => t with { AutoConnectConsent = on });
+        return await WriteCliAsync("auto-connect", on ? "on" : "off").ConfigureAwait(false);
+    }
+
+    /// <summary>Connects one agent's status line with the bundled script, then turns on importing other agents' usage so its quota shows.</summary>
+    public async Task<ConnectClaude.Result> ConnectBridgeAsync(string provider, string? appDirectory, bool windows,
+        Func<string, IEnumerable<string>, Task<(int Code, string Stdout, string Stderr, bool TimedOut)>>? run = null)
+    {
+        var result = await ConnectClaude.RunAsync(appDirectory, windows, default, run, provider).ConfigureAwait(false);
+        if (result.Outcome == ConnectClaude.Outcome.Connected && provider != "claude") await SetBridgesAsync(true).ConfigureAwait(false);
+        Changed?.Invoke();
+        return result;
+    }
+
+    /// <summary>The 30-minute auto-connect step: every installed agent whose status line is free is connected; true when something was connected.</summary>
+    public async Task<bool> AutoConnectOnceAsync(string? appDirectory, bool windows, string? home = null,
+        Func<string, IEnumerable<string>, Task<(int Code, string Stdout, string Stderr, bool TimedOut)>>? run = null)
+    {
+        if (!AutoConnectOn) return false;
+        var any = false;
+        foreach (var provider in BridgeState.PendingProviders(home))
+        {
+            var result = await ConnectBridgeAsync(provider, appDirectory, windows, run).ConfigureAwait(false);
+            TrayLog.Info("autoconnect.step", ("provider", provider), ("outcome", result.Outcome.ToString()));
+            any |= result.Outcome == ConnectClaude.Outcome.Connected;
+        }
+        return any;
     }
 
     async Task ReadCliAsync()
@@ -167,7 +249,8 @@ public sealed class SettingsModel
         // A failed read keeps the last good settings, so a transient failure does not look like a missing CLI.
         var read = await cli.ReadAsync().ConfigureAwait(false);
         CliReadFailed = read is null;
-        if (read is not null) Cli = read;
+        if (read is not null) { Cli = read; TrayLog.StoredLevel = read.LogLevel; }
+        else TrayLog.Warn("config.read.failed");
     }
 
     // ---- tray-local ----

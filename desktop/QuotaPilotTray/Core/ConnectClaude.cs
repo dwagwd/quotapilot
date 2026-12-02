@@ -1,7 +1,7 @@
 namespace QuotaPilotTray.Core;
 
 /// <summary>
-/// "Connect Claude Code status line": runs the bundled <c>setup-provider.py claude</c> with whatever Python is installed, so a Windows
+/// "Connect Claude Code status line" (and, with <c>provider: "antigravity"</c>, the Antigravity one): runs the bundled <c>setup-provider.py claude</c> with whatever Python is installed, so a Windows
 /// or Linux user does not need to open a terminal. The scripts ship in <c>cli\scripts</c> (zip and installer).
 /// </summary>
 public static class ConnectClaude
@@ -38,22 +38,25 @@ public static class ConnectClaude
     }
 
     public static async Task<Result> RunAsync(string? appDirectory, bool windows, CancellationToken ct = default,
-        Func<string, IEnumerable<string>, Task<(int Code, string Stdout, string Stderr, bool TimedOut)>>? run = null)
+        Func<string, IEnumerable<string>, Task<(int Code, string Stdout, string Stderr, bool TimedOut)>>? run = null, string provider = "claude")
     {
+        if (provider is not ("claude" or "antigravity")) return new Result(Outcome.Failed, "");
         var script = FindScript(appDirectory);
-        if (script is null) return new Result(Outcome.NoScript, "");
+        if (script is null) { TrayLog.Warn("bridge.connect.noScript", ("provider", provider)); return new Result(Outcome.NoScript, ""); }
         run ??= (exe, args) => CliRunner.RunAsync(exe, args, TimeSpan.FromSeconds(60), ct);
         var started = false;
         var output = "";
         foreach (var (exe, prefix) in PythonCandidates(windows))
         {
-            var (code, stdout, stderr, timedOut) = await run(exe, [.. prefix, script, "claude"]).ConfigureAwait(false);
+            var (code, stdout, stderr, timedOut) = await run(exe, [.. prefix, script, provider]).ConfigureAwait(false);
             if (code == -1 && !timedOut) continue;  // the program does not exist on this computer
             started = true;
             output = (stdout.Trim() + "\n" + stderr.Trim()).Trim();
-            if (code == 0 && !timedOut) return new Result(Outcome.Connected, output);
+            if (code == 0 && !timedOut) { TrayLog.Info("bridge.connect.ok", ("provider", provider), ("launcher", exe)); return new Result(Outcome.Connected, output); }
+            TrayLog.Warn("bridge.connect.failed", ("provider", provider), ("launcher", exe), ("exit", code.ToString()), ("timedOut", timedOut.ToString()));
             // The Microsoft Store "python.exe" stub starts but is not a Python: try the next launcher before giving up.
         }
+        if (!started) TrayLog.Warn("bridge.connect.noPython", ("provider", provider));
         return started ? new Result(Outcome.Failed, output) : new Result(Outcome.NoPython, "");
     }
 }

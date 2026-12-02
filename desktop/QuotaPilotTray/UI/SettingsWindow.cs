@@ -52,6 +52,11 @@ public sealed class SettingsWindow : Window
     readonly Dictionary<string, CheckBox> systemBoxes = new();
     ComboBox temperatureUnitBox = new();
     Button copyDiagnosticsButton = new(), autoDetectButton = new();
+    TextBlock antigravityState = new(), deepSeekState = new(), deepSeekMasked = new(), deepSeekMessage = new();
+    Button antigravityButton = new(), deepSeekSet = new(), deepSeekDelete = new(), deepSeekSave = new(), logCopyButton = new();
+    TextBox deepSeekEntry = new();
+    CheckBox autoConnectBox = new(), bridgesBox = new();
+    ComboBox logLevelBox = new();
     // Privacy
     CheckBox logsBox = new();
     CheckBox desktopBox = new();
@@ -519,9 +524,37 @@ public sealed class SettingsWindow : Window
             rules.Add(Row(loc["set.task." + t], box));
         }
 
-        var antigravity = Detail(loc["set.gap"]);
-        var deepSeek = Detail(loc["set.gap"] + " " + loc["set.deepSeekNote"]);
+        antigravityState = Detail("");
+        antigravityButton = SmallButton(loc["set.connectAntigravity"], () => _ = ConnectAntigravityAsync());
         var guide = SmallButton(loc["set.bridgeHelp"], () => Shell.OpenUrl(ProvidersGuide));
+
+        // DeepSeek: the key goes to the system secret store through the CLI (standard input), is never kept in this window, and shows as ••••abcd.
+        deepSeekState = Detail(""); deepSeekMasked = Text("", "QpMuted", 12, wrap: false);
+        deepSeekMessage = Text("", "QpDanger", 11); deepSeekMessage.Width = ContentWidth;
+        deepSeekEntry = new TextBox { PasswordChar = '•', Width = 230, MinHeight = 28, IsVisible = false, Watermark = loc.Format("set.api.keyPrompt", "DeepSeek") };
+        Field(deepSeekEntry);
+        deepSeekSave = SmallButton(loc["set.api.save"], () => { }); deepSeekSave.IsVisible = false;
+        deepSeekSet = SmallButton(loc["set.deepSeekKey"], () => { deepSeekEntry.IsVisible = true; deepSeekSave.IsVisible = true; deepSeekEntry.Focus(); });
+        deepSeekDelete = SmallButton(loc["set.api.deleteKey"], () => _ = model.DeleteDeepSeekKeyAsync());
+        async Task SubmitDeepSeek()
+        {
+            var key = deepSeekEntry.Text ?? "";
+            deepSeekEntry.Text = ""; deepSeekEntry.IsVisible = false; deepSeekSave.IsVisible = false;
+            if (key.Length > 0) await model.SetDeepSeekKeyAsync(key);
+        }
+        deepSeekSave.Click += (_, _) => _ = SubmitDeepSeek();
+        deepSeekEntry.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = SubmitDeepSeek(); };
+
+        autoConnectBox = Check(loc["set.autoConnect"], false);
+        autoConnectBox.IsCheckedChanged += (_, _) =>
+        {
+            if (building) return;
+            if (autoConnectBox.IsChecked != true) { _ = model.SetAutoConnectAsync(false); return; }
+            // It changes other tools' settings files (a status line is added, the old one kept): the person has to agree first.
+            Confirm("set.autoConnect", "set.autoConnectHelp", yes => { if (yes) _ = model.SetAutoConnectAsync(true); else Sync(); });
+        };
+        bridgesBox = Check(loc["set.bridges"], false);
+        bridgesBox.IsCheckedChanged += (_, _) => { if (!building) _ = model.SetBridgesAsync(bridgesBox.IsChecked == true); };
 
         var apiSection = ApiSection();
         var rows = new List<Control>
@@ -537,13 +570,17 @@ public sealed class SettingsWindow : Window
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
                 SmallButton(loc["set.agent.chooseFolder"], () => _ = ChooseFolderAsync("claude-home")) } },
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { autoDetectButton, copyDiagnosticsButton } },
-            AgentRow("Antigravity CLI", antigravity, SmallButton(loc["set.connectAntigravity"], () => { }, false)),
-            AgentRow("DeepSeek", deepSeek, SmallButton(loc["set.deepSeekKey"], () => { }, false)),
+            AgentRow("Antigravity CLI", antigravityState, antigravityButton),
+            AgentRow("DeepSeek", deepSeekState, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { deepSeekMasked, deepSeekSet, deepSeekDelete } }),
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { deepSeekEntry, deepSeekSave } },
+            deepSeekMessage,
             Note(loc["set.cursorNote"]),
-            Check(loc["set.autoConnect"], false, false),
+            autoConnectBox,
+            Note(loc["set.autoConnectHelp"]),
             Check(loc["set.autoContinue"], false, false),
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Check(loc["set.bridges"], false, false), guide } },
-            Note(loc["set.gap.agents"]),
+            Note(loc["set.autoContinueNote"]),
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { bridgesBox, guide } },
+            Note(loc["set.bridgesHelp"]),
             Row(loc["set.routerMode"], modeBox),
             Heading(loc["set.taskRules"]),
         };
@@ -624,6 +661,24 @@ public sealed class SettingsWindow : Window
         return list;
     }
 
+    /// <summary>Connects the Antigravity status line with the bundled script and any installed Python, and says what happened (as the tray menu does for Claude Code).</summary>
+    async Task ConnectAntigravityAsync()
+    {
+        var result = await model.ConnectBridgeAsync("antigravity", TrayUninstall.AppDirectory, OperatingSystem.IsWindows());
+        var title = loc["set.connectAntigravity"];
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var window = result.Outcome switch
+            {
+                ConnectClaude.Outcome.Connected => new TextWindow(loc, title, loc["connectAntigravity.ok"], result.Output),
+                ConnectClaude.Outcome.NoPython => new TextWindow(loc, title, loc["connectClaude.nopython"], ""),
+                ConnectClaude.Outcome.NoScript => new TextWindow(loc, title, loc["connectClaude.failed"], loc["err.cliMissing"] + " (setup-provider.py, docs/providers.md)"),
+                _ => new TextWindow(loc, title, loc["connectClaude.failed"], result.Output),
+            };
+            window.Show(this);
+        });
+    }
+
     async Task ChooseFolderAsync(string key)
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { AllowMultiple = false, Title = loc["set.agent.chooseFolder"] });
@@ -642,16 +697,17 @@ public sealed class SettingsWindow : Window
         await model.SetAgentPathsAsync([("codex-home", null), ("codex-path", null), ("claude-home", null)]);
     }
 
-    async Task CopyDiagnosticsAsync()
+    async Task CopyDiagnosticsAsync(Button? button = null, string labelKey = "set.agent.copyDiagnostics")
     {
+        button ??= copyDiagnosticsButton;
         var text = await model.GetDiagnosticsAsync();
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            if (text is null || Clipboard is null) { copyDiagnosticsButton.Content = loc["set.agent.diagnosticsFailed"]; return; }
+            if (text is null || Clipboard is null) { button.Content = loc["set.agent.diagnosticsFailed"]; return; }
             await Clipboard.SetTextAsync(text);
-            copyDiagnosticsButton.Content = loc["set.agent.copied"];
+            button.Content = loc["set.agent.copied"];
             await Task.Delay(1500);
-            copyDiagnosticsButton.Content = loc["set.agent.copyDiagnostics"];
+            button.Content = loc[labelKey];
         });
     }
 
@@ -675,6 +731,14 @@ public sealed class SettingsWindow : Window
     Control AdvancedPage()
     {
         var interval = new TextBox { Text = "1", Width = 70, TextAlignment = TextAlignment.Right, IsEnabled = false, MinHeight = 28 };
+        logLevelBox = Combo([loc["set.log.normal"], loc["set.log.debug"]], 0, 200);
+        logLevelBox.SelectionChanged += (_, _) =>
+        {
+            if (building || logLevelBox.SelectedIndex < 0) return;
+            var level = logLevelBox.SelectedIndex == 1 ? "debug" : "normal";
+            if (model.Cli?.LogLevel != level) _ = model.SetLogLevelAsync(level);
+        };
+        logCopyButton = SmallButton(loc["set.log.copy"], () => _ = CopyDiagnosticsAsync(logCopyButton, "set.log.copy"));
         return Page([
             Row(loc["set.rateWindow"], interval, Combo([loc["set.unit.hours"]], 0, 130, false)),
             Note(loc["set.rangeHint"]),
@@ -683,6 +747,11 @@ public sealed class SettingsWindow : Window
             Note(loc["set.gap.advanced"]),
             SmallButton(loc["set.exportEvents"], () => { }, false),
             SmallButton(loc["set.localModels"], () => Shell.OpenTerminal(locateCli(), "local")),
+            Heading(loc["set.log.title"]),
+            Row(loc["set.log.level"], logLevelBox),
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
+                SmallButton(loc["set.log.open"], () => Shell.OpenFolder(model.LogFolder)), logCopyButton } },
+            Note(loc["set.log.help"]),
         ]);
     }
 
@@ -701,6 +770,7 @@ public sealed class SettingsWindow : Window
         if (status is null) return "";
         if (status.Windows.Any(w => w.Id.StartsWith(agent + ":", StringComparison.Ordinal))) return loc["set.connected"];
         if (status.Errors.TryGetValue(agent, out var e) && e == "clientMissing") return loc["set.notInstalled"];
+        if (status.Errors.TryGetValue(agent, out e) && e == "clientUnusable") return loc["err.clientUnusable"];
         return loc["set.notConnected"];
     }
 
@@ -765,6 +835,20 @@ public sealed class SettingsWindow : Window
             codexState.Text = JoinState(AgentState("codex"), tokens);
             var claudeQuota = AgentState("claude");
             claudeState.Text = ClaudeInstalledText(tokens, claudeQuota);
+
+            var installedAnti = BridgeState.Installed("antigravity");
+            var connectedAnti = BridgeState.Connected("antigravity");
+            antigravityState.Text = !installedAnti ? loc["set.notInstalled"] : loc["set.agentQuota"] + ": " + loc[connectedAnti ? "set.connected" : "set.notConnected"];
+            antigravityButton.IsVisible = installedAnti && !connectedAnti;
+            var ds = model.DeepSeekKey;
+            deepSeekState.Text = JoinState(loc[ds?.HasKey == true ? "set.connected" : "set.notConnected"], loc["set.deepSeekNote"]);
+            deepSeekMasked.Text = ds?.Masked ?? loc["set.api.noKey"];
+            deepSeekSet.IsEnabled = cliOk && ds?.StoreAvailable != false;
+            deepSeekDelete.IsEnabled = ds?.HasKey == true;
+            deepSeekMessage.Text = ds is { StoreAvailable: false } ? loc["set.api.storeUnavailable"] : model.DeepSeekMessage ?? "";
+            autoConnectBox.IsEnabled = cliOk; autoConnectBox.IsChecked = model.AutoConnectOn;
+            bridgesBox.IsEnabled = cliOk; bridgesBox.IsChecked = cli?.Bridges ?? false;
+            logLevelBox.IsEnabled = cliOk; logLevelBox.SelectedIndex = cli?.LogLevel == "debug" ? 1 : 0;
 
             errorLabel.Text = string.IsNullOrEmpty(model.VisibleError) && model.CliReadFailed
                 ? loc[cli is null ? "err.cliMissing" : "set.readFailed"] : model.VisibleError;

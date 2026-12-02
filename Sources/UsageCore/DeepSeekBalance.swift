@@ -38,3 +38,76 @@ extension DeepSeekBalance {
         return key?.isEmpty == false ? key : nil
     }
 }
+
+/// The DeepSeek balance for the CLI and the Windows/Linux tray: the key is kept only in the system secret store (Keychain, Windows
+/// Credential Manager, Secret Service), is sent only to `api.deepseek.com/user/balance` over https (no redirect is followed) and never
+/// leaves this type except as `••••abcd`. The answer is cached for ten minutes in the state folder (numbers only).
+public struct DeepSeekService {
+    public static let account = "deepseek"
+    public static let host = "api.deepseek.com"
+    public static let cacheLifetime: Double = 600
+    public let store: SecretStore
+    public let http: ApiHTTP
+    public init(store: SecretStore, http: ApiHTTP) { self.store = store; self.http = http }
+
+    public func setKey(_ raw: String) -> ApiUsageService.KeyResult {
+        guard store.isAvailable else { return .storeUnavailable }
+        guard let key = ApiKeyRules.normalize(raw).key else { return .invalid }
+        return store.write(Self.account, value: key) ? .stored : .failed
+    }
+    public func deleteKey() -> Bool { store.delete(Self.account) }
+    public var hasKey: Bool { store.read(Self.account) != nil }
+    public var maskedKey: String? { store.read(Self.account).map(ApiKeyRules.masked) }
+
+    /// The request for the official balance endpoint; nil for any other host or scheme.
+    func request(key: String) -> URLRequest? {
+        let url = DeepSeekBalance.endpoint
+        guard url.scheme == "https", url.host == Self.host else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    public struct Reading: Codable, Equatable {
+        public struct Amount: Codable, Equatable { public let currency: String; public let total: Double }
+        public var fetchedAt: Double
+        public var balances: [Amount]
+        /// `keyRejected`, `network` or `other`; nil on success.
+        public var error: String?
+    }
+
+    public func fetch(now: Double = Date().timeIntervalSince1970) -> Reading? {
+        guard let key = store.read(Self.account), let request = request(key: key) else { return nil }
+        guard let answer = http.perform(request) else { return Reading(fetchedAt: now, balances: [], error: "network") }
+        if answer.status == 401 || answer.status == 403 { return Reading(fetchedAt: now, balances: [], error: "keyRejected") }
+        guard answer.status == 200, let parsed = DeepSeekBalance.parse(answer.body) else {
+            return Reading(fetchedAt: now, balances: [], error: answer.status == 429 || answer.status >= 500 ? "network" : "other")
+        }
+        return Reading(fetchedAt: now, balances: parsed.balances.map { .init(currency: $0.currency, total: $0.total) }, error: nil)
+    }
+
+    /// Cached reading, refreshed when older than ten minutes (or `force`). A deleted key removes the cache.
+    public func current(cacheDirectory: URL, now: Double = Date().timeIntervalSince1970, force: Bool = false) -> Reading? {
+        let url = cacheDirectory.appendingPathComponent("deepseek-balance.json")
+        guard hasKey else { try? FileManager.default.removeItem(at: url); return nil }
+        if !force, let data = try? Data(contentsOf: url), let cached = try? JSONDecoder().decode(Reading.self, from: data),
+           cached.error == nil, now - cached.fetchedAt < Self.cacheLifetime, cached.fetchedAt <= now { return cached }
+        let fresh = fetch(now: now)
+        if let fresh {
+            try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+            if let data = try? JSONEncoder().encode(fresh) { try? data.write(to: url, options: .atomic) }
+        }
+        return fresh
+    }
+
+    public static func jsonObject(_ reading: Reading?, store: SecretStore) -> [String: Any] {
+        let masked = store.read(account).map(ApiKeyRules.masked)
+        var object: [String: Any] = ["storeAvailable": store.isAvailable, "hasKey": masked != nil, "masked": masked ?? NSNull()]
+        if let reading {
+            object["balances"] = reading.balances.map { ["currency": $0.currency, "total": $0.total] as [String: Any] }
+            object["error"] = reading.error ?? NSNull(); object["fetchedAt"] = reading.fetchedAt
+        }
+        return object
+    }
+}

@@ -42,6 +42,7 @@ func loadSettings() -> WidgetSettings {
 }
 
 func saveCLISettings(_ settings: WidgetSettings) {
+    let previousSettings = loadSettings()
     try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
     guard let data = try? JSONEncoder().encode(settings) else { fail("Could not encode settings") }
     #if os(macOS)
@@ -52,7 +53,13 @@ func saveCLISettings(_ settings: WidgetSettings) {
     }
     #endif
     do { try data.write(to: configURL, options: .atomic) } catch { fail("Could not write \(configURL.path): \(error.localizedDescription)") }
+    // Names only, never values: a path or a key must not reach the log.
+    let changed = settings.changedNames(from: previousSettings)
+    if !changed.isEmpty { AppLog.shared.info("setting.changed", ["names": changed.joined(separator: ",")]) }
 }
+
+/// The log level comes from the stored setting (`quotapilot config log-level`) unless QUOTAPILOT_DEBUG is set.
+let appLogSetup: Void = { AppLog.storedLevel = { loadSettings().logLevelValue } }()
 
 // MARK: Data sources
 
@@ -104,7 +111,7 @@ func fetchCodexWindows(timeout: Double = 30) -> (windows: [WindowItem], error: S
     let deadline = Date().addingTimeInterval(timeout)
     var lastKick = Date()
     while session.windows == nil && Date() < deadline {
-        if session.failure == "clientMissing" { break }
+        if session.failure == "clientMissing" || session.failure == "clientUnusable" { break }
         // A long-lived session may have returned the previous cycle while its token read was still in flight; if
         // that read never completed, the client is idle and ignores nothing now, so ask again every few seconds.
         if watchSession != nil, Date().timeIntervalSince(lastKick) >= 2 {
@@ -279,7 +286,9 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     let codex = fetchCodexWindows()
     if let error = codex.error { errors["codex"] = error }
     let claude = fetchClaudeWindows()
-    let snapshot = Snapshot(windows: codex.windows + claude.windows, errors: errors, claudeUpdatedAt: claude.updatedAt,
+    // Antigravity and Cursor windows come from their status-line bridges, and only while "Import other agents' usage" is on (as on macOS).
+    let imported = settings.options.bridges ? BridgeSnapshots.windows(now: Date().timeIntervalSince1970).flatMap(\.windows) : []
+    let snapshot = Snapshot(windows: codex.windows + claude.windows + imported, errors: errors, claudeUpdatedAt: claude.updatedAt,
                             claudeEstimate: fetchClaudeEstimate(),
                             tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
                             settings: settings, now: Date().timeIntervalSince1970)
@@ -421,6 +430,40 @@ func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
     }
 }
 
+// MARK: DeepSeek balance (official balance API only; the key is kept in the system secret store)
+
+let deepSeekService = DeepSeekService(store: SecretStores.platform(), http: OfficialHostHTTP())
+
+func deepSeekCommand(_ args: [String]) -> Never {
+    guard args.first == "key" else { fail("usage: quotapilot deepseek key <set --stdin | delete | status [--json]>", code: 2) }
+    switch args.dropFirst().first {
+    case "set":
+        guard args.count == 3, args[2] == "--stdin" else { fail("Give the key on standard input: quotapilot deepseek key set --stdin  (a key is never accepted as an argument).", code: 2) }
+        switch deepSeekService.setKey(readSecretFromStandardInput()) {
+        case .stored: AppLog.shared.info("deepseek.key.stored"); print("DeepSeek key stored in the system secret store (\(deepSeekService.maskedKey ?? "")).")
+        case .invalid: fail("That does not look like an API key (20 to 400 visible characters, no spaces). Nothing was stored.", code: 2)
+        case .storeUnavailable: fail("No system secret store is available on this computer (macOS Keychain, Windows Credential Manager, or secret-tool on Linux), so the key was not stored.", code: 3)
+        case .failed: fail("The system secret store refused the key. Nothing was stored.", code: 3)
+        }
+        exit(0)
+    case "delete":
+        let removed = deepSeekService.deleteKey()
+        _ = deepSeekService.current(cacheDirectory: stateDirectory)   // no key left: removes the cached balance
+        AppLog.shared.info("deepseek.key.deleted", ["ok": String(removed)])
+        guard removed else { fail("The system secret store did not remove the DeepSeek key. Remove it there by hand (target QuotaPilot/deepseek).", code: 3) }
+        print("DeepSeek key deleted."); exit(0)
+    default:
+        let reading = deepSeekService.hasKey ? deepSeekService.current(cacheDirectory: stateDirectory, force: args.contains("--refresh")) : nil
+        let object = DeepSeekService.jsonObject(reading, store: deepSeekService.store)
+        if wantsJSON { printJSON(object) } else {
+            print("DeepSeek: " + (deepSeekService.maskedKey ?? "no key") + " · secret store: " + (deepSeekService.store.isAvailable ? "available" : "NOT available"))
+            for b in reading?.balances ?? [] { print("  balance \(b.total) \(b.currency)") }
+            if let e = reading?.error { print("  error: \(e)") }
+        }
+        exit(0)
+    }
+}
+
 /// `status --json` -> `claudeEstimate`: null when there is none. Every value here is an estimate; `windows` never contains it.
 func estimateObject(_ estimate: ClaudeDesktopUsage.Result?) -> Any {
     guard let estimate else { return NSNull() }
@@ -446,6 +489,7 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
         "apiUsage": apiUsageObject(snapshot.settings) ?? NSNull(),
+        "deepSeek": deepSeekService.hasKey ? DeepSeekService.jsonObject(deepSeekService.current(cacheDirectory: stateDirectory), store: deepSeekService.store) as Any : NSNull(),
         "models": Dictionary(uniqueKeysWithValues: modelTracker.current.map { ($0.key, ["model": $0.value.model, "effort": $0.value.effort ?? NSNull(), "at": $0.value.at] as [String: Any]) }),
         "reroutes": modelTracker.reroutes.map { ["provider": $0.provider, "at": $0.timestamp, "from": $0.fromModel ?? NSNull(), "to": $0.model, "reason": $0.reason ?? NSNull()] as [String: Any] }
     ]
@@ -931,10 +975,16 @@ USAGE
   quotapilot api-usage key <set <openai|anthropic> --stdin | delete <provider> | status [--json]>
                                              The key goes to the system secret store only, never to a file
   quotapilot config api-usage <on|off>
+  quotapilot deepseek key <set --stdin | delete | status [--json]>
+                                             DeepSeek balance from DeepSeek's own balance API; the key goes to the system secret store only
+  quotapilot config <bridges|auto-connect> <on|off>
+                                             Import Antigravity/Cursor usage from their status-line bridges; connect detected agents by itself
   quotapilot update check [--channel stable|latest] [--json]
                                              Is there a newer release? One request to the GitHub releases API; prints how to
                                              update this install (nothing is downloaded or changed). Exit 1 if the check failed.
   quotapilot doctor [--json]                 Where Codex and Claude Code were searched for and what was found (paths only)
+  quotapilot logs [--tail N]                 The latest lines of QuotaPilot's own log (default 50; keys and ids are never logged)
+  quotapilot config log-level <normal|debug> More detail in the log (QUOTAPILOT_DEBUG=1 does the same for one run)
   quotapilot share [--hours N] [--only speed,promptCache,quota,limitEvents,localRuns] [--json] [--yes] | --forget
                                              Preview anonymous speed and quota numbers and, only if
                                              you confirm, send them anonymously to AI Quota Watch.
@@ -969,6 +1019,8 @@ let hours: Double = {
     return value
 }()
 
+_ = appLogSetup
+AppLog.shared.debug("command", ["name": command])
 switch command {
 case "help", "-h":
     print(usage)
@@ -1218,6 +1270,13 @@ case "config":
         }
         settings.agentLogsEnabled = rest[1] == "on"
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "bridges", "auto-connect":
+        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config <bridges|auto-connect> <on|off>", code: 2) }
+        if rest[0] == "bridges" { var o = settings.options; o.bridges = rest[1] == "on"; settings.options = o } else { settings.autoConnectEnabled = rest[1] == "on" }
+        saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "log-level":
+        guard rest.count == 2, let level = LogLevel.parse(rest[1]) else { fail("usage: quotapilot config log-level <normal|debug>", code: 2) }
+        settings.logLevelValue = level; saveCLISettings(settings); print("log-level = \(level.rawValue)")
     case "update-channel":
         guard rest.count == 2, let channel = UpdateChannel.parse(rest[1]) else { fail("usage: quotapilot config update-channel <stable|latest>", code: 2) }
         settings.updateChannelValue = channel; saveCLISettings(settings); print("update-channel = \(channel.rawValue)")
@@ -1276,6 +1335,9 @@ case "config":
         print("claude-desktop: " + (settings.claudeDesktopEnabled ? "on" : "off"))
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
+        print("log-level: " + settings.logLevelValue.rawValue)
+        print("bridges: " + (settings.options.bridges ? "on" : "off"))
+        print("auto-connect: " + (settings.autoConnectEnabled ? "on" : "off"))
         print("mode: " + settings.routerPreference.raw)
         print("codex-home: " + (settings.agentOverrides.codexHome ?? "auto"))
         print("codex-path: " + (settings.agentOverrides.codexPath ?? "auto"))
@@ -1308,15 +1370,24 @@ case "update":
     #endif
     switch UpdateFetcher.fetch() {
     case .failure(let failure):
+        AppLog.shared.warn("update.check.failed", ["error": String(describing: failure)])
         if wantsJSON { printJSON(["current": version, "channel": channel.rawValue, "error": String(describing: failure)]) }
         fail("Could not check for updates (\(failure)). Nothing was changed.")
     case .success(let releases):
         let kind = UpdatePlan.detect(os: updateOS, executablePath: executable, fileExists: { FileManager.default.fileExists(atPath: $0) })
         let result = UpdateCheckResult(current: version, channel: channel, latest: ReleaseFeed.newest(in: releases, channel: channel), kind: kind, arch: updateArch)
+        AppLog.shared.info("update.check.ok", ["channel": channel.rawValue, "kind": String(describing: kind)])
         if wantsJSON { printJSON(result.json()) } else { print(result.text()) }
     }
+case "deepseek":
+    deepSeekCommand(Array(arguments.drop { $0 != "deepseek" }.dropFirst()))
 case "api-usage":
     apiUsageCommand(Array(arguments.drop { $0 != "api-usage" }.dropFirst()), settings: loadSettings())
+case "logs":
+    let count = option("--tail").flatMap { Int($0) } ?? 50
+    guard count > 0, count <= 5000 else { fail("--tail must be a number between 1 and 5000", code: 2) }
+    let lines = AppLog.tail(count)
+    if lines.isEmpty { print("No log lines yet. The log folder is " + AppLog.directory().path) } else { print(lines.joined(separator: "\n")) }
 case "doctor":
     var report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: loadSettings().agentOverrides)
     report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: loadSettings().claudeDesktopEnabled)

@@ -27,9 +27,9 @@ Where a setting is stored decides how it is changed:
 | --- | --- | --- |
 | General | language, refresh interval, open at login, energy saver, automatic update checks, quota alerts | (none) |
 | Card | card style (Detailed, Compact, Bars), show multiple quotas and which windows, quota order and pinned agent, custom text and background colors (hex fields with a swatch), live preview | card fields (reset time, rate, tokens, model, effort, total) and system readings (CPU, GPU, temperature, memory, disk) |
-| Agents | detected agents, quota router mode, per-task rules, connection guide link | connect Antigravity / DeepSeek, connect agents automatically, auto-continue, import other agents |
+| Agents | detected agents with where Codex and its data were found, quota router mode, per-task rules, connect Antigravity quota, DeepSeek API key (system secret store, masked, one-click delete), import other agents' usage, connect agents automatically (asks first), connection guide link, API usage and cost | auto-continue (macOS app only for now; the page says so) |
 | Privacy & sharing | agent logs, preview of what a share would send (`quotapilot share --json`, sends nothing) | daily sharing, what to share, delete shared stats (use `quotapilot share --forget` in a terminal) |
-| Advanced | Local models… (opens `quotapilot local` in a terminal) | usage-speed interval and unit, export usage events |
+| Advanced | Local models… (opens `quotapilot local` in a terminal), log detail, open log folder, copy diagnostics | usage-speed interval and unit, export usage events |
 
 ## Always on top, position, collapse
 
@@ -118,3 +118,15 @@ Settings → General has an **Updates** section (the macOS Settings window has t
 On macOS (not the tray): Homebrew installs show `brew upgrade dwagwd/quotapilot/quotapilot` with a Copy button (pre-releases are not in Homebrew: release page); other app copies open the release page, because releases carry no macOS app download. The macOS app's own signed download-and-swap code stays off until signed builds exist (`AppUpdate.teamID`).
 
 The upgrade logic of the installer (`[Code]` in `packaging/windows/quotapilot.iss`: detect the running tray by its full path, stop it in a silent run, restart it) works in this order, because the tray that started the installer is gone once it is stopped: the install folder must be writable first (otherwise setup exits with code 1 while the tray still runs, and the tray shows the error); then the tray is stopped and every installed file is test-renamed (a file that is in use or protected aborts setup before anything is replaced); whatever happens after that, setup starts the installed tray again and, when no update happened, leaves `update-result.txt` (`failed:<reason>`) next to `tray-state.json`. The tray reads and deletes that note when it starts and shows "The last update did not finish" in Settings. A failure in the middle of copying is rolled back by Inno Setup before this runs. Switching the channel while a download or verification is running cancels it: the other channel's installer never starts, no error is shown, and the new channel is checked when the old work has ended. Downloads end after 30 seconds without data or 15 minutes in all, and the checksum list is read in pieces and refused above 64 KB. The same logic is exercised on a Windows runner by the **Desktop** workflow (two installers built from the same script) and, between two published releases, by **Windows clean test** (`previous_tag`).
+
+## Codex, DeepSeek, Antigravity and the log
+
+- **Which Codex program.** The tray never starts Codex itself; `quotapilot` does, as `codex app-server`. From the Windows app package only an exact `resources\codex.exe` is used (never `codex-code-mode-host.exe`, `codex-command-runner.exe` or the desktop app's own `Codex.exe`). A program that exits before it answers is set aside and the next one is tried; if none works the card says to install the CLI (`npm install -g @openai/codex`) or to use Settings → Agents → Choose codex.exe. `quotapilot doctor` shows every place that was checked.
+- **A Codex app that runs on another computer** (a remote client) has no session files here: the Agents page says "no session files here (normal if your Codex app runs on another computer)". Quota still comes from the CLI when one is installed.
+- **Antigravity** uses the same documented status-line bridge as Claude Code (`scripts/setup-provider.py antigravity`, needs Python 3). **Import other agents' usage** shows Antigravity and Cursor windows on the card once a bridge has written a reading; readings past their reset, or undated ones older than six hours, are unknown and not shown.
+- **DeepSeek** shows the prepaid balance from `https://api.deepseek.com/user/balance` only. The key goes to the system secret store through `quotapilot deepseek key set --stdin` (never on a command line, never kept by the tray) and the window shows `••••abcd`.
+- **Log.** `logs\` next to the tray settings holds `cli.log`, `app.log` (macOS) and `tray.log`, about 1 MB each with three older copies. See PRIVACY.md for what is never written. `quotapilot logs --tail 100` prints the newest lines of all of them together.
+
+### Gaps against the macOS Settings window
+
+Card fields (reset countdown, rate, tokens, model, effort), daily sharing with its categories and "delete shared stats", the usage-speed interval and unit, export of usage events, and auto-continue are macOS-only for now and stay disabled with a one-line note.

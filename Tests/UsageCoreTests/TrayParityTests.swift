@@ -1,0 +1,123 @@
+import XCTest
+@testable import UsageCore
+
+/// Built at run time so the source holds no key-shaped text (scripts/check-release.py scans for it).
+private let fakeKey = "sk" + "-0123456789abcdef0123456789abcdef"
+
+private final class FakeHTTP: ApiHTTP {
+    var status = 200, body = Data(), seen: [URLRequest] = []
+    func perform(_ request: URLRequest) -> (status: Int, body: Data)? { seen.append(request); return (status, body) }
+}
+
+final class TrayParityTests: XCTestCase {
+    private func temp() -> URL {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("parity-" + UUID().uuidString)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); addTeardownBlock { try? FileManager.default.removeItem(at: d) }; return d
+    }
+
+    // MARK: DeepSeek
+
+    func testDeepSeekKeyStaysInTheSecretStoreAndOnlyTheMaskLeaves() throws {
+        let store = InMemorySecretStore(), http = FakeHTTP()
+        let service = DeepSeekService(store: store, http: http)
+        XCTAssertEqual(service.setKey("short"), .invalid)
+        XCTAssertEqual(service.setKey(fakeKey), .stored)
+        XCTAssertEqual(service.maskedKey, "••••cdef")
+        let object = DeepSeekService.jsonObject(nil, store: store)
+        let text = String(data: try JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
+        XCTAssertFalse(text.contains("0123456789abcdef0123")); XCTAssertTrue(text.contains("cdef"))
+        XCTAssertEqual(DeepSeekService(store: InMemorySecretStore(available: false), http: http).setKey(fakeKey), .storeUnavailable)
+        XCTAssertTrue(service.deleteKey()); XCTAssertFalse(service.hasKey)
+    }
+
+    func testDeepSeekBalanceUsesOnlyTheOfficialEndpointAndCachesTenMinutes() throws {
+        let store = InMemorySecretStore(), http = FakeHTTP(), dir = temp()
+        http.body = Data(#"{"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"12.50","granted_balance":"0","topped_up_balance":"12.50"}]}"#.utf8)
+        let service = DeepSeekService(store: store, http: http)
+        XCTAssertNil(service.current(cacheDirectory: dir), "no key, no request")
+        _ = service.setKey(fakeKey)
+        let first = service.current(cacheDirectory: dir, now: 1000)
+        XCTAssertEqual(first?.balances, [.init(currency: "USD", total: 12.5)])
+        XCTAssertEqual(http.seen.count, 1)
+        XCTAssertEqual(http.seen[0].url?.absoluteString, "https://api.deepseek.com/user/balance")
+        XCTAssertEqual(http.seen[0].value(forHTTPHeaderField: "Authorization"), "Bearer " + fakeKey)
+        _ = service.current(cacheDirectory: dir, now: 1300); XCTAssertEqual(http.seen.count, 1, "cached")
+        _ = service.current(cacheDirectory: dir, now: 1700); XCTAssertEqual(http.seen.count, 2, "older than ten minutes")
+        // The cache holds numbers only.
+        let cached = try String(contentsOf: dir.appendingPathComponent("deepseek-balance.json"))
+        XCTAssertFalse(cached.contains("sk-0123"))
+        // Deleting the key removes the cached balance.
+        _ = service.deleteKey(); XCTAssertNil(service.current(cacheDirectory: dir))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("deepseek-balance.json").path))
+    }
+
+    func testDeepSeekErrorsAreCodesNotBodies() {
+        let store = InMemorySecretStore(), http = FakeHTTP()
+        _ = DeepSeekService(store: store, http: http).setKey(fakeKey)
+        http.status = 401; http.body = Data(("bad key " + fakeKey).utf8)
+        XCTAssertEqual(DeepSeekService(store: store, http: http).fetch(now: 5)?.error, "keyRejected")
+        http.status = 503; XCTAssertEqual(DeepSeekService(store: store, http: http).fetch(now: 5)?.error, "network")
+        http.status = 200; http.body = Data("not json".utf8); XCTAssertEqual(DeepSeekService(store: store, http: http).fetch(now: 5)?.error, "other")
+    }
+
+    // MARK: Antigravity bridge snapshots
+
+    func testAntigravityBridgeSnapshotFeedsWindowsAndStaleOnesAreDropped() throws {
+        let dir = temp(), now = 2_000_000_000.0
+        func write(_ reset: Double?, at updated: Double) throws {
+            let reset = reset.map { String(Int($0)) } ?? "null"
+            let json = """
+            {"provider":"antigravity","account":"abc","updatedAt":\(updated),"limits":{"rateLimitsByLimitId":{"antigravity:main":{"limitName":"Antigravity","primary":{"usedPercent":40,"windowDurationMins":300,"resetsAt":\(reset)}}}}}
+            """
+            try json.write(to: dir.appendingPathComponent("antigravity.json"), atomically: true, encoding: .utf8)
+        }
+        try write(now + 3600, at: now - 60)
+        let live = BridgeSnapshots.windows(directory: dir, now: now)
+        XCTAssertEqual(live.map(\.provider), ["antigravity"])
+        XCTAssertTrue(live[0].windows.allSatisfy { $0.id.hasPrefix("antigravity:") })
+        try write(now - 10, at: now - 60)
+        XCTAssertTrue(BridgeSnapshots.windows(directory: dir, now: now).isEmpty, "a window past its reset is unknown")
+        try write(nil, at: now - 7 * 3600)
+        XCTAssertTrue(BridgeSnapshots.windows(directory: dir, now: now).isEmpty, "an undated window older than six hours is unknown")
+        XCTAssertNil(BridgeSnapshots.latest(provider: "claude", directory: dir, now: now), "Claude has its own reader")
+    }
+
+    // MARK: Claude desktop file candidates
+
+    func testClaudeDesktopCandidatesOnWindowsIncludeMsixAndSquirrelHomes() {
+        let env = ["APPDATA": "C:\\Users\\a\\AppData\\Roaming", "LOCALAPPDATA": "C:\\Users\\a\\AppData\\Local"]
+        let list = ClaudeDesktopUsage.candidates(environment: env, home: "C:\\Users\\a", platform: .windows,
+                                                 listDirectory: { $0.hasSuffix("\\Packages") ? ["Claude_pzs8sxrjxfjjc", "Microsoft.Edge_x", "OpenAI.Codex_2p2"] : [] })
+        let file = ClaudeDesktopUsage.fileName
+        XCTAssertEqual(list, ["C:\\Users\\a\\AppData\\Roaming\\Claude\\" + file, "C:\\Users\\a\\AppData\\Local\\Claude\\" + file,
+                              "C:\\Users\\a\\AppData\\Local\\AnthropicClaude\\" + file,
+                              "C:\\Users\\a\\AppData\\Local\\Packages\\Claude_pzs8sxrjxfjjc\\LocalCache\\Roaming\\Claude\\" + file,
+                              "C:\\Users\\a\\AppData\\Local\\Packages\\Claude_pzs8sxrjxfjjc\\LocalCache\\Local\\Claude\\" + file])
+        XCTAssertTrue(list.allSatisfy { $0.hasSuffix("\\plan-usage-history.json") }, "only that one file is ever looked for")
+        // The first candidate that holds the file wins; none holds it: the expected path is reported.
+        let found = list[3]
+        XCTAssertEqual(ClaudeDesktopUsage.pathString(environment: env, home: "C:\\Users\\a", platform: .windows, exists: { $0 == found }, listDirectory: { _ in ["Claude_pzs8sxrjxfjjc"] }), found)
+        XCTAssertEqual(ClaudeDesktopUsage.pathString(environment: env, home: "C:\\Users\\a", platform: .windows, exists: { _ in false }, listDirectory: { _ in [] }), list[0])
+    }
+
+    func testDoctorDiagnosticsListsEveryClaudeDesktopCandidate() {
+        let env = ["APPDATA": "C:\\Users\\a\\AppData\\Roaming", "LOCALAPPDATA": "C:\\Users\\a\\AppData\\Local"]
+        let d = ClaudeDesktopUsage.diagnostics(enabled: true, environment: env, home: "C:\\Users\\a", platform: .windows, stateDirectory: temp(),
+                                               exists: { $0.contains("\\Local\\Claude\\") }, listDirectory: { _ in [] })
+        XCTAssertEqual(d.searched.count, 3)
+        XCTAssertEqual(d.searched.map(\.exists), [false, true, false])
+        XCTAssertTrue(d.exists); XCTAssertTrue(d.path.contains("\\AppData\\Local\\Claude\\"))
+    }
+
+    // MARK: Strings
+
+    func testNewStringsExistInAllTenLanguages() {
+        let keys = parityTranslations.keys
+        for key in keys {
+            for code in ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it"] {
+                XCTAssertFalse(parityTranslations[key]?[code]?.isEmpty ?? true, "\(key) \(code)")
+            }
+        }
+        XCTAssertNotNil(parityTranslations["clientUnusable"])
+    }
+}

@@ -157,6 +157,9 @@ sealed class FakeCli : ICliConfig
     public string? DoctorJson, DoctorText;
     /// <summary>What the CLI says about API keys; Inputs records what was written to standard input (the test checks no key is in Writes).</summary>
     public string ApiKeyJson = "{\"enabled\":false,\"storeAvailable\":true,\"providers\":[{\"id\":\"openai\",\"name\":\"OpenAI\",\"hasKey\":false,\"masked\":null},{\"id\":\"anthropic\",\"name\":\"Anthropic\",\"hasKey\":false,\"masked\":null}]}";
+    /// <summary>What <c>deepseek key status --json</c> and <c>logs --tail N</c> print.</summary>
+    public string DeepSeekJson = "{\"storeAvailable\":true,\"hasKey\":false,\"masked\":null}";
+    public string? LogText = "2026-12-02T10:00:00.000Z INFO cli codex.program.chosen path=~\\codex.exe";
     public List<string> Inputs = [];
     public Func<IReadOnlyList<string>, string, CliWriteResult>? OnInput;
     public Task<CliWriteResult> RunWithInputAsync(IReadOnlyList<string> args, string input)
@@ -181,11 +184,15 @@ sealed class FakeCli : ICliConfig
             case "codex-path": Config = c with { CodexPath = args[1] == "auto" ? null : args[1] }; break;
             case "claude-home": Config = c with { ClaudeHome = args[1] == "auto" ? null : args[1] }; break;
             case "api-usage": Config = c with { ApiUsage = args[1] == "on" }; break;
+            case "log-level": Config = c with { LogLevel = args[1] }; break;
+            case "bridges": Config = c with { Bridges = args[1] == "on" }; break;
+            case "auto-connect": Config = c with { AutoConnect = args[1] == "on" }; break;
         }
         return Task.FromResult(NextResult);
     }
     public Task<string?> RunAsync(IReadOnlyList<string> args) =>
-        Task.FromResult(args[0] == "doctor" ? (args.Contains("--json") ? DoctorJson : DoctorText) : args[0] == "api-usage" ? ApiKeyJson : ShareOutput);
+        Task.FromResult(args[0] == "doctor" ? (args.Contains("--json") ? DoctorJson : DoctorText) : args[0] == "api-usage" ? ApiKeyJson
+            : args[0] == "deepseek" ? DeepSeekJson : args[0] == "logs" ? LogText : ShareOutput);
 }
 
 sealed class FlakyCli(FakeCli inner) : ICliConfig

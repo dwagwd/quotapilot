@@ -414,6 +414,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         // Versions before 0.6.8 sent the Claude and DeepSeek requests through URLSession.shared, which stored them
         // (Authorization header included) in Cache.db. Clear that once per launch; nothing else uses the shared cache.
         SecretSession.purgeSharedCache()
+        // The app writes app.log; the level follows Settings → Advanced (or QUOTAPILOT_DEBUG=1).
+        AppLog.shared = AppLog(component: "app")
+        AppLog.storedLevel = { [weak self] in self?.settings.logLevelValue }
+        AppLog.shared.info("app.started", ["version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"])
         collapsed = defaults.bool(forKey: "collapsed")
         pinned = defaults.object(forKey: "pinned") as? Bool ?? true
         selectedID = defaults.string(forKey: "selectedWindow")
@@ -1852,6 +1856,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             // Sharing and update switches have their own actions (with confirmations); the menu may have changed them too.
             next.autoShare = self.settings.autoShare; next.shareCategories = self.settings.shareCategories; next.updateChecks = self.settings.updateChecks; next.updateChannel = self.settings.updateChannel
             let overridesChanged = next.agentOverrides != self.settings.agentOverrides
+            let changedNames = next.changedNames(from: self.settings)
+            if !changedNames.isEmpty { AppLog.shared.info("setting.changed", ["names": changedNames.joined(separator: ",")]) }
             self.settings = next
             if overridesChanged {
                 // A folder or program chosen by hand: restart the Codex connection and read the logs again from the new place.
@@ -2779,11 +2785,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         defer { settingsWindow?.refreshUpdates(); setupStatus() }
         guard channel == settings.updateChannelValue else { return }  // the channel changed while the request was out
         guard case .success(let releases) = result else {
+            AppLog.shared.warn("update.check.failed", ["manual": String(manual)])
             updateFailed = true
             if manual && announce { inform(l.text("upd.failed"), "") }
             return
         }
         updateFailed = false
+        AppLog.shared.info("update.check.ok", ["channel": channel.rawValue, "manual": String(manual)])
         defaults.set(now, forKey: "lastUpdateCheck")
         updateRelease = ReleaseFeed.newest(in: releases, channel: channel)
         defaults.set(channel.rawValue, forKey: "updateReleaseChannel")

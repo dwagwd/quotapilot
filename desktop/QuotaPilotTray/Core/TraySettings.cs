@@ -42,6 +42,8 @@ public sealed record TraySettings
     /// <summary>System readings shown on the card (none by default) and the temperature unit, as on macOS.</summary>
     public string[] SystemFields { get; init; } = [];
     public bool Fahrenheit { get; init; }
+    /// <summary>The person agreed to "Connect detected agents automatically" (off until they tick it; it changes other tools' settings files).</summary>
+    public bool AutoConnectConsent { get; init; }
     public string TextColor { get; init; } = CardOptions.DefaultText;
     public string BackgroundColor { get; init; } = CardOptions.DefaultBackground;
 

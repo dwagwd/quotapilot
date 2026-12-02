@@ -277,10 +277,9 @@ public enum AgentLocator {
 
     /// Codex command-line programs inside the Windows App packages. Only called when nothing else was found, because it runs
     /// PowerShell. The package's own `Codex.exe` at its root is the desktop app (a GUI, not the command line) and is never offered:
-    /// only programs below a `resources` folder count.
+    /// only an exact `codex.exe` below a `resources` folder counts, never `codex-*-host.exe` or `codex-command-runner.exe`.
     public static func windowsPackageCandidates(fs: LocatorFileSystem) -> [ProgramCandidate] {
         var result: [ProgramCandidate] = []
-        let skip = ["sandbox", "setup", "update", "uninstall", "install"]
         func search(_ dir: String, depth: Int) -> [String] {
             var preferred: [String] = []
             func walk(_ d: String, _ left: Int, inResources: Bool) {
@@ -288,8 +287,9 @@ public enum AgentLocator {
                     let lower = entry.name.lowercased()
                     if entry.isDirectory { if left > 0 { walk(join(d, entry.name, windows: true), left - 1, inResources: inResources || lower == "resources") } }
                     else if d.caseInsensitiveCompare(dir) == .orderedSame { continue }   // package root: the GUI app
-                    else if lower == "codex.exe" || (lower.hasPrefix("codex") && lower.hasSuffix(".exe") && !skip.contains(where: lower.contains)) {
-                        // Only the command line under `resources` counts; any other codex*.exe may be the desktop app.
+                    else if lower == "codex.exe" {
+                        // Only an exact `codex.exe` under `resources` is the command line. The other programs there (codex-code-mode-host.exe,
+                        // codex-command-runner.exe, codex-windows-sandbox-setup.exe) are helpers of the desktop app that do not speak app-server.
                         if inResources { preferred.append(join(d, entry.name, windows: true)) }
                     }
                 }

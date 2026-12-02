@@ -40,6 +40,7 @@ public sealed class TrayController : IDisposable
     StatusSnapshot? last;
     DateTime lastFetch = DateTime.MinValue;
     bool fetching;
+    readonly DispatcherTimer autoConnectTimer = new() { Interval = TimeSpan.FromMinutes(30) };
 
     public TrayController(IStatusSource source, IAutostart autostart, Loc loc, bool showCardAfterFirstRead = false,
                           ICliConfig? cliConfig = null, TraySettings? traySettings = null, string? settingsPath = null)
@@ -76,9 +77,14 @@ public sealed class TrayController : IDisposable
         timer.Start();
         systemTimer.Tick += (_, _) => _ = SampleSystemAsync();
         systemTimer.Start();
+        // "Connect detected agents automatically": at start and every 30 minutes, only after the person agreed in Settings.
+        autoConnectTimer.Tick += (_, _) => _ = AutoConnectAsync();
+        autoConnectTimer.Start();
+        TrayLog.Info("tray.started", ("version", AppVersion.Current), ("os", OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux"));
         SystemProbes.WarmUp();
         systemWasOn = ActiveFields.Length > 0;
         _ = FirstRefreshAsync(showCardAfterFirstRead);
+        _ = AutoConnectAsync();
     }
 
     TraySettings prefs => settingsModel.Tray;
@@ -136,6 +142,16 @@ public sealed class TrayController : IDisposable
         quit.Click += (_, _) => Quit();
         foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
         return menu;
+    }
+
+    async Task AutoConnectAsync()
+    {
+        try
+        {
+            if (settingsModel.Cli is null) await settingsModel.ReloadAsync();
+            if (await settingsModel.AutoConnectOnceAsync(TrayUninstall.AppDirectory, OperatingSystem.IsWindows())) await RefreshAsync();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("autoconnect.failed", ("error", e.GetType().Name)); }
     }
 
     /// <summary>Opens the Settings window (one at a time; a second request brings the open one forward).</summary>
@@ -265,6 +281,7 @@ public sealed class TrayController : IDisposable
             }
             else
             {
+                TrayLog.Warn("status.read.failed", ("error", result.ErrorKey ?? "err.cliBadOutput"));
                 var message = loc[result.ErrorKey ?? "err.cliBadOutput"];
                 if (result.ErrorKey == "err.cliFailed") message = loc.Format("err.cliFailed", result.ErrorDetail ?? "");
                 tray.ToolTipText = loc["tip.error"];
@@ -298,6 +315,7 @@ public sealed class TrayController : IDisposable
         {
             var result = await updates.CheckAsync();
             // The daily slot is used up only by an answer; a failed request (offline) is retried in an hour.
+            TrayLog.Info("update.check", ("completed", result.Completed.ToString()));
             if (!result.Completed) { updates.RetryAt = now + UpdateCheck.RetryAfterFailure; return; }
             if (updates.NewerRelease is not { } release || updates.NotifiedAbout(release)) return;
             if (!notifier.Show(loc.Format("update.title", release.Version), loc["update.body"], () => Dispatcher.UIThread.Post(() => OpenSettings(0)))) return;
@@ -368,6 +386,7 @@ public sealed class TrayController : IDisposable
     {
         timer.Stop();
         systemTimer.Stop();
+        autoConnectTimer.Stop();
         (probe as IDisposable)?.Dispose();
         (notifier as IDisposable)?.Dispose();
         tray.IsVisible = false;

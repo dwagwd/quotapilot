@@ -131,6 +131,20 @@ final class AgentLocatorTests: XCTestCase {
         XCTAssertNil(ProgramLocator.codex(environment: env, home: home, fs: onlyGui, windows: true, isRunnable: { _ in false }).chosen)
     }
 
+    /// Danny's Windows doctor output (0.9.17): three programs in resources, and the picker took the first alphabetically.
+    func testOnlyExactCodexExeIsTakenFromThePackageResources() {
+        let pkg = "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1120.6357.0_x64__2p2nqsd0c76g0"
+        let tree = [pkg: ["Codex.exe", "app/"], pkg + "\\app": ["resources/"],
+                    pkg + "\\app\\resources": ["codex-code-mode-host.exe", "codex-command-runner.exe", "codex.exe"]]
+        let found = ProgramLocator.codex(environment: env, home: home, fs: windowsFS(tree, appx: ["*Codex*": [pkg]]), windows: true, isRunnable: { _ in false })
+        XCTAssertEqual(found.chosen?.path, pkg + "\\app\\resources\\codex.exe")
+        XCTAssertEqual(found.searched.filter { $0.source == "App package" }.map(\.path), [pkg + "\\app\\resources\\codex.exe"])
+        // The same package with the helpers only: no CLI at all, so nothing is chosen (the card then asks for the CLI).
+        let helpersOnly = windowsFS([pkg: ["app/"], pkg + "\\app": ["resources/"],
+                                     pkg + "\\app\\resources": ["codex-code-mode-host.exe", "codex-command-runner.exe", "codex-windows-sandbox-setup.exe"]], appx: ["*Codex*": [pkg]])
+        XCTAssertNil(ProgramLocator.codex(environment: env, home: home, fs: helpersOnly, windows: true, isRunnable: { _ in false }).chosen)
+    }
+
     func testAppxOutputParsing() {
         let parsed = AppxQuery.parse("OpenAI.Codex|C:\\WindowsApps\\OpenAI.Codex_1\nBroken line\nMicrosoft.ChatGPT|\n")
         XCTAssertEqual(parsed.count, 1); XCTAssertEqual(parsed.first?.name, "OpenAI.Codex")

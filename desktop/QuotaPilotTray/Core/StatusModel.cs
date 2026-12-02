@@ -23,10 +23,14 @@ public sealed record EstimateWindow(string Id, string Name, double UsedPercent, 
 /// <summary><c>AsOf</c> is the time of the newest anchor behind the numbers.</summary>
 public sealed record ClaudeEstimate(double AsOf, IReadOnlyList<EstimateWindow> Windows);
 
+/// <summary>DeepSeek's prepaid balance from the official balance API (<c>deepSeek</c> in <c>status --json</c>; null when no key is stored). Amounts only, never the key.</summary>
+public sealed record DeepSeekBalanceLine(string Currency, double Total);
+public sealed record DeepSeekInfo(IReadOnlyList<DeepSeekBalanceLine> Balances, string? Error);
+
 /// <summary>The parts of <c>status --json</c> the tray shows. Everything else in the output is ignored.</summary>
 public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOnlyList<QuotaWindow> Windows,
                                     TokenTotals? Tokens, RouterInfo? Router, IReadOnlyDictionary<string, string> Errors,
-                                    IReadOnlyList<ApiUsageLine>? Api = null, ClaudeSource? Claude = null);
+                                    IReadOnlyList<ApiUsageLine>? Api = null, ClaudeSource? Claude = null, DeepSeekInfo? DeepSeek = null);
 
 public static class StatusParser
 {
@@ -86,8 +90,18 @@ public static class StatusParser
                 foreach (var p in e.EnumerateObject())
                     if (p.Value.ValueKind == JsonValueKind.String) errors[p.Name] = p.Value.GetString() ?? "";
 
-            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root), ParseClaude(root));
+            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root), ParseClaude(root), ParseDeepSeek(root));
         }
+    }
+
+    static DeepSeekInfo? ParseDeepSeek(JsonElement root)
+    {
+        if (!root.TryGetProperty("deepSeek", out var d) || d.ValueKind != JsonValueKind.Object || !Bool(d, "hasKey")) return null;
+        var balances = new List<DeepSeekBalanceLine>();
+        if (d.TryGetProperty("balances", out var list) && list.ValueKind == JsonValueKind.Array)
+            foreach (var b in list.EnumerateArray())
+                if (b.ValueKind == JsonValueKind.Object && Str(b, "currency") is { Length: > 0 } c && Num(b, "total") is { } t && double.IsFinite(t)) balances.Add(new DeepSeekBalanceLine(c, t));
+        return new DeepSeekInfo(balances, Str(d, "error"));
     }
 
     static ClaudeSource? ParseClaude(JsonElement root)

@@ -19,6 +19,12 @@ public sealed record CliConfig(bool AgentLogs, string Mode, IReadOnlyDictionary<
     public bool ApiUsage { get; init; }
     /// <summary>Include the Claude desktop app's usage file as an estimate (<c>claude-desktop: on</c>); on when the CLI does not know the setting.</summary>
     public bool ClaudeDesktop { get; init; } = true;
+    /// <summary>Local log detail (<c>log-level: debug</c>); normal when the CLI does not know the setting.</summary>
+    public string LogLevel { get; init; } = "normal";
+    /// <summary>Import Antigravity/Cursor usage from their status-line bridges (<c>bridges: on</c>); off when the CLI does not know it.</summary>
+    public bool Bridges { get; init; }
+    /// <summary>The CLI's own switch for connecting detected agents (<c>auto-connect: on</c>). The tray also needs the person's consent, see <c>TraySettings.AutoConnectConsent</c>.</summary>
+    public bool AutoConnect { get; init; }
     public string? CodexHome { get; init; }
     public string? CodexPath { get; init; }
     public string? ClaudeHome { get; init; }
@@ -34,7 +40,7 @@ public sealed record CliConfig(bool AgentLogs, string Mode, IReadOnlyDictionary<
     public static CliConfig? Parse(string output)
     {
         bool? logs = null; var sawClaudePlan = false;
-        bool apiUsage = false, claudeDesktop = true; string? mode = null, orchestrator = null, codexHome = null, codexPath = null, claudeHome = null;
+        bool apiUsage = false, claudeDesktop = true, bridges = false, autoConnect = false; string logLevel = "normal"; string? mode = null, orchestrator = null, codexHome = null, codexPath = null, claudeHome = null;
         var rules = new Dictionary<string, string>();
         foreach (var raw in output.Split('\n', StringSplitOptions.TrimEntries))
         {
@@ -50,6 +56,9 @@ public sealed record CliConfig(bool AgentLogs, string Mode, IReadOnlyDictionary<
                 case "mode": if (value.Length > 0) mode = value.Split(' ')[0]; break;
                 // Paths can contain spaces: the whole value, and "auto" means nothing was chosen.
                 case "claude-desktop": claudeDesktop = value.Split(' ')[0] != "off"; break;
+                case "log-level": logLevel = value.Split(' ')[0] == "debug" ? "debug" : "normal"; break;
+                case "bridges": bridges = value.Split(' ')[0] == "on"; break;
+                case "auto-connect": autoConnect = value.Split(' ')[0] == "on"; break;
                 case "api-usage": apiUsage = value.Split(' ')[0] == "on"; break;
                 case "codex-home": codexHome = value is "" or "auto" ? null : value; break;
                 case "codex-path": codexPath = value is "" or "auto" ? null : value; break;
@@ -66,7 +75,7 @@ public sealed record CliConfig(bool AgentLogs, string Mode, IReadOnlyDictionary<
             }
         }
         if (!sawClaudePlan && logs is null && mode is null && rules.Count == 0) return null;
-        return new CliConfig(logs ?? false, mode ?? "auto", rules, orchestrator) { ApiUsage = apiUsage, ClaudeDesktop = claudeDesktop, CodexHome = codexHome, CodexPath = codexPath, ClaudeHome = claudeHome };
+        return new CliConfig(logs ?? false, mode ?? "auto", rules, orchestrator) { ApiUsage = apiUsage, ClaudeDesktop = claudeDesktop, LogLevel = logLevel, Bridges = bridges, AutoConnect = autoConnect, CodexHome = codexHome, CodexPath = codexPath, ClaudeHome = claudeHome };
     }
 }
 

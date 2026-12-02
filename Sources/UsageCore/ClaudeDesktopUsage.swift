@@ -45,10 +45,23 @@ public enum ClaudeDesktopUsage {
 
     /// Where the Claude desktop app keeps the file: macOS `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`,
     /// Linux `$XDG_CONFIG_HOME/Claude/` (`~/.config/Claude/`). `QUOTAPILOT_CLAUDE_DESKTOP_USAGE_FILE` overrides all of them.
+    /// On Windows the app may be installed as an MSIX or Squirrel package, which keeps its data elsewhere, so the other known homes
+    /// are tried too (see `candidates`). The first that holds the file wins; none of them is ever searched for any other file.
     public static func pathString(environment: [String: String] = ProcessInfo.processInfo.environment,
                                   home: String = FileManager.default.homeDirectoryForCurrentUser.path,
-                                  platform: Platform = .current) -> String {
+                                  platform: Platform = .current,
+                                  exists: (String) -> Bool = { Portable.status($0)?.isRegular ?? false },
+                                  listDirectory: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> String {
         if let custom = environment[pathEnvironmentKey], !custom.isEmpty { return custom }
+        let all = candidates(environment: environment, home: home, platform: platform, listDirectory: listDirectory)
+        return all.first(where: exists) ?? all[0]
+    }
+
+    /// Every place the file is looked for, the expected one first. Only the exact file name `plan-usage-history.json` is ever used.
+    public static func candidates(environment: [String: String] = ProcessInfo.processInfo.environment,
+                                  home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+                                  platform: Platform = .current,
+                                  listDirectory: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> [String] {
         func join(_ base: String, _ parts: [String], _ separator: String) -> String {
             var result = base
             for part in parts { result += (result.hasSuffix(separator) ? "" : separator) + part }
@@ -56,13 +69,22 @@ public enum ClaudeDesktopUsage {
         }
         switch platform {
         case .macOS:
-            return join(home, ["Library", "Application Support", "Claude", fileName], "/")
+            return [join(home, ["Library", "Application Support", "Claude", fileName], "/")]
         case .windows:
             let appData = environment["APPDATA"].flatMap { $0.isEmpty ? nil : $0 } ?? join(home, ["AppData", "Roaming"], "\\")
-            return join(appData, ["Claude", fileName], "\\")
+            let local = environment["LOCALAPPDATA"].flatMap { $0.isEmpty ? nil : $0 } ?? join(home, ["AppData", "Local"], "\\")
+            var result = [join(appData, ["Claude", fileName], "\\"),
+                          join(local, ["Claude", fileName], "\\"),
+                          join(local, ["AnthropicClaude", fileName], "\\")]
+            let packages = join(local, ["Packages"], "\\")
+            for name in listDirectory(packages).sorted() where name.lowercased().hasPrefix("claude_") {
+                result.append(join(packages, [name, "LocalCache", "Roaming", "Claude", fileName], "\\"))
+                result.append(join(packages, [name, "LocalCache", "Local", "Claude", fileName], "\\"))
+            }
+            return result
         case .linux:
             let config = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? join(home, [".config"], "/")
-            return join(config, ["Claude", fileName], "/")
+            return [join(config, ["Claude", fileName], "/")]
         }
     }
     public static func path(environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -293,16 +315,27 @@ public enum ClaudeDesktopUsage {
         public let newestAgeSeconds: Double?
         /// `none`, or the windows that have a tokens-per-percent calibration (`five_hour`, `seven_day`).
         public let calibration: String
+        /// Every place that was checked, in order, with whether the file is there (shown by `doctor`).
+        public var searched: [Candidate] = []
     }
+    public struct Candidate: Equatable { public let path: String; public let exists: Bool
+        public init(path: String, exists: Bool) { self.path = path; self.exists = exists } }
 
     /// What `doctor` reports: the resolved path, whether it exists, how many usable anchors it holds, how old the newest is and the saved
     /// calibration. Never the organization id.
     public static func diagnostics(enabled: Bool, environment: [String: String] = ProcessInfo.processInfo.environment,
                                    home: String = FileManager.default.homeDirectoryForCurrentUser.path, platform: Platform = .current,
-                                   stateDirectory: URL = Portable.stateDirectory(), now: Double = Date().timeIntervalSince1970) -> Diagnostics {
+                                   stateDirectory: URL = Portable.stateDirectory(), now: Double = Date().timeIntervalSince1970,
+                                   exists existsAt: (String) -> Bool = { Portable.status($0)?.isRegular ?? false },
+                                   listDirectory: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> Diagnostics {
         let on = enabled && !disabledByEnvironment(environment)
-        let path = pathString(environment: environment, home: home, platform: platform)
-        let exists = !disabledByEnvironment(environment) && (Portable.status(path)?.isRegular ?? false)
+        let path = pathString(environment: environment, home: home, platform: platform, exists: existsAt, listDirectory: listDirectory)
+        let searchedPaths: [String]
+        if let custom = environment[pathEnvironmentKey], !custom.isEmpty { searchedPaths = [custom] }
+        else { searchedPaths = candidates(environment: environment, home: home, platform: platform, listDirectory: listDirectory) }
+        let searched = searchedPaths
+            .map { Candidate(path: $0, exists: !disabledByEnvironment(environment) && existsAt($0)) }
+        let exists = !disabledByEnvironment(environment) && existsAt(path)
         let anchors = exists ? load(at: URL(fileURLWithPath: path), now: now) : []
         var calibration = "none"
         if let data = try? Data(contentsOf: stateDirectory.appendingPathComponent("claude-desktop-calibration.json")),
@@ -311,7 +344,7 @@ public enum ClaudeDesktopUsage {
             if !names.isEmpty { calibration = names.joined(separator: ",") }
         }
         return Diagnostics(enabled: on, path: path, exists: exists, anchors: anchors.count,
-                           newestAgeSeconds: anchors.last.map { max(0, now - $0.time) }, calibration: calibration)
+                           newestAgeSeconds: anchors.last.map { max(0, now - $0.time) }, calibration: calibration, searched: searched)
     }
 }
 

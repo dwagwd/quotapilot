@@ -17,6 +17,19 @@ public static class Shell
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
+    /// <summary>Opens a folder in the system file manager (the log folder). The folder is created first so there is always something to show.</summary>
+    public static void OpenFolder(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { folder }, UseShellExecute = false });
+            else if (OperatingSystem.IsMacOS()) Process.Start(new ProcessStartInfo("open") { ArgumentList = { folder } });
+            else Process.Start(new ProcessStartInfo("xdg-open") { ArgumentList = { folder } });
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException) { }
+    }
+
     public static string ShellQuote(string s) => "'" + s.Replace("'", "'\\''") + "'";
 
     /// <summary>cmd.exe expands %VAR% and treats ^ & | and friends specially even inside quotes, so such paths are refused.</summary>

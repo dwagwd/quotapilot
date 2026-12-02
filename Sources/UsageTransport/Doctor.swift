@@ -83,12 +83,21 @@ public struct DoctorReport {
             lines.append("Claude desktop app usage (estimate): " + (desktop.enabled ? "on" : "OFF (quotapilot config claude-desktop on)"))
             lines.append("  file: \(shown(desktop.path)) · " + (desktop.exists ? "found" : "not found") + " · \(desktop.anchors) usable samples"
                          + (desktop.newestAgeSeconds.map { " · newest \(Int($0 / 60)) min old" } ?? "") + " · calibration: " + desktop.calibration)
+            for c in desktop.searched { lines.append("  \(c.exists ? "found  " : "missing") \(shown(c.path))") }
             lines.append("")
         }
+        lines.append("Log folder: \(shown(AppLog.directory().path))  (quotapilot logs --tail 50 · level: " + AppLog.level(stored: AppLog.storedLevel()).rawValue + ")")
+        lines.append("")
         lines.append("Chosen by you: codex-home=\(overrides.codexHome.map(shown) ?? "auto") codex-path=\(overrides.codexPath.map(shown) ?? "auto") claude-home=\(overrides.claudeHome.map(shown) ?? "auto")")
         for warning in warnings { lines.append("WARNING: " + warning) }
         lines.append("Change with: quotapilot config codex-home|codex-path|claude-home <path|auto>  (or Settings → Agents → Choose folder…)")
         return lines.joined(separator: "\n")
+    }
+
+    /// What "Copy diagnostics" puts on the clipboard: the report and the last 200 log lines (redacted, paths shown with `~`).
+    public func diagnosticsText(logLines: Int = 200) -> String {
+        let lines = AppLog.tail(logLines, home: home)
+        return text() + "\n\nLog (last \(lines.count) lines):\n" + (lines.isEmpty ? "(no log lines yet)" : lines.joined(separator: "\n"))
     }
 
     public func json() -> [String: Any] {
@@ -101,7 +110,9 @@ public struct DoctorReport {
                 "codex": ["program": ["found": codexProgram.chosen.map(program) ?? NSNull(), "searched": codexProgram.searched.map(program)] as [String: Any],
                           "data": data(codexData)] as [String: Any],
                 "claude": ["data": data(claudeData)] as [String: Any],
+                "logs": ["path": shown(AppLog.directory().path), "level": AppLog.level(stored: AppLog.storedLevel()).rawValue] as [String: Any],
                 "claudeDesktop": claudeDesktop.map { ["enabled": $0.enabled, "path": shown($0.path), "exists": $0.exists, "anchors": $0.anchors,
+                                                      "searched": $0.searched.map { ["path": shown($0.path), "exists": $0.exists] as [String: Any] },
                                                       "newestAgeSeconds": $0.newestAgeSeconds ?? NSNull(), "calibration": $0.calibration] as [String: Any] } ?? NSNull(),
                 "warnings": warnings,
                 "overrides": ["codexHome": overrides.codexHome ?? NSNull(), "codexPath": overrides.codexPath ?? NSNull(), "claudeHome": overrides.claudeHome ?? NSNull()] as [String: Any]]

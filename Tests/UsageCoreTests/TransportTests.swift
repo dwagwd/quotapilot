@@ -51,6 +51,37 @@ final class TransportTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
         return (executable, dir)
     }
+    /// Danny's Windows case: a helper program (codex-code-mode-host.exe) that is chosen as the Codex program exits at once without
+    /// speaking the protocol. The card must not say "reconnecting" forever: the program is set aside, the exit is logged, and when no
+    /// other program is left the failure is `clientUnusable`.
+    func testProgramThatExitsAtStartIsSetAsideAndLogged() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("usage-transport-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        directories.append(dir)
+        let host = dir.appendingPathComponent("codex-code-mode-host")
+        try "#!/bin/sh\necho 'usage: this is a helper, not codex' >&2\nexit 3\n".write(to: host, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: host.path)
+        let previous = AppLog.shared
+        AppLog.shared = AppLog(component: "cli", directory: dir.appendingPathComponent("logs"), level: { .debug })
+        defer { AppLog.shared = previous }
+        let client = UsageClient(requestTimeout: 3, retryBase: 0.2)
+        client.overrides = AgentOverrides(codexPath: host.path)
+        var codes: [String] = []
+        let first = expectation(description: "first failure"); first.assertForOverFulfill = false
+        client.onFailure = { codes.append($0); first.fulfill() }
+        client.refresh()
+        wait(for: [first], timeout: 8)
+        Thread.sleep(forTimeInterval: 1.5)   // a machine with a real Codex moves on to it; one without ends in clientUnusable
+        client.stop()
+        XCTAssertNotEqual(codes.first, "readFailed")
+        XCTAssertTrue(["serviceStopped", "disconnected", "clientUnusable"].contains(codes[0]), "\(codes)")
+        // The helper was tried once and then skipped, never started again.
+        let log = try String(contentsOf: dir.appendingPathComponent("logs/cli.log"))
+        XCTAssertEqual(log.components(separatedBy: "codex.appserver.exited").count - 1, 1, log)
+        XCTAssertTrue(log.contains("ready=false")); XCTAssertTrue(log.contains("exit=3"))
+        XCTAssertTrue(log.contains("this is a helper"), "the first stderr lines are logged")
+    }
+
     func testReadOnlyProtocolAndCleanShutdown() throws {
         let (executable, dir) = try fixture(mode: "success")
         let client = UsageClient(executable: executable.path, requestTimeout: 3)

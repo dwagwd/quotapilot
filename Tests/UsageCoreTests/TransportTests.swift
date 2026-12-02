@@ -83,12 +83,12 @@ final class TransportTests: XCTestCase {
     /// The menu bar app and the CLI both record the account identity the transport delivers, never the raw account id.
     func testDeliveredIdentityIsTheOneBothHistoryWritersRecord() throws {
         let (executable, dir) = try fixture(mode: "success")
-        let client = UsageClient(executable: executable.path, requestTimeout: 3)
+        let client = UsageClient(executable: executable.path, requestTimeout: 15)
         let received = expectation(description: "quota")
         var identity = "", windows: [WindowItem] = []
         client.onResult = { response, account in identity = account; windows = response.windows(); received.fulfill() }
         client.refresh()
-        wait(for: [received], timeout: 5)
+        wait(for: [received], timeout: 20)  // a loaded CI runner starts the fixture slowly (flaked once on v0.9.17's release job)
         client.stop()
         XCTAssertEqual(identity, Portable.sha256Hex("fixture-account"))
         XCTAssertNotEqual(identity, "fixture-account")

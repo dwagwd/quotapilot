@@ -481,13 +481,13 @@ jobs:
           PRERELEASE: ${{ needs.release.outputs.prerelease }}
         run: |
           VERSION="${TAG#v}"
-          mkdir assets
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets --clobber
-          rm -f assets/SHA256SUMS.txt
-          python3 scripts/release_tools.py sums assets "$VERSION"
-          cat assets/SHA256SUMS.txt
-          gh release upload "$TAG" assets/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          mkdir "$RUNNER_TEMP/release-files"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-files" --clobber
+          rm -f "$RUNNER_TEMP/release-files/SHA256SUMS.txt"
+          python3 scripts/release_tools.py sums "$RUNNER_TEMP/release-files" "$VERSION"
+          cat "$RUNNER_TEMP/release-files/SHA256SUMS.txt"
+          gh release upload "$TAG" "$RUNNER_TEMP/release-files/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
           flags=(--draft=false)
           [ "$PRERELEASE" = "true" ] && flags+=(--prerelease) || flags+=(--prerelease=false)
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
-          echo "Published $TAG with $(wc -l < assets/SHA256SUMS.txt) files in SHA256SUMS.txt." >> "$GITHUB_STEP_SUMMARY"
+          echo "Published $TAG with $(wc -l < "$RUNNER_TEMP/release-files/SHA256SUMS.txt") files in SHA256SUMS.txt." >> "$GITHUB_STEP_SUMMARY"

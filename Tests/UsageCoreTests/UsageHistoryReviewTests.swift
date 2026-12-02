@@ -117,6 +117,7 @@ final class UsageHistoryReviewTests: XCTestCase {
 
     #if !os(Windows)
     func testAppendFailureIsReplayedOnceAndNeverLostOrDoubled() throws {
+        try XCTSkipIf(getuid() == 0, "root ignores permissions (the Linux CI container runs as root)")
         record([obs(t: now - 100, used: 5)], [event(t: now - 90, key: "a")], at: now - 90)
         XCTAssertEqual(totalTokens, 100)
         // The history file becomes unwritable: the append fails after the state advanced.
@@ -133,6 +134,7 @@ final class UsageHistoryReviewTests: XCTestCase {
     }
 
     func testTwoIdenticalBatchesInOneMinuteAreToldApartWhenTheSecondAppendFails() throws {
+        try XCTSkipIf(getuid() == 0, "root ignores permissions (the Linux CI container runs as root)")
         // Same minute, same session, same numbers, different calls: the replay must not take the first batch for the second.
         record([], [event(t: now - 50, tokens: 100, key: "a")], at: now - 40)
         try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: files.records.path)
@@ -208,6 +210,7 @@ final class UsageHistoryReviewTests: XCTestCase {
 
     #if !os(Windows)
     func testCompactionNeverReplacesAnUnreadableHistoryWithAnEmptyFile() throws {
+        try XCTSkipIf(getuid() == 0, "root ignores permissions (the Linux CI container runs as root)")
         var retention = HistoryRetention(); retention.maxBytes = 3000; retention.compactBytes = 1000
         let records = (0..<80).map { tok(now - 3600 + Double($0) * 10, session: "s\($0)") }
         XCTAssertTrue(UsageHistoryStore.append(records, to: files))

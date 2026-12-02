@@ -45,6 +45,15 @@ class InstallerScriptTests(unittest.TestCase):
         self.assertIn("update-result.txt", ISS)
         self.assertIn("update-result.txt", (ROOT / "desktop/QuotaPilotTray/Core/UpdateService.cs").read_text(), "the tray reads the file the installer writes")
 
+    def test_the_probe_reports_the_file_not_the_error_object(self):
+        # Inside `catch`, $_ is the error record, which has no FullName: the path must be taken before the try, or a file in use passes.
+        body = pascal_body("FilesReplaceable")
+        self.assertRegex(body, r"\$f = \$_\.FullName; try \{")
+        self.assertRegex(body, r"catch \{ \$f \}")
+        self.assertNotRegex(body, r"catch \{ \$_\.FullName \}")
+        self.assertIn("failed:files-in-use", DESKTOP, "the CI case asserts the exact reason")
+        self.assertIn("FailureReason := 'files-in-use'", ISS)
+
     def test_the_upgrade_check_injects_the_failures(self):
         self.assertIn("icacls $app /deny", DESKTOP)
         self.assertIn("[System.IO.File]::Open", DESKTOP)

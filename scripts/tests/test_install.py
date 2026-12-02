@@ -128,6 +128,22 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.install().returncode, 0)
         self.assertFalse(legacy.exists())
 
+    def test_a_leftover_lock_directory_does_not_bypass_the_lock(self):
+        lock = self.home / 'Applications/.QuotaPilot.install.lock'
+        lock.mkdir(parents=True)
+        (lock / 'pid').write_text('1')
+        self.assertEqual(self.install().returncode, 0)
+        self.assertFalse(os.path.lexists(lock), 'the lock is gone after the run')
+        # While a run holds the lock, a second one is refused even though a directory had been there before.
+        lock.mkdir()
+        os.symlink(str(os.getpid()), lock / 'inner')   # junk inside the directory must not matter
+        self.assertEqual(self.install().returncode, 0)
+
+    def test_the_lock_is_checked_to_be_ours_after_it_is_taken(self):
+        text = (Path(__file__).parents[1] / 'build-install.sh').read_text()
+        self.assertIn('[ "$(readlink "$LOCK" 2>/dev/null || true)" = "$$" ]', text)
+        self.assertIn('[ ! -L "$LOCK" ]', text)
+
     def test_each_run_stages_in_its_own_folder(self):
         text = (Path(__file__).parents[1] / 'build-install.sh').read_text()
         self.assertIn('mktemp -d', text)

@@ -159,6 +159,25 @@ final class UsageHistoryReviewTests: XCTestCase {
         XCTAssertEqual(totalTokens, 200)
     }
 
+    func testAFailedFinalStateSaveDoesNotCompactAwayTheBatchIds() throws {
+        var retention = HistoryRetention(); retention.compactBytes = 1; retention.minCompactInterval = 0
+        record([], [event(t: now - 5000, key: "seed")], at: now - 4990, retention: retention)
+        XCTAssertEqual(totalTokens, 100)
+        // Second run: the pending save (1) works, the append works, the final save (2) fails, and a compaction would be due.
+        UsageHistoryRecorder.failStateSaveNumber = 2
+        defer { UsageHistoryRecorder.failStateSaveNumber = nil }
+        let later = now + 90_000
+        let result = record([], [event(t: later - 30, tokens: 7, key: "next")], at: later, retention: retention)
+        UsageHistoryRecorder.failStateSaveNumber = nil
+        XCTAssertEqual(result.skipped, "state-write-failed")
+        XCTAssertFalse(result.compacted, "no compaction while the saved state still points at the batch")
+        let batch = try XCTUnwrap(UsageHistoryStore.load(files).first { $0.inp == 7 })
+        XCTAssertNotNil(batch.bid, "the batch id is still in the file")
+        // The next run recognises the batch as written, does not append it again, and may compact.
+        record([], [], at: later + 1, retention: retention)
+        XCTAssertEqual(totalTokens, 107)
+    }
+
     func testInterruptedAppendIsCompletedWithoutDuplicatingRecordsAlreadyWritten() throws {
         // A run that saved its pending batch and wrote only part of it before it died.
         record([], [event(t: now - 200, key: "a")], at: now - 200)

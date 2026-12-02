@@ -97,3 +97,11 @@ Codex Astra's recheck (`docs/RECHECK-ASTRA-2026-12-02-in-app-update.md`) rated U
 | UPD-10 | Fixed | The rule is now structural, in Swift (`Uninstaller.homebrewInstall`, shared by uninstall and update) and C#: `<prefix>/Cellar/quotapilot/<version>/` or `<prefix>/opt/quotapilot/` where the prefix is `/opt/homebrew`, `/usr/local`, `/home/linuxbrew/.linuxbrew` or has `bin/brew`; a path that merely contains those names is not Homebrew's | Swift `testInstallKindDetection`, C# `MacKinds` (Downloads/Cellar/quotapilot, a prefix without `bin/brew`, custom prefix with it) |
 
 Rejected: none. Deferred: none.
+
+Opus recheck follow-ups (conditional pass, four small items), fixed in the following commit:
+
+| Item | Ruling | Change | Test |
+|---|---|---|---|
+| N1 (Medium) probe returned `$null` for a file in use | Fixed | `quotapilot.iss`: `$f = $_.FullName` is taken before the `try` and the `catch` returns `$f`; the Desktop CI locked-file case now requires the note to be exactly `failed:files-in-use` | `test_the_probe_reports_the_file_not_the_error_object` |
+| N2 (Low) leftover lock directory bypassed the lock | Fixed | `build-install.sh` removes a lock path that is a directory and not a symlink before taking it, and `take_lock` succeeds only when `readlink "$LOCK"` equals `$$` | `test_a_leftover_lock_directory_does_not_bypass_the_lock`, `test_the_lock_is_checked_to_be_ours_after_it_is_taken` |
+| N4 (release.yml) | Done | `concurrency: group: release-${{ inputs.tag \|\| github.ref_name }}`, `cancel-in-progress: false` | `test_runs_for_one_tag_never_overlap` |

@@ -173,7 +173,7 @@ var
   Args: String;
 begin
   Args := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$bad = @(Get-ChildItem -LiteralPath ' + PsQuote(Dir) +
-          ' -Recurse -File -Force | Where-Object { $_.Name -notlike ''unins*'' } | ForEach-Object { try { $s = [System.IO.File]::Open($_.FullName, ''Open'', ''ReadWrite'', ''None''); $s.Dispose() } catch { $_.FullName } }); ' +
+          ' -Recurse -File -Force | Where-Object { $_.Name -notlike ''unins*'' } | ForEach-Object { $f = $_.FullName; try { $s = [System.IO.File]::Open($f, ''Open'', ''ReadWrite'', ''None''); $s.Dispose() } catch { $f } }); ' +
           'if ($bad.Count -gt 0) { Write-Output ($bad -join '';''); exit 1 }"';
   Result := False;
   for Attempt := 1 to 20 do

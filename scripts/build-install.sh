@@ -30,7 +30,10 @@ PREVIOUS="$HOME/Applications/.QuotaPilot.app.previous"
 LOCK="$HOME/Applications/.QuotaPilot.install.lock"
 # One install at a time. The lock is a symbolic link whose target is the pid of the run that owns it: ln -s creates it atomically and
 # with its owner already in place, so there is no moment when a live lock looks ownerless.
-take_lock() { ln -s "$$" "$LOCK" 2>/dev/null; }
+# A leftover real directory at the lock path would make ln -s create the link inside it and silently bypass the lock: remove it first, and
+# check afterwards that the lock is our own link.
+if [ -d "$LOCK" ] && [ ! -L "$LOCK" ]; then rm -rf "$LOCK"; fi
+take_lock() { ln -s "$$" "$LOCK" 2>/dev/null && [ "$(readlink "$LOCK" 2>/dev/null || true)" = "$$" ]; }
 if ! take_lock; then
     owner="$(readlink "$LOCK" 2>/dev/null || true)"
     if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then

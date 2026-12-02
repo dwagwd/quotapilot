@@ -489,6 +489,8 @@ public enum UsageHistoryRecorder {
     public static let bootstrap: Double = 7 * 86400
     /// A compaction attempt (successful or not) is not repeated sooner than this.
     public static let compactRetryBackoff: Double = 3600
+    /// Test hook: the number (1-based, per `record` call) of the state save that fails.
+    nonisolated(unsafe) static var failStateSaveNumber: Int?
     /// How much of the end of the history file is searched for records of an interrupted write.
     static let recoveryTailBytes = 16 * 1024 * 1024
 
@@ -510,6 +512,12 @@ public enum UsageHistoryRecorder {
         guard now.isFinite else { return result }
         try? FileManager.default.createDirectory(at: files.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         guard let salt = files.salt() else { result.skipped = "salt-unavailable"; return result }
+        var saves = 0
+        func persist(_ state: UsageHistoryState) -> Bool {
+            saves += 1
+            if saves == failStateSaveNumber { return false }
+            return state.save(files)
+        }
         let outcome: HistoryRecordResult? = HistoryLock.with(files.lock) {
             // `history off` takes this lock after it writes its marker, so a recorder that is past this check is finished before `off` returns.
             guard files.isEnabled(environment: environment) else { result.skipped = "disabled"; return result }
@@ -520,7 +528,7 @@ public enum UsageHistoryRecorder {
             if let pending = state.pending {
                 guard replay(pending, files: files) else { result.skipped = "append-failed"; return result }
                 state.pending = nil
-                guard state.save(files) else { result.skipped = "state-write-failed"; return result }
+                guard persist(state) else { result.skipped = "state-write-failed"; return result }
             }
             var out: [HistoryRecord] = []
 
@@ -575,7 +583,7 @@ public enum UsageHistoryRecorder {
                 for index in out.indices { out[index].bid = batch }
                 var ahead = state
                 ahead.pending = .init(records: out)
-                guard ahead.save(files) else {
+                guard persist(ahead) else {
                     result.quotaRecords = 0; result.tokenRecords = 0; result.skipped = "state-write-failed"; return result
                 }
                 guard UsageHistoryStore.append(out, to: files) else {
@@ -584,7 +592,9 @@ public enum UsageHistoryRecorder {
                 result.tokenRecords = buckets.count
             }
             state.pending = nil
-            if !state.save(files) { result.skipped = "state-write-failed" }
+            // If this save fails the batch is still marked pending in the saved state; compacting now would drop the batch ids the next
+            // run needs to recognise it, so stop here and let that run finish the job.
+            guard persist(state) else { result.skipped = "state-write-failed"; return result }
 
             let size = UsageHistoryStore.fileSize(files)
             if state.lastCompactAt == nil { state.lastCompactAt = now }
@@ -596,7 +606,7 @@ public enum UsageHistoryRecorder {
                     state.lastCompactAt = now; result.compacted = true
                 }
             }
-            _ = state.save(files)
+            _ = persist(state)
             return result
         }
         guard let outcome else { result.skipped = "locked"; return result }

@@ -109,3 +109,5 @@ Codex Astra's recheck (`docs/RECHECK-ASTRA-2026-12-02-usage-history.md`) rated Q
 | QP-10 | Fixed | `recent` also requires the samples to reach back over at least half of the lookback | `testTwoSamplesFromTheLastFiveMinutesAreNotARecentHour` |
 | New HIGH: `FileReplaceable` rename (in-app update) | Fixed, see the update ruling | | |
 | New HIGH: `build-install.sh` lock gap (in-app update) | Fixed, see the update ruling | | |
+
+Opus recheck follow-up: N3 (Low). When the final state save fails the run no longer compacts (it returns `state-write-failed` first), so the batch ids the next run needs to recognise the pending batch stay in the file. Test: `testAFailedFinalStateSaveDoesNotCompactAwayTheBatchIds` (a test hook fails the second state save of a run; the next run does not append the batch again).

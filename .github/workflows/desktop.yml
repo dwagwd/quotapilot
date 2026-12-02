@@ -218,7 +218,7 @@ jobs:
             if ($back.Count -eq 0) { Fail "the tray was not started again after a failed update ($locked in use)" }
             if (@($back | Where-Object { $ids -contains $_.Id }).Count -ne 0) { Fail "the old tray process survived although setup stopped it ($locked)" }
             $ids = @($back | ForEach-Object Id)
-            if (!(Test-Path $resultFile) -or (Get-Content -Raw $resultFile) -notmatch '^failed') { Fail "no failure note was left for the tray ($locked in use)" }
+            if (!(Test-Path $resultFile) -or (Get-Content -Raw $resultFile).Trim() -cne 'failed:files-in-use') { Fail "the failure note for the tray is missing or has the wrong reason ($locked in use; expected failed:files-in-use)" }
             Assert-Unchanged "fail-locked $locked"
             Write-Host "Failure after the tray stops ($locked in use): setup exited $code, tray started again, note left, files unchanged."
           }

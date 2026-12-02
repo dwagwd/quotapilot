@@ -88,6 +88,13 @@ class SumsTests(unittest.TestCase):
         # The jobs that follow run only when the first one succeeded, so they never reach a published release either.
         self.assertIn("needs: release", workflow)
 
+    def test_runs_for_one_tag_never_overlap(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        head = workflow[:workflow.index("\njobs:")]
+        self.assertIn("concurrency:", head)
+        self.assertIn("group: release-${{ inputs.tag || github.ref_name }}", head)
+        self.assertIn("cancel-in-progress: false", head)
+
     def test_the_release_stays_a_draft_until_the_last_job(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         create = workflow[workflow.index("flags=(--draft)"):workflow.index("  bottle:")]

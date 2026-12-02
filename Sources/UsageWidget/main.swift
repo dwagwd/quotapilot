@@ -154,6 +154,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var bridgeLastError: [String: String] = [:]
     private var bridgeFailureCounts: [String: Int] = [:]
     private var bridgeTick: Timer?
+    /// Approximate Claude numbers from the Claude desktop app's own file (`ClaudeDesktopUsage`): display only, flagged `isEstimate`.
+    private var desktopEstimate: ClaudeDesktopUsage.Result?
+    private var desktopEstimateBusy = false
+    private lazy var desktopEstimator = ClaudeDesktopEstimator(scanner: { [support, settings] in
+        let sources = settings.agentLogsEnabled
+            ? AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides).filter { $0.provider == "claude" } : []
+        _ = support
+        return AgentLogScanner(sources: sources)
+    })
     private var extraLabels: [NSTextField] = []
     private var cachedRates: [String: Rate] = [:]
     private var cachedTokenRate: Rate?
@@ -469,7 +478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(quit), name: Notification.Name(appID+".quit"), object: nil)
         startUITimer()
         bridgeTick = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
-            guard let self, !self.sleeping else { return }; self.reloadBridges()
+            guard let self, !self.sleeping else { return }; self.reloadBridges(); self.refreshDesktopEstimate()
         }
         bridgeTick?.tolerance = 3
         RunLoop.main.add(bridgeTick!, forMode: .common)
@@ -551,10 +560,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         ["claude", "antigravity", "cursor"].first { item.id.hasPrefix($0 + ":") }
     }
     private func sourceUpdate(for item: WindowItem) -> Date? {
+        if item.isEstimate { return desktopEstimate.map { Date(timeIntervalSince1970: $0.asOf) } }
         guard let provider = providerFor(item) else { return lastUpdate }
         return bridgeSnapshots[provider].map { Date(timeIntervalSince1970: $0.updatedAt) }
     }
     private func isStale(_ item: WindowItem, now: Double) -> Bool {
+        if item.isEstimate { return false }  // an estimate is never "current" data; it is labelled and greyed instead
         guard let provider = providerFor(item) else { return stale }
         guard let snapshot = bridgeSnapshots[provider] else { return true }
         return now < snapshot.updatedAt || now - snapshot.updatedAt > 300
@@ -563,6 +574,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         items = codexItems
         if settings.options.bridges {
             items += ["claude", "antigravity", "cursor"].flatMap { bridgeSnapshots[$0]?.limits.windows() ?? [] }
+            items += desktopEstimate?.windowItems() ?? []
         }
         if !items.contains(where: { $0.id == selectedID }) { selectedID = items.first?.id }
         recordLimitSightings(now: Date().timeIntervalSince1970)
@@ -590,6 +602,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if map != before {
             limitSightings = map
             LimitSightings.save(map, to: LimitSightings.fileURL(in: Portable.stateDirectory()))
+        }
+    }
+    /// Recomputes the Claude desktop-app estimate off the main thread (it may read log bytes) and rebuilds the card when it changed.
+    /// The Claude Code status line wins whenever it is fresh or newer than the anchor (`ClaudeDesktopUsage.estimate`).
+    private func refreshDesktopEstimate() {
+        guard settings.options.bridges, !desktopEstimateBusy else { return }
+        desktopEstimateBusy = true
+        let status = bridgeSnapshots["claude"].map { ClaudeStatusLine.Reading(snapshot: $0) }
+        let estimator = desktopEstimator
+        agentScanQueue.async { [weak self] in
+            let result = estimator.current(status: status)
+            let anchors = estimator.lastAnchors
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.desktopEstimateBusy = false
+                if !anchors.isEmpty {
+                    let now = Date().timeIntervalSince1970
+                    self.recordUsageHistory(quota: ClaudeDesktopUsage.historyObservations(anchors.filter { $0.time >= now - historyRetentionSeconds }, now: now), events: [])
+                }
+                guard result != self.desktopEstimate else { return }
+                self.desktopEstimate = result
+                self.ratesDirty = true; self.rebuildItems(); self.resize(); self.screensChanged(); self.render()
+            }
         }
     }
     private func reloadBridges() {
@@ -851,9 +886,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let claudeOnly = errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled
         titleButton.title = collapsed ? (item?.name ?? (claudeOnly ? "QuotaPilot" : "Codex")) : ((item.map { title(for: $0) } ?? "QuotaPilot") + " ▾")
         if let used = item?.window.usedPercent, used.isFinite, (0...100).contains(used) {
-            valueLabel.stringValue = l.number(used, decimals: 0) + "%"
+            let estimated = item?.isEstimate == true
+            valueLabel.stringValue = (estimated ? "≈" : "") + l.number(used, decimals: 0) + "%"
             progress.doubleValue = used
-            valueLabel.textColor = stale ? .secondaryLabelColor : (used >= 90 ? .systemOrange : .labelColor)
+            // An estimate is greyed whatever its value: it is not an exact reading.
+            valueLabel.textColor = stale || estimated ? .secondaryLabelColor : (used >= 90 ? .systemOrange : .labelColor)
         } else { valueLabel.stringValue = "—"; progress.doubleValue = 0 }
         if ratesDirty {
             usageDisplayCache.invalidate()
@@ -871,8 +908,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let tokenStale = !tokenAvailable || client.diagnostics.lastTokenSuccessAt.map { now - $0 > self.client.pollInterval + 30 } ?? true
         let sourceUpdated = item.flatMap { sourceUpdate(for: $0) }
         let sourceError = item.flatMap { providerFor($0) } == nil ? (claudeOnly ? "claudeOnlyHint" : errorMessage) : nil
-        let planUnavailable = itemStale || item?.window.validUsedPercent == nil || (item?.window.resetsAt.map { $0 <= now } ?? false)
-        resetLabel.stringValue = itemStale ? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.text("updated") + " " + shortTime(sourceUpdated!) + " · " + l.countdown(item?.window.resetsAt, now: now)) :
+        let planUnavailable = itemStale || item?.isEstimate == true || item?.window.validUsedPercent == nil || (item?.window.resetsAt.map { $0 <= now } ?? false)
+        resetLabel.stringValue = item?.isEstimate == true ? l.text("estimate") + " · " + l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdated.map { shortTime($0) } ?? "—") : itemStale ? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.text("updated") + " " + shortTime(sourceUpdated!) + " · " + l.countdown(item?.window.resetsAt, now: now)) :
             (item.map { resetText($0, now: now) } ?? l.countdown(nil, now: now))
         rateLabel.stringValue = rateText(planRate, metric: "quota", unavailable: planUnavailable)
         // The account token counter is Codex's; for another agent show its own total from the local logs, or nothing.
@@ -888,7 +925,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         tokenLabel.textColor = codexTokens && tokenStale ? .secondaryLabelColor : .labelColor
         let partial = [planRate, tokenRate].compactMap { $0 }.contains { $0.observedSeconds < settings.lookback }
         observationLabel.stringValue = l.text("last") + " \(settings.intervalValue) " + l.unit(settings.intervalUnit, short: true) + (partial ? " · " + l.text("estimate") : "")
-            + (item.map { $0.id.hasPrefix("claude:") } == true ? " · " + l.text("claudeSource") + (sourceUpdated.map { " · " + shortTime($0) } ?? "") : "")
+            + (item?.isEstimate == true ? " · " + l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdated.map { shortTime($0) } ?? "—")
+               : item.map { $0.id.hasPrefix("claude:") } == true ? " · " + l.text("claudeSource") + (sourceUpdated.map { " · " + shortTime($0) } ?? "") : "")
             + (systemFieldsSelected.isEmpty ? "" : " · " + systemText)
         let formatter = dateFormatter; formatter.locale = l.locale; formatter.dateStyle = .medium; formatter.timeStyle = .medium
         let resetDate = item?.window.resetsAt.map { formatter.string(from: Date(timeIntervalSince1970: $0)) } ?? l.text("unknown")
@@ -920,7 +958,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         renderStyled(now: now)
         checkQuotaAlerts(now: now)
-        for window in items where !isStale(window, now: now) {
+        for window in items where !isStale(window, now: now) && !window.isEstimate {
             statsStore.recordQuota(windowID: window.id, title: title(for: window), used: window.window.validUsedPercent, resetsAt: window.window.resetsAt, now: now)
         }
         renderAgentTokens(now: now)
@@ -944,7 +982,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     private func checkQuotaAlerts(now: Double) {
         guard settings.quotaAlertsEnabled, notificationsAvailable, !ratesDirty else { return }
-        for item in ([current].compactMap { $0 } + extraItems) where !isStale(item, now: now) {
+        // An estimate (Claude desktop app anchors) never raises an alert: alerts claim exact numbers.
+        for item in ([current].compactMap { $0 } + extraItems) where !isStale(item, now: now) && !item.isEstimate {
             let forecast = forecastQuota(used: item.window.validUsedPercent, perHour: cachedRates[item.id]?.perHour,
                                          resetsAt: item.window.resetsAt, now: now)
             for kind in quotaAlertTracker.alerts(windowID: item.id, used: item.window.validUsedPercent,
@@ -952,7 +991,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 let content = UNMutableNotificationContent()
                 content.title = title(for: item)
                 let provider = AgentRouter.agentID(windowID: item.id)
-                let advice = quotaAlertAdvice(provider: provider, items: items.filter { !isStale($0, now: now) }, now: now)
+                let advice = quotaAlertAdvice(provider: provider, items: items.filter { !isStale($0, now: now) && !$0.isEstimate }, now: now)
                 content.body = l.quotaAlertBody(kind: kind, used: item.window.validUsedPercent, resetsAt: item.window.resetsAt,
                                                 forecast: forecast, advice: advice, agentName: providerName, now: now)
                 let request = UNNotificationRequest(identifier: "quota.\(item.id).\(kind.rawValue)", content: content, trigger: nil)
@@ -2535,7 +2574,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let now = Date().timeIntervalSince1970
         var data: [String: Any] = ["schemaVersion": 4, "stale": current.map { isStale($0, now: now) } ?? stale, "collapsed": collapsed, "pinned": pinned,
             "visible": panel?.isVisible ?? false, "pid": ProcessInfo.processInfo.processIdentifier,
-            "windows": items.map { ["id": $0.id, "title": title(for: $0)] },
+            "windows": items.map { ["id": $0.id, "title": title(for: $0), "estimate": $0.isEstimate] as [String: Any] },
             "frame": NSStringFromRect(panel?.frame ?? .zero)]
         data["displayedWindows"] = ([current].compactMap { $0 } + extraItems).map(\.id)
         data["energySaver"] = settings.options.energySaver
@@ -2919,7 +2958,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// The numbers a share would send right now (also what the statistics window compares with the community).
     private func currentShareReports(now: Double, include: Set<ShareCategory>) -> [[String: Any]] {
         let ledger = agentLedger, tracker = modelTracker, seen = limitSightings
-        let uses = ContributionReport.windowUses(items: items, tokensSince: { provider, start in
+        let uses = ContributionReport.windowUses(items: items.filter { !$0.isEstimate }, tokensSince: { provider, start in
             ledger.summary(since: start, now: now)[provider] ?? TokenBreakdown()
         }, model: { tracker.current[$0]?.model }, limitSince: { id, reset in
             reset.flatMap { LimitSightings.lookup(seen, windowID: id, resetsAt: $0) }

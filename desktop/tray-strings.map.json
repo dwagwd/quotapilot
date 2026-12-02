@@ -20,6 +20,7 @@
   "literal": "QuotaPilot"
  },
  "card.allAgents": "field.total",
+ "card.claude.estimate": "claudeDesktopEstimate",
  "card.claude.hint": "tray.claude.hint",
  "card.claude.source": "claudeSource",
  "card.collapse": "collapse",

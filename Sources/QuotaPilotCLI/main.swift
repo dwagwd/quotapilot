@@ -126,6 +126,19 @@ func fetchClaudeWindows() -> (windows: [WindowItem], error: String?, updatedAt: 
     return (windows, nil, windows.isEmpty ? nil : reading.updatedAt)
 }
 
+/// The supplementary Claude numbers from the Claude desktop app's own file (see `ClaudeDesktopUsage`). Estimates only: they are returned
+/// separately from the exact windows, so the router, alerts and `share` never see them. Local logs are read only while the agent-log
+/// setting is on.
+let desktopEstimator = ClaudeDesktopEstimator(scanner: {
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let sources = loadSettings().agentLogsEnabled
+        ? AgentLogScanner.defaultSources(home: home, overrides: loadSettings().agentOverrides).filter { $0.provider == "claude" } : []
+    return AgentLogScanner(sources: sources)
+})
+func fetchClaudeEstimate() -> ClaudeDesktopUsage.Result? {
+    desktopEstimator.current(status: ClaudeStatusLine.latest(), now: Date().timeIntervalSince1970)
+}
+
 var modelTracker = AgentModelTracker()
 var speedSamples: [OutputSpeedSample] = []
 
@@ -249,6 +262,8 @@ struct Snapshot {
     let errors: [String: String]
     /// When Claude Code's status line last wrote a reading; nil when it never did.
     let claudeUpdatedAt: Double?
+    /// Approximate Claude numbers that include Claude desktop app usage; display only, never routed on (`ClaudeDesktopUsage`).
+    let claudeEstimate: ClaudeDesktopUsage.Result?
     let tokens: [String: TokenBreakdown]
     let tokenHours: Double
     let settings: WidgetSettings
@@ -262,6 +277,7 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     if let error = codex.error { errors["codex"] = error }
     let claude = fetchClaudeWindows()
     let snapshot = Snapshot(windows: codex.windows + claude.windows, errors: errors, claudeUpdatedAt: claude.updatedAt,
+                            claudeEstimate: fetchClaudeEstimate(),
                             tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
                             settings: settings, now: Date().timeIntervalSince1970)
     // Every status, watch cycle and tray poll (the Windows/Linux tray runs `status --json`) adds to the usage history.
@@ -278,6 +294,8 @@ func recordHistory(codexWindows: [WindowItem], now: Double) -> HistoryRecordResu
     tokenState.pendingEvents = []
     var quota = HistoryQuotaObservation.from(codexWindows, time: now, account: lastCodexAccount)
     quota += HistoryQuotaObservation.fromBridges(directory: stateDirectory.appendingPathComponent("providers", isDirectory: true), now: now)
+    // The Claude desktop app's anchors, tagged as estimates in the history (never mixed into the exact windows).
+    quota += ClaudeDesktopUsage.historyObservations(desktopEstimator.lastAnchors.filter { $0.time >= now - historyRetentionSeconds }, now: now)
     lastHistoryResult = UsageHistoryRecorder.record(quota: quota, tokenEvents: events, now: now, files: UsageHistoryFiles(directory: stateDirectory))
     return lastHistoryResult
 }
@@ -400,6 +418,16 @@ func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
     }
 }
 
+/// `status --json` -> `claudeEstimate`: null when there is none. Every value here is an estimate; `windows` never contains it.
+func estimateObject(_ estimate: ClaudeDesktopUsage.Result?) -> Any {
+    guard let estimate else { return NSNull() }
+    return ["estimate": true, "source": ClaudeDesktopUsage.sourceTag, "asOf": estimate.asOf, "note": "includes Claude desktop app usage",
+            "windows": estimate.readings.map { r -> [String: Any] in
+                ["id": r.id, "name": r.name, "usedPercent": r.usedPercent, "windowDurationMins": r.windowDurationMins, "kind": r.kind.rawValue,
+                 "anchorPercent": r.anchorPercent, "anchorAt": r.anchorAt]
+            }] as [String: Any]
+}
+
 func statusObject(_ snapshot: Snapshot) -> [String: Any] {
     let total = snapshot.tokens.values.reduce(into: TokenBreakdown()) { $0.add($1) }
     return [
@@ -411,6 +439,7 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "claude": ["source": "Claude Code status line", "updatedAt": snapshot.claudeUpdatedAt ?? NSNull(),
                    "stale": snapshot.claudeUpdatedAt.map { snapshot.now - $0 > ClaudeStatusLine.freshFor } ?? NSNull(),
                    "hint": snapshot.claudeUpdatedAt == nil && AgentDetectionCLI.claudeInstalled ? "connect the Claude Code status line" : NSNull()] as [String: Any],
+        "claudeEstimate": estimateObject(snapshot.claudeEstimate),
         "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
         "apiUsage": apiUsageObject(snapshot.settings) ?? NSNull(),
@@ -436,6 +465,11 @@ func renderText(_ snapshot: Snapshot) -> String {
         lines.append("Claude: from the Claude Code status line, " + (old ? "stale, last update " : "updated ") + when.string(from: Date(timeIntervalSince1970: updated)))
     } else if AgentDetectionCLI.claudeInstalled {
         lines.append("Claude: no data yet. Connect the Claude Code status line (QuotaPilot app or tray: Connect agents).")
+    }
+    if let estimate = snapshot.claudeEstimate {
+        let when = DateFormatter(); when.dateFormat = "HH:mm"
+        lines.append("Claude ≈ estimate (includes Claude desktop app usage, as of " + when.string(from: Date(timeIntervalSince1970: estimate.asOf)) + "): "
+                     + estimate.readings.map { shortWindow($0.windowDurationMins) + " ≈" + l.number($0.usedPercent, decimals: 0) + "%" }.joined(separator: "  "))
     }
     for (agent, error) in snapshot.errors.sorted(by: { $0.key < $1.key }) { lines.append(providerName(agent) + ": " + cliText(error)) }
     if !snapshot.tokens.isEmpty {

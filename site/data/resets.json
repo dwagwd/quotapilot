@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-01",
+  "lastReviewed": "2026-12-02",
   "note": "Usage-limit resets announced by vendors. 'at' is the UTC time of the announcing or confirming post, decoded from the X post ID; the moment each account was reset can differ. official = the vendor's own post, cross-checked; tracker = only third-party trackers report it.",
   "trackers": [
     {
@@ -16,6 +16,19 @@
     }
   ],
   "resets": [
+    {
+      "at": "2026-12-01T06:13:00Z",
+      "provider": "chatgpt",
+      "product": "Codex",
+      "kind": "full",
+      "confidence": "tracker",
+      "text": {
+        "en": "Global reset announced for about 4pm PT on 1 Dec (00:00 UTC 2 Dec); trackers have not yet confirmed it completed.",
+        "zh": "預告於太平洋時間 12/1 下午 4 點左右（UTC 12/2 00:00）全域重置；追蹤站尚未確認已完成。"
+      },
+      "source": "https://x.com/thsottiaux/status/2127647342405054646",
+      "timeKnown": true
+    },
     {
       "at": "2026-11-26T07:26:00Z",
       "provider": "chatgpt",

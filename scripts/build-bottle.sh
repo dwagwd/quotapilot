@@ -45,7 +45,9 @@ python3 - "$TAP/Formula/quotapilot.rb" "$JSON" "$WORK" <<'PY'
 import json, re, sys
 path, json_path, work = sys.argv[1:]
 bottle = next(iter(json.load(open(json_path, encoding="utf-8")).values()))["bottle"]
-lines = [f'    sha256 cellar: :{spec.get("cellar") or bottle["cellar"]}, {tag}: "{spec["sha256"]}"' for tag, spec in bottle["tags"].items()]
+def cellar_ruby(c):
+    return f'"{c}"' if c.startswith("/") else f":{c}"   # Homebrew writes a Cellar path as a string, :any / :any_skip_relocation as symbols
+lines = [f'    sha256 cellar: {cellar_ruby(spec.get("cellar") or bottle["cellar"])}, {tag}: "{spec["sha256"]}"' for tag, spec in bottle["tags"].items()]
 block = "  bottle do\n" + f'    root_url "file://{work}"\n' + "\n".join(lines) + "\n  end\n\n"
 text = open(path, encoding="utf-8").read()
 text, n = re.subn(r"(^  head .*\n)\n?", lambda m: m.group(1) + "\n" + block, text, count=1, flags=re.M)

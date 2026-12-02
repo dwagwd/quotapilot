@@ -29,6 +29,16 @@ class BottleBlockTests(unittest.TestCase):
         self.assertEqual(bottle_block.with_bottle(once, block), once)
         self.assertEqual(bottle_block.without_bottle(once), bottle_block.without_bottle(formula))
 
+    def test_cellar_path_is_a_quoted_string(self):
+        # Homebrew writes the Cellar path when the binaries name the prefix (the 0.9.16 bottle did); a symbol with a slash is a syntax error.
+        data = sample()
+        data["dwagwd/quotapilot/quotapilot"]["bottle"]["cellar"] = "/opt/homebrew/Cellar"
+        block = bottle_block.block_from(data, "v1.2.3")
+        self.assertIn(f'sha256 cellar: "/opt/homebrew/Cellar", arm64_sequoia: "{SHA}"', block)
+        data["dwagwd/quotapilot/quotapilot"]["bottle"]["cellar"] = '/x"; system "y'
+        with self.assertRaises(ValueError):
+            bottle_block.block_from(data, "v1.2.3")
+
     def test_refuses_other_releases_and_bad_values(self):
         with self.assertRaises(ValueError):
             bottle_block.block_from(sample(), "v1.2.4")

@@ -8,6 +8,15 @@ EXPECTED_ROOT = "https://github.com/dwagwd/quotapilot/releases/download/"
 BLOCK = re.compile(r"^  bottle do\n.*?^  end\n\n?", re.M | re.S)
 
 
+def cellar_ruby(cellar):
+    """Homebrew writes :any / :any_skip_relocation, or a Cellar path (a quoted string) when the files name the prefix."""
+    if re.fullmatch(r"[a-z_]+", cellar):
+        return f":{cellar}"
+    if re.fullmatch(r"/[A-Za-z0-9_./+-]+", cellar) and ".." not in cellar:
+        return f'"{cellar}"'
+    raise ValueError(f"unexpected cellar {cellar!r}")
+
+
 def block_from(data, tag):
     """Return the Ruby bottle block for release `tag` (vX.Y.Z); raises ValueError on anything unexpected."""
     if not isinstance(data, dict) or len(data) != 1:
@@ -21,11 +30,12 @@ def block_from(data, tag):
     for name, spec in sorted((bottle.get("tags") or {}).items()):
         cellar = spec.get("cellar") or bottle.get("cellar") or "any"
         sha = spec.get("sha256", "")
-        if not re.fullmatch(r"[a-z0-9_]+", name) or not re.fullmatch(r"[0-9a-f]{64}", sha) or not re.fullmatch(r"[a-z_]+", cellar):
+        if not re.fullmatch(r"[a-z0-9_]+", name) or not re.fullmatch(r"[0-9a-f]{64}", sha):
             raise ValueError(f"unexpected bottle entry for {name!r}")
+        cellar = cellar_ruby(cellar)
         if spec.get("filename") != f"quotapilot-{version}.{name}.bottle.tar.gz":
             raise ValueError(f"bottle file {spec.get('filename')!r} is not version {version}")
-        lines.append(f'    sha256 cellar: :{cellar}, {name}: "{sha}"')
+        lines.append(f'    sha256 cellar: {cellar}, {name}: "{sha}"')
     if not lines:
         raise ValueError("no bottles in the JSON")
     return "  bottle do\n" + f'    root_url "{root_url}"\n' + "\n".join(lines) + "\n  end\n\n"

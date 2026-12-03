@@ -1,10 +1,10 @@
 {
-  "generated": "2026-12-02T02:47:47.813Z",
+  "generated": "2026-12-03T07:36:08.116Z",
   "windowDays": 7,
   "eventWindowDays": 30,
   "minSamples": 3,
   "totals": {
-    "reports": 54,
+    "reports": 62,
     "reporters": 1,
     "established": 1,
     "rejected": 0
@@ -19,7 +19,7 @@
       {
         "model": "claude-sonnet-5-5",
         "n": 1,
-        "median": 125
+        "median": 120
       },
       {
         "model": "claude-fable-5-2",
@@ -63,7 +63,7 @@
         "plan": "Plus",
         "window": "weekly",
         "n": 1,
-        "medianTokens": 8600000,
+        "medianTokens": 6700000,
         "lowerBound": true
       },
       {
@@ -71,7 +71,7 @@
         "plan": "Plus",
         "window": "5h",
         "n": 1,
-        "medianTokens": 1000000,
+        "medianTokens": 590000,
         "lowerBound": true
       },
       {

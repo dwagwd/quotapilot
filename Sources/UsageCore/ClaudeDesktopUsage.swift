@@ -302,7 +302,10 @@ public enum ClaudeDesktopUsage {
                                    stateDirectory: URL = Portable.stateDirectory(), now: Double = Date().timeIntervalSince1970) -> Diagnostics {
         let on = enabled && !disabledByEnvironment(environment)
         let path = pathString(environment: environment, home: home, platform: platform)
-        let exists = !disabledByEnvironment(environment) && (Portable.status(path)?.isRegular ?? false)
+        guard on else {
+            return Diagnostics(enabled: false, path: path, exists: false, anchors: 0, newestAgeSeconds: nil, calibration: "none")
+        }
+        let exists = Portable.status(path)?.isRegular ?? false
         let anchors = exists ? load(at: URL(fileURLWithPath: path), now: now) : []
         var calibration = "none"
         if let data = try? Data(contentsOf: stateDirectory.appendingPathComponent("claude-desktop-calibration.json")),
@@ -377,7 +380,8 @@ public final class ClaudeDesktopEstimator {
     private func saveCache(_ cache: Cache) {
         guard let data = try? JSONEncoder().encode(cache) else { return }
         try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let temp = cacheURL.appendingPathExtension("tmp")
+        // The app and short-lived tray polls can write at the same time.
+        let temp = cacheURL.appendingPathExtension(UUID().uuidString + ".tmp")
         guard FileManager.default.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
         if !Portable.atomicReplace(cacheURL, with: temp) { try? FileManager.default.removeItem(at: temp) }
     }
@@ -398,8 +402,12 @@ public final class ClaudeDesktopEstimator {
         var calibration = none
         if let cache = loadCache(), cache.anchorAt == newest.time, cache.key == key {
             calibration = (cache.fiveHour, cache.sevenDay)
-            if calibration.fiveHour == nil && calibration.sevenDay == nil { return anchorOnly }   // no calibration: no scan
-            ensureTokens(from: max(newest.time, now - ClaudeDesktopUsage.calibrationLookback), now: now, sources: sources)
+            let calibratedAnchors = anchorOnly.readings.compactMap { reading -> Double? in
+                let rate = reading.id == ClaudeDesktopUsage.fiveHourID ? calibration.fiveHour : calibration.sevenDay
+                return rate.map { _ in reading.anchorAt }
+            }
+            guard let oldest = calibratedAnchors.min() else { return anchorOnly }
+            ensureTokens(from: max(oldest, now - ClaudeDesktopUsage.calibrationLookback), now: now, sources: sources)
         } else {
             let from = now - ClaudeDesktopUsage.calibrationLookback
             ensureTokens(from: from, now: now, sources: sources)

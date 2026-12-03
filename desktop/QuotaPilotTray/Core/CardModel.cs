@@ -80,7 +80,7 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
                 var tag = Format.ShortWindow(w.WindowDurationMins, loc);
                 var duration = Format.DurationLabel(w.WindowDurationMins, loc);
                 rows.Add(new WindowRow(string.Join(" · ", new[] { w.Name, duration }.Where(x => !string.IsNullOrEmpty(x))), percent, Math.Clamp(w.UsedPercent, 0, 100) / 100,
-                                       Severity.Unknown, loc.Format("card.claude.estimate", Hm(est.AsOf)), w.Name, null, tag, percent,
+                                       Severity.Unknown, loc.Format("card.claude.estimate", Hm(w.AnchorAt ?? est.AsOf)), w.Name, null, tag, percent,
                                        w.Id, "claude", null, null, w.WindowDurationMins, Stale: true, Estimate: true));
             }
         }

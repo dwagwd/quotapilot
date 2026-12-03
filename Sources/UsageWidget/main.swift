@@ -157,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// Approximate Claude numbers from the Claude desktop app's own file (`ClaudeDesktopUsage`): display only, flagged `isEstimate`.
     private var desktopEstimate: ClaudeDesktopUsage.Result?
     private var desktopEstimateBusy = false
+    private var desktopEstimateRevision = 0
     private let desktopEstimator = ClaudeDesktopEstimator(configuration: .init(logSources: nil))
     /// The estimator follows the settings of the moment (read on the main thread): "Include Claude desktop app usage", "Local agent logs"
     /// and the Claude folder chosen by hand. Turning agent logs off stops the log reading at once; nothing is kept from before.
@@ -485,6 +486,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         bridgeTick?.tolerance = 3
         RunLoop.main.add(bridgeTick!, forMode: .common)
         reloadBridges()
+        refreshDesktopEstimate()
         agentTick = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             guard let self, !self.sleeping else { return }; self.scanAgentLogs()
         }
@@ -526,7 +528,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         guard !collapsed else { return }
         if cardStyle != .detailed { renderStyled(now: now); return }
         if let item = current {
-            let value = isStale(item, now: now) ? (l.text("stale") + " · " + (sourceUpdate(for: item).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") + l.countdown(item.window.resetsAt, now: now)) : resetText(item, now: now)
+            let value = item.isEstimate ? desktopEstimateNote(for: item) :
+                isStale(item, now: now) ? (l.text("stale") + " · " + (sourceUpdate(for: item).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") + l.countdown(item.window.resetsAt, now: now)) : resetText(item, now: now)
             if resetLabel.stringValue != value { resetLabel.stringValue = value }
         }
         for (index, group) in extraGroups.enumerated() where index < extraLabels.count {
@@ -562,9 +565,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         ["claude", "antigravity", "cursor"].first { item.id.hasPrefix($0 + ":") }
     }
     private func sourceUpdate(for item: WindowItem) -> Date? {
-        if item.isEstimate { return desktopEstimate.map { Date(timeIntervalSince1970: $0.asOf) } }
+        if item.isEstimate {
+            return desktopEstimate?.readings.first { $0.id == item.id }.map { Date(timeIntervalSince1970: $0.anchorAt) }
+        }
         guard let provider = providerFor(item) else { return lastUpdate }
         return bridgeSnapshots[provider].map { Date(timeIntervalSince1970: $0.updatedAt) }
+    }
+    private func desktopEstimateNote(for item: WindowItem) -> String {
+        l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdate(for: item).map { shortTime($0) } ?? "—")
     }
     private func isStale(_ item: WindowItem, now: Double) -> Bool {
         if item.isEstimate { return false }  // an estimate is never "current" data; it is labelled and greyed instead
@@ -609,31 +617,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// Recomputes the Claude desktop-app estimate off the main thread (it may read log bytes) and rebuilds the card when it changed.
     /// The Claude Code status line wins whenever it is fresh or newer than the anchor (`ClaudeDesktopUsage.estimate`).
     private func refreshDesktopEstimate() {
-        guard !desktopEstimateBusy else { return }
-        // Switched off (here, or the status-line imports are off): the estimate disappears from the card straight away.
         guard settings.options.bridges, settings.claudeDesktopEnabled else {
-            if desktopEstimate != nil { desktopEstimate = nil; ratesDirty = true; rebuildItems(); resize(); screensChanged(); render() }
+            applyDesktopEstimate(nil)
             return
         }
+        guard !desktopEstimateBusy else { return }
         desktopEstimateBusy = true
-        desktopEstimator.configuration = desktopConfiguration()
+        let revision = desktopEstimateRevision
+        let configuration = desktopConfiguration()
         let status = bridgeSnapshots["claude"].map { ClaudeStatusLine.Reading(snapshot: $0) }
         let estimator = desktopEstimator
         agentScanQueue.async { [weak self] in
+            estimator.configuration = configuration
             let result = estimator.current(status: status)
             let anchors = estimator.lastAnchors
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.desktopEstimateBusy = false
+                guard revision == self.desktopEstimateRevision else { self.refreshDesktopEstimate(); return }
                 if !anchors.isEmpty {
                     let now = Date().timeIntervalSince1970
                     self.recordUsageHistory(quota: ClaudeDesktopUsage.historyObservations(anchors.filter { $0.time >= now - historyRetentionSeconds }, now: now), events: [])
                 }
-                guard result != self.desktopEstimate else { return }
-                self.desktopEstimate = result
-                self.ratesDirty = true; self.rebuildItems(); self.resize(); self.screensChanged(); self.render()
+                self.applyDesktopEstimate(result)
             }
         }
+    }
+    private func applyDesktopEstimate(_ result: ClaudeDesktopUsage.Result?) {
+        guard result != desktopEstimate else { return }
+        desktopEstimate = result
+        ratesDirty = true; rebuildItems(); resize(); screensChanged(); render(); writeStatus()
     }
     private func reloadBridges() {
         guard settings.options.bridges else { return }
@@ -917,8 +930,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let sourceUpdated = item.flatMap { sourceUpdate(for: $0) }
         let sourceError = item.flatMap { providerFor($0) } == nil ? (claudeOnly ? "claudeOnlyHint" : errorMessage) : nil
         let planUnavailable = itemStale || item?.isEstimate == true || item?.window.validUsedPercent == nil || (item?.window.resetsAt.map { $0 <= now } ?? false)
-        resetLabel.stringValue = item?.isEstimate == true ? l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdated.map { shortTime($0) } ?? "—") : itemStale ? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.text("updated") + " " + shortTime(sourceUpdated!) + " · " + l.countdown(item?.window.resetsAt, now: now)) :
-            (item.map { resetText($0, now: now) } ?? l.countdown(nil, now: now))
+        resetLabel.stringValue = item.flatMap { $0.isEstimate ? desktopEstimateNote(for: $0) : nil } ?? (itemStale ? (sourceUpdated == nil ? l.text(sourceError ?? "connecting") : l.text("stale") + " · " + l.text("updated") + " " + shortTime(sourceUpdated!) + " · " + l.countdown(item?.window.resetsAt, now: now)) :
+            (item.map { resetText($0, now: now) } ?? l.countdown(nil, now: now)))
         rateLabel.stringValue = rateText(planRate, metric: "quota", unavailable: planUnavailable)
         // The account token counter is Codex's; for another agent show its own total from the local logs, or nothing.
         let tokenProvider = item.flatMap { providerFor($0) } ?? (item == nil && (claudeOnly) ? "claude" : nil)
@@ -1852,7 +1865,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             // Sharing and update switches have their own actions (with confirmations); the menu may have changed them too.
             next.autoShare = self.settings.autoShare; next.shareCategories = self.settings.shareCategories; next.updateChecks = self.settings.updateChecks; next.updateChannel = self.settings.updateChannel
             let overridesChanged = next.agentOverrides != self.settings.agentOverrides
+            let desktopSourceChanged = overridesChanged || next.options.bridges != self.settings.options.bridges
+                || next.claudeDesktopEnabled != self.settings.claudeDesktopEnabled || next.agentLogsEnabled != self.settings.agentLogsEnabled
             self.settings = next
+            if desktopSourceChanged {
+                self.desktopEstimateRevision += 1
+                self.desktopEstimate = nil
+            }
             if overridesChanged {
                 // A folder or program chosen by hand: restart the Codex connection and read the logs again from the new place.
                 self.client.overrides = next.agentOverrides
@@ -1866,6 +1885,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             self.scanAgentLogs(); self.backfillStats(); self.autoConnectAgents(); self.restartSystemTimer(); self.refreshApiUsage()
             self.client.pollInterval = next.options.energySaver ? 120 : 60
             self.startUITimer(); self.reloadBridges(); self.rebuildItems()
+            if desktopSourceChanged { self.refreshDesktopEstimate() }
             self.defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
             self.titleButton.setAccessibilityLabel(self.l.text("selectWindow"))
             self.titleButton.toolTip = self.l.text("dragHint")

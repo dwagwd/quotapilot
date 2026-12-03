@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.18
+
+- **Claude desktop estimates.** When the five-hour and seven-day readings have different anchor times, the CLI and tray now count log activity since each window's own anchor, even when they reuse a saved calibration. Both desktop cards show the time of the anchor for each reading.
+- **Source controls.** macOS refreshes the card when the setting changes and discards results that were started with the previous settings. The detailed card keeps its estimate label as the timer runs. The Windows tray tooltip shows an approximate percentage when the desktop estimate is its only quota source.
+- **Diagnostics and calibration.** Turning off the desktop source also stops `doctor` from reading its samples and calibration. Concurrent app and CLI reads now save calibration through separate temporary files.
+
 ## 0.9.17
 
 - **0.9.16 was never published.** Its Release workflow failed at the Homebrew bottle step, so the v0.9.16 release stays a draft and 0.9.17 carries the same changes. Fix: the bottle script now writes a Cellar path (which new Homebrew reports when the binaries name `/opt/homebrew`) as a quoted string instead of a symbol, with a test. Also: the permission-based history tests are skipped when run as root (the Linux CI container).

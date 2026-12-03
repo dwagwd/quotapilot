@@ -285,6 +285,27 @@ final class ClaudeDesktopUsageTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(estimator.current(status: nil, now: now)).readings.first { $0.id == ClaudeDesktopUsage.fiveHourID }?.usedPercent ?? 0, 50, accuracy: 0.01)
     }
 
+    func testCachedCalibrationIncludesTokensSinceEachWindowsOwnAnchor() throws {
+        let root = directory.appendingPathComponent("projects", isDirectory: true)
+        let logs = root.appendingPathComponent("project", isDirectory: true)
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let timestamps: [Double] = [now - 6500, now - 4500, now - 2500, now - 1200, now - 300]
+        let lines = timestamps.enumerated().map { logLine($0.element, id: "event\($0.offset)", output: 1000) }
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: logs.appendingPathComponent("session.jsonl"))
+        let path = directory.appendingPathComponent("plan-usage-history.json")
+        try file([
+            sample(now - 7200, fh: 10, sd: 10), sample(now - 5400, fh: 20, sd: 20),
+            sample(now - 3600, fh: 30, sd: 30), sample(now - 1800, fh: 40, sd: 40),
+            sample(now - 600, fh: 50, sd: nil)
+        ]).write(to: path)
+        let config = ClaudeDesktopEstimator.Configuration(logSources: [.init(provider: "claude", root: root, parse: AgentLogParser.claudeEvent)])
+        let warm = ClaudeDesktopEstimator(anchorsURL: path, stateDirectory: directory, configuration: config, environment: [:])
+        let cold = ClaudeDesktopEstimator(anchorsURL: path, stateDirectory: directory, configuration: config, environment: [:])
+        let initial = try XCTUnwrap(warm.current(status: nil, now: now))
+        XCTAssertEqual(initial.readings.first { $0.id == ClaudeDesktopUsage.sevenDayID }?.usedPercent, 60)
+        XCTAssertEqual(cold.current(status: nil, now: now), initial)
+    }
+
     // MARK: review fixes
 
     func testNoRecordIsAppendedTwiceForTheSameAnchorsWhateverAccountOrRun() throws {
@@ -413,6 +434,11 @@ final class ClaudeDesktopUsageTests: XCTestCase {
         XCTAssertFalse(String(describing: d).contains(secretOrg))
         let off = ClaudeDesktopUsage.diagnostics(enabled: false, environment: [:], home: "/mac/home", platform: .macOS, stateDirectory: directory, now: now)
         XCTAssertFalse(off.enabled); XCTAssertEqual(off.path, "/mac/home/Library/Application Support/Claude/plan-usage-history.json")
+        let disabled = ClaudeDesktopUsage.diagnostics(enabled: false, environment: [ClaudeDesktopUsage.pathEnvironmentKey: file.path],
+                                                      stateDirectory: directory, now: now)
+        XCTAssertFalse(disabled.exists)
+        XCTAssertEqual(disabled.anchors, 0)
+        XCTAssertNil(disabled.newestAgeSeconds)
         XCTAssertFalse(ClaudeDesktopUsage.diagnostics(enabled: true, environment: [ClaudeDesktopUsage.pathEnvironmentKey: "off"], stateDirectory: directory, now: now).enabled)
     }
 

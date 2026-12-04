@@ -49,6 +49,11 @@ public struct DoctorReport {
         let snapshots = stateDirectory.appendingPathComponent("providers", isDirectory: true)
         let manager = FileManager.default
         let bridgeEnabled = settings.options.bridges
+        // The Antigravity desktop app (and its Agy Hub) keeps data in ~/.gemini/antigravity and has no status-line hook; only the
+        // Antigravity CLI (settings in ~/.gemini/antigravity-cli) can run the bridge.
+        let geminiHome = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".gemini", isDirectory: true)
+        let antigravityCLIHome = geminiHome.appendingPathComponent("antigravity-cli", isDirectory: true)
+        let antigravityDesktopData = geminiHome.appendingPathComponent("antigravity", isDirectory: true)
         func bridge(_ provider: String, _ binary: String, snapshot: ProviderSnapshot?) -> UsageSourceCheck {
             let hasFile = manager.fileExists(atPath: snapshots.appendingPathComponent(provider + ".json").path)
             let hasProgram = onPath(binary)
@@ -63,7 +68,9 @@ public struct DoctorReport {
                 else if current.contains(where: { $0.window.validRemainingAmount != nil }) { state = "amountOnly" }
                 else { state = "noUsableQuota" }
             } else if hasFile { state = "invalidSnapshot" }
-            else { state = hasProgram ? "waitingForSnapshot" : "cliNotOnPath" }
+            else if hasProgram || manager.fileExists(atPath: antigravityCLIHome.path) { state = "waitingForSnapshot" }
+            else if provider == "antigravity", manager.fileExists(atPath: antigravityDesktopData.path) { state = "desktopOnly" }
+            else { state = "cliNotOnPath" }
             return UsageSourceCheck(id: provider, kind: "planQuota", state: state, enabled: bridgeEnabled,
                                     executableOnPath: hasProgram, fileExists: hasFile, observedAt: snapshot.flatMap { $0.windows().isEmpty ? nil : $0.updatedAt })
         }
@@ -161,7 +168,7 @@ public struct DoctorReport {
         let states = ["disabled": "off", "bridgeUpdateRequired": "reconnect to update the bridge",
                       "stale": "stale observation", "freshQuota": "fresh quota", "amountOnly": "remaining amount only",
                       "noUsableQuota": "no active quota windows", "invalidSnapshot": "snapshot unreadable or invalid",
-                      "waitingForSnapshot": "waiting for the first status-line reading", "cliNotOnPath": "CLI not found on PATH",
+                      "waitingForSnapshot": "waiting for the first status-line reading", "desktopOnly": "desktop app found, but it has no status-line usage hook; install the Antigravity CLI to connect", "cliNotOnPath": "CLI not found on PATH",
                       "logFound": "local token log found", "waitingForLog": "waiting for the first local token log"]
         for source in usageSources {
             var line = "\(titles[source.id] ?? source.id): \(states[source.state] ?? source.state)"

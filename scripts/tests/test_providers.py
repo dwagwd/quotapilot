@@ -123,6 +123,31 @@ class ProviderTests(unittest.TestCase):
                 input=json.dumps({'session_id': 'test', 'rate_limits': {'five_hour': {'used_percentage': 10, 'resets_at': 9999999999}}}), text=True, capture_output=True, check=True)
             self.assertEqual(result.stdout, 'original-status')
             self.assertTrue((Path(folder) / 'Library/Application Support/QuotaPilot/providers/claude.json').exists())
+    def test_antigravity_cli_installer_end_to_end_with_documented_payload(self):
+        # Only the Antigravity CLI folder (~/.gemini/antigravity-cli) is used; the desktop app's ~/.gemini/antigravity and
+        # ~/.gemini/config are never touched.
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / '.gemini/antigravity').mkdir(parents=True); (home / '.gemini/config').mkdir()
+            (home / '.gemini/config/config.json').write_text('{"userSettings":{}}')
+            cli = home / '.gemini/antigravity-cli'; cli.mkdir()
+            (cli / 'settings.json').write_text(json.dumps({'model': 'x'}))
+            env = dict(os.environ, HOME=folder, USERPROFILE=folder, LOCALAPPDATA=str(home / 'AppData/Local'), XDG_STATE_HOME=str(home / 'state'))
+            installer = Path(__file__).parents[1] / 'setup-provider.py'
+            subprocess.run([sys.executable, str(installer), 'antigravity'], env=env, capture_output=True, check=True)
+            command = json.loads((cli / 'settings.json').read_text())['statusLine']['command']
+            payload = {'email': 'a@example.invalid', 'plan_tier': 'Pro', 'quota': {
+                'pro': {'remaining_fraction': 0.25, 'reset_in_seconds': 3600},
+                'flash': {'remaining_amount': 40}, 'off': {'disabled': True}}}
+            subprocess.run(command, shell=True, env=env, input=json.dumps(payload), text=True, capture_output=True, check=True)
+            written = next(home.rglob('providers/antigravity.json'))
+            snapshot = json.loads(written.read_text())
+            self.assertEqual(snapshot['quotaSchemaVersion'], 2)
+            buckets = snapshot['limits']['rateLimitsByLimitId']
+            self.assertEqual(buckets['antigravity:pro']['primary']['usedPercent'], 75)
+            self.assertEqual(buckets['antigravity:flash']['primary']['remainingAmount'], 40)
+            self.assertTrue(buckets['antigravity:off']['disabled'])
+            self.assertEqual(json.loads((home / '.gemini/config/config.json').read_text()), {'userSettings': {}})
     def test_private_atomic_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:
             s = b.normalize('claude', {'session_id': 'test', 'rate_limits': {'five_hour': {'used_percentage': 10}}}, now=100)

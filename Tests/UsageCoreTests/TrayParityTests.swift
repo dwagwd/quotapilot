@@ -171,4 +171,19 @@ final class TrayParityTests: XCTestCase {
         }
         XCTAssertNotNil(parityTranslations["clientUnusable"])
     }
+
+    func testDoctorRecognisesAntigravityDesktopAppWithoutCLI() throws {
+        let home = temp(), state = temp()
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".gemini/antigravity"), withIntermediateDirectories: true)
+        let fs = LocatorFileSystem(exists: { _ in false }, entries: { _ in [] })
+        var report = DoctorReport.make(version: "test", environment: [:], home: home.path, overrides: .none, fs: fs, windows: false)
+        var settings = WidgetSettings()
+        settings.options.bridges = true
+        report.inspectUsageSources(settings: settings, stateDirectory: state, environment: ["PATH": "/tools"], now: 2_000_000_000, isRunnable: { _ in false })
+        XCTAssertEqual(report.usageSources.first { $0.id == "antigravity" }?.state, "desktopOnly")
+        XCTAssertTrue(report.text().contains("no status-line usage hook"))
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".gemini/antigravity-cli"), withIntermediateDirectories: true)
+        report.inspectUsageSources(settings: settings, stateDirectory: state, environment: ["PATH": "/tools"], now: 2_000_000_000, isRunnable: { _ in false })
+        XCTAssertEqual(report.usageSources.first { $0.id == "antigravity" }?.state, "waitingForSnapshot")
+    }
 }

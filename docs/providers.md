@@ -18,6 +18,8 @@ Claude and Antigravity integrations are event-driven. The card can retain a past
 
 **Antigravity quota:** Disabled buckets are omitted from the card and routing. A remaining count is shown on its own when the total is unavailable. Reconnect Antigravity in **Connect agents…** to update the bridge when `quotapilot doctor` reports **reconnect to update the bridge**. The next status-line observation replaces the legacy snapshot.
 
+**Which Antigravity?** The bridge works with the Antigravity **CLI**, whose settings live in `~/.gemini/antigravity-cli/settings.json` (`%USERPROFILE%\.gemini\antigravity-cli\settings.json` on Windows). The Antigravity **desktop app** keeps its data in `~/.gemini/antigravity` and `~/.gemini/config` and has no status-line hook, so QuotaPilot cannot read its quota; `quotapilot doctor` says "desktop app found, but it has no status-line usage hook" and nothing is written to those folders.
+
 **Check what is connected:** `quotapilot doctor` and `quotapilot doctor --json` show the Claude Code and Antigravity bridge status, observation time, and whether the CLI was found on PATH. The Grok Build line checks for its local token log and reports its file modification time when available. The Grok account allowance and reset are available in Grok's `/usage` panel or dashboard. A Claude Desktop estimate appears separately, and Doctor reports when the match between the Code and Desktop accounts is unverified.
 
 ## Claude desktop app usage (estimate)

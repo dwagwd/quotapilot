@@ -144,7 +144,7 @@ public enum AgentRouter {
     public static let dispatchable: Set<String> = ["codex", "claude"]
     /// Quota windows whose id starts with one of these belong to that agent; every other window id is a Codex limit-id
     /// bucket (`codex`, `codex_spark`, `spark`, ...) and counts toward the single agent `codex`.
-    static let otherQuotaProviders: Set<String> = ["claude", "antigravity", "cursor"]
+    static let otherQuotaProviders: Set<String> = ["claude", "antigravity", "cursor", "grok"]
 
     public static func agentID(windowID: String) -> String {
         let first = String(windowID.split(separator: ":").first ?? "")
@@ -159,7 +159,9 @@ public enum AgentRouter {
     /// Whether a window counts toward its agent's routing headroom. Codex model-only buckets (`codex_spark`, ...) are shown and
     /// alert on their own, but only the main Codex limit (id `codex`) decides whether work can go to Codex.
     public static func decidesHeadroom(windowID: String) -> Bool {
-        agentID(windowID: windowID) != "codex" || windowID.split(separator: ":").first == "codex"
+        let provider = agentID(windowID: windowID)
+        if provider == "grok" { return false }  // Grok session usage and manually observed allowance are display-only.
+        return provider != "codex" || windowID.split(separator: ":").first == "codex"
     }
 
     static func order(_ ids: [String]) -> [String] {
@@ -172,7 +174,7 @@ public enum AgentRouter {
     public static func headroom(items: [WindowItem], now: Double) -> [AgentHeadroom] {
         var result: [String: AgentHeadroom] = [:]
         // Routing guard: an estimate (the Claude desktop app's anchors) is unknown to the router, never a number it ranks on.
-        for item in items where !item.isEstimate {
+        for item in items where !item.isEstimate && item.bridgeRoutingVerified && !item.isBridgeStale(now: now) {
             let provider = providerID(item)
             guard !provider.isEmpty, decidesHeadroom(windowID: item.id), let used = item.window.validUsedPercent else { continue }
             // An exhausted window blocks work now, however close its reset is: the agent stays unavailable
@@ -180,7 +182,7 @@ public enum AgentRouter {
             let exhausted = item.limitReached || used >= 100
             if !exhausted, let reset = item.window.resetsAt, reset <= now { continue }
             var remaining = exhausted ? 0 : 100 - used
-            if !exhausted, let reset = item.window.resetsAt, reset - now <= soonSeconds { remaining = 100 }
+            if item.observedAt == nil, !exhausted, let reset = item.window.resetsAt, reset - now <= soonSeconds { remaining = 100 }
             if let current = result[provider], current.headroom <= remaining { continue }
             result[provider] = AgentHeadroom(provider: provider, headroom: remaining, limitingWindow: item.id, resetsAt: item.window.resetsAt)
         }
@@ -256,8 +258,11 @@ extension AgentRouter {
             if let other = decision.agent, other != preferred { return (other, "ruleLowQuota") }
             return (nil, "allLow")
         }
-        // No quota data for the preferred agent: trust the rule only while that agent is still detected.
-        if known.contains(preferred) { return (preferred, "rule") }
+        // An explicitly chosen token-only agent can be used when detected. Quota-based agents need a fresh reading.
+        if known.contains(preferred) {
+            if AgentCatalog.isQuotaAgent(preferred) { return (decision.agent, "ruleQuotaUnavailable") }
+            return (preferred, "rule")
+        }
         return (decision.agent, "ruleMissing")
     }
 }

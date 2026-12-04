@@ -61,14 +61,15 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             var parts = new List<string> { w.Name };
             if (!string.IsNullOrEmpty(w.PlanName)) parts.Add(w.PlanName!);
             if (Format.DurationLabel(w.WindowDurationMins, loc) is { } d) parts.Add(d);
-            var percent = w.LimitReached ? "100%" : Format.Percent(w.UsedPercent);
+            var percent = w.LimitReached ? "100%" : w.UsedPercent is null && w.RemainingAmount is { } amount
+                && double.IsFinite(amount) && amount >= 0 ? Format.Compact(amount) + " " + loc["card.remaining"] : Format.Percent(w.UsedPercent);
             var reset = Format.ResetLine(w.ResetsAt, now, loc);
             if (w.LimitReached) reset = loc["card.limit"] + " · " + reset;
             var compact = percent + Format.ShortCountdown(w.ResetsAt, now);
             return new WindowRow(string.Join(" · ", parts), percent, Format.Fraction(w), Format.SeverityOf(w), reset,
                                  w.Name, w.PlanName, Format.ShortWindow(w.WindowDurationMins, loc), compact,
                                  w.Id, ProviderOf(w), w.UsedPercent, w.ResetsAt, w.WindowDurationMins,
-                                 Stale: s.Claude is { Stale: true } && ProviderOf(w) == "claude");
+                                 Stale: w.Stale || (s.Claude is { Stale: true } && ProviderOf(w) == "claude"));
         }).ToList();
         // Approximate Claude numbers (the Claude desktop app's anchors): shown after the exact rows with "≈", greyed (Stale), never given a
         // Used value, so sorting by use, alerts and the router treat them as unknown.

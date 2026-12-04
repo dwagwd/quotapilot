@@ -480,7 +480,9 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "version": version, "generatedAt": snapshot.now, "errors": snapshot.errors,
         "windows": snapshot.windows.map { item -> [String: Any] in
             ["id": item.id, "name": item.name, "planType": item.planType ?? NSNull(), "planName": PlanCatalog.displayName(provider: item.id.split(separator: ":").first.map(String.init), raw: item.planType) ?? NSNull(), "usedPercent": item.window.validUsedPercent ?? NSNull(),
-             "windowDurationMins": item.window.windowDurationMins ?? NSNull(), "resetsAt": item.window.resetsAt ?? NSNull(), "limitReached": item.limitReached]
+             "windowDurationMins": item.window.windowDurationMins ?? NSNull(), "resetsAt": item.window.resetsAt ?? NSNull(),
+             "limitReached": item.limitReached, "remainingAmount": item.window.validRemainingAmount ?? NSNull(),
+             "observedAt": item.observedAt ?? NSNull(), "stale": item.isBridgeStale(now: snapshot.now) || !item.bridgeRoutingVerified]
         },
         "claude": ["source": "Claude Code status line", "updatedAt": snapshot.claudeUpdatedAt ?? NSNull(),
                    "stale": snapshot.claudeUpdatedAt.map { snapshot.now - $0 > ClaudeStatusLine.freshFor } ?? NSNull(),
@@ -502,8 +504,11 @@ func renderText(_ snapshot: Snapshot) -> String {
     for group in groups(snapshot.windows, settings: snapshot.settings, now: snapshot.now) {
         let name = (group.first?.name ?? "").padding(toLength: 8, withPad: " ", startingAt: 0)
         lines.append(name + group.map { item in
-            shortWindow(item.window.windowDurationMins) + " " + (item.window.validUsedPercent.map { l.number($0, decimals: 0) + "%" } ?? "—")
-                + " " + shortCountdown(item.window.resetsAt, now: snapshot.now)
+            let value = item.window.validUsedPercent.map { l.number($0, decimals: 0) + "%" }
+                ?? item.window.validRemainingAmount.map { l.compact($0) + " " + l.text("remaining") } ?? "—"
+            let stale = item.isBridgeStale(now: snapshot.now) || !item.bridgeRoutingVerified
+            return shortWindow(item.window.windowDurationMins) + " " + value + " "
+                + shortCountdown(item.window.resetsAt, now: snapshot.now) + (stale ? " (stale)" : "")
         }.joined(separator: "  "))
     }
     if let updated = snapshot.claudeUpdatedAt {
@@ -1389,8 +1394,10 @@ case "logs":
     let lines = AppLog.tail(count)
     if lines.isEmpty { print("No log lines yet. The log folder is " + AppLog.directory().path) } else { print(lines.joined(separator: "\n")) }
 case "doctor":
-    var report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: loadSettings().agentOverrides)
-    report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: loadSettings().claudeDesktopEnabled)
+    let settings = loadSettings()
+    var report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: settings.agentOverrides)
+    report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: settings.claudeDesktopEnabled)
+    report.inspectUsageSources(settings: settings, stateDirectory: stateDirectory)
     if wantsJSON { printJSON(report.json()) } else { print(report.text()) }
 case "uninstall":
     let keepData = arguments.contains("--keep-data"), dryRun = arguments.contains("--dry-run"), assumeYes = arguments.contains("--yes")

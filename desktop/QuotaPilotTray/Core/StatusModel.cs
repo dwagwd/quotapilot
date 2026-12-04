@@ -4,7 +4,7 @@ namespace QuotaPilotTray.Core;
 
 /// <summary>One quota window from <c>quotapilot status --json</c>.</summary>
 public sealed record QuotaWindow(string Id, string Name, string? PlanName, double? UsedPercent, double? ResetsAt,
-                                 int? WindowDurationMins, bool LimitReached);
+                                 int? WindowDurationMins, bool LimitReached, double? RemainingAmount = null, bool Stale = false, double? ObservedAt = null);
 
 public sealed record TokenTotals(double Hours, double Total);
 
@@ -56,7 +56,9 @@ public static class StatusParser
                     var id = Str(w, "id") ?? "";
                     windows.Add(new QuotaWindow(id, Str(w, "name") ?? id, Str(w, "planName"), Num(w, "usedPercent"),
                         Num(w, "resetsAt"), Num(w, "windowDurationMins") is { } m ? (int)m : null,
-                        w.TryGetProperty("limitReached", out var lr) && lr.ValueKind == JsonValueKind.True));
+                        w.TryGetProperty("limitReached", out var lr) && lr.ValueKind == JsonValueKind.True,
+                        Num(w, "remainingAmount"), w.TryGetProperty("stale", out var stale) && stale.ValueKind == JsonValueKind.True,
+                        Num(w, "observedAt")));
                 }
             }
 

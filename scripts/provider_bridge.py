@@ -48,13 +48,17 @@ def normalize(provider, data, now=None, identity=None):
     now = time.time() if now is None else now
     buckets = {}
 
-    def add(key, name, used, reset=None, duration=None, plan=None):
+    def add(key, name, used, reset=None, duration=None, plan=None, disabled=False, remaining_amount=None):
         used = number(used)
         if used is not None and not 0 <= used <= 100:
             used = None
-        buckets[f"{provider}:{str(key)[:100]}"] = {
-            "limitName": name[:160], "planType": plan,
-            "primary": {"usedPercent": used, "resetsAt": reset, "windowDurationMins": duration}}
+        bucket = {"limitName": name[:160], "planType": plan,
+                  "primary": {"usedPercent": used, "resetsAt": reset, "windowDurationMins": duration}}
+        if disabled:
+            bucket["disabled"] = True
+        if remaining_amount is not None:
+            bucket["primary"]["remainingAmount"] = remaining_amount
+        buckets[f"{provider}:{str(key)[:100]}"] = bucket
 
     if provider == "claude":
         # Official status-line JSON: rate_limits.five_hour / rate_limits.seven_day with used_percentage and resets_at
@@ -71,20 +75,24 @@ def normalize(provider, data, now=None, identity=None):
         for key, window in (data.get("quota") or {}).items():
             if not isinstance(window, dict):
                 continue
+            name = "Antigravity · " + key
+            if window.get("disabled") is True:
+                add(key, name, None, disabled=True)
+                continue
+            amount = number(window.get("remaining_amount"))
+            if amount is not None and amount < 0:
+                amount = None
             remaining = number(window.get("remaining_fraction"))
-            if remaining is None:
-                # Documented alternative: remaining_amount, as a fraction or against a total.
-                amount = number(window.get("remaining_amount"))
-                total = next((number(window.get(k)) for k in ("limit_amount", "total_amount", "max_amount", "quota_amount") if number(window.get(k))), None)
-                if amount is not None and total and total > 0:
+            if remaining is None and amount is not None:
+                totals = (number(window.get(k)) for k in ("limit_amount", "total_amount", "max_amount", "quota_amount"))
+                total = next((n for n in totals if n is not None and n > 0), None)
+                if total is not None:
                     remaining = amount / total
-                elif amount is not None and 0 <= amount <= 1:
-                    remaining = amount
             used = (1 - remaining) * 100 if remaining is not None and 0 <= remaining <= 1 else None
             reset = timestamp(window.get("reset_time"))
             if reset is None and number(window.get("reset_in_seconds")) is not None and window["reset_in_seconds"] >= 0:
                 reset = now + window["reset_in_seconds"]
-            add(key, "Antigravity · " + key, used, reset, plan=data.get("plan_tier"))
+            add(key, name, used, reset, plan=data.get("plan_tier"), remaining_amount=amount)
     elif provider == "cursor":
         # Only exact member matches, never the first fuzzy search result.
         matches = [m for m in data.get("teamMemberSpend", []) if m.get("email") == identity]
@@ -103,16 +111,22 @@ def normalize(provider, data, now=None, identity=None):
         raise ValueError("Unsupported provider")
     if not isinstance(identity, str) or not identity:
         raise ValueError("Missing session/account identity")
-    return {"provider": provider, "account": hashlib.sha256(identity.encode()).hexdigest(),
-            "updatedAt": now, "limits": {"rateLimitsByLimitId": buckets}}
+    snapshot = {"provider": provider, "account": hashlib.sha256(identity.encode()).hexdigest(),
+                "updatedAt": now, "limits": {"rateLimitsByLimitId": buckets}}
+    if provider == "antigravity":
+        snapshot["quotaSchemaVersion"] = 2
+    return snapshot
 
 
 def write_snapshot(snapshot, directory=SUPPORT):
     # Claude Code only includes rate_limits after the first API response of a session. A run without any window must not replace
     # the last real snapshot with an empty one.
     windows = snapshot["limits"]["rateLimitsByLimitId"].values()
-    if not any(w["primary"]["usedPercent"] is not None for w in windows):
-        return  # no window, or only windows without a usable percentage
+    if not any(w["primary"]["usedPercent"] is not None or
+               (snapshot["provider"] == "antigravity" and
+                (w.get("disabled") or w["primary"].get("remainingAmount") is not None))
+               for w in windows):
+        return  # no usable quota fields; preserve the last observation
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = directory / (snapshot["provider"] + ".json")
     fd, temporary = tempfile.mkstemp(prefix=".snapshot-", dir=directory)

@@ -9,6 +9,36 @@ final class AgentRouterTests: XCTestCase {
         [item("codex:primary", used: 32), item("claude:five_hour:primary", used: 24), item("claude:seven_day:primary", used: 92)]
     }
 
+    func testPassiveQuotaNeedsAFreshVerifiedReadingBeforeAndAfterReset() {
+        let now = 10_000.0
+        let codex = item("codex:primary", used: 50)
+        var bridge = item("antigravity:pro-weekly:primary", used: 20, reset: now + 60)
+        bridge.observedAt = now - BridgeSnapshots.freshFor
+        XCTAssertEqual(AgentRouter.headroom(items: [bridge], now: now).first?.headroom, 80)
+        XCTAssertEqual(AgentRouter.decide(preference: .prefer("antigravity"), items: [codex, bridge], now: now).agent, "antigravity")
+
+        let stale = AgentRouter.assign(.web, rules: [.web: "antigravity"], preference: .auto,
+                                       items: [codex, bridge], now: now + 1, known: ["antigravity"])
+        XCTAssertEqual(stale.agent, "codex")
+        XCTAssertEqual(stale.reason, "ruleQuotaUnavailable")
+
+        bridge.observedAt = now
+        bridge.bridgeRoutingVerified = false
+        XCTAssertTrue(AgentRouter.headroom(items: [bridge], now: now).isEmpty)
+        bridge.bridgeRoutingVerified = true
+        XCTAssertTrue(AgentRouter.headroom(items: [bridge], now: now + 60).isEmpty)
+
+        var refreshed = item(bridge.id, used: 5, reset: now + 3600)
+        refreshed.observedAt = now + 61
+        XCTAssertEqual(AgentRouter.headroom(items: [refreshed], now: now + 61).first?.headroom, 95)
+    }
+
+    func testGrokAllowanceCannotSupplyRoutingHeadroom() {
+        let allowance = item("grok:weekly:primary", used: 15)
+        XCTAssertEqual(AgentRouter.agentID(windowID: allowance.id), "grok")
+        XCTAssertTrue(AgentRouter.headroom(items: [allowance], now: 0).isEmpty)
+    }
+
     func testAutoUsesTightestWindowPerAgent() {
         let decision = AgentRouter.decide(mode: .auto, items: current, now: 0)
         XCTAssertEqual(decision.agent, "codex")

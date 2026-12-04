@@ -14,7 +14,11 @@ All integrations are optional. Enable **Import other agents** in the gear menu a
 | Grok CLI | Local unified log (`~/.grok/logs/unified.jsonl`) | Tokens (prompt, cache, completion, reasoning) | Token usage only. The log has no model name or request start, so no per-model speed |
 | Cursor Teams | Official Team Admin API collector | On-demand spend as a percentage of the enforced per-user spending cap | Team Admin API key and exact member email. **Not personal plan quota or included usage** |
 
-Claude and Antigravity integrations are event-driven: when their CLI stops reporting, the card retains the last value, marks it stale after five minutes, and hides its rate. A sleeping or idle CLI may therefore show stale data. The widget checks changed snapshot files every 15 seconds. No prompts or model turns are created.
+Claude and Antigravity integrations are event-driven. The card can retain a past observation for reference. Routing requires a verified reading at most five minutes old and a reset window that is still open. When an explicit task rule names a quota-based agent with no current reading, the router falls back to an eligible agent. Token-only agents can still be named in a task rule.
+
+**Antigravity quota:** Disabled buckets are omitted from the card and routing. A remaining count is shown on its own when the total is unavailable. Reconnect Antigravity in **Connect agents…** to update the bridge when `quotapilot doctor` reports **reconnect to update the bridge**. The next status-line observation replaces the legacy snapshot.
+
+**Check what is connected:** `quotapilot doctor` and `quotapilot doctor --json` show the Claude Code and Antigravity bridge status, observation time, and whether the CLI was found on PATH. The Grok Build line checks for its local token log and reports its file modification time when available. The Grok account allowance and reset are available in Grok's `/usage` panel or dashboard. A Claude Desktop estimate appears separately, and Doctor reports when the match between the Code and Desktop accounts is unverified.
 
 ## Claude desktop app usage (estimate)
 

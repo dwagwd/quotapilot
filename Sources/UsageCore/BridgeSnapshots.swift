@@ -7,6 +7,11 @@ import Foundation
 public enum BridgeSnapshots {
     public static let providers = ["antigravity", "cursor"]
     public static let undatedMaxAge: Double = 6 * 3600
+    public static let freshFor: Double = 300
+
+    public static func isFresh(observedAt: Double, now: Double) -> Bool {
+        observedAt <= now && now - observedAt <= freshFor
+    }
 
     public static func latest(provider: String, directory: URL = Portable.stateDirectory().appendingPathComponent("providers", isDirectory: true),
                               now: Double = Date().timeIntervalSince1970) -> ProviderSnapshot? {
@@ -24,7 +29,7 @@ public enum BridgeSnapshots {
     public static func currentWindows(_ snapshot: ProviderSnapshot, now: Double) -> [WindowItem] {
         let age = now - snapshot.updatedAt
         guard age >= 0 else { return [] }
-        return snapshot.limits.windows().filter { item in
+        return snapshot.windows().filter { item in
             if let reset = item.window.resetsAt { return reset > now }
             return age <= undatedMaxAge
         }

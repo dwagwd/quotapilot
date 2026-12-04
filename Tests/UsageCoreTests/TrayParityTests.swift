@@ -1,5 +1,6 @@
 import XCTest
 @testable import UsageCore
+import UsageTransport
 
 /// Built at run time so the source holds no key-shaped text (scripts/check-release.py scans for it).
 private let fakeKey = "sk" + "-0123456789abcdef0123456789abcdef"
@@ -80,6 +81,56 @@ final class TrayParityTests: XCTestCase {
         try write(nil, at: now - 7 * 3600)
         XCTAssertTrue(BridgeSnapshots.windows(directory: dir, now: now).isEmpty, "an undated window older than six hours is unknown")
         XCTAssertNil(BridgeSnapshots.latest(provider: "claude", directory: dir, now: now), "Claude has its own reader")
+    }
+
+    func testProviderDiagnosticsDistinguishNoSnapshotLegacyCountsAndStale() throws {
+        let home = temp(), state = temp(), now = 2_000_000_000.0
+        let snapshots = state.appendingPathComponent("providers", isDirectory: true)
+        try FileManager.default.createDirectory(at: snapshots, withIntermediateDirectories: true)
+        let settingsFile = snapshots.appendingPathComponent("antigravity.json")
+        let fs = LocatorFileSystem(exists: { _ in false }, entries: { _ in [] })
+        var report = DoctorReport.make(version: "test", environment: [:], home: home.path, overrides: .none, fs: fs, windows: false)
+        var settings = WidgetSettings()
+        settings.options.bridges = true
+
+        func diagnostic(now: Double) -> DoctorReport.UsageSourceCheck? {
+            report.inspectUsageSources(settings: settings, stateDirectory: state, environment: ["PATH": "/tools"], now: now,
+                                       isRunnable: { $0.hasSuffix("/agy") })
+            return report.usageSources.first { $0.id == "antigravity" }
+        }
+        XCTAssertEqual(diagnostic(now: now)?.state, "waitingForSnapshot")
+        func write(schema: Bool) throws {
+            var object: [String: Any] = [
+                "provider": "antigravity", "account": "scope-test", "updatedAt": now,
+                "limits": ["rateLimitsByLimitId": [
+                    "antigravity:amount": ["primary": ["remainingAmount": 1]],
+                    "antigravity:disabled": ["disabled": true, "primary": ["usedPercent": 0]],
+                ]],
+            ]
+            if schema { object["quotaSchemaVersion"] = 2 }
+            try JSONSerialization.data(withJSONObject: object).write(to: settingsFile)
+        }
+        try write(schema: false)
+        XCTAssertEqual(diagnostic(now: now)?.state, "bridgeUpdateRequired")
+        try write(schema: true)
+        XCTAssertEqual(diagnostic(now: now)?.state, "amountOnly")
+        let readings = BridgeSnapshots.windows(directory: snapshots, now: now).flatMap(\.windows)
+        XCTAssertEqual(readings.map(\.id), ["antigravity:amount:primary"])
+        XCTAssertNil(readings.first?.window.validUsedPercent)
+        XCTAssertEqual(readings.first?.window.validRemainingAmount, 1)
+        XCTAssertEqual(diagnostic(now: now + 301)?.state, "stale")
+        let emptyClaude = """
+        {"provider":"claude","account":"scope-test","updatedAt":\(now),"limits":{"rateLimitsByLimitId":{}}}
+        """
+        try emptyClaude.write(to: snapshots.appendingPathComponent("claude.json"), atomically: true, encoding: .utf8)
+        _ = diagnostic(now: now)
+        let empty = report.usageSources.first { $0.id == "claude" }
+        XCTAssertEqual(empty?.state, "noUsableQuota")
+        XCTAssertNil(empty?.observedAt)
+        settings.options.bridges = false
+        XCTAssertNil(diagnostic(now: now)?.observedAt)
+        XCTAssertEqual(diagnostic(now: now)?.state, "disabled")
+        XCTAssertFalse(report.text().contains("scope-test"))
     }
 
     // MARK: Claude desktop file candidates

@@ -32,6 +32,7 @@
  "card.loading": "connecting",
  "card.noWindows": "noQuota",
  "card.refresh": "refresh",
+ "card.remaining": "remaining",
  "card.reset": "tray.card.reset",
  "card.resetNow": "tray.card.resetNow",
  "card.resetUnknown": "resetUnknown",

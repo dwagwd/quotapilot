@@ -13,6 +13,77 @@ public struct DoctorReport {
     public let home: String
     /// The Claude desktop app usage source (`ClaudeDesktopUsage`): resolved path, whether it exists, anchors, age, calibration. Set by the CLI.
     public var claudeDesktop: ClaudeDesktopUsage.Diagnostics?
+    public var usageSources: [UsageSourceCheck] = []
+
+    public struct UsageSourceCheck: Equatable {
+        public let id: String
+        public let kind: String
+        public let state: String
+        public let enabled: Bool
+        public let executableOnPath: Bool
+        public let fileExists: Bool
+        public let observedAt: Double?
+        public var lastWriteAt: Double? = nil
+
+        func json() -> [String: Any] {
+            ["kind": kind, "state": state, "enabled": enabled, "executableOnPath": executableOnPath,
+             "fileExists": fileExists, "observedAt": observedAt ?? NSNull(), "lastWriteAt": lastWriteAt ?? NSNull()]
+        }
+    }
+
+    /// Detect only executables on PATH and the named usage files. Scripts and providers are never started by this check.
+    public mutating func inspectUsageSources(settings: WidgetSettings, stateDirectory: URL,
+                                             environment: [String: String] = ProcessInfo.processInfo.environment,
+                                             now: Double = Date().timeIntervalSince1970,
+                                             isRunnable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) {
+        let windows = AgentLocator.isWindowsHost
+        let directories = (environment["PATH"] ?? environment["Path"] ?? "")
+            .split(separator: windows ? ";" : ":")
+        func onPath(_ command: String) -> Bool {
+            let names = windows ? [command + ".exe", command + ".cmd", command + ".bat"] : [command]
+            return directories.contains { directory in
+                let root = URL(fileURLWithPath: String(directory), isDirectory: true)
+                return names.contains { isRunnable(root.appendingPathComponent($0).path) }
+            }
+        }
+        let snapshots = stateDirectory.appendingPathComponent("providers", isDirectory: true)
+        let manager = FileManager.default
+        let bridgeEnabled = settings.options.bridges
+        func bridge(_ provider: String, _ binary: String, snapshot: ProviderSnapshot?) -> UsageSourceCheck {
+            let hasFile = manager.fileExists(atPath: snapshots.appendingPathComponent(provider + ".json").path)
+            let hasProgram = onPath(binary)
+            let state: String
+            if !bridgeEnabled { state = "disabled" }
+            else if let snapshot {
+                let current = snapshot.windows().filter { !$0.isBridgeStale(now: now) }
+                if !snapshot.routingVerified { state = "bridgeUpdateRequired" }
+                else if snapshot.windows().isEmpty { state = "noUsableQuota" }
+                else if !BridgeSnapshots.isFresh(observedAt: snapshot.updatedAt, now: now) { state = "stale" }
+                else if current.contains(where: { $0.window.validUsedPercent != nil }) { state = "freshQuota" }
+                else if current.contains(where: { $0.window.validRemainingAmount != nil }) { state = "amountOnly" }
+                else { state = "noUsableQuota" }
+            } else if hasFile { state = "invalidSnapshot" }
+            else { state = hasProgram ? "waitingForSnapshot" : "cliNotOnPath" }
+            return UsageSourceCheck(id: provider, kind: "planQuota", state: state, enabled: bridgeEnabled,
+                                    executableOnPath: hasProgram, fileExists: hasFile, observedAt: snapshot.flatMap { $0.windows().isEmpty ? nil : $0.updatedAt })
+        }
+        let grokLog = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".grok/logs/unified.jsonl")
+        let grokFile = Portable.status(grokLog.path)?.isRegular == true
+        let grokProgram = onPath("grok")
+        let grokWrite = grokFile ? (try? manager.attributesOfItem(atPath: grokLog.path)[.modificationDate] as? Date) : nil
+        usageSources = [
+            bridge("claude", "claude", snapshot: bridgeEnabled ? ClaudeStatusLine.latest(directory: snapshots, now: now, includeEmpty: true)?.snapshot : nil),
+            bridge("antigravity", "agy", snapshot: bridgeEnabled ? BridgeSnapshots.latest(provider: "antigravity", directory: snapshots, now: now) : nil),
+            UsageSourceCheck(id: "grok", kind: "sessionTokens",
+                             state: !settings.agentLogsEnabled ? "disabled" : grokFile ? "logFound" : grokProgram ? "waitingForLog" : "cliNotOnPath",
+                             enabled: settings.agentLogsEnabled, executableOnPath: grokProgram, fileExists: grokFile,
+                             observedAt: nil, lastWriteAt: grokWrite?.timeIntervalSince1970),
+        ]
+    }
+
+    private var claudeAccountMatchUnknown: Bool {
+        (claudeDesktop?.anchors ?? 0) > 0 && usageSources.contains { $0.id == "claude" && $0.observedAt != nil }
+    }
 
     public static var platformName: String {
         #if os(Windows)
@@ -86,6 +157,27 @@ public struct DoctorReport {
             for c in desktop.searched { lines.append("  \(c.exists ? "found  " : "missing") \(shown(c.path))") }
             lines.append("")
         }
+        let titles = ["claude": "Claude Code plan quota", "antigravity": "Antigravity CLI plan quota", "grok": "Grok Build session tokens"]
+        let states = ["disabled": "off", "bridgeUpdateRequired": "reconnect to update the bridge",
+                      "stale": "stale observation", "freshQuota": "fresh quota", "amountOnly": "remaining amount only",
+                      "noUsableQuota": "no active quota windows", "invalidSnapshot": "snapshot unreadable or invalid",
+                      "waitingForSnapshot": "waiting for the first status-line reading", "cliNotOnPath": "CLI not found on PATH",
+                      "logFound": "local token log found", "waitingForLog": "waiting for the first local token log"]
+        for source in usageSources {
+            var line = "\(titles[source.id] ?? source.id): \(states[source.state] ?? source.state)"
+            if let time = source.observedAt ?? source.lastWriteAt {
+                let date = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: time))
+                line += source.observedAt == nil ? " · file last changed " + date : " · observed " + date
+            }
+            lines.append(line)
+        }
+        if claudeAccountMatchUnknown {
+            lines.append("  Claude Code and Claude Desktop account match: unverified.")
+        }
+        if usageSources.contains(where: { $0.id == "grok" }) {
+            lines.append("  Grok account allowance and resets: see /usage or the Grok dashboard.")
+        }
+        if !usageSources.isEmpty { lines.append("") }
         lines.append("Log folder: \(shown(AppLog.directory().path))  (quotapilot logs --tail 50 · level: " + AppLog.level(stored: AppLog.storedLevel()).rawValue + ")")
         lines.append("")
         lines.append("Chosen by you: codex-home=\(overrides.codexHome.map(shown) ?? "auto") codex-path=\(overrides.codexPath.map(shown) ?? "auto") claude-home=\(overrides.claudeHome.map(shown) ?? "auto")")
@@ -113,7 +205,9 @@ public struct DoctorReport {
                 "logs": ["path": shown(AppLog.directory().path), "level": AppLog.level(stored: AppLog.storedLevel()).rawValue] as [String: Any],
                 "claudeDesktop": claudeDesktop.map { ["enabled": $0.enabled, "path": shown($0.path), "exists": $0.exists, "anchors": $0.anchors,
                                                       "searched": $0.searched.map { ["path": shown($0.path), "exists": $0.exists] as [String: Any] },
-                                                      "newestAgeSeconds": $0.newestAgeSeconds ?? NSNull(), "calibration": $0.calibration] as [String: Any] } ?? NSNull(),
+                                                       "newestAgeSeconds": $0.newestAgeSeconds ?? NSNull(), "calibration": $0.calibration,
+                                                      "codeAccountMatch": claudeAccountMatchUnknown ? "unknown" : NSNull()] as [String: Any] } ?? NSNull(),
+                "usageSources": Dictionary(uniqueKeysWithValues: usageSources.map { ($0.id, $0.json()) }),
                 "warnings": warnings,
                 "overrides": ["codexHome": overrides.codexHome ?? NSNull(), "codexPath": overrides.codexPath ?? NSNull(), "claudeHome": overrides.claudeHome ?? NSNull()] as [String: Any]]
     }

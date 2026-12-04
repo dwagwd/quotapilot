@@ -7,6 +7,11 @@ public struct QuotaWindow: Codable, Equatable {
     public let usedPercent: Double?
     public let windowDurationMins: Int?
     public let resetsAt: Double?
+    public var remainingAmount: Double? = nil
+    public var validRemainingAmount: Double? {
+        guard let remainingAmount, remainingAmount.isFinite, remainingAmount >= 0 else { return nil }
+        return remainingAmount
+    }
     public var validUsedPercent: Double? {
         guard let usedPercent, usedPercent.isFinite, (0...100).contains(usedPercent) else { return nil }
         return usedPercent
@@ -19,6 +24,7 @@ public struct Bucket: Codable {
     public let primary: QuotaWindow?
     public let secondary: QuotaWindow?
     public var rateLimitReachedType: String? = nil
+    public var disabled: Bool? = nil
 }
 public struct LimitsResponse: Codable {
     public let rateLimits: Bucket?
@@ -33,6 +39,7 @@ public struct LimitsResponse: Codable {
             if a == "codex" { return b != "codex" }; if b == "codex" { return false }; return a < b
         }.flatMap { id -> [WindowItem] in
             let b = buckets[id]!
+            guard b.disabled != true else { return [] }
             let name = id == "codex" ? "Codex" : (b.limitName ?? id).replacingOccurrences(of: "GPT-5.3-Codex-Spark", with: "Spark")
             return [("primary", b.primary), ("secondary", b.secondary)].compactMap { slot, window in
                 guard let w = window else { return nil }
@@ -52,6 +59,15 @@ public struct WindowItem {
     /// An approximate value (the Claude desktop app's anchor plus a token-based estimate, see `ClaudeDesktopUsage`), never an exact
     /// reading. Shown with "≈" and greyed; the router and the alerts ignore it.
     public var isEstimate: Bool = false
+    /// The observation time of a passive provider reading. Active Codex polling supplies its own diagnostics.
+    public var observedAt: Double? = nil
+    public var bridgeRoutingVerified: Bool = true
+
+    public func isBridgeStale(now: Double) -> Bool {
+        guard let observedAt else { return false }
+        return !BridgeSnapshots.isFresh(observedAt: observedAt, now: now) || (window.resetsAt.map { $0 <= now } ?? false)
+    }
+
     public var title: String { name + " · " + durationLabel(window.windowDurationMins) }
 }
 public func durationLabel(_ minutes: Int?) -> String {

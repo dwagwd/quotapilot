@@ -25,6 +25,22 @@ public class CardModelTests
     }
 
     [Fact]
+    public void AntigravityRemainingAmountAndStaleQuotaAreDisplayOnly()
+    {
+        var snapshot = StatusParser.Parse("""
+            {"windows":[
+                {"id":"antigravity:pro","name":"Pro","remainingAmount":1,"usedPercent":null},
+                {"id":"antigravity:flash","name":"Flash","usedPercent":96,"stale":true}
+            ]}
+            """);
+        var rows = CardModel.From(snapshot, Now, En).Rows;
+        Assert.Equal("1 left", rows[0].Percent);
+        Assert.Null(rows[0].Used);
+        Assert.True(rows[1].Stale);
+        Assert.Empty(new QuotaAlertService(new AlertState(), new PaceTracker()).Evaluate(snapshot, Now, En));
+    }
+
+    [Fact]
     public void ClientMissingBecomesPlainSentence()
     {
         var m = CardModel.From(Load("client-missing.json"), Now, En);

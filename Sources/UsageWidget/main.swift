@@ -574,12 +574,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if item.isEstimate { return false }  // an estimate is never "current" data; it is labelled and greyed instead
         guard let provider = providerFor(item) else { return stale }
         guard let snapshot = bridgeSnapshots[provider] else { return true }
-        return now < snapshot.updatedAt || now - snapshot.updatedAt > 300
+        return !snapshot.routingVerified || item.isBridgeStale(now: now)
     }
     private func rebuildItems() {
         items = codexItems
         if settings.options.bridges {
-            items += ["claude", "antigravity", "cursor"].flatMap { bridgeSnapshots[$0]?.limits.windows() ?? [] }
+            items += ["claude", "antigravity", "cursor"].flatMap { bridgeSnapshots[$0]?.windows() ?? [] }
             items += desktopEstimate?.windowItems() ?? []
         }
         if !items.contains(where: { $0.id == selectedID }) { selectedID = items.first?.id }
@@ -666,7 +666,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             if provider == "claude" { enableProviderRowsOnce(provider: "claude", windows: snapshot.limits.windows().map(\.id)) }
             var history = bridgeHistories[provider] ?? History()
             history.record(account: snapshot.account, items: snapshot.limits.windows(), now: snapshot.updatedAt)
-            recordUsageHistory(quota: HistoryQuotaObservation.from(snapshot.limits.windows(), time: snapshot.updatedAt, account: snapshot.account), events: [])
+            if snapshot.routingVerified {
+                recordUsageHistory(quota: HistoryQuotaObservation.from(snapshot.limits.windows(), time: snapshot.updatedAt, account: snapshot.account), events: [])
+            }
             bridgeHistories[provider] = history; changed = true
         }
         if changed { ratesDirty = true; rebuildItems(); resize(); screensChanged(); render(); writeStatus() }
@@ -902,8 +904,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             valueLabel.stringValue = (estimated ? "≈" : "") + l.number(used, decimals: 0) + "%"
             progress.doubleValue = used
             // An estimate is greyed whatever its value: it is not an exact reading.
-            valueLabel.textColor = stale || estimated ? .secondaryLabelColor : (used >= 90 ? .systemOrange : .labelColor)
-        } else { valueLabel.stringValue = "—"; progress.doubleValue = 0 }
+            valueLabel.textColor = (item.map { isStale($0, now: now) } ?? stale) || estimated ? .secondaryLabelColor : (used >= 90 ? .systemOrange : .labelColor)
+        } else {
+            valueLabel.stringValue = item?.window.validRemainingAmount.map { l.compact($0) + " " + l.text("remaining") } ?? "—"
+            valueLabel.textColor = .secondaryLabelColor
+            progress.doubleValue = 0
+        }
         if ratesDirty {
             usageDisplayCache.invalidate()
             cachedRates = [:]

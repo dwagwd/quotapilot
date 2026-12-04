@@ -6,7 +6,7 @@ import Foundation
 /// for the Claude subscription.
 public enum ClaudeStatusLine {
     /// A reading older than this is shown greyed with its time instead of as current.
-    public static let freshFor: Double = 300
+    public static let freshFor = BridgeSnapshots.freshFor
 
     public struct Reading {
         public let snapshot: ProviderSnapshot
@@ -18,14 +18,14 @@ public enum ClaudeStatusLine {
     /// The last reading the status line wrote, however old (Claude Code only runs the status line while it is in use), or nil when
     /// nothing valid was ever written.
     public static func latest(directory: URL = Portable.stateDirectory().appendingPathComponent("providers", isDirectory: true),
-                              now: Double = Date().timeIntervalSince1970) -> Reading? {
+                              now: Double = Date().timeIntervalSince1970, includeEmpty: Bool = false) -> Reading? {
         let path = directory.appendingPathComponent("claude.json")
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: path.path),
               ((attrs[.size] as? NSNumber)?.intValue ?? Int.max) <= 262144,
               let data = try? Data(contentsOf: path),
               let snapshot = try? JSONDecoder().decode(ProviderSnapshot.self, from: data),
               snapshot.isValid(now: now, expectedProvider: "claude"),
-              !snapshot.limits.windows().isEmpty,
+              includeEmpty || !snapshot.limits.windows().isEmpty,
               snapshot.limits.windows().allSatisfy({ $0.id.hasPrefix("claude:") }) else { return nil }
         return Reading(snapshot: snapshot)
     }
@@ -40,7 +40,7 @@ public enum ClaudeStatusLine {
     /// older than `fiveHourMaxAge` is dropped, a seven-day window is kept until its reset. Dropped windows are unknown, never shared.
     public static func currentWindows(_ reading: Reading, now: Double) -> [WindowItem] {
         let age = now - reading.snapshot.updatedAt
-        return reading.snapshot.limits.windows().filter { item in
+        return reading.snapshot.windows().filter { item in
             if age < 0 { return false }  // a snapshot dated in the future cannot be trusted
             if let reset = item.window.resetsAt {
                 if reset <= now { return false }

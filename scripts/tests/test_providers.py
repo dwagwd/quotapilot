@@ -52,7 +52,32 @@ class ProviderTests(unittest.TestCase):
             'b': {'remaining_amount': 0.5}}}, now=1000)
         a = s['limits']['rateLimitsByLimitId']['antigravity:a']['primary']
         self.assertEqual((a['usedPercent'], a['resetsAt']), (75, 4600))
-        self.assertEqual(s['limits']['rateLimitsByLimitId']['antigravity:b']['primary']['usedPercent'], 50)
+        b_window = s['limits']['rateLimitsByLimitId']['antigravity:b']['primary']
+        self.assertIsNone(b_window['usedPercent'])
+        self.assertEqual(b_window['remainingAmount'], 0.5)
+    def test_antigravity_disabled_bucket_replaces_previous_headroom(self):
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            connected = {'session_id': 'synthetic', 'quota': {'weekly': {'remaining_fraction': 0.9}}}
+            b.write_snapshot(b.normalize('antigravity', connected, now=100), directory)
+            connected['quota']['weekly'] = {'disabled': True, 'remaining_fraction': 1}
+            snapshot = b.normalize('antigravity', connected, now=200)
+            b.write_snapshot(snapshot, directory)
+            saved = json.loads((directory / 'antigravity.json').read_text())
+            self.assertEqual(saved['updatedAt'], 200)
+            self.assertEqual(saved['quotaSchemaVersion'], 2)
+            bucket = saved['limits']['rateLimitsByLimitId']['antigravity:weekly']
+            self.assertTrue(bucket['disabled'])
+            self.assertIsNone(bucket['primary']['usedPercent'])
+    def test_antigravity_amount_without_total_is_saved_as_a_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            data = {'session_id': 'synthetic', 'quota': {'weekly': {'remaining_amount': 1}}}
+            b.write_snapshot(b.normalize('antigravity', data, now=100), directory)
+            saved = json.loads((directory / 'antigravity.json').read_text())
+            window = saved['limits']['rateLimitsByLimitId']['antigravity:weekly']['primary']
+            self.assertIsNone(window['usedPercent'])
+            self.assertEqual(window['remainingAmount'], 1)
     def test_state_directory_is_per_os(self):
         d = str(b.state_dir())
         if sys.platform == 'darwin': self.assertTrue(d.endswith('Library/Application Support/QuotaPilot'))

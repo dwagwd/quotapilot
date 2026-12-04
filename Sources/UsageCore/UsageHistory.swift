@@ -383,7 +383,7 @@ public struct HistoryQuotaObservation: Equatable {
             guard ((try? FileManager.default.attributesOfItem(atPath: path.path))?[.size] as? NSNumber)?.intValue ?? Int.max <= 262144,
                   let data = try? Data(contentsOf: path),
                   let snapshot = try? JSONDecoder().decode(ProviderSnapshot.self, from: data),
-                  snapshot.isValid(now: now, expectedProvider: provider) else { return [] }
+                  snapshot.isValid(now: now, expectedProvider: provider), snapshot.routingVerified else { return [] }
             let items = snapshot.limits.windows().filter { $0.id.hasPrefix(provider + ":") }
             return from(items, time: snapshot.updatedAt, account: snapshot.account)
         }

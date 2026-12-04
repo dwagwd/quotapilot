@@ -160,9 +160,9 @@ public sealed class QuotaAlertService(AlertState state, PaceTracker pace)
         var alerts = new List<QuotaAlert>();
         foreach (var w in snapshot.Windows)
         {
-            pace.Record(w.Id, w.UsedPercent, w.ResetsAt, now);
-            // A window whose reset time already passed is stale: the reading says nothing about the new cycle.
-            if (w.ResetsAt is { } at && at <= now) continue;
+            // Passive bridge readings arrive on the provider's clock. Polling the CLI does not make them new.
+            if (w.Stale || (w.ResetsAt is { } at && at <= now)) continue;
+            pace.Record(w.Id, w.UsedPercent, w.ResetsAt, w.ObservedAt ?? now);
             var forecast = QuotaForecast.Compute(w.UsedPercent, pace.PerHour(w.Id, now), w.ResetsAt, now);
             foreach (var kind in tracker.Evaluate(w.Id, w.UsedPercent, w.ResetsAt, forecast))
             {

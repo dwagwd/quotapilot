@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-02",
+  "lastReviewed": "2026-12-04",
   "note": "Usage-limit resets announced by vendors. 'at' is the UTC time of the announcing or confirming post, decoded from the X post ID; the moment each account was reset can differ. official = the vendor's own post, cross-checked; tracker = only third-party trackers report it.",
   "trackers": [
     {
@@ -17,14 +17,40 @@
   ],
   "resets": [
     {
+      "at": "2026-12-03T07:47:00Z",
+      "provider": "chatgpt",
+      "product": "Codex",
+      "kind": "full",
+      "confidence": "tracker",
+      "text": {
+        "en": "The extra reset promised on 2 Dec is reported complete; codexlimitreset saw allowances return around 07:39 UTC. No plan breakdown or per-account timing given.",
+        "zh": "12/2 預告的額外一次重置據報已完成；codexlimitreset 觀測到額度約於 UTC 07:39 恢復。未區分方案，也未提供各帳號到帳時間。"
+      },
+      "source": "https://x.com/thsottiaux/status/2128395632465576043",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-12-02T04:44:00Z",
+      "provider": "chatgpt",
+      "product": "Codex",
+      "kind": "full",
+      "confidence": "tracker",
+      "text": {
+        "en": "Previous global reset confirmed complete, with one more reset promised before the end of the next day (no exact time); reported by codexradar.",
+        "zh": "確認上一輪全域重置已完成，並預告隔日結束前會再重置一次（未給確切時間）；據 codexradar 回報。"
+      },
+      "source": "https://x.com/thsottiaux/status/2127987172976529572",
+      "timeKnown": true
+    },
+    {
       "at": "2026-12-01T06:13:00Z",
       "provider": "chatgpt",
       "product": "Codex",
       "kind": "full",
       "confidence": "tracker",
       "text": {
-        "en": "Global reset announced for about 4pm PT on 1 Dec (00:00 UTC 2 Dec); trackers have not yet confirmed it completed.",
-        "zh": "預告於太平洋時間 12/1 下午 4 點左右（UTC 12/2 00:00）全域重置；追蹤站尚未確認已完成。"
+        "en": "Global reset announced for about 4pm PT on 1 Dec (00:00 UTC 2 Dec); Tibo confirmed it complete on 2 Dec.",
+        "zh": "預告於太平洋時間 12/1 下午 4 點左右（UTC 12/2 00:00）全域重置；Tibo 已於 12/2 確認完成。"
       },
       "source": "https://x.com/thsottiaux/status/2127647342405054646",
       "timeKnown": true

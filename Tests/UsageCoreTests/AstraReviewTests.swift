@@ -141,7 +141,7 @@ final class AstraReviewTests: XCTestCase {
     // MARK: 6 Claude desktop file boundary and opt-out
 
     func testEnvironmentOverrideMustNameTheHistoryFile() {
-        let env = [ClaudeDesktopUsage.pathEnvironmentKey: "/Users/dan/.ssh/id_rsa"]
+        let env = [ClaudeDesktopUsage.pathEnvironmentKey: "/home/dan/.ssh/id_rsa"]
         let path = ClaudeDesktopUsage.pathString(environment: env, home: "/Users/dan", platform: .macOS)
         XCTAssertTrue(path.hasSuffix("/Library/Application Support/Claude/plan-usage-history.json"), "an unrelated file name is ignored: \(path)")
         let ok = [ClaudeDesktopUsage.pathEnvironmentKey: "/tmp/x/plan-usage-history.json"]

@@ -205,6 +205,21 @@ public sealed class SettingsModel
         return text.Trim() + "\n\nLog (last 200 lines):\n" + (string.IsNullOrWhiteSpace(log) ? "(no log lines yet)" : log.Trim());
     }
 
+    public enum ReportOutcome { Copied, CopyFailed }
+
+    /// <summary>
+    /// "Report a problem": the redacted diagnostics (as Copy diagnostics) go to the clipboard and the bug form of the repository opens in the browser.
+    /// Nothing is sent by QuotaPilot; the address carries no personal data. The form opens even when the copy failed, with that said.
+    /// </summary>
+    public async Task<ReportOutcome> ReportProblemAsync(Func<string, Task<bool>> copy, Action<string>? openUrl = null)
+    {
+        var text = await GetDiagnosticsAsync().ConfigureAwait(false);
+        var copied = false;
+        if (text is not null) { try { copied = await copy(text).ConfigureAwait(false); } catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.ExternalException) { } }
+        (openUrl ?? Shell.OpenUrl)(ReportProblem.IssueUrl);
+        return copied ? ReportOutcome.Copied : ReportOutcome.CopyFailed;
+    }
+
     /// <summary>The log folder the "Open log folder" button shows (the same place for the CLI, the tray and the macOS app).</summary>
     public string LogFolder => TrayLog.Directory;
     public Task<bool> SetLogLevelAsync(string level) => WriteCliAsync("log-level", level == "debug" ? "debug" : "normal");
@@ -328,6 +343,7 @@ public sealed class SettingsModel
 
     public void SetQuotaAlerts(bool on) => Update(t => t with { QuotaAlerts = on });
     public void SetUpdateChecks(bool on) => Update(t => t with { UpdateChecks = on });
+    public void SetAutoUpdate(bool on) => Update(t => t with { AutoUpdate = on });
     public void SetAlwaysOnTop(bool on) => Update(t => t with { AlwaysOnTop = on });
     public void SetCollapsed(bool on) => Update(t => t with { Collapsed = on });
     public void SetCardPosition(int x, int y) => Update(t => t with { CardX = x, CardY = y }, quiet: true);

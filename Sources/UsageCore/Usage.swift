@@ -215,6 +215,8 @@ public struct WidgetSettings: Codable, Equatable {
     public var updateChecks: Bool? = nil
     /// Which releases count as an update: `stable` (default) or `latest` (includes pre-releases). See `UpdateChannel`.
     public var updateChannel: String? = nil
+    /// "Install updates automatically" (off unless turned on): Windows installer copies install a verified update when idle; everything else only notifies.
+    public var autoUpdate: Bool? = nil
     /// Share anonymous numbers once a day with the AI Quota Watch collector (off unless turned on).
     public var autoShare: Bool? = nil
     /// Kinds of numbers that may be shared (`ShareCategory` raw values); nil means all of them.
@@ -327,6 +329,10 @@ public struct WidgetSettings: Codable, Equatable {
     public var updateChecksEnabled: Bool {
         get { updateChecks ?? true }
         set { updateChecks = newValue }
+    }
+    public var autoUpdateEnabled: Bool {
+        get { autoUpdate ?? false }
+        set { autoUpdate = newValue }
     }
     public var updateChannelValue: UpdateChannel {
         get { UpdateChannel.parse(updateChannel) ?? .stable }

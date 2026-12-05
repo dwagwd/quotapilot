@@ -972,6 +972,8 @@ USAGE
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
   quotapilot config update-channel <stable|latest>
                                              Which releases count as an update: stable (default) or latest (also pre-releases)
+  quotapilot config auto-update <on|off>    Install updates automatically (off by default): a Windows installer copy installs a verified update
+                                             when idle; Homebrew, the macOS app and Linux only notify
   quotapilot config <codex-home|codex-path|claude-home> <PATH|auto>
                                              Tell QuotaPilot where Codex / Claude Code keep their data, or where codex is, when
                                              automatic detection misses it (Settings → Agents has buttons for this)
@@ -1284,6 +1286,9 @@ case "config":
     case "update-channel":
         guard rest.count == 2, let channel = UpdateChannel.parse(rest[1]) else { fail("usage: quotapilot config update-channel <stable|latest>", code: 2) }
         settings.updateChannelValue = channel; saveCLISettings(settings); print("update-channel = \(channel.rawValue)")
+    case "auto-update":
+        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config auto-update <on|off>", code: 2) }
+        settings.autoUpdateEnabled = rest[1] == "on"; saveCLISettings(settings); print("auto-update = \(rest[1])")
     case "api-usage":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config api-usage <on|off>", code: 2) }
         settings.apiUsageEnabled = rest[1] == "on"; saveCLISettings(settings); print("api-usage = \(rest[1])")
@@ -1339,6 +1344,7 @@ case "config":
         print("claude-desktop: " + (settings.claudeDesktopEnabled ? "on" : "off"))
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
+        print("auto-update: " + (settings.autoUpdateEnabled ? "on" : "off"))
         print("log-level: " + settings.logLevelValue.rawValue)
         print("bridges: " + (settings.options.bridges ? "on" : "off"))
         print("auto-connect: " + (settings.autoConnectEnabled ? "on" : "off"))

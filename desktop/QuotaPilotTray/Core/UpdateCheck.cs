@@ -6,7 +6,7 @@ namespace QuotaPilotTray.Core;
 public sealed record ReleaseAsset(string Name, string Url, long Size, string? Sha256);
 
 /// <summary>One GitHub release the channel may offer. Mirrors <c>ReleaseInfo</c> in UsageCore (Swift).</summary>
-public sealed record ReleaseInfo(string Tag, string Version, bool Prerelease, string PageUrl, IReadOnlyList<ReleaseAsset> Assets, string? PublishedAt = null)
+public sealed record ReleaseInfo(string Tag, string Version, bool Prerelease, string PageUrl, IReadOnlyList<ReleaseAsset> Assets, string? PublishedAt = null, string? Notes = null)
 {
     public ReleaseAsset? Asset(string name) => Assets.FirstOrDefault(a => a.Name == name);
 }
@@ -136,7 +136,7 @@ public static class UpdateCheck
                 var size = a.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt64(out var n) ? n : 0;
                 assets.Add(new ReleaseAsset(name, link, size, hex is not null && Hex64.IsMatch(hex) ? hex : null));
             }
-        return new ReleaseInfo(tag, version, Flag(o, "prerelease"), uri.AbsoluteUri, assets, Str(o, "published_at"));
+        return new ReleaseInfo(tag, version, Flag(o, "prerelease"), uri.AbsoluteUri, assets, Str(o, "published_at"), ReleaseNotes.Summary(Str(o, "body")));
     }
 
     static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;

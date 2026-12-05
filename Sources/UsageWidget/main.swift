@@ -438,6 +438,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if ProcessInfo.processInfo.environment["QUOTAPILOT_UPDATE_SELFTEST"] == "1" {
             updater.check(prefetch: false) { [weak self] release in if release != nil { self?.updater.download(install: true) } }
         }
+        // "Updated to X": the version of the last run is compared with this one (Homebrew upgrades included).
+        updatedNoticeVersion = UpdatedNotice.check(previous: defaults.string(forKey: "lastRunVersion"), current: updater.currentVersion)
+        defaults.set(updater.currentVersion, forKey: "lastRunVersion")
+        if let version = updatedNoticeVersion, defaults.string(forKey: "updatedTo") == nil { notifyUpdate(String(format: l.text("updatedTo"), version), l.text("updatedBody")) }
         if let updated = defaults.string(forKey: "updatedTo") {
             defaults.removeObject(forKey: "updatedTo")
             if updated == updater.currentVersion { notifyUpdate(String(format: l.text("updatedTo"), updated), l.text("updatedBody")) }
@@ -1912,6 +1916,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         settingsWindow?.perform = { [weak self] action in self?.performSettingsAction(action) }
         settingsWindow?.currentSettings = { [weak self] in self?.settings ?? WidgetSettings() }
         settingsWindow?.updateSummary = { [weak self] in self?.updateSummary }
+        settingsWindow?.updatedNotice = { [weak self] in self?.updatedNoticeVersion }
         settingsWindow?.updateChecking = { [weak self] in self?.updateChecking ?? false }
         settingsWindow?.copy = { [weak self] text in self?.copyToPasteboard(text) }
         settingsWindow?.codexInstalled = { [weak self] in self?.client.executable != nil }
@@ -2774,6 +2779,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     private var updateChecking = false
     private var updateFailed = false
+    /// Set at launch when this run is a newer version than the last one; cleared by the next completed check.
+    private var updatedNoticeVersion: String?
     /// The newest release on `updateReleaseChannel`, kept between launches so Settings can show it without a request.
     private lazy var updateRelease: ReleaseInfo? = {
         guard UpdateChannel(rawValue: defaults.string(forKey: "updateReleaseChannel") ?? "") == settings.updateChannelValue,
@@ -2819,7 +2826,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             if manual && announce { inform(l.text("upd.failed"), "") }
             return
         }
-        updateFailed = false
+        updateFailed = false; updatedNoticeVersion = nil
         AppLog.shared.info("update.check.ok", ["channel": channel.rawValue, "manual": String(manual)])
         defaults.set(now, forKey: "lastUpdateCheck")
         updateRelease = ReleaseFeed.newest(in: releases, channel: channel)
@@ -2835,7 +2842,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if manual && announce { inform(String(format: l.text("updateAvailable"), release.version), summary.how(l) ?? "") }
         else if !manual, defaults.string(forKey: "updateNotified") != release.version {
             defaults.set(release.version, forKey: "updateNotified")
-            notifyUpdate(String(format: l.text("updateAvailable"), release.version), l.text("upd.notifyBody"))
+            // With "Install updates automatically" on, this app still never replaces itself: it says what to do instead.
+            let decision = AutoUpdate.decide(enabled: settings.autoUpdateEnabled, newerAvailable: true, kind: summary.kind, idle: true, failedBefore: false)
+            notifyUpdate(String(format: l.text("updateAvailable"), release.version), l.text(decision == .notifyOnly ? "upd.autoNotify" : "upd.notifyBody"))
         }
     }
 

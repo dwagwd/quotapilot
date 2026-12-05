@@ -85,6 +85,10 @@
  "reason.onlyAvailable": "tray.reason.onlyAvailable",
  "reason.preferred": "tray.reason.preferred",
  "reason.preferredLow": "tray.reason.preferredLow",
+ "report.button": "report.button",
+ "report.copied": "report.copied",
+ "report.failed": "report.failed",
+ "report.help": "report.help",
  "set.agent.chooseFolder": "agent.chooseFolder",
  "set.agent.chooseProgram": "agent.chooseProgram",
  "set.agent.chosenByYou": "agent.chosenByYou",
@@ -299,6 +303,11 @@
  "uninstall.note.installer": "tray.uninstall.note.installer",
  "uninstall.title": "uninstallTitle",
  "uninstall.yes": "uninstallButton",
+ "upd.auto": "upd.auto",
+ "upd.autoHelp": "upd.autoHelp",
+ "upd.autoNotify": "upd.autoNotify",
+ "upd.cancel": "upd.cancel",
+ "upd.cancelled": "upd.cancelled",
  "upd.channel": "upd.channel",
  "upd.channel.latest": "upd.channel.latest",
  "upd.channel.stable": "upd.channel.stable",
@@ -343,10 +352,26 @@
   }
  },
  "upd.noRelease": "upd.noRelease",
+ "upd.notes": "upd.notes",
  "upd.now": "upd.now",
  "upd.openPage": "upd.openPage",
+ "upd.progress": {
+  "key": "upd.progress",
+  "replace": {
+   "%@": "{0}"
+  }
+ },
+ "upd.restarting": "upd.restarting",
+ "upd.retry": "upd.retry",
  "upd.section": "upd.section",
  "upd.upToDate": "upd.upToDate",
+ "upd.updatedBody": "updatedBody",
+ "upd.updatedTo": {
+  "key": "updatedTo",
+  "replace": {
+   "%@": "{0}"
+  }
+ },
  "upd.verifying": "upd.verifying",
  "upd.version": "upd.version",
  "update.body": {

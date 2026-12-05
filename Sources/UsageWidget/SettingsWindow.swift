@@ -62,6 +62,13 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private let updateHow = NSTextField(wrappingLabelWithString: "")
     private let updateCommand = NSTextField(wrappingLabelWithString: "")
     private let copyButton = NSButton(title: "", target: nil, action: nil)
+    private let autoUpdateBox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let updateNotes = NSTextField(wrappingLabelWithString: "")
+    private let retryButton = NSButton(title: "", target: nil, action: nil)
+    private let reportButton = NSButton(title: "", target: nil, action: nil)
+    private let reportNote = NSTextField(wrappingLabelWithString: "")
+    /// The version this run was updated to (shown once, until the next check), or nil.
+    var updatedNotice: (() -> String?)?
     // Card
     private let styleMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let preview = CardPreviewView()
@@ -151,6 +158,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         languageMenu.selectItem(at: WidgetLanguage.allCases.firstIndex(of: app.language) ?? 0)
         openAtLogin.state = on(LoginItem.isEnabled)
         updateChecks.state = on(app.updateChecksEnabled)
+        autoUpdateBox.state = on(app.autoUpdateEnabled)
         alerts.state = on(app.quotaAlertsEnabled)
         eco.state = on(app.options.energySaver)
         styleMenu.selectItem(at: CardStyle.allCases.firstIndex(of: app.cardStyle ?? .detailed) ?? 0)
@@ -284,10 +292,35 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let login = check(openAtLogin, "openAtLogin", on: LoginItem.isEnabled, help: l.text("openAtLoginHelp"))
         let updates = check(updateChecks, "autoUpdateChecks", on: settings.updateChecksEnabled, action: #selector(updateChecksClicked))
         let updatesSection = updatesSection()
+        let autoUpdate = check(autoUpdateBox, "upd.auto", on: settings.autoUpdateEnabled, help: l.text("upd.autoHelp"))
         let alertsBox = check(alerts, "quotaAlerts", on: settings.quotaAlertsEnabled, help: l.text("quotaAlertsHelp"))
         let saver = check(eco, "eco", on: settings.options.energySaver)
         return page([row("language", [language]), login, note(l.text("openAtLoginHelp")), alertsBox,
-                     note(l.text("quotaAlertsHelp")), saver, updatesSection, updates])
+                     note(l.text("quotaAlertsHelp")), saver, updatesSection, updates, autoUpdate, note(l.text("upd.autoHelp")), reportSection()])
+    }
+
+    /// "Report a problem": copies the redacted diagnostics and opens the repository's bug form. QuotaPilot sends nothing itself.
+    private func reportSection() -> NSView {
+        reportButton.title = l.text("report.button"); reportButton.bezelStyle = .rounded
+        reportButton.target = self; reportButton.action = #selector(reportProblemClicked)
+        reportNote.stringValue = l.text("report.help"); reportNote.font = .systemFont(ofSize: 11); reportNote.textColor = .secondaryLabelColor
+        reportNote.preferredMaxLayoutWidth = Self.contentWidth; reportNote.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
+        let box = NSStackView(views: [reportButton, reportNote])
+        box.orientation = .vertical; box.alignment = .leading; box.spacing = 6
+        return box
+    }
+
+    @objc private func reportProblemClicked() {
+        let current = settings
+        DispatchQueue.global(qos: .userInitiated).async {
+            let text = DoctorReport.complete(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path,
+                                             overrides: current.agentOverrides, settings: current).diagnosticsText()
+            DispatchQueue.main.async {
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+                self.reportNote.stringValue = self.l.text("report.copied")
+                NSWorkspace.shared.open(ReportProblem.issueURL)
+            }
+        }
     }
 
     /// Version, latest version for the channel, last check, channel, and the two buttons. Same wording as the tray's General page.
@@ -305,12 +338,16 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         for field in [updateStatus, updateHow] { field.font = .systemFont(ofSize: 11); field.preferredMaxLayoutWidth = Self.contentWidth; field.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true }
         updateStatus.font = .systemFont(ofSize: 12, weight: .medium)
         updateHow.textColor = .secondaryLabelColor
+        updateNotes.font = .systemFont(ofSize: 11); updateNotes.textColor = .secondaryLabelColor
+        updateNotes.preferredMaxLayoutWidth = Self.contentWidth; updateNotes.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
+        retryButton.title = l.text("upd.retry"); retryButton.bezelStyle = .rounded
+        retryButton.target = self; retryButton.action = #selector(checkUpdatesClicked)
         updateCommand.font = .monospacedSystemFont(ofSize: 11, weight: .regular); updateCommand.isSelectable = true
         updateCommand.preferredMaxLayoutWidth = Self.contentWidth - 100
         let commandRow = row([updateCommand, copyButton])
         let box = NSStackView(views: [heading("upd.section"), row("upd.version", [versionValue]), row("upd.latest", [latestValue]),
                                       row("upd.lastChecked", [checkedValue]), row("upd.channel", [channelMenu]),
-                                      row([checkButton, updateNowButton]), updateStatus, updateHow, commandRow])
+                                      row([checkButton, updateNowButton, retryButton]), updateStatus, updateNotes, updateHow, commandRow])
         box.orientation = .vertical; box.alignment = .leading; box.spacing = 8
         refreshUpdates()
         return box
@@ -329,7 +366,13 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         channelMenu.selectItem(at: UpdateChannel.allCases.firstIndex(of: summary.channel) ?? 0)
         checkButton.title = checking ? l.text("upd.checking") : l.text("upd.check"); checkButton.isEnabled = !checking
         updateNowButton.isHidden = !summary.canUpdateNow; updateNowButton.isEnabled = !checking
-        updateStatus.stringValue = checking ? l.text("upd.checking") : summary.status(l)
+        var status = checking ? l.text("upd.checking") : summary.status(l)
+        // Right after a restart into a newer version: say so once, in place of "You are up to date."
+        if !checking, !summary.isNewer, !summary.failed, let version = updatedNotice?() { status = String(format: l.text("updatedTo"), version) }
+        updateStatus.stringValue = status
+        retryButton.isHidden = !summary.failed || checking
+        let notes = summary.canUpdateNow ? summary.latest?.notes : nil
+        updateNotes.stringValue = notes.map { l.text("upd.notes") + "\n" + $0 } ?? ""; updateNotes.isHidden = notes == nil
         updateHow.stringValue = summary.how(l) ?? ""; updateHow.isHidden = updateHow.stringValue.isEmpty
         let command = summary.command
         updateCommand.stringValue = command ?? ""
@@ -826,6 +869,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         options.energySaver = eco.state == .on; options.bridges = bridges.state == .on
         next.options = options
         next.quotaAlertsEnabled = alerts.state == .on
+        next.autoUpdateEnabled = autoUpdateBox.state == .on
         next.autoContinueEnabled = autoContinue.state == .on
         next.agentLogsEnabled = agentLogs.state == .on
         next.claudeDesktopEnabled = claudeDesktop.state == .on

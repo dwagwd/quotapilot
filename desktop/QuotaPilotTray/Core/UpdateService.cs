@@ -49,6 +49,26 @@ public sealed class UpdateService
         this.arch = arch ?? UpdatePlan.ArchHere;
         resultPath = statePath is null ? null : Path.Combine(Path.GetDirectoryName(statePath) ?? "", ResultFileName);
         ConsumeInstallerResult();
+        // "Updated to X": this run is newer than the last one (the installer relaunched us, or Settings was updated another way).
+        UpdatedTo = UpdatedNotice.Check(state.LastRunVersion, currentVersion);
+        if (UpdatedTo is not null) state.AutoUpdateFailed = null;
+        if (state.LastRunVersion != currentVersion) { state.LastRunVersion = currentVersion; Save(); }
+    }
+
+    /// <summary>The version this run was updated to (shown once in Settings until the next completed check), or null.</summary>
+    public string? UpdatedTo { get; private set; }
+    public InstallKind Kind => kind();
+    /// <summary>The download percentage (0-100) while downloading; null when the size is not known or nothing is downloading.</summary>
+    public int? Percent { get; private set; }
+    bool cancelledByUser;
+
+    /// <summary>True when an automatic install of the newest release failed or was interrupted: only "Try again" starts it then.</summary>
+    public bool AutoInstallBlocked => state.AutoUpdateFailed is { } v && (v == "*" || v == Latest?.Version);
+
+    /// <summary>Stops a download or verification the person started (the installer cannot be taken back once it runs).</summary>
+    public void Cancel()
+    {
+        lock (gate) { if (Phase is UpdatePhase.Downloading or UpdatePhase.Verifying) { cancelledByUser = true; installCts?.Cancel(); } }
     }
 
     /// <summary>
@@ -64,7 +84,13 @@ public sealed class UpdateService
             if (!File.Exists(resultPath)) return;
             var text = File.ReadAllText(resultPath).Trim();
             File.Delete(resultPath);
-            if (text.StartsWith("failed", StringComparison.OrdinalIgnoreCase)) ErrorKey = "upd.err.interrupted";
+            if (text.StartsWith("failed", StringComparison.OrdinalIgnoreCase))
+            {
+                ErrorKey = "upd.err.interrupted";
+                // An automatic install that did not finish is not repeated unasked.
+                state.AutoUpdateFailed = state.LatestRelease?.Version ?? "*";
+                Save();
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -115,6 +141,7 @@ public sealed class UpdateService
             Failed = !result.Completed;
             if (result.Completed)
             {
+                UpdatedTo = null;
                 state.LastUpdateCheck = clock();
                 state.LatestRelease = result.Release; state.LatestChannel = wanted;
                 Save();
@@ -142,13 +169,20 @@ public sealed class UpdateService
     public void MarkNotified(ReleaseInfo release) { state.UpdateNotified = release.Version; Save(); }
 
     /// <summary>"Update now": the Windows installer is downloaded, verified and run; every other install opens the release page (the page shows the command).</summary>
-    public async Task UpdateNowAsync(CancellationToken ct = default)
+    public async Task UpdateNowAsync(CancellationToken ct = default, bool automatic = false)
     {
         if (Busy) return;
         var summary = Summary;
         if (!summary.CanUpdateNow) return;
-        ErrorKey = null;
-        if (summary.Action is UpdateAction.WindowsInstaller plan && Latest is { } release) { await InstallAsync(plan, release, ct).ConfigureAwait(false); return; }
+        ErrorKey = null; cancelledByUser = false; Percent = null;
+        if (summary.Action is UpdateAction.WindowsInstaller plan && Latest is { } release)
+        {
+            await InstallAsync(plan, release, ct).ConfigureAwait(false);
+            // A failure of a run nobody asked for is remembered so that it is not repeated; a manual "Update now" that works clears it.
+            if (automatic && ErrorKey is not null && ErrorKey != "upd.cancelled") { state.AutoUpdateFailed = release.Version; Save(); }
+            else if (!automatic && ErrorKey is null) { state.AutoUpdateFailed = null; Save(); }
+            return;
+        }
         if (summary.Page is { } page) openUrl(page);
     }
 
@@ -160,7 +194,11 @@ public sealed class UpdateService
         installCts = cts;
         // The person switched channels while this release was downloading: it is not the release they asked for any more.
         bool Abandoned() => cts.IsCancellationRequested || wanted != Channel;
-        void Fail(string key) { if (!Abandoned()) ErrorKey = key; }
+        void Fail(string key)
+        {
+            if (cancelledByUser) { ErrorKey = "upd.cancelled"; return; }
+            if (!Abandoned()) ErrorKey = key;
+        }
         try
         {
             Phase = UpdatePhase.Downloading; Raise();
@@ -169,8 +207,18 @@ public sealed class UpdateService
             if (!sums.Ok) { Fail(sums.Failure == DownloadFailure.Host ? "upd.err.host" : "upd.err.download"); return; }
             if (Abandoned()) return;
             var file = Path.Combine(folder, UpdatePlan.InstallerName);
-            var download = await downloader.DownloadFileAsync(plan.Installer.Url, release.Tag, file, UpdateDownloader.MaxInstallerBytes, cts.Token).ConfigureAwait(false);
-            if (!download.Ok) { Fail(download.Failure == DownloadFailure.Host ? "upd.err.host" : "upd.err.download"); return; }
+            var lastPercent = -1;
+            var download = await downloader.DownloadFileAsync(plan.Installer.Url, release.Tag, file, UpdateDownloader.MaxInstallerBytes, cts.Token, (done, size) =>
+            {
+                // The size comes from the response, else from the release's own listing; unknown means no percentage, not a wrong one.
+                var whole = size ?? (plan.Installer.Size > 0 ? plan.Installer.Size : null);
+                if (whole is not > 0) return;
+                var p = (int)Math.Min(100, done * 100 / whole.Value);
+                if (p == lastPercent) return;
+                lastPercent = p; Percent = p; Raise();
+            }).ConfigureAwait(false);
+            Percent = null;
+            if (!download.Ok) { if (cancelledByUser) { ErrorKey = "upd.cancelled"; return; } Fail(download.Failure == DownloadFailure.Host ? "upd.err.host" : "upd.err.download"); return; }
 
             Phase = UpdatePhase.Verifying; Raise();
             switch (Checksums.Verify(sums.Text, UpdatePlan.InstallerName, download.Sha256!))
@@ -197,6 +245,7 @@ public sealed class UpdateService
         finally
         {
             installCts = null;
+            if (cancelledByUser && ErrorKey is null && Phase != UpdatePhase.Installing) ErrorKey = "upd.cancelled";
             SetIdle();
             TryDelete(folder);
             Raise();

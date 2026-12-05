@@ -114,6 +114,10 @@ public sealed class AlertState
     public Dictionary<string, AlertCycle> Cycles { get; set; } = new();
     public double LastUpdateCheck { get; set; }
     public string? UpdateNotified { get; set; }
+    /// <summary>The version this tray ran as last time; a newer one now means "Updated to X".</summary>
+    public string? LastRunVersion { get; set; }
+    /// <summary>The release whose automatic install failed or was interrupted ("*" = unknown): never installed again unasked.</summary>
+    public string? AutoUpdateFailed { get; set; }
     /// <summary>The newest release found by the last completed check and the channel it was found on (shown in Settings without a new request).</summary>
     public ReleaseInfo? LatestRelease { get; set; }
     public string? LatestChannel { get; set; }

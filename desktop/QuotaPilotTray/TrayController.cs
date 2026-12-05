@@ -55,6 +55,8 @@ public sealed class TrayController : IDisposable
         notifier = NotifierFactory.Create(a => Dispatcher.UIThread.Post(a));
         UpdateService.SweepTemp(Path.GetTempPath(), TimeSpan.FromMinutes(10));
         settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
+        // Started again by the installer into a newer version: say so once (the version is remembered, so the next start is silent).
+        if (settingsModel.Updates.UpdatedTo is { } updatedTo) { TrayLog.Info("update.done", ("version", updatedTo)); notifier.Show(loc.Format("upd.updatedTo", updatedTo), loc["upd.updatedBody"], () => Dispatcher.UIThread.Post(() => OpenSettings(0))); }
         card = new CardWindow(loc);
         card.RefreshRequested += () => _ = RefreshAsync();
         card.CollapseRequested += () => settingsModel.SetCollapsed(!settingsModel.Tray.Collapsed);
@@ -305,23 +307,56 @@ public sealed class TrayController : IDisposable
         alertState.Save(statePath);
     }
 
-    /// <summary>The daily update check: one request to the GitHub releases list, only while the setting is on, on the chosen channel. Notifies once per new version; a click opens Settings → General.</summary>
+    /// <summary>
+    /// The daily update check: one request to the GitHub releases list, only while the setting is on, on the chosen channel. Notifies once per new
+    /// version; a click opens Settings → General. With "Install updates automatically" on, a Windows installer copy then installs a newer release
+    /// by itself when it is idle (see <see cref="AutoUpdatePolicy"/>); every other install only notifies.
+    /// </summary>
     async Task CheckForUpdateAsync()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var updates = settingsModel.Updates;
-        if (updates.Busy || now < updates.RetryAt || !UpdateCheck.Due(prefs.UpdateChecks, alertState.LastUpdateCheck, now)) return;
+        if (updates.Busy) return;
         try
         {
-            var result = await updates.CheckAsync();
-            // The daily slot is used up only by an answer; a failed request (offline) is retried in an hour.
-            TrayLog.Info("update.check", ("completed", result.Completed.ToString()));
-            if (!result.Completed) { updates.RetryAt = now + UpdateCheck.RetryAfterFailure; return; }
-            if (updates.NewerRelease is not { } release || updates.NotifiedAbout(release)) return;
-            if (!notifier.Show(loc.Format("update.title", release.Version), loc["update.body"], () => Dispatcher.UIThread.Post(() => OpenSettings(0)))) return;
-            updates.MarkNotified(release);
+            if (now >= updates.RetryAt && UpdateCheck.Due(prefs.UpdateChecks, alertState.LastUpdateCheck, now))
+            {
+                var result = await updates.CheckAsync();
+                // The daily slot is used up only by an answer; a failed request (offline) is retried in an hour.
+                TrayLog.Info("update.check", ("completed", result.Completed.ToString()));
+                if (!result.Completed) { updates.RetryAt = now + UpdateCheck.RetryAfterFailure; return; }
+                if (updates.NewerRelease is { } release && !updates.NotifiedAbout(release))
+                {
+                    var decision = DecideAutoUpdate();
+                    // An install that is about to start needs no notification; a notification-only install is told why nothing happens by itself.
+                    if (decision != Core.AutoUpdateDecision.Install)
+                    {
+                        var body = loc[decision == Core.AutoUpdateDecision.NotifyOnly ? "upd.autoNotify" : "update.body"];
+                        if (notifier.Show(loc.Format("update.title", release.Version), body, () => Dispatcher.UIThread.Post(() => OpenSettings(0)))) updates.MarkNotified(release);
+                    }
+                }
+            }
+            await AutoInstallAsync();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { }
+    }
+
+    /// <summary>Idle: no Settings window, no status read running, no check or update in progress.</summary>
+    bool TrayIdle => settingsWindow is null && !fetching && !settingsModel.Updates.Busy;
+
+    AutoUpdateDecision DecideAutoUpdate()
+    {
+        var updates = settingsModel.Updates;
+        return AutoUpdatePolicy.Decide(prefs.AutoUpdate, updates.NewerRelease is not null, updates.Kind, TrayIdle, updates.AutoInstallBlocked);
+    }
+
+    async Task AutoInstallAsync()
+    {
+        var updates = settingsModel.Updates;
+        if (DecideAutoUpdate() != Core.AutoUpdateDecision.Install || updates.NewerRelease is not { } release) return;
+        TrayLog.Info("update.auto.start", ("version", release.Version));
+        await updates.UpdateNowAsync(automatic: true);
+        TrayLog.Info("update.auto.end", ("error", updates.ErrorKey ?? "none"));
     }
 
     /// <summary>Connects Claude Code's status line with the bundled setup script and any installed Python, and says what happened.</summary>

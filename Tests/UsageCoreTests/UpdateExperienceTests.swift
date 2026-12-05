@@ -1,0 +1,124 @@
+import XCTest
+@testable import UsageCore
+
+/// Settings → General: release notes, "Install updates automatically", "Updated to", "Report a problem". The C# tray has the same cases
+/// (UpdateExperienceTests.cs); keep the two lists identical.
+final class UpdateExperienceTests: XCTestCase {
+    // MARK: Release notes (identical cases in C#)
+
+    func testNotesSummaryCases() {
+        XCTAssertNil(ReleaseNotes.summary(nil))
+        XCTAssertNil(ReleaseNotes.summary(""))
+        XCTAssertNil(ReleaseNotes.summary("   \n\n"))
+        XCTAssertNil(ReleaseNotes.summary("<!-- x -->\n<br>"))
+        XCTAssertEqual(ReleaseNotes.summary("## What's new\n- Fast **update**\n- `config auto-update`\n"), "What's new\n• Fast update\n• config auto-update")
+        XCTAssertEqual(ReleaseNotes.summary("See [the page](https://example.com/x) now ![img](a.png)<!-- hidden -->\r\nLine <b>two</b>"), "See the page now\nLine two")
+        XCTAssertEqual(ReleaseNotes.summary("## 更新內容\n* 新增自動更新\n+ 修正下載"), "更新內容\n• 新增自動更新\n• 修正下載")
+    }
+
+    func testNotesSummaryKeepsEightLines() {
+        let body = (1...12).map { "line\($0)" }.joined(separator: "\n")
+        XCTAssertEqual(ReleaseNotes.summary(body), (1...8).map { "line\($0)" }.joined(separator: "\n") + "…")
+    }
+
+    func testNotesSummaryCutsAtAWordBoundary() {
+        let body = String(repeating: "abcde ", count: 200)
+        XCTAssertEqual(ReleaseNotes.summary(body), String(repeating: "abcde ", count: 99) + "abcde…")
+    }
+
+    func testFeedCarriesTheSummaryOfTheBody() throws {
+        let release: [String: Any] = ["tag_name": "v0.9.19", "prerelease": false, "draft": false, "body": "## Notes\n- one",
+                                      "html_url": "https://github.com/dwagwd/quotapilot/releases/tag/v0.9.19", "assets": []]
+        let data = try JSONSerialization.data(withJSONObject: [release])
+        XCTAssertEqual(ReleaseFeed.parse(data).first?.notes, "Notes\n• one")
+    }
+
+    // MARK: Automatic install (identical table in C#)
+
+    func testAutoUpdateDecisionTable() {
+        func d(_ enabled: Bool, _ newer: Bool, _ kind: InstallKind, idle: Bool = true, failed: Bool = false) -> AutoUpdate.Decision {
+            AutoUpdate.decide(enabled: enabled, newerAvailable: newer, kind: kind, idle: idle, failedBefore: failed)
+        }
+        XCTAssertEqual(d(false, true, .windowsInstaller), .skip, "off by default: nothing happens")
+        XCTAssertEqual(d(true, false, .windowsInstaller), .skip, "nothing newer")
+        XCTAssertEqual(d(true, true, .windowsInstaller), .install)
+        XCTAssertEqual(d(true, true, .windowsInstaller, idle: false), .skip, "not idle: asked again at the next check")
+        XCTAssertEqual(d(true, true, .windowsInstaller, failed: true), .notifyOnly, "a failed or partial attempt is not repeated unasked")
+        for kind in [InstallKind.windowsZip, .homebrew, .macApp, .linux, .unknown] {
+            XCTAssertEqual(d(true, true, kind), .notifyOnly, "\(kind) only notifies")
+            XCTAssertEqual(d(true, true, kind, idle: false), .notifyOnly)
+        }
+    }
+
+    func testAutoUpdateIsOffByDefaultAndStored() throws {
+        XCTAssertFalse(WidgetSettings().autoUpdateEnabled)
+        var settings = WidgetSettings(); settings.autoUpdateEnabled = true
+        let back = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertTrue(back.autoUpdateEnabled)
+        // A settings file from before the option existed.
+        let old = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(WidgetSettings()))
+        XCTAssertFalse(old.autoUpdateEnabled)
+    }
+
+    func testConfigAutoUpdateCommand() throws {
+        let cli = Bundle(for: UpdateExperienceTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: cli.path), "the CLI is not built next to the tests")
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("qp-auto-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        func run(_ args: [String]) throws -> (Int32, String) {
+            let process = Process(); process.executableURL = cli; process.arguments = args
+            var env = ProcessInfo.processInfo.environment; env["QUOTAPILOT_HOME"] = home.path; process.environment = env
+            let out = Pipe(); process.standardOutput = out; process.standardError = Pipe()
+            try process.run(); process.waitUntilExit()
+            return (process.terminationStatus, String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+        }
+        XCTAssertTrue(try run(["config"]).1.contains("auto-update: off"), "off by default")
+        let on = try run(["config", "auto-update", "on"]); XCTAssertEqual(on.0, 0); XCTAssertTrue(on.1.contains("auto-update = on"))
+        XCTAssertTrue(try run(["config"]).1.contains("auto-update: on"))
+        XCTAssertEqual(try run(["config", "auto-update", "off"]).0, 0)
+        XCTAssertTrue(try run(["config"]).1.contains("auto-update: off"))
+        XCTAssertEqual(try run(["config", "auto-update", "maybe"]).0, 2)
+    }
+
+    // MARK: Updated to
+
+    func testUpdatedNotice() {
+        XCTAssertNil(UpdatedNotice.check(previous: nil, current: "0.9.19"), "first run")
+        XCTAssertNil(UpdatedNotice.check(previous: "", current: "0.9.19"))
+        XCTAssertEqual(UpdatedNotice.check(previous: "0.9.18", current: "0.9.19"), "0.9.19")
+        XCTAssertNil(UpdatedNotice.check(previous: "0.9.19", current: "0.9.19"))
+        XCTAssertNil(UpdatedNotice.check(previous: "0.9.19", current: "0.9.18"), "a downgrade is not an update")
+        XCTAssertNil(UpdatedNotice.check(previous: "0.9.18", current: "0.0.0"), "a development build says nothing")
+        XCTAssertEqual(UpdatedNotice.check(previous: "0.9.18", current: "0.9.19-rc.1"), "0.9.19-rc.1")
+    }
+
+    // MARK: Report a problem
+
+    func testReportAddressIsTheBugFormWithoutPersonalData() throws {
+        let url = ReportProblem.issueURL
+        XCTAssertEqual(url.scheme, "https"); XCTAssertEqual(url.host, "github.com")
+        XCTAssertEqual(url.path, "/dwagwd/quotapilot/issues/new")
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.map(\.name), ["template"]); XCTAssertEqual(items.first?.value, "bug_report.yml")
+        XCTAssertNil(url.user); XCTAssertNil(url.fragment)
+        let user = NSUserName()
+        XCTAssertFalse(url.absoluteString.contains(user)); XCTAssertFalse(url.absoluteString.contains(NSHomeDirectory()))
+        // The form the address names exists in the repository.
+        let form = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent(".github/ISSUE_TEMPLATE/bug_report.yml")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: form.path))
+    }
+
+    // MARK: Strings
+
+    func testNewStringsExistInAllTenLanguages() {
+        let keys = ["upd.auto", "upd.autoHelp", "upd.autoNotify", "upd.notes", "upd.progress", "upd.cancel", "upd.cancelled", "upd.restarting",
+                    "upd.retry", "report.button", "report.help", "report.copied", "report.failed", "updatedTo", "updatedBody"]
+        for code in ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it"] {
+            let l = L10n(WidgetLanguage(rawValue: code)!)
+            for key in keys { XCTAssertNotEqual(l.text(key), key, "\(key) is missing in \(code)") }
+            XCTAssertTrue(l.text("upd.progress").contains("%@"), "\(code) upd.progress keeps its placeholder")
+        }
+    }
+}

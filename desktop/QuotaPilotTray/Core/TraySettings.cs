@@ -26,6 +26,8 @@ public sealed record TraySettings
     /// <summary>Quota alerts (macOS default: off). Update checks (macOS default: on).</summary>
     public bool QuotaAlerts { get; init; }
     public bool UpdateChecks { get; init; } = true;
+    /// <summary>"Install updates automatically": off by default; only the Windows installer copy ever installs by itself.</summary>
+    public bool AutoUpdate { get; init; }
     /// <summary>stable (default) or latest (also pre-releases). The CLI keeps its own value (<c>quotapilot config update-channel</c>).</summary>
     public string UpdateChannel { get; init; } = UpdateChannels.Stable;
     public bool AlwaysOnTop { get; init; } = true;

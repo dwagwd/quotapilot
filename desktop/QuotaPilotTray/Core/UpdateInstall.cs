@@ -189,7 +189,7 @@ public sealed class UpdateDownloader(Func<HttpMessageHandler>? handlerFactory = 
     }
 
     /// <summary>Saves the file at <paramref name="destination"/> (a new file in a folder made for this update) and returns its SHA-256 in lower-case hex.</summary>
-    public async Task<DownloadResult> DownloadFileAsync(string url, string tag, string destination, long maxBytes, CancellationToken ct = default)
+    public async Task<DownloadResult> DownloadFileAsync(string url, string tag, string destination, long maxBytes, CancellationToken ct = default, Action<long, long?>? progress = null)
     {
         using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
         total.CancelAfter(TotalTimeout);
@@ -217,6 +217,7 @@ public sealed class UpdateDownloader(Func<HttpMessageHandler>? handlerFactory = 
                         if (count > maxBytes) return new DownloadResult(DownloadFailure.TooBig);
                         hash.AppendData(buffer, 0, n);
                         await target.WriteAsync(buffer.AsMemory(0, n), total.Token).ConfigureAwait(false);
+                        progress?.Invoke(count, response.Content.Headers.ContentLength);
                     }
                 }
                 return new DownloadResult(DownloadFailure.None, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant());

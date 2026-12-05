@@ -93,6 +93,8 @@ public struct ReleaseInfo: Equatable, Codable {
     public let pageURL: URL
     public let assets: [ReleaseAsset]
     public let publishedAt: String?
+    /// A plain-text summary of the release notes (`ReleaseNotes.summary`), at most 600 characters.
+    public var notes: String? = nil
 
     public func asset(named name: String) -> ReleaseAsset? { assets.first { $0.name == name } }
 }
@@ -122,7 +124,7 @@ public enum ReleaseFeed {
             return ReleaseAsset(name: name, url: link, size: a["size"] as? Int ?? 0, sha256: digest.flatMap { isHex64($0) ? $0 : nil })
         }
         return ReleaseInfo(tag: tag, version: version, prerelease: o["prerelease"] as? Bool == true, pageURL: page, assets: assets,
-                           publishedAt: o["published_at"] as? String)
+                           publishedAt: o["published_at"] as? String, notes: ReleaseNotes.summary(o["body"] as? String))
     }
 
     static func isSafeName(_ name: String) -> Bool {
@@ -285,7 +287,7 @@ public struct UpdateCheckResult: Equatable {
     public func json(now: Date = Date()) -> [String: Any] {
         var object: [String: Any] = ["current": current, "channel": channel.rawValue, "installKind": kind.rawValue, "updateAvailable": isNewer,
                                      "latest": latest?.version ?? NSNull(), "prerelease": latest?.prerelease ?? NSNull(),
-                                     "url": latest?.pageURL.absoluteString ?? NSNull()]
+                                     "url": latest?.pageURL.absoluteString ?? NSNull(), "notes": latest?.notes ?? NSNull()]
         switch action {
         case .upToDate: object["action"] = "none"
         case .windowsInstaller(let installer, let sums): object["action"] = "windowsInstaller"; object["installerURL"] = installer.absoluteString; object["sumsURL"] = sums.absoluteString

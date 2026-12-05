@@ -51,7 +51,9 @@ public sealed class SettingsWindow : Window
     readonly Dictionary<string, (TextBlock Masked, Button Set, Button Delete, TextBox Entry, Button Save)> apiRows = new();
     readonly Dictionary<string, CheckBox> systemBoxes = new();
     ComboBox temperatureUnitBox = new();
-    Button copyDiagnosticsButton = new(), autoDetectButton = new();
+    Button copyDiagnosticsButton = new(), autoDetectButton = new(), cancelButton = new(), retryButton = new(), reportButton = new();
+    CheckBox autoUpdateBox = new();
+    TextBlock updNotes = new(), reportNote = new();
     TextBlock antigravityState = new(), deepSeekState = new(), deepSeekMasked = new(), deepSeekMessage = new();
     Button antigravityButton = new(), deepSeekSet = new(), deepSeekDelete = new(), deepSeekSave = new(), logCopyButton = new();
     TextBox deepSeekEntry = new();
@@ -230,6 +232,10 @@ public sealed class SettingsWindow : Window
         loginBox.IsCheckedChanged += (_, _) => { if (!building) model.SetAutostart(loginBox.IsChecked == true); };
         updatesBox = Check(loc["set.updates"], false);
         updatesBox.IsCheckedChanged += (_, _) => { if (!building) model.SetUpdateChecks(updatesBox.IsChecked == true); };
+        autoUpdateBox = Check(loc["upd.auto"], false);
+        autoUpdateBox.IsCheckedChanged += (_, _) => { if (!building) model.SetAutoUpdate(autoUpdateBox.IsChecked == true); };
+        reportButton = SmallButton(loc["report.button"], () => _ = ReportProblemAsync());
+        reportNote = Text("", "QpMuted", 11); reportNote.Width = ContentWidth;
         alertsBox = Check(loc["set.alerts"], false);
         alertsBox.IsCheckedChanged += (_, _) => { if (!building) model.SetQuotaAlerts(alertsBox.IsChecked == true); };
         ecoBox = Check(loc["set.eco"], false);
@@ -245,6 +251,8 @@ public sealed class SettingsWindow : Window
             ecoBox,
             .. UpdatesSection(),
             updatesBox,
+            autoUpdateBox, Note(loc["upd.autoHelp"]),
+            reportButton, Note(loc["report.help"]), reportNote,
         ]);
     }
 
@@ -265,12 +273,27 @@ public sealed class SettingsWindow : Window
         checkButton = SmallButton(loc["upd.check"], () => _ = model.CheckForUpdatesAsync());
         updateNowButton = SmallButton(loc["upd.now"], () => _ = model.UpdateNowAsync());
         copyCommandButton = SmallButton(loc["upd.copy"], () => _ = CopyUpdateCommandAsync());
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkButton, updateNowButton } };
+        cancelButton = SmallButton(loc["upd.cancel"], () => model.Updates.Cancel());
+        retryButton = SmallButton(loc["upd.retry"], () => _ = model.Updates.Summary.Failed ? model.CheckForUpdatesAsync() : model.UpdateNowAsync());
+        updNotes = Text("", "QpMuted", 11); updNotes.Width = ContentWidth;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { checkButton, updateNowButton, cancelButton, retryButton } };
         var commandRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { updCommand, copyCommandButton } };
         updCommand.VerticalAlignment = VerticalAlignment.Center;
         updCommandRow = commandRow;
         return [Heading(loc["upd.section"]), Row(loc["upd.version"], updVersion), Row(loc["upd.latest"], updLatest), Row(loc["upd.lastChecked"], updChecked),
-                Row(loc["upd.channel"], channelBox), Note(loc["upd.channelHelp"]), buttons, updStatus, updHow, updCommandRow, updError];
+                Row(loc["upd.channel"], channelBox), Note(loc["upd.channelHelp"]), buttons, updStatus, updNotes, updHow, updCommandRow, updError];
+    }
+
+    async Task ReportProblemAsync()
+    {
+        reportButton.IsEnabled = false;
+        try
+        {
+            var outcome = await model.ReportProblemAsync(async text =>
+                await Dispatcher.UIThread.InvokeAsync(async () => { if (Clipboard is null) return false; await Clipboard.SetTextAsync(text); return true; }));
+            reportNote.Text = loc[outcome == SettingsModel.ReportOutcome.Copied ? "report.copied" : "report.failed"];
+        }
+        finally { reportButton.IsEnabled = true; }
     }
 
     async Task CopyUpdateCommandAsync()
@@ -299,11 +322,16 @@ public sealed class SettingsWindow : Window
         updStatus.Text = updates.Phase switch
         {
             UpdatePhase.Checking => loc["upd.checking"],
-            UpdatePhase.Downloading => loc.Format("upd.downloading", updates.Latest?.Version ?? ""),
+            UpdatePhase.Downloading => updates.Percent is { } p ? loc.Format("upd.progress", p + "%") : loc.Format("upd.downloading", updates.Latest?.Version ?? ""),
             UpdatePhase.Verifying => loc["upd.verifying"],
-            UpdatePhase.Installing => loc.Format("upd.installing", updates.Latest?.Version ?? ""),
-            _ => summary.Status(loc),
+            UpdatePhase.Installing => loc["upd.restarting"],
+            // Right after the restart into a newer version: say so once, in place of "You are up to date."
+            _ => updates.UpdatedTo is { } version && !summary.CanUpdateNow && !summary.Failed ? loc.Format("upd.updatedTo", version) : summary.Status(loc),
         };
+        cancelButton.IsVisible = updates.Phase is UpdatePhase.Downloading or UpdatePhase.Verifying;
+        retryButton.IsVisible = updates.Phase == UpdatePhase.Idle && (summary.Failed || (updates.ErrorKey is { } err && err != "upd.cancelled" && summary.CanUpdateNow));
+        updNotes.Text = summary.CanUpdateNow && updates.Latest?.Notes is { } notes ? loc["upd.notes"] + "\n" + notes : "";
+        updNotes.IsVisible = updNotes.Text.Length > 0;
         updHow.Text = summary.How(loc) ?? "";
         updHow.IsVisible = updHow.Text.Length > 0;
         var command = summary.Command;
@@ -794,6 +822,7 @@ public sealed class SettingsWindow : Window
             loginBox.IsChecked = model.AutostartEnabled;
             ecoBox.IsChecked = model.Tray.EnergySaver;
             updatesBox.IsChecked = model.Tray.UpdateChecks;
+            autoUpdateBox.IsChecked = model.Tray.AutoUpdate;
             alertsBox.IsChecked = model.Tray.QuotaAlerts;
             SyncUpdates();
             SyncCard();

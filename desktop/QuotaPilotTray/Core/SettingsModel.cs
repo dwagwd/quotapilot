@@ -198,11 +198,13 @@ public sealed class SettingsModel
     /// <summary>The text of <c>quotapilot doctor</c> for the "Copy diagnostics" button; null when the CLI cannot be run.</summary>
     public async Task<string?> GetDiagnosticsAsync()
     {
-        var text = await cli.RunAsync(["doctor"]).ConfigureAwait(false);
+        // --diagnostics: the CLI redacts the whole report, as the macOS Copy diagnostics does; it is redacted once more here, whole.
+        var text = await cli.RunAsync(["doctor", "--diagnostics"]).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(text)) return null;
         // The last 200 log lines (the CLI redacts them again on the way out, and shows the home folder as ~).
         var log = await cli.RunAsync(["logs", "--tail", "200"]).ConfigureAwait(false);
-        return text.Trim() + "\n\nLog (last 200 lines):\n" + (string.IsNullOrWhiteSpace(log) ? "(no log lines yet)" : log.Trim());
+        return TrayLog.Redact(text.Trim() + "\n\nLog (last 200 lines):\n" + (string.IsNullOrWhiteSpace(log) ? "(no log lines yet)" : log.Trim()),
+                              Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     }
 
     public enum ReportOutcome { Copied, CopyFailed }

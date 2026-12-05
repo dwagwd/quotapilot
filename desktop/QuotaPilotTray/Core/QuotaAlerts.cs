@@ -118,6 +118,8 @@ public sealed class AlertState
     public string? LastRunVersion { get; set; }
     /// <summary>The release whose automatic install failed or was interrupted ("*" = unknown): never installed again unasked.</summary>
     public string? AutoUpdateFailed { get; set; }
+    /// <summary>The <see cref="LastUpdateCheck"/> stamp an automatic install was started for: at most one try per daily check.</summary>
+    public double AutoAttemptStamp { get; set; }
     /// <summary>The newest release found by the last completed check and the channel it was found on (shown in Settings without a new request).</summary>
     public ReleaseInfo? LatestRelease { get; set; }
     public string? LatestChannel { get; set; }

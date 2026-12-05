@@ -12,6 +12,8 @@ public sealed class UpdateService
     public const string TempPrefix = "QuotaPilot-update-";
     /// <summary>/SILENT shows progress and asks nothing; /RELAUNCH=1 makes the installer start QuotaPilot again when it is done (see quotapilot.iss).</summary>
     public static readonly string[] InstallerArguments = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1"];
+    /// <summary>An automatic run never closes other programs: files in use (a running quotapilot command) end the run and it is tried at the next daily check.</summary>
+    public static readonly string[] AutomaticInstallerArguments = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS", "/RELAUNCH=1"];
 
     readonly AlertState state;
     readonly string? statePath;
@@ -60,7 +62,7 @@ public sealed class UpdateService
     public InstallKind Kind => kind();
     /// <summary>The download percentage (0-100) while downloading; null when the size is not known or nothing is downloading.</summary>
     public int? Percent { get; private set; }
-    bool cancelledByUser;
+    bool cancelledByUser, launchedOk;
 
     /// <summary>True when an automatic install of the newest release failed or was interrupted: only "Try again" starts it then.</summary>
     public bool AutoInstallBlocked => state.AutoUpdateFailed is { } v && (v == "*" || v == Latest?.Version);
@@ -87,8 +89,9 @@ public sealed class UpdateService
             if (text.StartsWith("failed", StringComparison.OrdinalIgnoreCase))
             {
                 ErrorKey = "upd.err.interrupted";
-                // An automatic install that did not finish is not repeated unasked.
-                state.AutoUpdateFailed = state.LatestRelease?.Version ?? "*";
+                // Files in use (a program running from the install folder) is not a fault of the release: the next daily check tries again.
+                // Anything else that did not finish is not repeated unasked.
+                state.AutoUpdateFailed = text.Contains("files-in-use", StringComparison.OrdinalIgnoreCase) ? null : state.AutoUpdateFailed ?? state.LatestRelease?.Version ?? "*";
                 Save();
             }
         }
@@ -124,6 +127,8 @@ public sealed class UpdateService
 
     public UpdateSummary Summary => UpdateSummary.Make(currentVersion, Channel, Latest, state.LastUpdateCheck, Failed, kind(), arch);
 
+    /// <summary>Writes the state file (the driver records its automatic attempt before it starts).</summary>
+    public void SaveState() => Save();
     void Save() { if (statePath is not null) state.Save(statePath); }
     void Raise() => Changed?.Invoke();
 
@@ -177,16 +182,18 @@ public sealed class UpdateService
         ErrorKey = null; cancelledByUser = false; Percent = null;
         if (summary.Action is UpdateAction.WindowsInstaller plan && Latest is { } release)
         {
-            await InstallAsync(plan, release, ct).ConfigureAwait(false);
-            // A failure of a run nobody asked for is remembered so that it is not repeated; a manual "Update now" that works clears it.
-            if (automatic && ErrorKey is not null && ErrorKey != "upd.cancelled") { state.AutoUpdateFailed = release.Version; Save(); }
-            else if (!automatic && ErrorKey is null) { state.AutoUpdateFailed = null; Save(); }
+            launchedOk = false;
+            await InstallAsync(plan, release, automatic, ct).ConfigureAwait(false);
+            // Whatever ended the run (a failure, a bad checksum, or a cancel by the person) blocks automatic installs of this release until the
+            // person starts it again; only an installer that really ran and returned 0 clears the block. A run dropped by a channel switch does neither.
+            if (ErrorKey is not null) { state.AutoUpdateFailed = release.Version; Save(); }
+            else if (launchedOk) { state.AutoUpdateFailed = null; Save(); }
             return;
         }
         if (summary.Page is { } page) openUrl(page);
     }
 
-    async Task InstallAsync(UpdateAction.WindowsInstaller plan, ReleaseInfo release, CancellationToken ct)
+    async Task InstallAsync(UpdateAction.WindowsInstaller plan, ReleaseInfo release, bool automatic, CancellationToken ct)
     {
         var folder = Path.Combine(tempRoot, TempPrefix + Guid.NewGuid().ToString("N"));
         var wanted = Channel;
@@ -238,8 +245,11 @@ public sealed class UpdateService
             Raise();
             if (resultPath is not null) { try { File.Delete(resultPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
             // The caller's token, not the channel's: once the installer runs, switching channels cannot take it back.
-            var code = await launcher.RunAsync(file, InstallerArguments, ct).ConfigureAwait(false);
-            if (code != 0) Fail("upd.err.start");
+            // A marker first: the installer stops this tray, so a crash or power loss before it reports leaves only this. A marker with no
+            // result counts as a failed attempt (cleared by "Updated to" at the next start, or when the installer returns 0).
+            state.AutoUpdateFailed = release.Version; Save();
+            var code = await launcher.RunAsync(file, automatic ? AutomaticInstallerArguments : InstallerArguments, ct).ConfigureAwait(false);
+            if (code != 0) Fail("upd.err.start"); else launchedOk = true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail("upd.err.download"); }
         finally

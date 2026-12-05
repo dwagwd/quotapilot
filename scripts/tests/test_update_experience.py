@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LANGS = ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it"]
 KEYS = ["upd.auto", "upd.autoHelp", "upd.autoNotify", "upd.notes", "upd.progress", "upd.cancel", "upd.cancelled", "upd.restarting",
-        "upd.retry", "report.button", "report.help", "report.copied", "report.failed", "upd.updatedTo", "upd.updatedBody"]
+        "upd.retry", "upd.autoHelpNotifyOnly", "upd.autoLabelNotify", "upd.autoFailedNotify", "report.button", "report.help", "report.copied", "report.failed", "upd.updatedTo", "upd.updatedBody"]
 ISSUE_URL = "https://github.com/dwagwd/quotapilot/issues/new?template=bug_report.yml"
 
 
@@ -41,6 +41,8 @@ class UpdateExperienceTests(unittest.TestCase):
         self.assertIn("QuotaPilot sends nothing", privacy)
         self.assertIn("Nothing is sent by QuotaPilot", tray)
         self.assertIn("Install updates automatically", privacy)
+        self.assertIn("without a click", privacy)
+        self.assertIn("needs **Check for updates automatically** on", privacy)
         self.assertIn("off by default", tray)
 
     def test_changelog_unreleased_mentions_the_feature(self):
@@ -58,6 +60,11 @@ class UpdateExperienceTests(unittest.TestCase):
         self.assertIn("kind != InstallKind.WindowsInstaller", csharp)
         mac = (ROOT / "Sources" / "UsageWidget" / "main.swift").read_text(encoding="utf-8")
         self.assertNotIn("UpdateNowAsync", mac)
+        # An unattended run never closes other programs and never runs from a cancel or a pre-release.
+        service = (ROOT / "desktop" / "QuotaPilotTray" / "Core" / "UpdateService.cs").read_text(encoding="utf-8")
+        self.assertIn('"/NOCLOSEAPPLICATIONS"', service)
+        self.assertIn("prerelease || failedBefore", csharp)
+        self.assertIn("prerelease || failedBefore", swift)
 
 
 if __name__ == "__main__":

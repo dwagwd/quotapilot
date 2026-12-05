@@ -292,11 +292,11 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let login = check(openAtLogin, "openAtLogin", on: LoginItem.isEnabled, help: l.text("openAtLoginHelp"))
         let updates = check(updateChecks, "autoUpdateChecks", on: settings.updateChecksEnabled, action: #selector(updateChecksClicked))
         let updatesSection = updatesSection()
-        let autoUpdate = check(autoUpdateBox, "upd.auto", on: settings.autoUpdateEnabled, help: l.text("upd.autoHelp"))
+        let autoUpdate = check(autoUpdateBox, "upd.autoLabelNotify", on: settings.autoUpdateEnabled, help: l.text("upd.autoHelpNotifyOnly"))
         let alertsBox = check(alerts, "quotaAlerts", on: settings.quotaAlertsEnabled, help: l.text("quotaAlertsHelp"))
         let saver = check(eco, "eco", on: settings.options.energySaver)
         return page([row("language", [language]), login, note(l.text("openAtLoginHelp")), alertsBox,
-                     note(l.text("quotaAlertsHelp")), saver, updatesSection, updates, autoUpdate, note(l.text("upd.autoHelp")), reportSection()])
+                     note(l.text("quotaAlertsHelp")), saver, updatesSection, updates, autoUpdate, note(l.text("upd.autoHelpNotifyOnly")), reportSection()])
     }
 
     /// "Report a problem": copies the redacted diagnostics and opens the repository's bug form. QuotaPilot sends nothing itself.
@@ -310,15 +310,21 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         return box
     }
 
+    private var reporting = false
+
     @objc private func reportProblemClicked() {
+        guard !reporting else { return }   // a second click while the report is being built would open a second browser tab
+        reporting = true; reportButton.isEnabled = false
         let current = settings
         DispatchQueue.global(qos: .userInitiated).async {
             let text = DoctorReport.complete(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path,
                                              overrides: current.agentOverrides, settings: current).diagnosticsText()
             DispatchQueue.main.async {
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
-                self.reportNote.stringValue = self.l.text("report.copied")
+                NSPasteboard.general.clearContents()
+                let copied = NSPasteboard.general.setString(text, forType: .string)
+                self.reportNote.stringValue = self.l.text(copied ? "report.copied" : "report.failed")
                 NSWorkspace.shared.open(ReportProblem.issueURL)
+                self.reporting = false; self.reportButton.isEnabled = true
             }
         }
     }

@@ -22,7 +22,15 @@ public class ReleaseNotesTests
         Assert.Equal("What's new\n• Fast update\n• config auto-update", ReleaseNotes.Summary("## What's new\n- Fast **update**\n- `config auto-update`\n"));
         Assert.Equal("See the page now\nLine two", ReleaseNotes.Summary("See [the page](https://example.com/x) now ![img](a.png)<!-- hidden -->\r\nLine <b>two</b>"));
         Assert.Equal("更新內容\n• 新增自動更新\n• 修正下載", ReleaseNotes.Summary("## 更新內容\n* 新增自動更新\n+ 修正下載"));
+        Assert.Equal("abcdef", ReleaseNotes.Summary("abc\u202Edef"));
+        Assert.Equal("ab", ReleaseNotes.Summary("a\u200Bb"));
+        Assert.Equal("keep", ReleaseNotes.Summary("keep <!-- unterminated"));
+        Assert.Equal("👨‍👩‍👧", ReleaseNotes.Summary("👨‍👩‍👧"));
     }
+
+    [Fact]
+    public void CutsOnWholeCharactersEvenForEmoji() =>
+        Assert.Equal(new string('a', 599) + "👍…", ReleaseNotes.Summary(new string('a', 599) + "👍👍"));
 
     [Fact]
     public void KeepsEightLines()
@@ -49,7 +57,8 @@ public class ReleaseNotesTests
 
 public class AutoUpdatePolicyTests
 {
-    static AutoUpdateDecision D(bool enabled, bool newer, InstallKind kind, bool idle = true, bool failed = false) => AutoUpdatePolicy.Decide(enabled, newer, kind, idle, failed);
+    static AutoUpdateDecision D(bool enabled, bool newer, InstallKind kind, bool idle = true, bool failed = false, bool checks = true, bool pre = false) =>
+        AutoUpdatePolicy.Decide(enabled, checks, newer, kind, idle, failed, pre);
 
     [Fact]
     public void DecisionTableMatchesSwift()
@@ -59,6 +68,9 @@ public class AutoUpdatePolicyTests
         Assert.Equal(AutoUpdateDecision.Install, D(true, true, InstallKind.WindowsInstaller));
         Assert.Equal(AutoUpdateDecision.Skip, D(true, true, InstallKind.WindowsInstaller, idle: false));
         Assert.Equal(AutoUpdateDecision.NotifyOnly, D(true, true, InstallKind.WindowsInstaller, failed: true));
+        Assert.Equal(AutoUpdateDecision.Skip, D(true, true, InstallKind.WindowsInstaller, checks: false));
+        Assert.Equal(AutoUpdateDecision.NotifyOnly, D(true, true, InstallKind.WindowsInstaller, pre: true));
+        Assert.Equal(AutoUpdateDecision.Skip, D(true, true, InstallKind.Linux, checks: false));
         foreach (var kind in new[] { InstallKind.WindowsZip, InstallKind.Homebrew, InstallKind.MacApp, InstallKind.Linux, InstallKind.Unknown })
         {
             Assert.Equal(AutoUpdateDecision.NotifyOnly, D(true, true, kind));
@@ -199,8 +211,8 @@ public class UpdateExperienceServiceTests : IDisposable
         Assert.Empty(launcher.Runs);
         Assert.Empty(Directory.GetDirectories(tempRoot));
         Assert.Equal(UpdatePhase.Idle, service.Phase);
-        // Cancelling is not a failure of an automatic install.
-        Assert.False(service.AutoInstallBlocked);
+        // A cancel, like a failure, blocks automatic installs of this release until the person starts it again.
+        Assert.True(service.AutoInstallBlocked);
     }
 
     [Fact]
@@ -210,12 +222,12 @@ public class UpdateExperienceServiceTests : IDisposable
         var (service, launcher, state) = Make(r => r.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS.txt")
             ? UpdateFixtures.Ok(Encoding.UTF8.GetBytes((good ? InstallerSha : new string('0', 64)) + "  QuotaPilot-Setup-x64.exe\n")) : UpdateFixtures.Ok(Installer));
         await service.CheckAsync();
-        Assert.Equal(AutoUpdateDecision.Install, AutoUpdatePolicy.Decide(true, service.NewerRelease is not null, service.Kind, true, service.AutoInstallBlocked));
+        Assert.Equal(AutoUpdateDecision.Install, AutoUpdatePolicy.Decide(true, true, service.NewerRelease is not null, service.Kind, true, service.AutoInstallBlocked));
         await service.UpdateNowAsync(automatic: true);
         Assert.Equal("upd.err.verify", service.ErrorKey);
         Assert.Empty(launcher.Runs);
         Assert.True(service.AutoInstallBlocked);
-        Assert.Equal(AutoUpdateDecision.NotifyOnly, AutoUpdatePolicy.Decide(true, true, service.Kind, true, service.AutoInstallBlocked));
+        Assert.Equal(AutoUpdateDecision.NotifyOnly, AutoUpdatePolicy.Decide(true, true, true, service.Kind, true, service.AutoInstallBlocked));
         // It is remembered across a restart.
         var (again, _, _) = Make(state: AlertState.Load(statePath));
         Assert.True(again.AutoInstallBlocked);
@@ -246,6 +258,8 @@ public class UpdateExperienceServiceTests : IDisposable
         await service.UpdateNowAsync(automatic: true);
         var run = Assert.Single(launcher.Runs);
         Assert.Contains("/RELAUNCH=1", run.Args);
+        Assert.Contains("/NOCLOSEAPPLICATIONS", run.Args);
+        Assert.DoesNotContain("/CLOSEAPPLICATIONS", run.Args);
         Assert.Null(service.ErrorKey);
     }
 
@@ -270,7 +284,7 @@ public class UpdateExperienceServiceTests : IDisposable
         {
             var (service, launcher, _) = Make(kind: kind);
             await service.CheckAsync();
-            Assert.Equal(AutoUpdateDecision.NotifyOnly, AutoUpdatePolicy.Decide(true, service.NewerRelease is not null, service.Kind, true, false));
+            Assert.Equal(AutoUpdateDecision.NotifyOnly, AutoUpdatePolicy.Decide(true, true, service.NewerRelease is not null, service.Kind, true, false));
             Assert.Empty(launcher.Runs);
         }
     }
@@ -399,5 +413,223 @@ public class GeneralPageTests
             window.Close();
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+}
+
+/// <summary>The same decisions the tray controller makes, with fakes for the clock, the network, the notifier, the keyboard and the command line.</summary>
+public class UpdateDriverTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), "qp-drv-" + Guid.NewGuid().ToString("N"));
+    readonly string statePath;
+    static readonly byte[] Installer = Encoding.UTF8.GetBytes(new string('x', 5000));
+
+    public UpdateDriverTests() { Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(dir, "tmp")); statePath = Path.Combine(dir, "tray-state.json"); }
+    public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
+
+    sealed class Notes : INotifier
+    {
+        public List<(string Title, string Body)> Shown { get; } = [];
+        public bool Show(string title, string body, Action onClick) { Shown.Add((title, body)); return true; }
+    }
+    sealed class Away(TimeSpan? span) : IUserActivity { public TimeSpan? Span { get; set; } = span; public TimeSpan? IdleFor() => Span; }
+    sealed class Cli : ICliProbe { public bool Running; public bool IsRunning() => Running; }
+
+    sealed class Rig
+    {
+        public UpdateService Service = null!; public UpdateDriver Driver = null!; public AlertState State = null!;
+        public UpdateFixtures.Launcher Launcher = new(); public UpdateFixtures.Stub Stub = null!; public Notes Notifier = new();
+        public Away User = new(TimeSpan.FromMinutes(30)); public Cli Cli = new(); public bool TrayIdle = true; public double Now = 100_000;
+        public TraySettings Prefs = new() { AutoUpdate = true }; public bool Stall;
+        public int Downloads => Stub.Requests.Count(r => r.EndsWith(".exe"));
+    }
+
+    Rig Make(Action<Rig>? configure = null, InstallKind kind = InstallKind.WindowsInstaller, bool prerelease = false, string channel = "stable")
+    {
+        var rig = new Rig(); configure?.Invoke(rig);
+        rig.State = AlertState.Load(statePath);
+        var sums = $"{UpdateFixtures.Sha(Installer)}  QuotaPilot-Setup-x64.exe\n";
+        rig.Stub = new UpdateFixtures.Stub(r => r.RequestUri!.AbsolutePath.EndsWith("SHA256SUMS.txt") ? UpdateFixtures.Ok(Encoding.UTF8.GetBytes(sums))
+            : rig.Stall ? UpdateFixtures.Stalls(1000) : UpdateFixtures.Ok(Installer));
+        var feed = UpdateFixtures.Feed(prerelease ? UpdateFixtures.Release("v0.9.20-rc.1", prerelease: true) : UpdateFixtures.Release("v0.9.20"));
+        rig.Service = new UpdateService(rig.State, statePath, () => channel, "0.9.19", () => kind,
+            (c, ct) => Task.FromResult(new UpdateResult(true, UpdateCheck.Parse(feed, c))), new UpdateDownloader(() => rig.Stub), rig.Launcher,
+            () => rig.Now, Path.Combine(dir, "tmp"), _ => { }, "x64");
+        rig.Driver = new UpdateDriver(rig.Service, rig.State, () => rig.Prefs, rig.Notifier, () => new Loc("en"), () => rig.TrayIdle, rig.User, rig.Cli, () => { }, () => rig.Now);
+        return rig;
+    }
+
+    [Fact]
+    public async Task InstallsOnceWhenEverythingIsIdleWithTheQuietArguments()
+    {
+        var rig = Make();
+        await rig.Driver.TickAsync();
+        var run = Assert.Single(rig.Launcher.Runs);
+        Assert.Contains("/NOCLOSEAPPLICATIONS", run.Args);
+        Assert.Empty(rig.Notifier.Shown);   // an install that starts by itself needs no notification
+        await rig.Driver.TickAsync();       // the next refresh of the same daily check: not again
+        Assert.Single(rig.Launcher.Runs);
+    }
+
+    [Fact]
+    public async Task WaitsWhileTheTrayTheKeyboardOrTheCommandLineIsBusyThenInstallsInTheSameCheck()
+    {
+        var rig = Make(r => { r.TrayIdle = false; });
+        await rig.Driver.TickAsync();
+        Assert.Empty(rig.Launcher.Runs); Assert.Equal(0, rig.Downloads);
+        rig.TrayIdle = true; rig.User.Span = TimeSpan.FromMinutes(9);
+        await rig.Driver.TickAsync(); Assert.Equal(0, rig.Downloads);
+        rig.User.Span = null;
+        await rig.Driver.TickAsync(); Assert.Equal(0, rig.Downloads);
+        rig.User.Span = TimeSpan.FromMinutes(10); rig.Cli.Running = true;
+        await rig.Driver.TickAsync(); Assert.Equal(0, rig.Downloads);
+        rig.Cli.Running = false;
+        await rig.Driver.TickAsync();
+        Assert.Single(rig.Launcher.Runs);
+    }
+
+    [Fact]
+    public async Task ACancelBlocksEveryLaterRefreshAndTheNextDailyCheck()
+    {
+        var rig = Make(r => r.Stall = true);
+        var running = rig.Driver.TickAsync();
+        for (var i = 0; i < 300 && rig.Service.Percent is null; i++) await Task.Delay(10);
+        rig.Service.Cancel();
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("upd.cancelled", rig.Service.ErrorKey);
+        var downloads = rig.Downloads;
+        rig.Stall = false;
+        await rig.Driver.TickAsync();                       // the next refresh
+        Assert.Equal(downloads, rig.Downloads); Assert.Empty(rig.Launcher.Runs);
+        rig.Now += UpdateCheck.Interval + 1;                // the next daily check
+        await rig.Driver.TickAsync();
+        Assert.Equal(downloads, rig.Downloads); Assert.Empty(rig.Launcher.Runs);
+        Assert.Contains(rig.Notifier.Shown, n => n.Body == new Loc("en")["upd.autoFailedNotify"]);
+        // The person's own Update now still works and clears the block.
+        await rig.Service.UpdateNowAsync();
+        Assert.Single(rig.Launcher.Runs);
+        Assert.False(rig.Service.AutoInstallBlocked);
+    }
+
+    [Fact]
+    public async Task ACancelOfAManualUpdateNowAlsoBlocks()
+    {
+        var rig = Make(r => { r.Stall = true; r.Prefs = new TraySettings { AutoUpdate = false }; });
+        await rig.Service.CheckAsync();
+        var running = rig.Service.UpdateNowAsync();
+        for (var i = 0; i < 300 && rig.Service.Percent is null; i++) await Task.Delay(10);
+        rig.Service.Cancel();
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        rig.Prefs = new TraySettings { AutoUpdate = true }; rig.Stall = false;
+        await rig.Driver.TickAsync();
+        Assert.Empty(rig.Launcher.Runs);
+    }
+
+    [Fact]
+    public async Task NothingIsDownloadedWhileUpdateChecksAreOff()
+    {
+        var rig = Make(r => r.Prefs = new TraySettings { AutoUpdate = true, UpdateChecks = false });
+        await rig.Service.CheckAsync();                     // a release is cached from an earlier check
+        var requests = rig.Stub.Requests.Count;
+        await rig.Driver.TickAsync();
+        Assert.Equal(requests, rig.Stub.Requests.Count); Assert.Empty(rig.Launcher.Runs); Assert.Empty(rig.Notifier.Shown);
+    }
+
+    [Fact]
+    public async Task APreReleaseOnTheLatestChannelOnlyNotifies()
+    {
+        var rig = Make(prerelease: true, channel: "latest");
+        await rig.Driver.TickAsync();
+        Assert.Empty(rig.Launcher.Runs); Assert.Equal(0, rig.Downloads);
+        var note = Assert.Single(rig.Notifier.Shown);
+        Assert.Equal(new Loc("en")["update.body"], note.Body);
+    }
+
+    [Fact]
+    public async Task OtherInstallsOnlyNotifyAndSaySo()
+    {
+        foreach (var kind in new[] { InstallKind.Linux, InstallKind.WindowsZip, InstallKind.Homebrew })
+        {
+            File.Delete(statePath);
+            var rig = Make(kind: kind);
+            await rig.Driver.TickAsync();
+            Assert.Empty(rig.Launcher.Runs);
+            Assert.Equal(new Loc("en")["upd.autoNotify"], Assert.Single(rig.Notifier.Shown).Body);
+        }
+    }
+
+    [Fact]
+    public async Task AFailedAutomaticInstallIsToldAtOnceAndTheNextDayWithTheRightWords()
+    {
+        var rig = Make(r => { });
+        rig.Launcher.Code = 5;   // the installer could not be started
+        await rig.Driver.TickAsync();
+        Assert.Equal("upd.err.start", rig.Service.ErrorKey);
+        Assert.Equal(new Loc("en")["upd.autoFailedNotify"], Assert.Single(rig.Notifier.Shown).Body);
+        rig.Notifier.Shown.Clear(); rig.Launcher.Runs.Clear();
+        rig.Now += UpdateCheck.Interval + 1;
+        await rig.Driver.TickAsync();
+        Assert.Empty(rig.Launcher.Runs);
+        Assert.NotEqual(new Loc("en")["upd.autoNotify"], rig.Notifier.Shown.LastOrDefault().Body);
+    }
+
+    [Fact]
+    public async Task AnInstallerThatStoppedTheTrayWithoutAnyResultCountsAsAFailedAttempt()
+    {
+        var rig = Make();
+        string? markerWhileRunning = null; AlertState? afterRestart = null;
+        var launcher = new CrashLauncher(() =>
+        {
+            // The installer is running and the tray is gone: only the file on disk is left.
+            afterRestart = AlertState.Load(statePath); markerWhileRunning = afterRestart.AutoUpdateFailed;
+        });
+        var service = new UpdateService(rig.State, statePath, () => "stable", "0.9.19", () => InstallKind.WindowsInstaller,
+            (c, ct) => Task.FromResult(new UpdateResult(true, UpdateCheck.Parse(UpdateFixtures.Feed(UpdateFixtures.Release("v0.9.20")), c))), new UpdateDownloader(() => rig.Stub),
+            launcher, () => rig.Now, Path.Combine(dir, "tmp"), _ => { }, "x64");
+        await service.CheckAsync();
+        await service.UpdateNowAsync(automatic: true);
+        Assert.Equal("0.9.20", markerWhileRunning);
+        // The old tray starts again with no update-result.txt: the attempt is blocked.
+        var restarted = new UpdateService(afterRestart!, statePath, () => "stable", "0.9.19", () => InstallKind.WindowsInstaller,
+            (c, ct) => Task.FromResult(new UpdateResult(true, UpdateCheck.Parse(UpdateFixtures.Feed(UpdateFixtures.Release("v0.9.20")), c))), clock: () => rig.Now, tempRoot: Path.Combine(dir, "tmp"));
+        Assert.True(restarted.AutoInstallBlocked);
+    }
+
+    sealed class CrashLauncher(Action atRun) : IInstallerLauncher
+    {
+        public Task<int?> RunAsync(string installerPath, IReadOnlyList<string> arguments, CancellationToken ct) { atRun(); return Task.FromResult<int?>(null); }
+    }
+
+    [Fact]
+    public async Task FilesInUseIsRetriedAtTheNextDailyCheckNotBlocked()
+    {
+        File.WriteAllText(Path.Combine(dir, UpdateService.ResultFileName), "failed:files-in-use");
+        var rig = Make();
+        Assert.Equal("upd.err.interrupted", rig.Service.ErrorKey);
+        Assert.False(rig.Service.AutoInstallBlocked);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task AChannelSwitchThatDropsAManualRunDoesNotClearTheBlock()
+    {
+        var rig = Make(r => r.Stall = true);
+        await rig.Service.CheckAsync();
+        rig.State.AutoUpdateFailed = "0.9.20"; rig.Service.SaveState();
+        var running = rig.Service.UpdateNowAsync();
+        for (var i = 0; i < 300 && rig.Service.Percent is null; i++) await Task.Delay(10);
+        rig.Service.ChannelChanged();
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("0.9.20", rig.State.AutoUpdateFailed);
+    }
+
+    [Fact]
+    public async Task TheReportTextIsRedactedWholeEvenWhenTheCliDidNot()
+    {
+        var cli = new FakeCli { DoctorText = @"QuotaPilot doctor
+Claude data: C:\Users\me\OneDrive - john.doe@example.com\Claude\plan-usage-history.json", LogText = "INFO ok" };
+        var model = new SettingsModel(cli, new FakeAutostart(), new Loc("en"), new TraySettings(), Path.Combine(dir, "t.json"));
+        var text = await model.GetDiagnosticsAsync();
+        Assert.DoesNotContain("john.doe@example.com", text);
+        Assert.Contains("[email]", text);
     }
 }

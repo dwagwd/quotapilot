@@ -972,8 +972,8 @@ USAGE
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
   quotapilot config update-channel <stable|latest>
                                              Which releases count as an update: stable (default) or latest (also pre-releases)
-  quotapilot config auto-update <on|off>    Install updates automatically (off by default): a Windows installer copy installs a verified update
-                                             when idle; Homebrew, the macOS app and Linux only notify
+  quotapilot config auto-update <on|off>    The command line and the macOS app: notify only (off by default). The Windows tray
+                                             has its own switch, Settings, General, Install updates automatically
   quotapilot config <codex-home|codex-path|claude-home> <PATH|auto>
                                              Tell QuotaPilot where Codex / Claude Code keep their data, or where codex is, when
                                              automatic detection misses it (Settings → Agents has buttons for this)
@@ -1402,7 +1402,8 @@ case "doctor":
     let settings = loadSettings()
     let report = DoctorReport.complete(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: settings.agentOverrides,
                                        settings: settings, stateDirectory: stateDirectory)
-    if wantsJSON { printJSON(report.json()) } else { print(report.text()) }
+    // --diagnostics: the whole report redacted (e-mail addresses or ids inside paths), as "Report a problem" and Copy diagnostics use it.
+    if wantsJSON { printJSON(report.json()) } else if arguments.contains("--diagnostics") { print(report.diagnosticsText()) } else { print(report.text()) }
 case "uninstall":
     let keepData = arguments.contains("--keep-data"), dryRun = arguments.contains("--dry-run"), assumeYes = arguments.contains("--yes")
     for argument in arguments where argument.hasPrefix("-") && !["--keep-data", "--dry-run", "--yes", "--json"].contains(argument) {

@@ -14,7 +14,10 @@ public enum ReleaseNotes {
             guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return value }
             return regex.stringByReplacingMatches(in: value, range: NSRange(value.startIndex..., in: value), withTemplate: template)
         }
+        // Format controls (bidi overrides, zero-width marks) could reorder the text next to a "verified" label; the joiner stays for emoji.
+        text = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.properties.generalCategory != .format || $0.value == 0x200D }))
         text = replace(#"<!--[\s\S]*?-->"#, "", in: text)
+        text = replace(#"<!--[\s\S]*$"#, "", in: text)   // a comment the input cut off
         text = replace(#"!\[[^\]]*\]\([^)]*\)"#, "", in: text)
         text = replace(#"\[([^\]]+)\]\([^)]*\)"#, "$1", in: text)
         text = replace(#"<[^>]+>"#, "", in: text)
@@ -52,10 +55,11 @@ public enum AutoUpdate {
         case skip
     }
 
-    public static func decide(enabled: Bool, newerAvailable: Bool, kind: InstallKind, idle: Bool, failedBefore: Bool) -> Decision {
-        guard enabled, newerAvailable else { return .skip }
+    /// `updateChecks` is "Check for updates automatically": with it off nothing is downloaded either. A pre-release is only ever announced.
+    public static func decide(enabled: Bool, updateChecks: Bool = true, newerAvailable: Bool, kind: InstallKind, idle: Bool, failedBefore: Bool, prerelease: Bool = false) -> Decision {
+        guard enabled, updateChecks, newerAvailable else { return .skip }
         guard kind == .windowsInstaller else { return .notifyOnly }
-        if failedBefore { return .notifyOnly }   // a failed or half-verified attempt is never repeated unasked: Retry is the person's
+        if prerelease || failedBefore { return .notifyOnly }   // a failed or half-verified attempt is never repeated unasked: Retry is the person's
         return idle ? .install : .skip
     }
 }

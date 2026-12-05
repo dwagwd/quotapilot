@@ -232,7 +232,8 @@ public sealed class SettingsWindow : Window
         loginBox.IsCheckedChanged += (_, _) => { if (!building) model.SetAutostart(loginBox.IsChecked == true); };
         updatesBox = Check(loc["set.updates"], false);
         updatesBox.IsCheckedChanged += (_, _) => { if (!building) model.SetUpdateChecks(updatesBox.IsChecked == true); };
-        autoUpdateBox = Check(loc["upd.auto"], false);
+        var canInstall = model.Updates.Kind == InstallKind.WindowsInstaller;
+        autoUpdateBox = Check(loc[canInstall ? "upd.auto" : "upd.autoLabelNotify"], false);
         autoUpdateBox.IsCheckedChanged += (_, _) => { if (!building) model.SetAutoUpdate(autoUpdateBox.IsChecked == true); };
         reportButton = SmallButton(loc["report.button"], () => _ = ReportProblemAsync());
         reportNote = Text("", "QpMuted", 11); reportNote.Width = ContentWidth;
@@ -251,7 +252,7 @@ public sealed class SettingsWindow : Window
             ecoBox,
             .. UpdatesSection(),
             updatesBox,
-            autoUpdateBox, Note(loc["upd.autoHelp"]),
+            autoUpdateBox, Note(loc[canInstall ? "upd.autoHelp" : "upd.autoHelpNotifyOnly"]),
             reportButton, Note(loc["report.help"]), reportNote,
         ]);
     }

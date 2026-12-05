@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace QuotaPilotTray.Core;
@@ -13,16 +15,34 @@ public static class ReleaseNotes
     static readonly Regex Comments = new(@"<!--[\s\S]*?-->", RegexOptions.Compiled);
     static readonly Regex Images = new(@"!\[[^\]]*\]\([^)]*\)", RegexOptions.Compiled);
     static readonly Regex Links = new(@"\[([^\]]+)\]\([^)]*\)", RegexOptions.Compiled);
+    static readonly Regex OpenComment = new(@"<!--[\s\S]*$", RegexOptions.Compiled);
     static readonly Regex Tags = new(@"<[^>]+>", RegexOptions.Compiled);
     static readonly Regex Heading = new(@"^\s{0,3}#{1,6}\s*", RegexOptions.Compiled);
     static readonly Regex Bullet = new(@"^\s*[-*+]\s+", RegexOptions.Compiled);
+
+    /// <summary>Characters as a person counts them (Swift's Character): a surrogate pair or an emoji sequence is one.</summary>
+    static List<string> Elements(string text)
+    {
+        var list = new List<string>();
+        var e = StringInfo.GetTextElementEnumerator(text);
+        while (e.MoveNext()) list.Add((string)e.Current);
+        return list;
+    }
+
+    static string Prefix(string text, int count) => string.Concat(Elements(text).Take(count));
 
     public static string? Summary(string? body)
     {
         if (string.IsNullOrEmpty(body)) return null;
         var text = body.Replace("\r\n", "\n").Replace("\r", "\n");
-        if (text.Length > MaxInput) text = text[..MaxInput];
+        if (Elements(text).Count > MaxInput) text = Prefix(text, MaxInput);
+        // Format controls (bidi overrides, zero-width marks) could reorder the text next to a "verified" label; the joiner stays for emoji.
+        var clean = new StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+            if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format || rune.Value == 0x200D) clean.Append(rune.ToString());
+        text = clean.ToString();
         text = Comments.Replace(text, "");
+        text = OpenComment.Replace(text, "");   // a comment the input cut off
         text = Images.Replace(text, "");
         text = Links.Replace(text, "$1");
         text = Tags.Replace(text, "");
@@ -38,9 +58,9 @@ public static class ReleaseNotes
         var truncated = false;
         if (lines.Count > MaxLines) { lines = lines.Take(MaxLines).ToList(); truncated = true; }
         var result = string.Join("\n", lines);
-        if (result.Length > MaxCharacters)
+        if (Elements(result).Count > MaxCharacters)
         {
-            var cut = result[..MaxCharacters];
+            var cut = Prefix(result, MaxCharacters);
             var space = cut.LastIndexOf(' ');
             result = space >= 0 ? cut[..space] : cut;
             truncated = true;
@@ -54,12 +74,13 @@ public enum AutoUpdateDecision { Install, NotifyOnly, Skip }
 /// <summary>What the daily check does about a newer release when "Install updates automatically" is on. The same table as <c>AutoUpdate.decide</c> in Swift.</summary>
 public static class AutoUpdatePolicy
 {
-    public static AutoUpdateDecision Decide(bool enabled, bool newerAvailable, InstallKind kind, bool idle, bool failedBefore)
+    /// <summary>With update checks off nothing is downloaded either; a pre-release is only ever announced.</summary>
+    public static AutoUpdateDecision Decide(bool enabled, bool updateChecks, bool newerAvailable, InstallKind kind, bool idle, bool failedBefore, bool prerelease = false)
     {
-        if (!enabled || !newerAvailable) return AutoUpdateDecision.Skip;
+        if (!enabled || !updateChecks || !newerAvailable) return AutoUpdateDecision.Skip;
         if (kind != InstallKind.WindowsInstaller) return AutoUpdateDecision.NotifyOnly;
-        // A failed or half-verified attempt is never repeated unasked: "Try again" is the person's.
-        if (failedBefore) return AutoUpdateDecision.NotifyOnly;
+        // A failed, cancelled or half-verified attempt is never repeated unasked: "Try again" is the person's.
+        if (prerelease || failedBefore) return AutoUpdateDecision.NotifyOnly;
         return idle ? AutoUpdateDecision.Install : AutoUpdateDecision.Skip;
     }
 }

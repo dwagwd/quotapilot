@@ -816,7 +816,7 @@ public struct DefaultUninstallSystem: UninstallSystem {
         return false
         #else
         let store = SecretStores.platform()
-        return store.isAvailable && Self.secretAccounts.contains { store.read($0) != nil }
+        return store.isAvailable && Self.secretAccounts.contains { store.lookup($0) != .absent }
         #endif
     }
 
@@ -827,7 +827,7 @@ public struct DefaultUninstallSystem: UninstallSystem {
         let store = SecretStores.platform()
         var ok = true
         // A store that cannot be asked is a failure here, not "nothing to remove".
-        for account in Self.secretAccounts where store.lookup(account) != .absent { ok = store.delete(account) && ok }
+        for account in Self.secretAccounts { ok = store.delete(account) && ok }
         return ok
         #endif
     }

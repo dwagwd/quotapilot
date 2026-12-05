@@ -83,6 +83,42 @@ final class TransportTests: XCTestCase {
         XCTAssertTrue(log.contains("stderrKind=usage"), "only a recognized kind is")
     }
 
+    /// A program that answers `initialize` with an error is not a Codex app server: it is set aside after one start, never restarted.
+    func testInitializeErrorSetsTheProgramAsideAndAdvances() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("usage-transport-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        directories.append(dir)
+        let bad = dir.appendingPathComponent("fake-codex")
+        let script = """
+        #!/usr/bin/python3
+        import json,sys
+        from pathlib import Path
+        with (Path(__file__).parent/'starts').open('a') as f: f.write('x')
+        for line in sys.stdin:
+            request=json.loads(line)
+            print(json.dumps({'id':request.get('id'),'error':{'code':-32600,'message':'not an app server'}}),flush=True)
+        """
+        try script.write(to: bad, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: bad.path)
+        let previous = AppLog.shared
+        AppLog.shared = AppLog(component: "cli", directory: dir.appendingPathComponent("logs"), level: { .debug })
+        defer { AppLog.shared = previous }
+        let client = UsageClient(executable: bad.path, requestTimeout: 3, retryBase: 0.2)
+        client.overrides = AgentOverrides(codexPath: bad.path)
+        var codes: [String] = []
+        let first = expectation(description: "first failure"); first.assertForOverFulfill = false
+        client.onFailure = { codes.append($0); first.fulfill() }
+        client.refresh()
+        wait(for: [first], timeout: 8)
+        Thread.sleep(forTimeInterval: 1.5)   // retries (0.5 s) would restart the program if it were not rejected
+        client.stop()
+        XCTAssertTrue(["readFailed", "clientUnusable"].contains(codes[0]), "\(codes)")
+        let starts = try String(contentsOf: dir.appendingPathComponent("starts"))
+        XCTAssertEqual(starts.count, 1, "the program that rejected initialize is started once, then set aside")
+        let log = try String(contentsOf: dir.appendingPathComponent("logs/cli.log"))
+        XCTAssertTrue(log.contains("ready=false"), log)
+    }
+
     func testReadOnlyProtocolAndCleanShutdown() throws {
         let (executable, dir) = try fixture(mode: "success")
         let client = UsageClient(executable: executable.path, requestTimeout: 3)

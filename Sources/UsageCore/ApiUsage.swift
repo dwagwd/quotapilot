@@ -182,19 +182,19 @@ public struct SecretToolStore: SecretStore {
         return nil
     }
     public var isAvailable: Bool { tool != nil }
-    private func run(_ args: [String], input: String? = nil) -> (ok: Bool, output: String, errorOutput: String, started: Bool) {
-        guard let tool else { return (false, "", "", false) }
+    private func run(_ args: [String], input: String? = nil) -> (ok: Bool, output: String, errorOutput: String, started: Bool, status: Int32) {
+        guard let tool else { return (false, "", "", false, -1) }
         let process = Process(), out = Pipe(), err = Pipe(), inp = Pipe()
         process.executableURL = URL(fileURLWithPath: tool); process.arguments = args
         process.standardOutput = out; process.standardError = err; process.standardInput = inp
-        do { try process.run() } catch { return (false, "", "", false) }
+        do { try process.run() } catch { return (false, "", "", false, -1) }
         // A tool that exits early closes the pipe: a throwing write reports that instead of raising SIGPIPE.
         if let input { try? inp.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
         try? inp.fileHandleForWriting.close()
         let data = out.fileHandleForReading.readDataToEndOfFile()
         let errData = err.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return (process.terminationStatus == 0, String(decoding: data, as: UTF8.self), String(decoding: errData, as: UTF8.self), true)
+        return (process.terminationStatus == 0, String(decoding: data, as: UTF8.self), String(decoding: errData, as: UTF8.self), true, process.terminationStatus)
     }
     /// `secret-tool lookup` exits 1 with no output for "no such item"; anything printed on standard error (no D-Bus, locked or missing
     /// service) or any other failure means the store could not be asked, which is not the same as "nothing stored".
@@ -203,7 +203,8 @@ public struct SecretToolStore: SecretStore {
         let r = run(["lookup", "service", "quotapilot", "account", account])
         if !r.started { return .failed }
         if r.ok { return r.output.isEmpty ? .absent : .found(r.output) }
-        return r.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && r.output.isEmpty ? .absent : .failed
+        // Only the documented not-found answer (exit 1, nothing on either stream) is "absent"; any other silent failure is an error.
+        return r.status == 1 && r.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && r.output.isEmpty ? .absent : .failed
     }
     public func read(_ account: String) -> String? {
         if case .found(let value) = lookup(account) { return value }
@@ -217,8 +218,9 @@ public struct SecretToolStore: SecretStore {
     public func delete(_ account: String) -> Bool {
         switch lookup(account) {
         case .absent: return true
-        case .failed: return false
-        case .found:
+        case .failed, .found:
+            // Deleting a missing item is fine, so a store that could not be asked is still told to clear; success needs a confirmed absence.
+            guard tool != nil else { return false }
             _ = run(["clear", "service", "quotapilot", "account", account])
             return lookup(account) == .absent
         }

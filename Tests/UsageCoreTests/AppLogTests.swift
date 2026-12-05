@@ -72,6 +72,20 @@ final class AppLogTests: XCTestCase {
         XCTAssertTrue(lines[1].contains(" cli one")); XCTAssertTrue(lines[2].contains(" app two"))
     }
 
+    #if !os(Windows)
+    func testBoundedReadRefusesALinkSwappedInAfterTheListing() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("applog-link-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let secret = dir.appendingPathComponent("secret.txt"); try "do not read".write(to: secret, atomically: true, encoding: .utf8)
+        let plain = dir.appendingPathComponent("cli.log"); try "line".write(to: plain, atomically: true, encoding: .utf8)
+        XCTAssertEqual(AppLog.boundedRead(plain), "line")
+        try FileManager.default.removeItem(at: plain)
+        try FileManager.default.createSymbolicLink(at: plain, withDestinationURL: secret)
+        XCTAssertNil(AppLog.boundedRead(plain), "a link is never followed, even when the listing saw a regular file first")
+    }
+    #endif
+
     func testChangedNamesReportKeysNeverValues() {
         var a = WidgetSettings(), b = a
         b.logLevelValue = .debug; b.codexPath = "/secret/path"

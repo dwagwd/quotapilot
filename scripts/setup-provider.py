@@ -108,13 +108,20 @@ else:
             output.write(config.read_bytes())
     data["statusLine"] = {**old, "type": "command", "command": command}
     # Another program (or the person) may have edited the file since it was read: then nothing is written.
-    current_bytes = config.read_bytes() if config.exists() else None
-    if current_bytes != original_bytes:
-        raise SystemExit("The settings file changed while the bridge was being installed; nothing was written. Run again.")
+    def unchanged():
+        return (config.read_bytes() if config.exists() else None) == original_bytes
+    changed = "The settings file changed while the bridge was being installed; nothing was written. Run again."
+    if not unchanged():
+        raise SystemExit(changed)
     fd, temporary = tempfile.mkstemp(prefix=".usage-widget-", dir=base)
     try:
         with os.fdopen(fd, "w") as output:
             output.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+            output.flush()
+            os.fsync(output.fileno())
+        # The last look, immediately before the swap: an edit made while the temporary file was being written must not be lost.
+        if not unchanged():
+            raise SystemExit(changed)
         os.replace(temporary, config)
     finally:
         if os.path.exists(temporary):

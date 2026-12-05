@@ -1685,6 +1685,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         KeychainSecret.write("deepseek", value: field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
+        // The balance shown belongs to the old key: clear it before anything is drawn, then fetch for the new one.
+        deepSeekBalances = []; deepSeekError = false
         refreshDeepSeek(); render()
     }
 

@@ -145,7 +145,16 @@ public final class AppLog {
     }
     /// At most the last 2 MB of the file are ever read (files rotate at about 1 MB).
     static func boundedRead(_ url: URL, limit: Int = 2_000_000) -> String? {
+        #if os(Windows)
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        #else
+        // Open without following a link (a file swapped for a symlink after the listing is refused) and check the opened descriptor.
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return nil }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { close(descriptor); return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        #endif
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd() else { return nil }
         try? handle.seek(toOffset: size > UInt64(limit) ? size - UInt64(limit) : 0)

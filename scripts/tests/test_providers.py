@@ -255,4 +255,27 @@ class InstallerStatusLineSafetyTests(unittest.TestCase):
                 if old_home is not None: os.environ['HOME'] = old_home
             self.assertEqual(json.loads(config.read_text()), {'model': 'x', 'theme': 'edited meanwhile'})
 
+    def test_an_edit_while_the_temporary_file_is_written_aborts_without_writing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = self.settings(folder, '{"model": "x"}')
+            old_home = os.environ.get('HOME')
+            os.environ['HOME'] = folder; os.environ['USERPROFILE'] = folder
+            os.environ['XDG_STATE_HOME'] = str(Path(folder) / 'state'); os.environ['LOCALAPPDATA'] = str(Path(folder) / 'AppData/Local')
+            i = load_installer()
+            real = os.fsync
+            def edit_then_sync(fd):
+                config.write_text('{"model": "x", "theme": "edited late"}')
+                return real(fd)
+            os.fsync = edit_then_sync
+            old_argv = sys.argv; sys.argv = ['setup-provider.py', 'antigravity']
+            try:
+                with self.assertRaises(SystemExit) as caught:
+                    i.main()
+                self.assertIn('changed', str(caught.exception))
+            finally:
+                os.fsync = real; sys.argv = old_argv
+                if old_home is not None: os.environ['HOME'] = old_home
+            self.assertEqual(json.loads(config.read_text()), {'model': 'x', 'theme': 'edited late'})
+            self.assertEqual(list(Path(folder).rglob('.usage-widget-*')), [], 'no temporary file is left behind')
+
 if __name__ == '__main__': unittest.main()

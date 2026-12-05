@@ -371,7 +371,13 @@ public final class UsageClient {
             // Ignore other notifications and server requests: this client only reads account limits.
             guard let id = json["id"] as? Int, (1...4).contains(id) else { continue }
             if id == 4, pendingTokenAccount != nil, json["error"] != nil { finishTokens(nil, errorCode: "tokenReadFailed"); continue }
-            if json["error"] != nil { log.warn("codex.read.error", ["id": String(id)]); fail("readFailed"); return }
+            if json["error"] != nil {
+                log.warn("codex.read.error", ["id": String(id)])
+                // An error answer to `initialize` means this program is not a usable app server: set it aside and move to the next one,
+                // exactly as for an exit before `initialize`.
+                if id == 1, !ready, executable != nil { handleExit("readFailed", exitCode: nil); return }
+                fail("readFailed"); return
+            }
             guard let result = json["result"] as? [String: Any] else {
                 if id == 4 { finishTokens(nil, errorCode: "invalidTokenResponse") }; continue
             }

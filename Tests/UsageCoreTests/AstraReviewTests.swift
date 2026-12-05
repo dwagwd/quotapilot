@@ -79,6 +79,7 @@ final class AstraReviewTests: XCTestCase {
         STATE='\(state.path)'
         case "$1" in
           lookup)
+            if [ "\(mode)" = "silent2" ]; then exit 2; fi
             if [ "\(mode)" = "broken" ]; then echo "Cannot autolaunch D-Bus without X11 \\$DISPLAY" >&2; exit 1; fi
             if [ -f "$STATE" ]; then cat "$STATE"; exit 0; fi
             exit 1;;
@@ -109,6 +110,14 @@ final class AstraReviewTests: XCTestCase {
         XCTAssertEqual(broken.lookup("deepseek"), .failed, "an error on standard error is not an empty store")
         XCTAssertFalse(broken.delete("deepseek"))
 
+        // A silent exit other than the documented "not found" (1) is an error, not an absence.
+        let silentDir = temp(), silent = SecretToolStore(tool: try fakeSecretTool(silentDir, mode: "silent2"))
+        XCTAssertEqual(silent.lookup("deepseek"), .failed)
+        // Deletion is still attempted when the lookup failed (a stored key must not survive because the question could not be asked).
+        try "sk-keep".write(to: silentDir.appendingPathComponent("item"), atomically: true, encoding: .utf8)
+        XCTAssertFalse(silent.delete("deepseek"), "still unconfirmed: lookup keeps failing")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: silentDir.appendingPathComponent("item").path), "clear was attempted")
+
         let stuckDir = temp(), stuck = SecretToolStore(tool: try fakeSecretTool(stuckDir, mode: "stuck"))
         XCTAssertTrue(stuck.write("deepseek", value: "sk-" + String(repeating: "b", count: 30)))
         XCTAssertFalse(stuck.delete("deepseek"), "clear that leaves the key behind is a failure")
@@ -119,10 +128,18 @@ final class AstraReviewTests: XCTestCase {
         XCTAssertTrue(DefaultUninstallSystem.secretAccounts.contains("api-usage-openai"))
         #if os(macOS)
         XCTAssertTrue(SecretStores.deepSeek() is DeepSeekKeychainStore)
-        #endif
         XCTAssertEqual(DeepSeekKeychainStore.appService, "io.github.dwagwd.quotapilot")
+        #endif
         XCTAssertTrue(try source("Sources/UsageWidget/AgentConnections.swift").contains("\"io.github.dwagwd.quotapilot\""), "the app's item and the CLI's item are the same service")
         XCTAssertTrue(try source("Sources/QuotaPilotCLI/main.swift").contains("DeepSeekService(store: SecretStores.deepSeek()"))
+    }
+
+    func testEditingTheDeepSeekKeyClearsTheOldBalanceBeforeRendering() throws {
+        let text = try source("Sources/UsageWidget/main.swift")
+        guard let start = text.range(of: "private func editDeepSeekKey()") else { return XCTFail("editDeepSeekKey missing") }
+        let body = String(text[start.lowerBound...].prefix(1400))
+        guard let clear = body.range(of: "deepSeekBalances = []"), let render = body.range(of: "render()") else { return XCTFail("no clear or render") }
+        XCTAssertLessThan(clear.lowerBound, render.lowerBound, "the old key's balance is cleared before the first render")
     }
 
     func testUninstallRefusesToCallAnUnaskableStoreEmpty() {
@@ -148,6 +165,13 @@ final class AstraReviewTests: XCTestCase {
         XCTAssertEqual(ClaudeDesktopUsage.pathString(environment: ok, home: "/Users/dan", platform: .macOS), "/tmp/x/plan-usage-history.json")
         let windows = [ClaudeDesktopUsage.pathEnvironmentKey: "D:\\Backups\\Plan-Usage-History.json"]
         XCTAssertEqual(ClaudeDesktopUsage.pathString(environment: windows, home: "C:\\Users\\a", platform: .windows), "D:\\Backups\\Plan-Usage-History.json")
+        // On POSIX a backslash is a file-name character: this file is not named plan-usage-history.json.
+        let sneaky = [ClaudeDesktopUsage.pathEnvironmentKey: "/home/dan/.ssh/id_rsa\\plan-usage-history.json"]
+        for platform in [ClaudeDesktopUsage.Platform.macOS, .linux] {
+            XCTAssertNil(ClaudeDesktopUsage.customPath(sneaky, platform: platform))
+            XCTAssertFalse(ClaudeDesktopUsage.pathString(environment: sneaky, home: "/h", platform: platform).contains("id_rsa"))
+        }
+        XCTAssertNotNil(ClaudeDesktopUsage.customPath(sneaky, platform: .windows))
     }
 
     func testDisabledSourceNeverReadsAValidHistoryFile() throws {

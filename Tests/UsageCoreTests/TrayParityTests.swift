@@ -160,6 +160,69 @@ final class TrayParityTests: XCTestCase {
         XCTAssertTrue(d.exists); XCTAssertTrue(d.path.contains("\\AppData\\Local\\Claude\\"))
     }
 
+    /// Danny's Windows machine (0.9.18 doctor): Codex desktop package with helpers, no ~\\AppData\\Roaming\\Claude, ~\\AppData\\Local\\Claude present.
+    func testDannyWindowsLayoutPicksCodexExeAndFindsClaudeDesktopFile() {
+        let env = ["APPDATA": "C:\\Users\\danny\\AppData\\Roaming", "LOCALAPPDATA": "C:\\Users\\danny\\AppData\\Local", "PATH": ""]
+        let home = "C:\\Users\\danny"
+        let pkg = "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.13983.0_x64__2p2nqsd0c76g0"
+        let programs = LocatorFileSystem(exists: { $0.hasPrefix(pkg) },
+                                         entries: { dir in
+                                             switch dir {
+                                             case pkg: return [.init("app", true)]
+                                             case pkg + "\\app": return [.init("resources", true)]
+                                             case pkg + "\\app\\resources": return [.init("codex-code-mode-host.exe", false), .init("codex-command-runner.exe", false), .init("codex.exe", false)]
+                                             default: return []
+                                             }
+                                         }, appxInstallLocations: { $0 == "*Codex*" ? [pkg] : [] })
+        let codex = ProgramLocator.codex(environment: env, home: home, fs: programs, windows: true, isRunnable: { _ in false })
+        XCTAssertEqual(codex.chosen?.path, pkg + "\\app\\resources\\codex.exe")
+        // Claude desktop: nothing under Roaming\\Claude; the file sits one level inside a Local\\Claude subfolder.
+        let local = "C:\\Users\\danny\\AppData\\Local"
+        let hit = local + "\\Claude\\Storage\\" + ClaudeDesktopUsage.fileName
+        func list(_ dir: String) -> [String] {
+            switch dir {
+            case local: return ["Claude", "Microsoft", "Packages"]
+            case local + "\\Packages": return ["Claude_pzs8sxrjxfjjc", "OpenAI.Codex_2p2nqsd0c76g0"]
+            case local + "\\Claude": return ["Storage", "Cache", "Local State"]
+            case local + "\\Claude\\Storage": return [ClaudeDesktopUsage.fileName]
+            default: return []
+            }
+        }
+        let candidates = ClaudeDesktopUsage.candidates(environment: env, home: home, platform: .windows, listDirectory: list)
+        XCTAssertTrue(candidates.contains(local + "\\Claude\\" + ClaudeDesktopUsage.fileName), "%LOCALAPPDATA%\\Claude is a candidate")
+        XCTAssertTrue(candidates.contains { $0.contains("\\Packages\\Claude_pzs8sxrjxfjjc\\LocalCache\\Roaming\\Claude\\") }, "MSIX paths are candidates")
+        XCTAssertEqual(candidates.filter { $0 == hit }.count, 1, "the search finds the file by its exact name")
+        XCTAssertTrue(candidates.allSatisfy { $0.hasSuffix("\\" + ClaudeDesktopUsage.fileName) })
+        let d = ClaudeDesktopUsage.diagnostics(enabled: true, environment: env, home: home, platform: .windows, stateDirectory: temp(),
+                                               exists: { $0 == hit }, listDirectory: list)
+        XCTAssertEqual(d.path, hit)
+        XCTAssertTrue(d.searched.contains(ClaudeDesktopUsage.Candidate(path: hit, exists: true)))
+        XCTAssertTrue(d.searched.contains(ClaudeDesktopUsage.Candidate(path: local + "\\Claude\\" + ClaudeDesktopUsage.fileName, exists: false)))
+    }
+
+    func testClaudeDesktopSearchIsDepthLimitedAndIgnoresOtherFolders() {
+        let env = ["APPDATA": "C:\\R", "LOCALAPPDATA": "C:\\L"]
+        let deep = "C:\\L\\Claude\\a\\b\\c\\d\\" + ClaudeDesktopUsage.fileName
+        func list(_ dir: String) -> [String] {
+            switch dir {
+            case "C:\\L": return ["Claude", "Other"]
+            case "C:\\R": return ["Anthropic Claude"]
+            case "C:\\L\\Claude": return ["a"]
+            case "C:\\L\\Claude\\a": return ["b"]
+            case "C:\\L\\Claude\\a\\b": return ["c"]
+            case "C:\\L\\Claude\\a\\b\\c": return ["d"]
+            case "C:\\L\\Claude\\a\\b\\c\\d": return [ClaudeDesktopUsage.fileName]
+            case "C:\\L\\Other": return [ClaudeDesktopUsage.fileName]
+            case "C:\\R\\Anthropic Claude": return [ClaudeDesktopUsage.fileName]
+            default: return []
+            }
+        }
+        let list2 = ClaudeDesktopUsage.candidates(environment: env, home: "C:\\u", platform: .windows, listDirectory: list)
+        XCTAssertFalse(list2.contains(deep), "deeper than the limit")
+        XCTAssertFalse(list2.contains { $0.contains("\\Other\\") }, "only Claude* and Anthropic* folders")
+        XCTAssertTrue(list2.contains("C:\\R\\Anthropic Claude\\" + ClaudeDesktopUsage.fileName))
+    }
+
     // MARK: Strings
 
     func testNewStringsExistInAllTenLanguages() {

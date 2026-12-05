@@ -81,12 +81,41 @@ public enum ClaudeDesktopUsage {
                 result.append(join(packages, [name, "LocalCache", "Roaming", "Claude", fileName], "\\"))
                 result.append(join(packages, [name, "LocalCache", "Local", "Claude", fileName], "\\"))
             }
+            // Last resort for an install layout not known yet: look for that exact file name, a few levels down, inside the Claude and
+            // Anthropic folders of the two app-data homes. Nothing else is listed and no other file is ever opened.
+            for found in discoverWindows(appData: appData, local: local, listDirectory: listDirectory) where !result.contains(found) { result.append(found) }
             return result
         case .linux:
             let config = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? join(home, [".config"], "/")
             return [join(config, ["Claude", fileName], "/")]
         }
     }
+    /// How deep and how wide the search for `plan-usage-history.json` goes inside a Claude or Anthropic folder.
+    static let discoveryDepth = 3
+    static let discoveryEntryLimit = 200
+
+    /// Finds `plan-usage-history.json` below `Claude*` and `Anthropic*` folders of `%LOCALAPPDATA%` and `%APPDATA%` (depth-limited, exact
+    /// file name only). `listDirectory` answers with names; a file or a missing folder lists as empty, so no separate type check is needed.
+    static func discoverWindows(appData: String, local: String, listDirectory: (String) -> [String]) -> [String] {
+        var found: [String] = []
+        func join(_ base: String, _ name: String) -> String { base + (base.hasSuffix("\\") ? "" : "\\") + name }
+        func walk(_ dir: String, _ left: Int) {
+            let names = Array(listDirectory(dir).sorted().prefix(discoveryEntryLimit))
+            for name in names where name.caseInsensitiveCompare(fileName) == .orderedSame { found.append(join(dir, name)) }
+            guard left > 0 else { return }
+            for name in names where name.caseInsensitiveCompare(fileName) != .orderedSame && !name.contains(".") { walk(join(dir, name), left - 1) }
+        }
+        var roots: [String] = []
+        for base in [local, appData] {
+            for name in listDirectory(base).sorted() {
+                let lower = name.lowercased()
+                if lower.hasPrefix("claude") || lower.hasPrefix("anthropic") { roots.append(join(base, name)) }
+            }
+        }
+        for root in roots { walk(root, discoveryDepth) }
+        return found
+    }
+
     public static func path(environment: [String: String] = ProcessInfo.processInfo.environment,
                             home: String = FileManager.default.homeDirectoryForCurrentUser.path,
                             platform: Platform = .current) -> URL {
@@ -333,9 +362,13 @@ public enum ClaudeDesktopUsage {
         let searchedPaths: [String]
         if let custom = environment[pathEnvironmentKey], !custom.isEmpty { searchedPaths = [custom] }
         else { searchedPaths = candidates(environment: environment, home: home, platform: platform, listDirectory: listDirectory) }
-        let searched = searchedPaths
-            .map { Candidate(path: $0, exists: !disabledByEnvironment(environment) && existsAt($0)) }
-        let exists = !disabledByEnvironment(environment) && existsAt(path)
+        // Turned off (setting or environment): nothing is read, so doctor reads no samples or calibration either.
+        guard on else {
+            return Diagnostics(enabled: false, path: path, exists: false, anchors: 0, newestAgeSeconds: nil, calibration: "none",
+                               searched: searchedPaths.map { Candidate(path: $0, exists: false) })
+        }
+        let searched = searchedPaths.map { Candidate(path: $0, exists: existsAt($0)) }
+        let exists = existsAt(path)
         let anchors = exists ? load(at: URL(fileURLWithPath: path), now: now) : []
         var calibration = "none"
         if let data = try? Data(contentsOf: stateDirectory.appendingPathComponent("claude-desktop-calibration.json")),
@@ -410,7 +443,8 @@ public final class ClaudeDesktopEstimator {
     private func saveCache(_ cache: Cache) {
         guard let data = try? JSONEncoder().encode(cache) else { return }
         try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let temp = cacheURL.appendingPathExtension("tmp")
+        // The app and short-lived tray polls can write at the same time.
+        let temp = cacheURL.appendingPathExtension(UUID().uuidString + ".tmp")
         guard FileManager.default.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
         if !Portable.atomicReplace(cacheURL, with: temp) { try? FileManager.default.removeItem(at: temp) }
     }
@@ -431,8 +465,12 @@ public final class ClaudeDesktopEstimator {
         var calibration = none
         if let cache = loadCache(), cache.anchorAt == newest.time, cache.key == key {
             calibration = (cache.fiveHour, cache.sevenDay)
-            if calibration.fiveHour == nil && calibration.sevenDay == nil { return anchorOnly }   // no calibration: no scan
-            ensureTokens(from: max(newest.time, now - ClaudeDesktopUsage.calibrationLookback), now: now, sources: sources)
+            let calibratedAnchors = anchorOnly.readings.compactMap { reading -> Double? in
+                let rate = reading.id == ClaudeDesktopUsage.fiveHourID ? calibration.fiveHour : calibration.sevenDay
+                return rate.map { _ in reading.anchorAt }
+            }
+            guard let oldest = calibratedAnchors.min() else { return anchorOnly }
+            ensureTokens(from: max(oldest, now - ClaudeDesktopUsage.calibrationLookback), now: now, sources: sources)
         } else {
             let from = now - ClaudeDesktopUsage.calibrationLookback
             ensureTokens(from: from, now: now, sources: sources)

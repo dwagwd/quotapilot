@@ -33,6 +33,18 @@ public class ClaudeEstimateTests
     }
 
     [Fact]
+    public void CardUsesEachWindowAnchorAndTooltipRecognizesEstimateOnlyStatus()
+    {
+        var json = Json(Estimate.Replace("\"anchorPercent\":60,\"anchorAt\":1795850000", "\"anchorPercent\":60,\"anchorAt\":1795842800"));
+        var snapshot = StatusParser.Parse(json);
+        var rows = CardModel.From(snapshot, Now, En).Rows;
+        string Time(long seconds) => DateTimeOffset.FromUnixTimeSeconds(seconds).ToLocalTime().ToString("HH:mm");
+        Assert.Contains(Time(1795850000), rows.Single(row => row.Id == "claude:five_hour:desktop").ResetLine);
+        Assert.Contains(Time(1795842800), rows.Single(row => row.Id == "claude:seven_day:desktop").ResetLine);
+        Assert.Contains("≈60%", Format.Tooltip(snapshot, Now, En));
+    }
+
+    [Fact]
     public void ParserIgnoresMissingOrMalformedEstimates()
     {
         Assert.Null(StatusParser.Parse(Json()).Claude!.Estimate);

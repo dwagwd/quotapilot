@@ -104,7 +104,11 @@ public static class Format
     public static string Tooltip(StatusSnapshot snapshot, double now, Loc loc)
     {
         var w = Tightest(snapshot.Windows);
-        if (w is null) return loc["tip.none"];
+        if (w is null)
+        {
+            var estimate = snapshot.Claude?.Estimate?.Windows.OrderByDescending(window => window.UsedPercent).FirstOrDefault();
+            return estimate is null ? loc["tip.none"] : loc.Format("tip.lineNoReset", estimate.Name, "≈" + Percent(estimate.UsedPercent));
+        }
         var name = AgentName(w.Name.ToLowerInvariant(), loc);
         if (name.Length == 0) name = w.Name;
         var percent = w.LimitReached ? "100%" : Percent(w.UsedPercent);

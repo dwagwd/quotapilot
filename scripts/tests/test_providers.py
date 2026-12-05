@@ -203,4 +203,56 @@ class InstallerWindowsPathTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(script.read_text(), 'garbage without an original\n')
 
+class InstallerStatusLineSafetyTests(unittest.TestCase):
+    """Astra review finding 4: an existing non-command status line is never replaced, and a concurrent edit is never lost."""
+    def run_installer(self, folder, provider='antigravity'):
+        env = dict(os.environ, HOME=folder, USERPROFILE=folder, LOCALAPPDATA=str(Path(folder) / 'AppData/Local'), XDG_STATE_HOME=str(Path(folder) / 'state'))
+        installer = Path(__file__).parents[1] / 'setup-provider.py'
+        return subprocess.run([sys.executable, str(installer), provider], env=env, capture_output=True, text=True)
+
+    def settings(self, folder, content):
+        base = Path(folder) / '.gemini/antigravity-cli'; base.mkdir(parents=True)
+        (base / 'settings.json').write_text(content)
+        return base / 'settings.json'
+
+    def test_status_line_false_is_left_alone(self):
+        for value in ('false', 'null', '"off"', '[]', '0'):
+            with tempfile.TemporaryDirectory() as folder:
+                config = self.settings(folder, '{"model": "x", "statusLine": %s}' % value)
+                before = config.read_text()
+                result = self.run_installer(folder)
+                self.assertNotEqual(result.returncode, 0, value)
+                self.assertEqual(config.read_text(), before, value)
+                self.assertEqual(list(config.parent.glob('settings.json.usage-widget-backup-*')), [])
+
+    def test_empty_object_and_absent_field_are_free(self):
+        for content in ('{"model": "x"}', '{"statusLine": {}}'):
+            with tempfile.TemporaryDirectory() as folder:
+                config = self.settings(folder, content)
+                result = self.run_installer(folder)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(config.read_text())['statusLine']['type'], 'command')
+
+    def test_a_concurrent_edit_aborts_without_writing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = self.settings(folder, '{"model": "x"}')
+            old_home = os.environ.get('HOME')
+            os.environ['HOME'] = folder; os.environ['USERPROFILE'] = folder
+            os.environ['XDG_STATE_HOME'] = str(Path(folder) / 'state'); os.environ['LOCALAPPDATA'] = str(Path(folder) / 'AppData/Local')
+            i = load_installer()
+            real = i.time.time_ns
+            def edit_then_stamp():
+                config.write_text('{"model": "x", "theme": "edited meanwhile"}')
+                return real()
+            i.time.time_ns = edit_then_stamp
+            old_argv = sys.argv; sys.argv = ['setup-provider.py', 'antigravity']
+            try:
+                with self.assertRaises(SystemExit) as caught:
+                    i.main()
+                self.assertIn('changed', str(caught.exception))
+            finally:
+                i.time.time_ns = real; sys.argv = old_argv
+                if old_home is not None: os.environ['HOME'] = old_home
+            self.assertEqual(json.loads(config.read_text()), {'model': 'x', 'theme': 'edited meanwhile'})
+
 if __name__ == '__main__': unittest.main()

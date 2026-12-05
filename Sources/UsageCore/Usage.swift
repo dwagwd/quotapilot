@@ -69,6 +69,13 @@ public struct WindowItem {
     }
 
     public var title: String { name + " · " + durationLabel(window.windowDurationMins) }
+
+    /// The one display value of a window for compact rows and the terminal: a percentage, or an amount ("1.2K left") when only a
+    /// remaining amount is known; nil when neither is usable.
+    public func valueText(_ l: L10n) -> String? {
+        window.validUsedPercent.map { l.number($0, decimals: 0) + "%" }
+            ?? window.validRemainingAmount.map { l.compact($0) + " " + l.text("remaining") }
+    }
 }
 public func durationLabel(_ minutes: Int?) -> String {
     guard let m = minutes, m > 0 else { return "週期未知" }

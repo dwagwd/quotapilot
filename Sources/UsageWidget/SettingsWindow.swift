@@ -612,9 +612,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     }
 
     @objc private func copyDiagnostics(_ sender: NSButton) {
-        let overrides = settings.agentOverrides
+        let current = settings
         DispatchQueue.global(qos: .userInitiated).async {
-            let text = DoctorReport.make(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: overrides).diagnosticsText()
+            let text = DoctorReport.complete(version: Self.appVersion, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: current.agentOverrides, settings: current).diagnosticsText()
             DispatchQueue.main.async {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)

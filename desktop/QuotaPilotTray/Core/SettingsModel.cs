@@ -225,6 +225,13 @@ public sealed class SettingsModel
     {
         var result = await ConnectClaude.RunAsync(appDirectory, windows, default, run, provider).ConfigureAwait(false);
         if (result.Outcome == ConnectClaude.Outcome.Connected && provider != "claude") await SetBridgesAsync(true).ConfigureAwait(false);
+        // The state that said "reconnect" is stale now: ask `doctor` again.
+        if (result.Outcome == ConnectClaude.Outcome.Connected)
+        {
+            await gate.WaitAsync().ConfigureAwait(false);
+            try { await ReadDoctorAsync().ConfigureAwait(false); }
+            finally { gate.Release(); }
+        }
         Changed?.Invoke();
         return result;
     }
@@ -233,15 +240,24 @@ public sealed class SettingsModel
     public async Task<bool> AutoConnectOnceAsync(string? appDirectory, bool windows, string? home = null,
         Func<string, IEnumerable<string>, Task<(int Code, string Stdout, string Stderr, bool TimedOut)>>? run = null)
     {
-        if (!AutoConnectOn) return false;
+        // The consent and the CLI switch are read afresh for every pass and again before every installation: `quotapilot config
+        // auto-connect off` (or the macOS app) may have revoked it since the last timer tick. A failed read skips the pass.
+        if (!await StillAllowedAsync().ConfigureAwait(false)) return false;
         var any = false;
         foreach (var provider in BridgeState.PendingProviders(home))
         {
+            if (!await StillAllowedAsync().ConfigureAwait(false)) break;
             var result = await ConnectBridgeAsync(provider, appDirectory, windows, run).ConfigureAwait(false);
             TrayLog.Info("autoconnect.step", ("provider", provider), ("outcome", result.Outcome.ToString()));
             any |= result.Outcome == ConnectClaude.Outcome.Connected;
         }
         return any;
+    }
+
+    async Task<bool> StillAllowedAsync()
+    {
+        await ReadCliAsync().ConfigureAwait(false);
+        return !CliReadFailed && AutoConnectOn;
     }
 
     async Task ReadCliAsync()

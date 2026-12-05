@@ -95,6 +95,9 @@ public protocol UninstallSystem {
 }
 
 extension UninstallSystem {
+    /// Every account QuotaPilot keeps in the system secret store off macOS: the two API-usage keys and the DeepSeek key.
+    public static var secretAccounts: [String] { ApiUsageProvider.allCases.map(\.secretAccount) + [DeepSeekService.account] }
+
     public func apiKeysStored() -> Bool { false }
     public func removeApiKeys() -> Bool { true }
 }
@@ -813,7 +816,7 @@ public struct DefaultUninstallSystem: UninstallSystem {
         return false
         #else
         let store = SecretStores.platform()
-        return store.isAvailable && ApiUsageProvider.allCases.contains { store.read($0.secretAccount) != nil }
+        return store.isAvailable && Self.secretAccounts.contains { store.read($0) != nil }
         #endif
     }
 
@@ -823,7 +826,8 @@ public struct DefaultUninstallSystem: UninstallSystem {
         #else
         let store = SecretStores.platform()
         var ok = true
-        for provider in ApiUsageProvider.allCases where store.read(provider.secretAccount) != nil { ok = store.delete(provider.secretAccount) && ok }
+        // A store that cannot be asked is a failure here, not "nothing to remove".
+        for account in Self.secretAccounts where store.lookup(account) != .absent { ok = store.delete(account) && ok }
         return ok
         #endif
     }

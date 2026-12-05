@@ -34,13 +34,26 @@ public static class BridgeState
         return null;
     }
 
+    /// <summary>True when the file has a <c>statusLine</c> that is not an object (<c>false</c>, <c>null</c>, a string): the person's own choice, never replaced.</summary>
+    static bool HasNonObjectStatusLine(string provider, string? home)
+    {
+        try
+        {
+            var path = Path.Combine(Folder(provider, home), "settings.json");
+            if (!File.Exists(path) || new FileInfo(path).Length > 1_000_000) return false;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("statusLine", out var s) && s.ValueKind != JsonValueKind.Object;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
+    }
+
     public static bool Connected(string provider, string? home = null) =>
         StatusLine(provider, home) is { } s && s.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.String && Script(provider).IsMatch(c.GetString() ?? "");
 
     /// <summary>Installed, not connected yet, and the status line is free or a command (a status line of another type is never overwritten).</summary>
     public static bool Pending(string provider, string? home = null)
     {
-        if (!Installed(provider, home) || Connected(provider, home)) return false;
+        if (!Installed(provider, home) || Connected(provider, home) || HasNonObjectStatusLine(provider, home)) return false;
         return StatusLine(provider, home) is not { } s || !s.TryGetProperty("type", out var t) || t.ValueKind != JsonValueKind.String || t.GetString() == "command";
     }
 

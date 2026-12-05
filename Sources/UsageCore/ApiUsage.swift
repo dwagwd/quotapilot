@@ -32,6 +32,14 @@ public protocol SecretStore {
     /// Returns false when the secret could not be stored.
     func write(_ account: String, value: String) -> Bool
     func delete(_ account: String) -> Bool
+    /// Like `read`, but says whether a nil means "nothing stored" or "the store could not be asked".
+    func lookup(_ account: String) -> SecretLookup
+}
+
+public enum SecretLookup: Equatable { case found(String), absent, failed }
+
+extension SecretStore {
+    public func lookup(_ account: String) -> SecretLookup { read(account).map { .found($0) } ?? .absent }
 }
 
 public final class InMemorySecretStore: SecretStore {
@@ -52,6 +60,15 @@ public struct UnavailableSecretStore: SecretStore {
 }
 
 public enum SecretStores {
+    /// The DeepSeek key. On macOS it is the same Keychain item the app uses (`io.github.dwagwd.quotapilot`, account `deepseek`), so the CLI
+    /// and the app read, replace and delete one key; a copy an earlier CLI kept in the API-usage service is moved over on first read.
+    public static func deepSeek() -> SecretStore {
+        #if os(macOS)
+        return DeepSeekKeychainStore()
+        #else
+        return platform()
+        #endif
+    }
     /// The store of this system: Keychain, Windows Credential Manager, or Secret Service through `secret-tool`.
     public static func platform() -> SecretStore {
         #if os(macOS)
@@ -66,11 +83,11 @@ public enum SecretStores {
 
 #if os(macOS)
 public struct KeychainStore: SecretStore {
-    static let service = ApiUsageProvider.keychainService
-    public init() {}
+    let service: String
+    public init(service: String = ApiUsageProvider.keychainService) { self.service = service }
     public var isAvailable: Bool { true }
     private func base(_ account: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service, kSecAttrAccount as String: account]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
     public func read(_ account: String) -> String? {
         var query = base(account); query[kSecReturnData as String] = true; query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -92,6 +109,25 @@ public struct KeychainStore: SecretStore {
         let status = SecItemDelete(base(account) as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
+}
+
+/// The app's Keychain item for DeepSeek, with a one-time move of a key an older CLI stored in the API-usage service.
+public struct DeepSeekKeychainStore: SecretStore {
+    public static let appService = "io.github.dwagwd.quotapilot"
+    let primary: KeychainStore, legacy: KeychainStore
+    public init(primary: KeychainStore = KeychainStore(service: DeepSeekKeychainStore.appService), legacy: KeychainStore = KeychainStore()) {
+        self.primary = primary; self.legacy = legacy
+    }
+    public var isAvailable: Bool { true }
+    public func read(_ account: String) -> String? {
+        if let value = primary.read(account) { return value }
+        guard let old = legacy.read(account) else { return nil }
+        if primary.write(account, value: old) { _ = legacy.delete(account) }
+        return old
+    }
+    public func write(_ account: String, value: String) -> Bool { primary.write(account, value: value) && legacy.delete(account) }
+    /// Gone from both places, or false.
+    public func delete(_ account: String) -> Bool { let a = primary.delete(account), b = legacy.delete(account); return a && b }
 }
 #endif
 
@@ -146,32 +182,46 @@ public struct SecretToolStore: SecretStore {
         return nil
     }
     public var isAvailable: Bool { tool != nil }
-    private func run(_ args: [String], input: String? = nil) -> (ok: Bool, output: String) {
-        guard let tool else { return (false, "") }
-        let process = Process(), out = Pipe(), inp = Pipe()
+    private func run(_ args: [String], input: String? = nil) -> (ok: Bool, output: String, errorOutput: String, started: Bool) {
+        guard let tool else { return (false, "", "", false) }
+        let process = Process(), out = Pipe(), err = Pipe(), inp = Pipe()
         process.executableURL = URL(fileURLWithPath: tool); process.arguments = args
-        process.standardOutput = out; process.standardError = FileHandle.nullDevice; process.standardInput = inp
-        do { try process.run() } catch { return (false, "") }
+        process.standardOutput = out; process.standardError = err; process.standardInput = inp
+        do { try process.run() } catch { return (false, "", "", false) }
         // A tool that exits early closes the pipe: a throwing write reports that instead of raising SIGPIPE.
         if let input { try? inp.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
         try? inp.fileHandleForWriting.close()
         let data = out.fileHandleForReading.readDataToEndOfFile()
+        let errData = err.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return (process.terminationStatus == 0, String(decoding: data, as: UTF8.self))
+        return (process.terminationStatus == 0, String(decoding: data, as: UTF8.self), String(decoding: errData, as: UTF8.self), true)
+    }
+    /// `secret-tool lookup` exits 1 with no output for "no such item"; anything printed on standard error (no D-Bus, locked or missing
+    /// service) or any other failure means the store could not be asked, which is not the same as "nothing stored".
+    public func lookup(_ account: String) -> SecretLookup {
+        guard tool != nil else { return .failed }
+        let r = run(["lookup", "service", "quotapilot", "account", account])
+        if !r.started { return .failed }
+        if r.ok { return r.output.isEmpty ? .absent : .found(r.output) }
+        return r.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && r.output.isEmpty ? .absent : .failed
     }
     public func read(_ account: String) -> String? {
-        let r = run(["lookup", "service", "quotapilot", "account", account])
-        return r.ok && !r.output.isEmpty ? r.output : nil
+        if case .found(let value) = lookup(account) { return value }
+        return nil
     }
     public func write(_ account: String, value: String) -> Bool {
         run(["store", "--label=QuotaPilot API usage", "service", "quotapilot", "account", account], input: value).ok
     }
-    /// True only when the key is really gone afterwards (`secret-tool clear` alone says nothing about whether anything was removed).
+    /// True only when the key is really gone afterwards: confirmed absent before, or absent after `clear`. A missing `secret-tool` or a
+    /// store that cannot be asked is a failure, never a confirmed absence.
     public func delete(_ account: String) -> Bool {
-        guard isAvailable else { return true }
-        if read(account) == nil { return true }
-        _ = run(["clear", "service", "quotapilot", "account", account])
-        return read(account) == nil
+        switch lookup(account) {
+        case .absent: return true
+        case .failed: return false
+        case .found:
+            _ = run(["clear", "service", "quotapilot", "account", account])
+            return lookup(account) == .absent
+        }
     }
 }
 

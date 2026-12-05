@@ -79,7 +79,8 @@ final class TransportTests: XCTestCase {
         let log = try String(contentsOf: dir.appendingPathComponent("logs/cli.log"))
         XCTAssertEqual(log.components(separatedBy: "codex.appserver.exited").count - 1, 1, log)
         XCTAssertTrue(log.contains("ready=false")); XCTAssertTrue(log.contains("exit=3"))
-        XCTAssertTrue(log.contains("this is a helper"), "the first stderr lines are logged")
+        XCTAssertFalse(log.contains("this is a helper"), "error output text is never logged")
+        XCTAssertTrue(log.contains("stderrKind=usage"), "only a recognized kind is")
     }
 
     func testReadOnlyProtocolAndCleanShutdown() throws {

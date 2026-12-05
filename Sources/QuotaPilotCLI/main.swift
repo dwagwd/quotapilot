@@ -432,7 +432,7 @@ func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
 
 // MARK: DeepSeek balance (official balance API only; the key is kept in the system secret store)
 
-let deepSeekService = DeepSeekService(store: SecretStores.platform(), http: OfficialHostHTTP())
+let deepSeekService = DeepSeekService(store: SecretStores.deepSeek(), http: OfficialHostHTTP())
 
 func deepSeekCommand(_ args: [String]) -> Never {
     guard args.first == "key" else { fail("usage: quotapilot deepseek key <set --stdin | delete | status [--json]>", code: 2) }
@@ -504,11 +504,10 @@ func renderText(_ snapshot: Snapshot) -> String {
     for group in groups(snapshot.windows, settings: snapshot.settings, now: snapshot.now) {
         let name = (group.first?.name ?? "").padding(toLength: 8, withPad: " ", startingAt: 0)
         lines.append(name + group.map { item in
-            let value = item.window.validUsedPercent.map { l.number($0, decimals: 0) + "%" }
-                ?? item.window.validRemainingAmount.map { l.compact($0) + " " + l.text("remaining") } ?? "—"
+            let value = item.valueText(l) ?? "—"
             let stale = item.isBridgeStale(now: snapshot.now) || !item.bridgeRoutingVerified
             return shortWindow(item.window.windowDurationMins) + " " + value + " "
-                + shortCountdown(item.window.resetsAt, now: snapshot.now) + (stale ? " (stale)" : "")
+                + shortCountdown(item.window.resetsAt, now: snapshot.now) + (stale ? " (" + l.text("stale") + ")" : "")
         }.joined(separator: "  "))
     }
     if let updated = snapshot.claudeUpdatedAt {
@@ -1395,9 +1394,8 @@ case "logs":
     if lines.isEmpty { print("No log lines yet. The log folder is " + AppLog.directory().path) } else { print(lines.joined(separator: "\n")) }
 case "doctor":
     let settings = loadSettings()
-    var report = DoctorReport.make(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: settings.agentOverrides)
-    report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: settings.claudeDesktopEnabled)
-    report.inspectUsageSources(settings: settings, stateDirectory: stateDirectory)
+    let report = DoctorReport.complete(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: settings.agentOverrides,
+                                       settings: settings, stateDirectory: stateDirectory)
     if wantsJSON { printJSON(report.json()) } else { print(report.text()) }
 case "uninstall":
     let keepData = arguments.contains("--keep-data"), dryRun = arguments.contains("--dry-run"), assumeYes = arguments.contains("--yes")

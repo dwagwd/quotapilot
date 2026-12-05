@@ -37,8 +37,18 @@ def main():
     base = Path.home() / (".claude" if args.provider == "claude" else ".gemini/antigravity-cli")
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     config = base / "settings.json"
-    data = json.loads(config.read_text()) if config.exists() else {}
-    old = data.get("statusLine") or {}
+    original_bytes = config.read_bytes() if config.exists() else None
+    try:
+        data = json.loads(original_bytes.decode("utf-8")) if original_bytes is not None else {}
+    except ValueError:
+        raise SystemExit("The settings file is not valid JSON; not touching it. Fix it and run again.")
+    if not isinstance(data, dict):
+        raise SystemExit("The settings file is not a JSON object; not touching it.")
+    # An absent field is a free status line; a present one is the person's choice and is only wrapped when it is a command
+    # (`false`, `null`, a string or a list are never replaced). An empty object counts as free.
+    if "statusLine" in data and not isinstance(data["statusLine"], dict):
+        raise SystemExit("Existing status line setting is not a command object (it is " + json.dumps(data["statusLine"])[:20] + "); not overwriting it. Configure it by hand using docs/providers.md.")
+    old = data.get("statusLine", {})
     bridge = state_dir() / "bridges"
     bridge.mkdir(parents=True, exist_ok=True, mode=0o700)
     script = bridge / (args.provider + "-statusline.py")
@@ -97,6 +107,10 @@ else:
         with os.fdopen(backup_fd, "wb") as output:
             output.write(config.read_bytes())
     data["statusLine"] = {**old, "type": "command", "command": command}
+    # Another program (or the person) may have edited the file since it was read: then nothing is written.
+    current_bytes = config.read_bytes() if config.exists() else None
+    if current_bytes != original_bytes:
+        raise SystemExit("The settings file changed while the bridge was being installed; nothing was written. Run again.")
     fd, temporary = tempfile.mkstemp(prefix=".usage-widget-", dir=base)
     try:
         with os.fdopen(fd, "w") as output:

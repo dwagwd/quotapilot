@@ -21,6 +21,13 @@ public enum ClaudeDesktopUsage {
     public static let fiveHourID = "claude:five_hour:desktop"
     public static let sevenDayID = "claude:seven_day:desktop"
     /// Names the file for tests and for people whose app keeps it elsewhere.
+    /// The override is honoured only when it names the history file itself (`plan-usage-history.json`, in any folder): the override
+    /// moves the file, it never makes QuotaPilot read some other file.
+    static func customPath(_ environment: [String: String]) -> String? {
+        guard let custom = environment[pathEnvironmentKey], !custom.isEmpty else { return nil }
+        let name = custom.replacingOccurrences(of: "\\", with: "/").split(separator: "/").last.map(String.init) ?? ""
+        return name.caseInsensitiveCompare(fileName) == .orderedSame ? custom : nil
+    }
     public static let pathEnvironmentKey = "QUOTAPILOT_CLAUDE_DESKTOP_USAGE_FILE"
     /// `QUOTAPILOT_CLAUDE_DESKTOP_USAGE_FILE=off` (or 0, false, none) switches the source off, like `quotapilot config claude-desktop off`.
     public static func disabledByEnvironment(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
@@ -52,7 +59,7 @@ public enum ClaudeDesktopUsage {
                                   platform: Platform = .current,
                                   exists: (String) -> Bool = { Portable.status($0)?.isRegular ?? false },
                                   listDirectory: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> String {
-        if let custom = environment[pathEnvironmentKey], !custom.isEmpty { return custom }
+        if let custom = customPath(environment) { return custom }
         let all = candidates(environment: environment, home: home, platform: platform, listDirectory: listDirectory)
         return all.first(where: exists) ?? all[0]
     }
@@ -360,7 +367,7 @@ public enum ClaudeDesktopUsage {
         let on = enabled && !disabledByEnvironment(environment)
         let path = pathString(environment: environment, home: home, platform: platform, exists: existsAt, listDirectory: listDirectory)
         let searchedPaths: [String]
-        if let custom = environment[pathEnvironmentKey], !custom.isEmpty { searchedPaths = [custom] }
+        if let custom = customPath(environment) { searchedPaths = [custom] }
         else { searchedPaths = candidates(environment: environment, home: home, platform: platform, listDirectory: listDirectory) }
         // Turned off (setting or environment): nothing is read, so doctor reads no samples or calibration either.
         guard on else {

@@ -155,13 +155,19 @@ public sealed class QuotaAlertService(AlertState state, PaceTracker pace)
     readonly QuotaAlertTracker tracker = new(state);
     public void Unmark(QuotaAlert a) => tracker.Unmark(a.WindowId, a.Kind);
 
+    /// <summary>The age after which a passive bridge reading no longer counts (the CLI uses the same five minutes).</summary>
+    public const double MaxObservationAge = 300;
+    internal static bool IsOld(QuotaWindow w, double now) => w.ObservedAt is { } observed && (now - observed > MaxObservationAge || observed > now + 5);
+
     public IReadOnlyList<QuotaAlert> Evaluate(StatusSnapshot snapshot, double now, Loc loc)
     {
         var alerts = new List<QuotaAlert>();
         foreach (var w in snapshot.Windows)
         {
             // Passive bridge readings arrive on the provider's clock. Polling the CLI does not make them new.
-            if (w.Stale || (w.ResetsAt is { } at && at <= now)) continue;
+            // The CLI's `stale` flag was true or false when it answered; a reading can age out while the status request was still running
+            // (for example waiting for DeepSeek), so the age is checked again here, at alert time.
+            if (w.Stale || IsOld(w, now) || (w.ResetsAt is { } at && at <= now)) continue;
             pace.Record(w.Id, w.UsedPercent, w.ResetsAt, w.ObservedAt ?? now);
             var forecast = QuotaForecast.Compute(w.UsedPercent, pace.PerHour(w.Id, now), w.ResetsAt, now);
             foreach (var kind in tracker.Evaluate(w.Id, w.UsedPercent, w.ResetsAt, forecast))

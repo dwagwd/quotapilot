@@ -106,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// Menu line "Today ≈ $X API-equivalent"; hidden while log reading is off or nothing is priced yet.
     private var todayCostItem: NSMenuItem?
     private var todayCostMinute: Double?
+    private let deepSeekHTTP = OfficialHostHTTP()
     private var deepSeekBalances: [DeepSeekBalance] = []
     // API usage and cost through admin keys (off by default); the keys live in the Keychain only.
     private let apiUsageService = ApiUsageService(store: SecretStores.platform(), http: OfficialHostHTTP())
@@ -207,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let name = group.first?.name ?? ""
         return name + "  " + group.map { item in
             let stale = isStale(item, now: now)
-            let pct = item.window.validUsedPercent.map { l.number($0, decimals: 0) + "%" } ?? "—"
+            let pct = item.valueText(l) ?? "—"
             let countdown = settings.shows(.countdown) ? " " + shortCountdown(item.window.resetsAt, now: now) : ""
             return shortWindow(item.window.windowDurationMins) + " " + pct + (stale ? " ⚠︎" : countdown)
         }.joined(separator: "  ")
@@ -678,7 +679,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             bridgeSnapshots[provider] = snapshot
             if provider == "claude" { enableProviderRowsOnce(provider: "claude", windows: snapshot.limits.windows().map(\.id)) }
             var history = bridgeHistories[provider] ?? History()
-            history.record(account: snapshot.account, items: snapshot.limits.windows(), now: snapshot.updatedAt)
+            // A legacy Antigravity bridge reports unverified percentages: they are shown as stale and never feed the rate history or forecasts.
+            if snapshot.routingVerified { history.record(account: snapshot.account, items: snapshot.limits.windows(), now: snapshot.updatedAt) }
             if snapshot.routingVerified {
                 recordUsageHistory(quota: HistoryQuotaObservation.from(snapshot.limits.windows(), time: snapshot.updatedAt, account: snapshot.account), events: [])
             }
@@ -1392,19 +1394,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         guard let key = AgentDetection.deepSeekKey(autoConnect: settings.autoConnectEnabled) else {
             deepSeekBalances = []; deepSeekError = false; return
         }
-        var request = URLRequest(url: DeepSeekBalance.endpoint, timeoutInterval: 20)
-        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        SecretSession.shared.dataTask(with: request) { [weak self] data, response, _ in
-            let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
-            let parsed = ok ? data.flatMap(DeepSeekBalance.parse) : nil
+        guard let request = DeepSeekService.balanceRequest(key: key) else { return }
+        // The same transport as the command line: a redirect is never followed, so the key cannot reach another host.
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let answer = self?.deepSeekHTTP.perform(request)
+            let parsed = answer.flatMap { (200..<300).contains($0.status) ? DeepSeekBalance.parse($0.body) : nil }
             DispatchQueue.main.async {
                 guard let self else { return }
+                // The key was replaced or removed while the request was out: that answer belongs to the old key.
+                guard AgentDetection.deepSeekKey(autoConnect: self.settings.autoConnectEnabled) == key else { return }
                 self.deepSeekBalances = parsed?.balances ?? []
                 self.deepSeekError = parsed == nil
                 self.render(); self.writeStatus()
             }
-        }.resume()
+        }
     }
 
     @objc private func connectAgents() {

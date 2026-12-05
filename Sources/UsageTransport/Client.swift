@@ -222,11 +222,9 @@ public final class UsageClient {
 
     private func start() {
         let environment = ProcessInfo.processInfo.environment
-        let located = ProgramLocator.codex(environment: environment, home: NSHomeDirectory(), overrides: overrides)
-        let explicit = overrideExecutable.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil }
-        let usable = located.searched.filter { $0.exists && !rejectedExecutables.contains($0.path) }
+        let located = ProgramLocator.codex(environment: environment, home: NSHomeDirectory(), overrides: overrides, rejected: rejectedExecutables)
         log.debug("codex.candidates", ["found": String(located.searched.filter { $0.exists }.count), "rejected": String(rejectedExecutables.count)])
-        guard let path = explicit ?? usable.first?.path else {
+        guard let path = Self.pickProgram(explicit: overrideExecutable, located: located, rejected: rejectedExecutables) else {
             let code = rejectedExecutables.isEmpty ? "clientMissing" : "clientUnusable"
             log.warn("codex.noProgram", ["code": code, "checked": String(located.searched.count)])
             fail(code); return
@@ -274,9 +272,11 @@ public final class UsageClient {
             try p.run()
             setChildPid(p.processIdentifier)
             armTimeout()
-            send(["id": 1, "method": "initialize", "params": [
+            let hello: [String: Any] = ["id": 1, "method": "initialize", "params": [
                 "clientInfo": ["name": "quotapilot", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"],
-                "capabilities": [:]]])
+                "capabilities": [:]]]
+            var line = try JSONSerialization.data(withJSONObject: hello); line.append(10)
+            try input?.fileHandleForWriting.write(contentsOf: line)   // a failed first write is a failed start: same path as `p.run()` failing
             log.debug("codex.appserver.started", ["pid": String(p.processIdentifier)])
         } catch {
             rejectedExecutables.insert(path)
@@ -285,9 +285,28 @@ public final class UsageClient {
         }
     }
 
+    /// The one candidate sequence: the program given at creation (when it can run), then what the locator found, and in both cases
+    /// never a program that was already set aside in this run.
+    static func pickProgram(explicit: String?, located: ProgramLocation, rejected: Set<String>,
+                            isRunnable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> String? {
+        if let explicit, isRunnable(explicit), !rejected.contains(explicit) { return explicit }
+        return located.searched.first { $0.exists && !rejected.contains($0.path) }?.path
+    }
+
     private func usableCandidatesRemain() -> Bool {
-        ProgramLocator.codex(environment: ProcessInfo.processInfo.environment, home: NSHomeDirectory(), overrides: overrides)
-            .searched.contains { $0.exists && !rejectedExecutables.contains($0.path) }
+        let located = ProgramLocator.codex(environment: ProcessInfo.processInfo.environment, home: NSHomeDirectory(), overrides: overrides, rejected: rejectedExecutables)
+        return Self.pickProgram(explicit: overrideExecutable, located: located, rejected: rejectedExecutables) != nil
+    }
+
+    /// What the program's error output was about, from a fixed list. The text itself is never logged: it can hold anything.
+    static func stderrKind(_ data: Data) -> String {
+        guard !data.isEmpty else { return "none" }
+        let text = (String(data: data, encoding: .utf8) ?? "").lowercased()
+        for (needle, kind) in [("not found", "notFound"), ("no such file", "notFound"), ("permission denied", "permissionDenied"),
+                               ("usage", "usage"), ("unrecognized", "usage"), ("unknown option", "usage"), ("unknown command", "usage"),
+                               ("login", "login"), ("auth", "login"), ("network", "network"), ("panic", "crash")]
+            where text.contains(needle) { return kind }
+        return "other"
     }
 
     /// The app server went away. Before it answered `initialize` it never worked: the program is set aside and the next one is tried
@@ -304,8 +323,8 @@ public final class UsageClient {
 
     private func handleExit(_ code: String, exitCode: Int32?) {
         let neverReady = !ready, path = executable ?? "-"
-        let lines = String(data: stderrBuffer, encoding: .utf8)?.split(whereSeparator: \.isNewline).prefix(3).joined(separator: " | ") ?? ""
-        log.warn("codex.appserver.exited", ["code": code, "exit": exitCode.map(String.init) ?? "-", "ready": String(!neverReady), "path": path, "stderr": lines])
+        log.warn("codex.appserver.exited", ["code": code, "exit": exitCode.map(String.init) ?? "-", "ready": String(!neverReady), "path": path,
+                                            "stderrKind": Self.stderrKind(stderrBuffer), "stderrBytes": String(stderrBuffer.count)])
         guard neverReady, executable != nil else { fail(code); return }
         rejectedExecutables.insert(path)
         let more = usableCandidatesRemain()

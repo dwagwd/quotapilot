@@ -89,7 +89,7 @@ public static class TrayLog
 
     static readonly (Regex Pattern, string Replacement)[] Rules =
     [
-        (new(@"\b(authorization|api[_-]?key|x-api-key|secret|password|passwd|token|access[_-]?token|refresh[_-]?token|id[_-]?token|cookie|session[_-]?key)\b([""']?\s*[:=]\s*[""']?)(bearer\s+)?[^\s""',;&]+", RegexOptions.IgnoreCase | RegexOptions.Compiled), "$1$2[redacted]"),
+        (new(@"\b(authorization|api[_-]?key|x-api-key|secret|password|passwd|token|access[_-]?token|refresh[_-]?token|id[_-]?token|cookie|session[_-]?key)\b([""']?\s*[:=]\s*[""']?)((?:bearer|basic|token|digest)\s+)?[^\s""',;&]+", RegexOptions.IgnoreCase | RegexOptions.Compiled), "$1$2[redacted]"),
         (new(@"\bbearer\s+[A-Za-z0-9._~+/=-]{8,}", RegexOptions.IgnoreCase | RegexOptions.Compiled), "Bearer [redacted]"),
         (new(@"\bsk-[A-Za-z0-9_-]{6,}", RegexOptions.Compiled), "[redacted-key]"),
         (new(@"\b(?:ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{10,}", RegexOptions.Compiled), "[redacted-key]"),

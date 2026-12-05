@@ -275,6 +275,15 @@ public enum AgentLocator {
         return ProgramCandidate(path: alias, source: "App Execution Alias", exists: listed || fs.exists(alias))
     }
 
+    /// A program inside a Windows App package (`...\WindowsApps\...`) that is not `resources\\codex.exe` is the desktop app or one of its
+    /// helpers, whatever way it was reached (PATH, an alias target): it never speaks `app-server` and is never offered.
+    public static func isPackagedGUI(_ path: String) -> Bool {
+        let parts = path.replacingOccurrences(of: "/", with: "\\").lowercased().split(separator: "\\").map(String.init)
+        guard parts.contains("windowsapps"), let name = parts.last else { return false }
+        let parent = parts.dropLast().last
+        return !(name == "codex.exe" && parent == "resources")
+    }
+
     /// Codex command-line programs inside the Windows App packages. Only called when nothing else was found, because it runs
     /// PowerShell. The package's own `Codex.exe` at its root is the desktop app (a GUI, not the command line) and is never offered:
     /// only an exact `codex.exe` below a `resources` folder counts, never `codex-*-host.exe` or `codex-command-runner.exe`.
@@ -285,7 +294,7 @@ public enum AgentLocator {
             func walk(_ d: String, _ left: Int, inResources: Bool) {
                 for entry in fs.entries(d) {
                     let lower = entry.name.lowercased()
-                    if entry.isDirectory { if left > 0 { walk(join(d, entry.name, windows: true), left - 1, inResources: inResources || lower == "resources") } }
+                    if entry.isDirectory { if left > 0 { walk(join(d, entry.name, windows: true), left - 1, inResources: lower == "resources") } }
                     else if d.caseInsensitiveCompare(dir) == .orderedSame { continue }   // package root: the GUI app
                     else if lower == "codex.exe" {
                         // Only an exact `codex.exe` under `resources` is the command line. The other programs there (codex-code-mode-host.exe,

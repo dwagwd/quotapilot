@@ -99,7 +99,7 @@ final class ClaudeDesktopUsageTests: XCTestCase {
         XCTAssertEqual(ClaudeDesktopUsage.pathString(environment: ["XDG_CONFIG_HOME": "relative"], home: "/home/a", platform: .linux),
                        "/home/a/.config/Claude/plan-usage-history.json", "a relative XDG_CONFIG_HOME is ignored")
         for platform in [ClaudeDesktopUsage.Platform.macOS, .windows, .linux] {
-            XCTAssertEqual(ClaudeDesktopUsage.pathString(environment: [ClaudeDesktopUsage.pathEnvironmentKey: "/tmp/x.json"], home: "/h", platform: platform), "/tmp/x.json")
+            XCTAssertEqual(ClaudeDesktopUsage.pathString(environment: [ClaudeDesktopUsage.pathEnvironmentKey: "/tmp/plan-usage-history.json"], home: "/h", platform: platform), "/tmp/plan-usage-history.json")
         }
     }
 

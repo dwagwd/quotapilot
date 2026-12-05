@@ -531,7 +531,8 @@ public sealed class SettingsWindow : Window
         // DeepSeek: the key goes to the system secret store through the CLI (standard input), is never kept in this window, and shows as ••••abcd.
         deepSeekState = Detail(""); deepSeekMasked = Text("", "QpMuted", 12, wrap: false);
         deepSeekMessage = Text("", "QpDanger", 11); deepSeekMessage.Width = ContentWidth;
-        deepSeekEntry = new TextBox { PasswordChar = '•', Width = 230, MinHeight = 28, IsVisible = false, Watermark = loc.Format("set.api.keyPrompt", "DeepSeek") };
+        deepSeekEntry = new TextBox { PasswordChar = '•', Width = 230, MinHeight = 28, IsVisible = false, Watermark = loc["set.deepSeekKey"].TrimEnd('…', '.') };
+        ToolTip.SetTip(deepSeekEntry, loc["set.deepSeekKeyPrompt"]);   // a DeepSeek API key, not an admin key
         Field(deepSeekEntry);
         deepSeekSave = SmallButton(loc["set.api.save"], () => { }); deepSeekSave.IsVisible = false;
         deepSeekSet = SmallButton(loc["set.deepSeekKey"], () => { deepSeekEntry.IsVisible = true; deepSeekSave.IsVisible = true; deepSeekEntry.Focus(); });
@@ -839,7 +840,12 @@ public sealed class SettingsWindow : Window
             var installedAnti = BridgeState.Installed("antigravity");
             var connectedAnti = BridgeState.Connected("antigravity");
             antigravityState.Text = !installedAnti ? loc["set.notInstalled"] : loc["set.agentQuota"] + ": " + loc[connectedAnti ? "set.connected" : "set.notConnected"];
-            antigravityButton.IsVisible = installedAnti && !connectedAnti;
+            // An older bridge (its snapshots have no verified quota schema) gets a Reconnect button: it re-installs the current normalizer
+            // and keeps the original status line command.
+            var oldBridge = installedAnti && connectedAnti && model.Doctor?.BridgeNeedsUpdate("antigravity") == true;
+            antigravityButton.Content = loc[oldBridge ? "set.reconnectAntigravity" : "set.connectAntigravity"];
+            if (oldBridge) antigravityState.Text += " · " + loc["set.bridgeOutdated"];
+            antigravityButton.IsVisible = installedAnti && (!connectedAnti || oldBridge);
             var ds = model.DeepSeekKey;
             deepSeekState.Text = JoinState(loc[ds?.HasKey == true ? "set.connected" : "set.notConnected"], loc["set.deepSeekNote"]);
             deepSeekMasked.Text = ds?.Masked ?? loc["set.api.noKey"];

@@ -17,7 +17,7 @@ public enum LogRedactor {
         for h in homeForms(home) where !h.isEmpty { out = replaceCaseInsensitive(out, h, "~") }
         let rules: [(String, String)] = [
             // Authorization headers and `key=value` / `key: value` pairs for anything secret-like.
-            (#"(?i)\b(authorization|api[_-]?key|x-api-key|secret|password|passwd|token|access[_-]?token|refresh[_-]?token|id[_-]?token|cookie|session[_-]?key)\b(["']?\s*[:=]\s*["']?)(bearer\s+)?[^\s"',;&]+"#, "$1$2[redacted]"),
+            (#"(?i)\b(authorization|api[_-]?key|x-api-key|secret|password|passwd|token|access[_-]?token|refresh[_-]?token|id[_-]?token|cookie|session[_-]?key)\b(["']?\s*[:=]\s*["']?)((?:bearer|basic|token|digest)\s+)?[^\s"',;&]+"#, "$1$2[redacted]"),
             (#"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"#, "Bearer [redacted]"),
             // Well-known key shapes (OpenAI, Anthropic, DeepSeek, GitHub, AWS, Slack) and JWTs.
             (#"\bsk-[A-Za-z0-9_-]{6,}"#, "[redacted-key]"),
@@ -127,13 +127,37 @@ public final class AppLog {
         } else { try? fm.removeItem(at: fileURL) }
     }
 
+    /// QuotaPilot's own log files only: `cli`, `app` and `tray`, with their numbered rotations. Nothing else in the folder is ever read.
+    static let components = ["cli", "app", "tray"]
+    static func isLogFileName(_ name: String) -> Bool {
+        for c in components {
+            if name == c + ".log" { return true }
+            if name.hasPrefix(c + ".log."), let n = Int(name.dropFirst(c.count + 5)), n > 0, String(n) == String(name.dropFirst(c.count + 5)) { return true }
+        }
+        return false
+    }
+    static func logFileNames(in directory: URL) -> [String] {
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).filter { name in
+            guard isLogFileName(name), let attributes = try? fm.attributesOfItem(atPath: directory.appendingPathComponent(name).path) else { return false }
+            return attributes[.type] as? FileAttributeType == .typeRegular   // never a link or a device
+        }
+    }
+    /// At most the last 2 MB of the file are ever read (files rotate at about 1 MB).
+    static func boundedRead(_ url: URL, limit: Int = 2_000_000) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd() else { return nil }
+        try? handle.seek(toOffset: size > UInt64(limit) ? size - UInt64(limit) : 0)
+        guard let data = try? handle.read(upToCount: limit) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// The newest `count` lines of every process's log together (`cli`, `app`, `tray`), oldest first, redacted again on the way out.
     public static func tail(_ count: Int, directory: URL = AppLog.directory(), home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> [String] {
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.contains(".log") }
         var lines: [String] = []
-        for name in names {
-            guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)), data.count < 8_000_000,
-                  let text = String(data: data, encoding: .utf8) else { continue }
+        for name in logFileNames(in: directory) {
+            guard let text = boundedRead(directory.appendingPathComponent(name)) else { continue }
             lines += text.split(separator: "\n").map(String.init)
         }
         // ISO-8601 stamps sort as text.
@@ -147,10 +171,16 @@ extension WidgetSettings {
         func object(_ s: WidgetSettings) -> [String: Any] {
             (try? JSONEncoder().encode(s)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         }
+        // Portable comparison (no Objective-C `isEqual` on Linux and Windows): equal when their sorted JSON is equal.
+        func same(_ x: Any, _ y: Any) -> Bool {
+            guard let dx = try? JSONSerialization.data(withJSONObject: [x], options: [.sortedKeys]),
+                  let dy = try? JSONSerialization.data(withJSONObject: [y], options: [.sortedKeys]) else { return false }
+            return dx == dy
+        }
         let a = object(old), b = object(self)
         return Set(a.keys).union(b.keys).filter { key in
             guard let x = a[key], let y = b[key] else { return (a[key] == nil) != (b[key] == nil) }
-            return !(x as AnyObject).isEqual(y)
+            return !same(x, y)
         }.sorted()
     }
 }

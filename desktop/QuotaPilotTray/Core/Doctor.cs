@@ -6,8 +6,11 @@ namespace QuotaPilotTray.Core;
 public sealed record FoundPlace(string Path, string Source, int? Files);
 
 /// <summary>What <c>quotapilot doctor --json</c> reports for Codex and Claude Code. Null members mean "not found".</summary>
-public sealed record DoctorInfo(FoundPlace? CodexProgram, FoundPlace? CodexData, FoundPlace? ClaudeData)
+public sealed record DoctorInfo(FoundPlace? CodexProgram, FoundPlace? CodexData, FoundPlace? ClaudeData, IReadOnlyDictionary<string, string>? SourceStates = null)
 {
+    /// <summary>True when <c>doctor</c> says the provider's bridge is an older one that needs reconnecting (<c>bridgeUpdateRequired</c>).</summary>
+    public bool BridgeNeedsUpdate(string provider) => SourceStates is not null && SourceStates.TryGetValue(provider, out var state) && state == "bridgeUpdateRequired";
+
     /// <summary>Parses the JSON; null when it is not a doctor report (older CLI without the command, error text).</summary>
     public static DoctorInfo? Parse(string? json)
     {
@@ -17,9 +20,19 @@ public sealed record DoctorInfo(FoundPlace? CodexProgram, FoundPlace? CodexData,
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("codex", out var codex) || !root.TryGetProperty("claude", out var claude)) return null;
-            return new DoctorInfo(Place(codex, "program"), Place(codex, "data"), Place(claude, "data"));
+            return new DoctorInfo(Place(codex, "program"), Place(codex, "data"), Place(claude, "data"), States(root));
         }
         catch (JsonException) { return null; }
+    }
+
+    static Dictionary<string, string> States(JsonElement root)
+    {
+        var states = new Dictionary<string, string>();
+        if (root.TryGetProperty("usageSources", out var sources) && sources.ValueKind == JsonValueKind.Object)
+            foreach (var source in sources.EnumerateObject())
+                if (source.Value.ValueKind == JsonValueKind.Object && source.Value.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String)
+                    states[source.Name] = state.GetString() ?? "";
+        return states;
     }
 
     static FoundPlace? Place(JsonElement parent, string name)

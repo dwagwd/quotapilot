@@ -54,7 +54,9 @@ public struct DoctorReport {
         let geminiHome = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".gemini", isDirectory: true)
         let antigravityCLIHome = geminiHome.appendingPathComponent("antigravity-cli", isDirectory: true)
         let antigravityDesktopData = geminiHome.appendingPathComponent("antigravity", isDirectory: true)
-        func bridge(_ provider: String, _ binary: String, snapshot: ProviderSnapshot?) -> UsageSourceCheck {
+        // `bridges` ("Import other agents' usage") switches the Antigravity and Cursor imports; Claude Code's status-line reading is
+        // always collected, so its source is never "disabled" by that setting.
+        func bridge(_ provider: String, _ binary: String, snapshot: ProviderSnapshot?, enabled bridgeEnabled: Bool, agentHome: URL) -> UsageSourceCheck {
             let hasFile = manager.fileExists(atPath: snapshots.appendingPathComponent(provider + ".json").path)
             let hasProgram = onPath(binary)
             let state: String
@@ -68,7 +70,7 @@ public struct DoctorReport {
                 else if current.contains(where: { $0.window.validRemainingAmount != nil }) { state = "amountOnly" }
                 else { state = "noUsableQuota" }
             } else if hasFile { state = "invalidSnapshot" }
-            else if hasProgram || manager.fileExists(atPath: antigravityCLIHome.path) { state = "waitingForSnapshot" }
+            else if hasProgram || manager.fileExists(atPath: agentHome.path) { state = "waitingForSnapshot" }
             else if provider == "antigravity", manager.fileExists(atPath: antigravityDesktopData.path) { state = "desktopOnly" }
             else { state = "cliNotOnPath" }
             return UsageSourceCheck(id: provider, kind: "planQuota", state: state, enabled: bridgeEnabled,
@@ -79,13 +81,25 @@ public struct DoctorReport {
         let grokProgram = onPath("grok")
         let grokWrite = grokFile ? (try? manager.attributesOfItem(atPath: grokLog.path)[.modificationDate] as? Date) : nil
         usageSources = [
-            bridge("claude", "claude", snapshot: bridgeEnabled ? ClaudeStatusLine.latest(directory: snapshots, now: now, includeEmpty: true)?.snapshot : nil),
-            bridge("antigravity", "agy", snapshot: bridgeEnabled ? BridgeSnapshots.latest(provider: "antigravity", directory: snapshots, now: now) : nil),
+            bridge("claude", "claude", snapshot: ClaudeStatusLine.latest(directory: snapshots, now: now, includeEmpty: true)?.snapshot, enabled: true,
+                   agentHome: URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".claude", isDirectory: true)),
+            bridge("antigravity", "agy", snapshot: bridgeEnabled ? BridgeSnapshots.latest(provider: "antigravity", directory: snapshots, now: now) : nil,
+                   enabled: bridgeEnabled, agentHome: antigravityCLIHome),
             UsageSourceCheck(id: "grok", kind: "sessionTokens",
                              state: !settings.agentLogsEnabled ? "disabled" : grokFile ? "logFound" : grokProgram ? "waitingForLog" : "cliNotOnPath",
                              enabled: settings.agentLogsEnabled, executableOnPath: grokProgram, fileExists: grokFile,
                              observedAt: nil, lastWriteAt: grokWrite?.timeIntervalSince1970),
         ]
+    }
+
+    /// The report with every source filled in. The command line and the macOS app's Copy diagnostics both use this one builder, so the
+    /// two never differ in what they inspect.
+    public static func complete(version: String, home: String, overrides: AgentOverrides, settings: WidgetSettings,
+                                stateDirectory: URL = Portable.stateDirectory()) -> DoctorReport {
+        var report = make(version: version, home: home, overrides: overrides)
+        report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: settings.claudeDesktopEnabled)
+        report.inspectUsageSources(settings: settings, stateDirectory: stateDirectory)
+        return report
     }
 
     private var claudeAccountMatchUnknown: Bool {
@@ -196,7 +210,9 @@ public struct DoctorReport {
     /// What "Copy diagnostics" puts on the clipboard: the report and the last 200 log lines (redacted, paths shown with `~`).
     public func diagnosticsText(logLines: Int = 200) -> String {
         let lines = AppLog.tail(logLines, home: home)
-        return text() + "\n\nLog (last \(lines.count) lines):\n" + (lines.isEmpty ? "(no log lines yet)" : lines.joined(separator: "\n"))
+        let report = text() + "\n\nLog (last \(lines.count) lines):\n" + (lines.isEmpty ? "(no log lines yet)" : lines.joined(separator: "\n"))
+        // The whole clipboard text is redacted once more: paths inside the report can hold e-mail addresses or ids.
+        return LogRedactor.redact(report, home: home)
     }
 
     public func json() -> [String: Any] {

@@ -508,6 +508,8 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
     let total = snapshot.tokens.values.reduce(into: TokenBreakdown()) { $0.add($1) }
     return [
         "version": version, "generatedAt": snapshot.now, "errors": snapshot.errors,
+        // How the person wants quota shown (used or remaining). The numbers below stay as read (used percent); clients choose what to draw.
+        "quotaDisplay": snapshot.settings.quotaDisplayMode.rawValue,
         "windows": snapshot.windows.map { item -> [String: Any] in
             ["id": item.id, "name": item.name, "planType": item.planType ?? NSNull(), "planName": PlanCatalog.displayName(provider: item.id.split(separator: ":").first.map(String.init), raw: item.planType) ?? NSNull(), "usedPercent": item.window.validUsedPercent ?? NSNull(),
              "windowDurationMins": item.window.windowDurationMins ?? NSNull(), "resetsAt": item.window.resetsAt ?? NSNull(),
@@ -535,7 +537,7 @@ func renderText(_ snapshot: Snapshot) -> String {
     for group in groups(snapshot.windows, settings: snapshot.settings, now: snapshot.now) {
         let name = (group.first?.name ?? "").padding(toLength: 8, withPad: " ", startingAt: 0)
         lines.append(name + group.map { item in
-            let value = item.valueText(l) ?? "—"
+            let value = item.valueText(l, display: snapshot.settings.quotaDisplayMode, long: true) ?? "—"
             let stale = item.isBridgeStale(now: snapshot.now) || !item.bridgeRoutingVerified
             return shortWindow(item.window.windowDurationMins) + " " + value + " "
                 + shortCountdown(item.window.resetsAt, now: snapshot.now) + (stale ? " (" + l.text("stale") + ")" : "")
@@ -551,7 +553,7 @@ func renderText(_ snapshot: Snapshot) -> String {
     if let estimate = snapshot.claudeEstimate {
         let when = DateFormatter(); when.dateFormat = "HH:mm"
         lines.append("Claude ≈ estimate (includes Claude desktop app usage, as of " + when.string(from: Date(timeIntervalSince1970: estimate.asOf)) + "): "
-                     + estimate.readings.map { shortWindow($0.windowDurationMins) + " ≈" + l.number($0.usedPercent, decimals: 0) + "%" }.joined(separator: "  "))
+                     + estimate.readings.map { shortWindow($0.windowDurationMins) + " " + snapshot.settings.quotaDisplayMode.percentText(used: $0.usedPercent, l, estimate: true, long: true) }.joined(separator: "  "))
     }
     for (agent, error) in snapshot.errors.sorted(by: { $0.key < $1.key }) { lines.append(providerName(agent) + ": " + cliText(error)) }
     if !snapshot.tokens.isEmpty {
@@ -1001,6 +1003,7 @@ USAGE
                                              Choose credential access and local log collection
   quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
+  quotapilot config quota-display <remaining|used>  Show each quota as what is left or what is used (default used)
   quotapilot config reset-notify <on|off>   Notify when a quota window resets (app and tray; on by default)
   quotapilot config update-channel <stable|latest>
                                              Which releases count as an update: stable (default) or latest (also pre-releases)
@@ -1312,6 +1315,9 @@ case "config":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config <bridges|auto-connect> <on|off>", code: 2) }
         if rest[0] == "bridges" { var o = settings.options; o.bridges = rest[1] == "on"; settings.options = o } else { settings.autoConnectEnabled = rest[1] == "on" }
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "quota-display":
+        guard rest.count == 2, let mode = QuotaDisplay.parse(rest[1]) else { fail("usage: quotapilot config quota-display <remaining|used>", code: 2) }
+        settings.quotaDisplayMode = mode; saveCLISettings(settings); print("quota-display = \(mode.rawValue)")
     case "reset-notify":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config reset-notify <on|off>", code: 2) }
         settings.quotaResetNotifyEnabled = rest[1] == "on"
@@ -1379,6 +1385,7 @@ case "config":
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
         print("claude-desktop: " + (settings.claudeDesktopEnabled ? "on" : "off"))
         print("reset-notify: " + (settings.quotaResetNotifyEnabled ? "on" : "off"))
+        print("quota-display: " + settings.quotaDisplayMode.rawValue)
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
         print("auto-update: " + (settings.autoUpdateEnabled ? "on" : "off"))

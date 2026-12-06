@@ -56,17 +56,23 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
     public static CardModel From(StatusSnapshot s, double now, Loc loc, double? readAt = null, CardOptions? options = null)
     {
         options ??= new CardOptions();
+        var display = s.Display;
         var rows = s.Windows.Select(w =>
         {
             var parts = new List<string> { w.Name };
             if (!string.IsNullOrEmpty(w.PlanName)) parts.Add(w.PlanName!);
             if (Format.DurationLabel(w.WindowDurationMins, loc) is { } d) parts.Add(d);
-            var percent = w.LimitReached ? "100%" : w.UsedPercent is null && w.RemainingAmount is { } amount
-                && double.IsFinite(amount) && amount >= 0 ? Format.Compact(amount) + " " + loc["card.remaining"] : Format.Percent(w.UsedPercent);
+            // Used or remaining as the person chose: the row's own text says "39% left" (no second number beside it), the compact line stays "39%".
+            // An amount ("12 left") is a remaining figure already and reads the same in both modes. Severity, sorting and alerts keep using the used share.
+            var amountOnly = w.UsedPercent is null && w.RemainingAmount is { } amount && double.IsFinite(amount) && amount >= 0;
+            var percent = w.LimitReached ? QuotaDisplayFormat.PercentText(display, 100, loc, isLong: true)
+                : amountOnly ? Format.Compact(w.RemainingAmount!.Value) + " " + loc["card.remaining"] : QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, isLong: true);
+            var plain = w.LimitReached ? QuotaDisplayFormat.PercentText(display, 100, loc)
+                : amountOnly ? percent : QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc);
             var reset = Format.ResetLine(w.ResetsAt, now, loc);
             if (w.LimitReached) reset = loc["card.limit"] + " · " + reset;
-            var compact = percent + Format.ShortCountdown(w.ResetsAt, now);
-            return new WindowRow(string.Join(" · ", parts), percent, Format.Fraction(w), Format.SeverityOf(w), reset,
+            var compact = plain + Format.ShortCountdown(w.ResetsAt, now);
+            return new WindowRow(string.Join(" · ", parts), percent, QuotaDisplayFormat.Fill(display, Format.Fraction(w), w.LimitReached || w.UsedPercent is not null), Format.SeverityOf(w), reset,
                                  w.Name, w.PlanName, Format.ShortWindow(w.WindowDurationMins, loc), compact,
                                  w.Id, ProviderOf(w), w.UsedPercent, w.ResetsAt, w.WindowDurationMins,
                                  Stale: w.Stale || (s.Claude is { Stale: true } && ProviderOf(w) == "claude"));
@@ -77,11 +83,12 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         {
             foreach (var w in est.Windows)
             {
-                var percent = "≈" + Format.Percent(w.UsedPercent);
+                var percent = QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, estimate: true, isLong: true);
+                var plain = QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, estimate: true);
                 var tag = Format.ShortWindow(w.WindowDurationMins, loc);
                 var duration = Format.DurationLabel(w.WindowDurationMins, loc);
-                rows.Add(new WindowRow(string.Join(" · ", new[] { w.Name, duration }.Where(x => !string.IsNullOrEmpty(x))), percent, Math.Clamp(w.UsedPercent, 0, 100) / 100,
-                                       Severity.Unknown, loc.Format("card.claude.estimate", Hm(w.AnchorAt ?? est.AsOf)), w.Name, null, tag, percent,
+                rows.Add(new WindowRow(string.Join(" · ", new[] { w.Name, duration }.Where(x => !string.IsNullOrEmpty(x))), percent, QuotaDisplayFormat.Fill(display, Math.Clamp(w.UsedPercent, 0, 100) / 100),
+                                       Severity.Unknown, loc.Format("card.claude.estimate", Hm(w.AnchorAt ?? est.AsOf)), w.Name, null, tag, plain,
                                        w.Id, "claude", null, null, w.WindowDurationMins, Stale: true, Estimate: true));
             }
         }

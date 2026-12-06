@@ -39,7 +39,11 @@ public sealed record DeepSeekInfo(IReadOnlyList<DeepSeekBalanceLine> Balances, s
 /// <summary>The parts of <c>status --json</c> the tray shows. Everything else in the output is ignored.</summary>
 public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOnlyList<QuotaWindow> Windows,
                                     TokenTotals? Tokens, RouterInfo? Router, IReadOnlyDictionary<string, string> Errors,
-                                    IReadOnlyList<ApiUsageLine>? Api = null, ClaudeSource? Claude = null, DeepSeekInfo? DeepSeek = null);
+                                    IReadOnlyList<ApiUsageLine>? Api = null, ClaudeSource? Claude = null, DeepSeekInfo? DeepSeek = null)
+{
+    /// <summary>"Show quota as" (<c>quotaDisplay</c> of <c>status --json</c>). The windows always carry the used percentage; this only says what to draw. Used when the CLI does not send it.</summary>
+    public QuotaDisplay Display { get; init; } = QuotaDisplayFormat.Default;
+}
 
 public static class StatusParser
 {
@@ -101,7 +105,10 @@ public static class StatusParser
                 foreach (var p in e.EnumerateObject())
                     if (p.Value.ValueKind == JsonValueKind.String) errors[p.Name] = p.Value.GetString() ?? "";
 
-            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root), ParseClaude(root), ParseDeepSeek(root));
+            return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root), ParseClaude(root), ParseDeepSeek(root))
+            {
+                Display = QuotaDisplayFormat.Parse(Str(root, "quotaDisplay")),
+            };
         }
     }
 

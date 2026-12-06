@@ -210,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let name = group.first?.name ?? ""
         return name + "  " + group.map { item in
             let stale = isStale(item, now: now)
-            let pct = item.valueText(l) ?? "—"
+            let pct = item.valueText(l, display: settings.quotaDisplayMode) ?? "—"
             let countdown = settings.shows(.countdown) ? " " + shortCountdown(item.window.resetsAt, now: now) : ""
             return shortWindow(item.window.windowDurationMins) + " " + pct + (stale ? " ⚠︎" : countdown)
         }.joined(separator: "  ")
@@ -381,8 +381,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         for row in styledBars where row.group < groups.count && row.window < groups[row.group].count {
             let item = groups[row.group][row.window]
             let used = item.window.validUsedPercent
-            if row.bar.doubleValue != (used ?? 0) { row.bar.doubleValue = used ?? 0 }
-            let text = (used.map { l.number($0, decimals: 0) + "%" } ?? "—") + " " + (isStale(item, now: now) ? "⚠︎" : shortCountdown(item.window.resetsAt, now: now))
+            let fill = used.map { settings.quotaDisplayMode.barValue(used: $0) } ?? 0
+            if row.bar.doubleValue != fill { row.bar.doubleValue = fill }
+            let text = (used.map { settings.quotaDisplayMode.percentText(used: $0, l) } ?? "—") + " " + (isStale(item, now: now) ? "⚠︎" : shortCountdown(item.window.resetsAt, now: now))
             if row.text.stringValue != text { row.text.stringValue = text }
             row.text.textColor = (used ?? 0) >= 90 ? .systemOrange : foregroundColor
             row.text.toolTip = title(for: item) + " · " + resetText(item, now: now)
@@ -922,12 +923,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         titleButton.title = collapsed ? (item?.name ?? (claudeOnly ? "QuotaPilot" : "Codex")) : ((item.map { title(for: $0) } ?? "QuotaPilot") + " ▾")
         if let used = item?.window.usedPercent, used.isFinite, (0...100).contains(used) {
             let estimated = item?.isEstimate == true
-            valueLabel.stringValue = (estimated ? "≈" : "") + l.number(used, decimals: 0) + "%"
-            progress.doubleValue = used
+            valueLabel.stringValue = settings.quotaDisplayMode.percentText(used: used, l, estimate: estimated)
+            progress.doubleValue = settings.quotaDisplayMode.barValue(used: used)
             // An estimate is greyed whatever its value: it is not an exact reading.
             valueLabel.textColor = (item.map { isStale($0, now: now) } ?? stale) || estimated ? .secondaryLabelColor : (used >= 90 ? .systemOrange : .labelColor)
         } else {
-            valueLabel.stringValue = item?.window.validRemainingAmount.map { l.compact($0) + " " + l.text("remaining") } ?? "—"
+            valueLabel.stringValue = item?.window.validRemainingAmount.map { settings.quotaDisplayMode.amountText(remaining: $0, l) } ?? "—"
             valueLabel.textColor = .secondaryLabelColor
             progress.doubleValue = 0
         }
@@ -985,7 +986,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             extraLabels[index].textColor = group.contains { ($0.window.validUsedPercent ?? 0) >= 90 } ? .systemOrange : .labelColor
             extraLabels[index].toolTip = group.map { extra -> String in
                 let old = isStale(extra, now: now)
-                let percent = extra.window.validUsedPercent.map { l.number($0, decimals: 0) + "%" } ?? "—"
+                let percent = extra.window.validUsedPercent.map { settings.quotaDisplayMode.percentText(used: $0, l, long: true) } ?? "—"
                 let rate = rateText(cachedRates[extra.id], metric: "quota", unavailable: old || extra.window.validUsedPercent == nil || (extra.window.resetsAt.map { $0 <= now } ?? false))
                 return title(for: extra) + " · " + percent + "\n" + rate + "\n" + (old ? l.text("stale") + " · " + (sourceUpdate(for: extra).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") : "") + resetText(extra, now: now)
             }.joined(separator: "\n\n") + "\n" + l.text("quotaHelp")
@@ -1061,7 +1062,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func resetText(_ item: WindowItem, now: Double) -> String {
         let countdown = (item.window.resetsAt.map { $0 > now } ?? false ? l.text("reset") + " " : "") + l.countdown(item.window.resetsAt, now: now)
         guard let used = item.window.validUsedPercent else { return countdown }
-        return l.number(max(0, 100 - used), decimals: 0) + "% " + l.text("remaining") + " · " + countdown
+        return settings.quotaDisplayMode.complementText(used: used, l) + " · " + countdown
     }
 
     // MARK: Local agent token logs

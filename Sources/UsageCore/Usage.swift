@@ -72,9 +72,9 @@ public struct WindowItem {
 
     /// The one display value of a window for compact rows and the terminal: a percentage, or an amount ("1.2K left") when only a
     /// remaining amount is known; nil when neither is usable.
-    public func valueText(_ l: L10n) -> String? {
-        window.validUsedPercent.map { l.number($0, decimals: 0) + "%" }
-            ?? window.validRemainingAmount.map { l.compact($0) + " " + l.text("remaining") }
+    public func valueText(_ l: L10n, display: QuotaDisplay = .default, long: Bool = false) -> String? {
+        window.validUsedPercent.map { display.percentText(used: $0, l, estimate: false, long: long) }
+            ?? window.validRemainingAmount.map { display.amountText(remaining: $0, l) }
     }
 }
 public func durationLabel(_ minutes: Int?) -> String {
@@ -240,6 +240,8 @@ public struct WidgetSettings: Codable, Equatable {
         set { localLLM = newValue }
     }
     public var autoConnect: Bool? = nil
+    /// "Show quota as" (`used` or `remaining`, see `QuotaDisplay`); nil means used. Read through `quotaDisplayMode`.
+    public var quotaDisplay: String? = nil
     /// Retired: QuotaPilot no longer reads the Claude Code login. Old settings files may still carry it; it has no effect.
     public var claudePlan: Bool? = nil
     /// Router mode as 0.9.x stored it (`auto`, `preferCodex`, `preferClaude`); older apps keep reading this key.

@@ -362,7 +362,7 @@ public sealed class SettingsWindow : Window
         finally { refreshCommitting = false; }
     }
 
-    ComboBox styleBox = new(), sortBox = new(), pinBox = new(), colorModeBox = new();
+    ComboBox styleBox = new(), sortBox = new(), pinBox = new(), colorModeBox = new(), quotaDisplayBox = new();
     CheckBox multipleBox = new();
     StackPanel windowList = new() { Spacing = 2, Margin = new Thickness(6) };
     readonly ContentControl previewHost = new();
@@ -389,6 +389,13 @@ public sealed class SettingsWindow : Window
 
         sortBox = Combo(CardOptions.Sorts.Select(x => loc["set.sort." + x]), 0, 150);
         sortBox.SelectionChanged += (_, _) => { if (!building && sortBox.SelectedIndex >= 0) model.SetQuotaSort(CardOptions.Sorts[sortBox.SelectedIndex]); };
+        quotaDisplayBox = Combo([loc["set.quotaDisplayUsed"], loc["set.quotaDisplayRemaining"]], 0, 150);
+        quotaDisplayBox.SelectionChanged += (_, _) =>
+        {
+            if (building || quotaDisplayBox.SelectedIndex < 0) return;
+            var chosen = quotaDisplayBox.SelectedIndex == 1 ? QuotaDisplay.Remaining : QuotaDisplay.Used;
+            if (model.Cli?.QuotaDisplay != chosen) _ = model.SetQuotaDisplayAsync(chosen);
+        };
         pinBox = Combo(PinOptions.Select(x => x.Length == 0 ? loc["set.pinNone"] : loc["set.pinFirst"] + " " + ProviderNames[x]), 0, 150);
         pinBox.SelectionChanged += (_, _) => { if (!building && pinBox.SelectedIndex >= 0) model.SetPinnedProvider(PinOptions[pinBox.SelectedIndex]); };
 
@@ -447,6 +454,8 @@ public sealed class SettingsWindow : Window
             listBox,
             Note(loc["set.selectionHint"]),
             Row(loc["set.quotaSort"], sortBox, pinBox),
+            Row(loc["set.quotaDisplay"], quotaDisplayBox),
+            Note(loc["set.quotaDisplayHelp"]),
             Heading(loc["set.cardFields"]), fields,
             Heading(loc["set.systemFields"]), system,
             model.TemperatureSupported ? new StackPanel() : Note(loc["set.system.noTemperature"]),
@@ -465,6 +474,8 @@ public sealed class SettingsWindow : Window
         temperatureUnitBox.SelectedIndex = t.Fahrenheit ? 1 : 0;
         sortBox.SelectedIndex = Math.Max(0, Array.IndexOf(CardOptions.Sorts, t.QuotaSort));
         pinBox.SelectedIndex = Math.Max(0, Array.IndexOf(PinOptions, t.PinnedProvider));
+        quotaDisplayBox.IsEnabled = model.Cli is not null;
+        quotaDisplayBox.SelectedIndex = model.Cli?.QuotaDisplay == QuotaDisplay.Remaining ? 1 : 0;
         colorModeBox.SelectedIndex = t.CustomColors ? 1 : 0;
         colorRow.IsVisible = t.CustomColors;
         if (!textHex.IsFocused) textHex.Text = t.TextColor;

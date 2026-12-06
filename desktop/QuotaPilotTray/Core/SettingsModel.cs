@@ -445,6 +445,8 @@ public sealed class SettingsModel
         return result.Ok;
     }
 
+    /// <summary>"Show quota as", applied to every agent and window (<c>quotapilot config quota-display used|remaining</c>; the CLI, the macOS app and the tray share it).</summary>
+    public Task<bool> SetQuotaDisplayAsync(QuotaDisplay display) => WriteCliAsync("quota-display", QuotaDisplayFormat.Code(display));
     public Task<bool> SetResetNotifyAsync(bool on) => WriteCliAsync("reset-notify", on ? "on" : "off");
     public Task<bool> SetClaudeDesktopAsync(bool on) => WriteCliAsync("claude-desktop", on ? "on" : "off");
     public Task<bool> SetAgentLogsAsync(bool on) => WriteCliAsync("agent-logs", on ? "on" : "off");

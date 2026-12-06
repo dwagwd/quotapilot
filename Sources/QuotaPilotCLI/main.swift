@@ -488,7 +488,7 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
                    "stale": snapshot.claudeUpdatedAt.map { snapshot.now - $0 > ClaudeStatusLine.freshFor } ?? NSNull(),
                    "hint": snapshot.claudeUpdatedAt == nil && AgentDetectionCLI.claudeInstalled ? "connect the Claude Code status line" : NSNull()] as [String: Any],
         "claudeEstimate": estimateObject(snapshot.claudeEstimate),
-        "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
+        "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "known": TokenTotalDisplay.isKnown(total.total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
         "apiUsage": apiUsageObject(snapshot.settings) ?? NSNull(),
         "deepSeek": deepSeekService.hasKey ? DeepSeekService.jsonObject(deepSeekService.current(cacheDirectory: stateDirectory), store: deepSeekService.store) as Any : NSNull(),

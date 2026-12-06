@@ -6,6 +6,7 @@
 - **Notification when a quota resets (macOS app and Windows tray).** A window that was in use and has just rolled over, or dropped sharply with a later reset time, notifies once; the first reading, stale readings, estimates and Grok never do. On by default: Settings > General "Notify when a quota resets", or `quotapilot config reset-notify on|off`. The Swift and C# tests hold identical cases. All ten languages.
 - **README.** Hero image, a one-line install section, and full translations in `README.zh-TW.md`, `README.zh-CN.md` and `README.ja.md`, with language links at the top of every version.
 - **Grok Build.** The Grok source now honors `GROK_HOME` (log folder, installed-agent detection and `doctor`). Findings on what Grok Build writes locally (token counts in `logs/unified.jsonl`, a per-session `usage.json`, no quota data) are in `docs/providers.md`.
+- **"All agents 0" is "All agents —" when nothing is logged on this computer (macOS card and Windows/Linux tray).** The title sums the session logs of this computer for the last 24 hours. A PC whose Codex and Claude sessions run remotely on another computer has no such logs, and "0" claimed that no tokens were used. The title now shows "—" and the tooltip says that nothing was logged here and that QuotaPilot on the computer that runs the agents shows the tokens; a real number is shown as before. `quotapilot status --json` has `tokens.known` (false when the total is zero). Tests in Swift and C#.
 
 ## 0.9.19
 

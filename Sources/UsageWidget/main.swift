@@ -307,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let total = displaySnapshot(now: now).total.total
         guard settings.agentLogsEnabled, agentLastScanAt != nil else { return l.text("allAgents") + " · " + l.text("collecting") + " ▾" }
         var parts: [String] = []
-        if settings.shows(.total) { parts.append(l.text("allAgents") + " " + l.compact(total)) }
+        if settings.shows(.total) { parts.append(TokenTotalDisplay.title(total, l)) }
         if settings.shows(.outputSpeed), let speed = outputSpeedText(now: now) { parts.append(speed) }
         return (parts.isEmpty ? "QuotaPilot" : parts.joined(separator: " · ")) + " ▾"
     }
@@ -1288,18 +1288,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let perUnit = total.total / max(settings.lookback, 60) * settings.rateUnit.seconds
         let perProvider = snapshot.tokens.sorted { $0.value.total > $1.value.total }
             .prefix(3).map { providerName($0.key) + " " + l.compact($0.value.total) }
-        var parts: [String] = [l.text("allAgents") + " " + l.compact(total.total)]
+        var parts: [String] = [TokenTotalDisplay.title(total.total, l)]
         if settings.shows(.outputSpeed), let speed = outputSpeedText(now: now) { parts.append(speed) }
         if settings.shows(.tokens) { parts += perProvider }
         if let balance = deepSeekBalances.first { parts.append("DS " + l.number(balance.total, decimals: 2) + " " + balance.currency) }
         agentsLabel.stringValue = parts.joined(separator: " · ")
         agentsLabel.textColor = .labelColor
         var lines = [l.text("allAgents") + " · " + observationLabel.stringValue,
-                     l.text("tokenTotal") + " " + l.compact(total.total) + " · " + l.text("consumptionRate") + " ≈" + l.compact(perUnit) + "/" + l.unit(settings.rateUnit, short: true),
+                     l.text("tokenTotal") + " " + TokenTotalDisplay.text(total.total, l) + " · " + l.text("consumptionRate") + " ≈" + l.compact(perUnit) + "/" + l.unit(settings.rateUnit, short: true),
                      breakdownText(total)]
         for (provider, usage) in snapshot.tokens.sorted(by: { $0.value.total > $1.value.total }) {
             lines.append(providerName(provider) + " " + l.compact(usage.total) + ": " + breakdownText(usage))
         }
+        if let why = TokenTotalDisplay.reason(total.total, l) { lines.insert(why, at: 1) }
         for balance in deepSeekBalances { lines.append(l.text("deepSeekBalance") + ": " + l.number(balance.total, decimals: 2) + " " + balance.currency) }
         if deepSeekError { lines.append(l.text("deepSeekError")) }
         for summary in apiSummaries { lines.append("API · " + apiLine(summary)) }

@@ -30,6 +30,7 @@
  "card.hide": "done",
  "card.limit": "tray.card.limit",
  "card.loading": "connecting",
+ "card.noTokens": "noLocalTokens",
  "card.noWindows": "noQuota",
  "card.refresh": "refresh",
  "card.remaining": "remaining",

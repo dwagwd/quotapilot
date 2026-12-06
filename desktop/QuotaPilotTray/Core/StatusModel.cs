@@ -6,7 +6,12 @@ namespace QuotaPilotTray.Core;
 public sealed record QuotaWindow(string Id, string Name, string? PlanName, double? UsedPercent, double? ResetsAt,
                                  int? WindowDurationMins, bool LimitReached, double? RemainingAmount = null, bool Stale = false, double? ObservedAt = null);
 
-public sealed record TokenTotals(double Hours, double Total);
+/// <summary>Tokens the session logs on this computer hold for the last <c>Hours</c>. <c>Known</c> is false when nothing was logged here (0, not a finite number
+/// above zero): the agents may run on another computer, so the card shows "—" and not "0".</summary>
+public sealed record TokenTotals(double Hours, double Total)
+{
+    public bool Known => double.IsFinite(Total) && Total > 0;
+}
 
 /// <summary>An agent the router can use, from <c>router.routable</c> in <c>status --json</c> (<c>HasQuota</c>: it has quota windows, so Automatic can rank it).</summary>
 public sealed record RoutableAgent(string Id, string Name, bool Detected, bool HasQuota);

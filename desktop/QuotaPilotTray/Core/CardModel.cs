@@ -88,7 +88,11 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         var groups = Arrange(rows, options, now);
         rows = groups.SelectMany(g => g.Rows).ToList();
 
-        string? tokens = s.Tokens is { } t ? loc.Format("card.tokens", t.Hours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)) + ": " + Format.Compact(t.Total) : null;
+        // The total sums the session logs on this computer. Nothing logged here (agents that run on another computer) is "—" with the
+        // reason, never "0": zero would claim that no tokens were used.
+        string? tokens = s.Tokens is { } t
+            ? t.Known ? loc.Format("card.tokens", t.Hours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)) + ": " + Format.Compact(t.Total) : loc["card.noTokens"]
+            : null;
 
         string? router = null;
         if (s.Router is { } r)
@@ -108,7 +112,7 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         var time = DateTimeOffset.FromUnixTimeSeconds((long)(readAt ?? s.GeneratedAt)).ToLocalTime().ToString("HH:mm");
         var status = rows.Count == 0 && errors.Count == 0 ? loc["card.noWindows"] : loc.Format("card.updated", time);
         // Card title as on macOS: "All agents 766.6M".
-        string? header = s.Tokens is { } tt ? loc["card.allAgents"] + " " + Format.Compact(tt.Total) : null;
+        string? header = s.Tokens is { } tt ? loc["card.allAgents"] + " " + (tt.Known ? Format.Compact(tt.Total) : "—") : null;
         string? claudeNote = null;
         if (s.Claude is { UpdatedAt: { } at })
         {

@@ -99,7 +99,9 @@ final class TrayParityTests: XCTestCase {
 
         func diagnostic(now: Double) -> DoctorReport.UsageSourceCheck? {
             report.inspectUsageSources(settings: settings, stateDirectory: state, environment: ["PATH": "/tools"], now: now,
-                                       isRunnable: { $0.hasSuffix("/agy") })
+                                       isRunnable: { path in
+                                           let name = URL(fileURLWithPath: path).lastPathComponent
+                                           return AgentLocator.isWindowsHost ? name == "agy.exe" : name == "agy" })
             return report.usageSources.first { $0.id == "antigravity" }
         }
         XCTAssertEqual(diagnostic(now: now)?.state, "waitingForSnapshot")

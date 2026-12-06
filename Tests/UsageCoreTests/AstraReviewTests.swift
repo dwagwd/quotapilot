@@ -93,6 +93,8 @@ final class AstraReviewTests: XCTestCase {
         return path.path
     }
 
+    // The fake secret-tool is a /bin/sh script; secret-tool exists only on Linux.
+    #if !os(Windows)
     func testSecretToolDeleteDistinguishesAbsenceFromFailure() throws {
         let dir = temp()
         let working = SecretToolStore(tool: try fakeSecretTool(dir, mode: "ok"))
@@ -122,6 +124,7 @@ final class AstraReviewTests: XCTestCase {
         XCTAssertTrue(stuck.write("deepseek", value: "sk-" + String(repeating: "b", count: 30)))
         XCTAssertFalse(stuck.delete("deepseek"), "clear that leaves the key behind is a failure")
     }
+    #endif
 
     func testUninstallCoversTheDeepSeekKeyAndTheMacKeychainItemIsShared() throws {
         XCTAssertTrue(DefaultUninstallSystem.secretAccounts.contains(DeepSeekService.account))

@@ -1,10 +1,10 @@
 {
-  "generated": "2026-12-06T07:42:17.326Z",
+  "generated": "2026-12-06T20:37:50.860Z",
   "windowDays": 7,
   "eventWindowDays": 30,
   "minSamples": 3,
   "totals": {
-    "reports": 47,
+    "reports": 40,
     "reporters": 1,
     "established": 1,
     "rejected": 0
@@ -27,17 +27,17 @@
         "median": 90
       },
       {
+        "model": "gpt-6-2-sol",
+        "n": 1,
+        "median": 35
+      },
+      {
         "model": "gpt-6-luna",
         "n": 1,
         "median": 35
       },
       {
         "model": "gpt-6-2-astra",
-        "n": 1,
-        "median": 30
-      },
-      {
-        "model": "gpt-6-2-sol",
         "n": 1,
         "median": 30
       },
@@ -53,7 +53,7 @@
         "plan": "Plus",
         "window": "weekly",
         "n": 1,
-        "medianTokens": 3300000,
+        "medianTokens": 2100000,
         "lowerBound": true
       },
       {
@@ -61,7 +61,7 @@
         "plan": "Plus",
         "window": "5h",
         "n": 1,
-        "medianTokens": 1300000,
+        "medianTokens": 590000,
         "lowerBound": true
       },
       {
@@ -69,15 +69,7 @@
         "plan": "Max 5x",
         "window": "weekly",
         "n": 1,
-        "medianTokens": 38000000,
-        "lowerBound": true
-      },
-      {
-        "provider": "claude",
-        "plan": "Max 5x",
-        "window": "5h",
-        "n": 1,
-        "medianTokens": 10000000,
+        "medianTokens": 34000000,
         "lowerBound": true
       }
     ]

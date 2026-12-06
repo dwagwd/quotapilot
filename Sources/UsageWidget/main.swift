@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var pendingUsageEventWrites: [UsageLedgerEvent] = []
     private let maxPendingUsageEventWrites = 1_000
     private var quotaAlertTracker = QuotaAlertTracker()
+    private var quotaResetTracker = QuotaResetTracker()
     private var autoContinuePlanner = AutoContinuePlanner()
     private var autoContinueRunning = false
     private var autoContinueCapture: CodexSessionLocator.Attribution?
@@ -995,6 +996,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         renderStyled(now: now)
         checkQuotaAlerts(now: now)
+        checkQuotaResets(now: now)
         for window in items where !isStale(window, now: now) && !window.isEstimate {
             statsStore.recordQuota(windowID: window.id, title: title(for: window), used: window.window.validUsedPercent, resetsAt: window.window.resetsAt, now: now)
         }
@@ -1006,7 +1008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var notificationsAvailable: Bool { Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app" }
 
     private func requestAlertAuthorizationIfNeeded() {
-        guard settings.quotaAlertsEnabled, notificationsAvailable else { return }
+        guard settings.quotaAlertsEnabled || settings.quotaResetNotifyEnabled, notificationsAvailable else { return }
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
@@ -1033,6 +1035,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                                 forecast: forecast, advice: advice, agentName: providerName, now: now)
                 let request = UNNotificationRequest(identifier: "quota.\(item.id).\(kind.rawValue)", content: content, trigger: nil)
                 UNUserNotificationCenter.current().add(request)
+            }
+        }
+    }
+
+    /// One local notification when a quota window resets, seen in the readings already on the card (no request is made). Estimates never count.
+    private func checkQuotaResets(now: Double) {
+        guard settings.quotaResetNotifyEnabled, notificationsAvailable, !ratesDirty else { return }
+        for item in ([current].compactMap { $0 } + extraItems) where !isStale(item, now: now) && !item.isEstimate {
+            guard AgentRouter.agentID(windowID: item.id) != "grok" else { continue }   // Grok numbers are display-only session usage
+            guard quotaResetTracker.didReset(windowID: item.id, used: item.window.validUsedPercent, resetsAt: item.window.resetsAt,
+                                             observedAt: item.observedAt, now: now) else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = title(for: item)
+            content.body = l.quotaResetBody(agent: providerName(AgentRouter.agentID(windowID: item.id)), durationMins: item.window.windowDurationMins)
+            let request = UNNotificationRequest(identifier: "quota.\(item.id).reset", content: content, trigger: nil)
+            let windowID = item.id
+            UNUserNotificationCenter.current().add(request) { [weak self] error in
+                if error != nil { DispatchQueue.main.async { self?.quotaResetTracker.unmark(windowID: windowID) } }
             }
         }
     }

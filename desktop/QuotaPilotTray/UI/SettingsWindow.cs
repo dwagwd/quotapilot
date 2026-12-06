@@ -34,7 +34,7 @@ public sealed class SettingsWindow : Window
 
     // General
     ComboBox languageBox = new(); TextBox refreshBox = new(); ComboBox refreshUnit = new();
-    CheckBox loginBox = new(), ecoBox = new(), updatesBox = new(), alertsBox = new();
+    CheckBox loginBox = new(), ecoBox = new(), updatesBox = new(), alertsBox = new(), resetNotifyBox = new();
     ComboBox channelBox = new();
     TextBlock updVersion = new(), updLatest = new(), updChecked = new(), updStatus = new(), updHow = new(), updCommand = new(), updError = new();
     Button checkButton = new(), updateNowButton = new(), copyCommandButton = new();
@@ -239,6 +239,8 @@ public sealed class SettingsWindow : Window
         reportNote = Text("", "QpMuted", 11); reportNote.Width = ContentWidth;
         alertsBox = Check(loc["set.alerts"], false);
         alertsBox.IsCheckedChanged += (_, _) => { if (!building) model.SetQuotaAlerts(alertsBox.IsChecked == true); };
+        resetNotifyBox = Check(loc["set.resetNotify"], true);
+        resetNotifyBox.IsCheckedChanged += (_, _) => { if (!building) _ = model.SetResetNotifyAsync(resetNotifyBox.IsChecked == true); };
         ecoBox = Check(loc["set.eco"], false);
         ecoBox.IsCheckedChanged += (_, _) => { if (!building) model.SetEnergySaver(ecoBox.IsChecked == true); };
 
@@ -249,6 +251,8 @@ public sealed class SettingsWindow : Window
             loginBox, Note(loc[help]),
             alertsBox,
             Note(loc["set.alertsHelp"]),
+            resetNotifyBox,
+            Note(loc["set.resetNotifyHelp"]),
             ecoBox,
             .. UpdatesSection(),
             updatesBox,
@@ -830,6 +834,7 @@ public sealed class SettingsWindow : Window
 
             logsBox.IsEnabled = cliOk; logsBox.IsChecked = cli?.AgentLogs ?? false;
             desktopBox.IsEnabled = cliOk; desktopBox.IsChecked = cli?.ClaudeDesktop ?? true;
+            resetNotifyBox.IsEnabled = cliOk; resetNotifyBox.IsChecked = cli?.ResetNotify ?? true;
 
             var modeChoices = RouterOptions.ModeChoices(loc, model.Status, cli?.Mode);
             modeValues.Clear(); modeValues.AddRange(modeChoices.Select(c => c.Value));

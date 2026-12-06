@@ -89,6 +89,25 @@
  "report.copied": "report.copied",
  "report.failed": "report.failed",
  "report.help": "report.help",
+ "reset.generic": {
+  "key": "quotaResetGeneric",
+  "replace": {
+   "{agent}": "{0}"
+  }
+ },
+ "reset.hours": {
+  "key": "quotaResetHours",
+  "replace": {
+   "{agent}": "{0}",
+   "{hours}": "{1}"
+  }
+ },
+ "reset.weekly": {
+  "key": "quotaResetWeekly",
+  "replace": {
+   "{agent}": "{0}"
+  }
+ },
  "set.agent.chooseFolder": "agent.chooseFolder",
  "set.agent.chooseProgram": "agent.chooseProgram",
  "set.agent.chosenByYou": "agent.chosenByYou",
@@ -227,6 +246,8 @@
  "set.reconnectAntigravity": "reconnectAntigravity",
  "set.refresh": "tray.set.refresh",
  "set.refreshHint": "tray.set.refreshHint",
+ "set.resetNotify": "quotaResetNotify",
+ "set.resetNotifyHelp": "quotaResetNotifyHelp",
  "set.router.auto": "router.auto",
  "set.router.noQuotaNote": "router.noQuotaNote",
  "set.router.notDetected": "router.notDetected",

@@ -430,6 +430,7 @@ public sealed class SettingsModel
         return result.Ok;
     }
 
+    public Task<bool> SetResetNotifyAsync(bool on) => WriteCliAsync("reset-notify", on ? "on" : "off");
     public Task<bool> SetClaudeDesktopAsync(bool on) => WriteCliAsync("claude-desktop", on ? "on" : "off");
     public Task<bool> SetAgentLogsAsync(bool on) => WriteCliAsync("agent-logs", on ? "on" : "off");
     public Task<bool> SetModeAsync(string mode) => WriteCliAsync("mode", mode);

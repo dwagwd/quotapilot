@@ -28,6 +28,7 @@ public sealed class TrayController : IDisposable
     readonly string statePath;
     readonly AlertState alertState;
     readonly QuotaAlertService alerts;
+    readonly QuotaResetService resets = new();
     readonly PaceTracker pace;
     readonly INotifier notifier;
     readonly DispatcherTimer timer;
@@ -273,6 +274,7 @@ public sealed class TrayController : IDisposable
                     card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));
                     // An alert or notifier problem must never turn a good reading into a read error.
                     try { CheckQuotaAlerts(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
+                    try { await CheckQuotaResetsAsync(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
                     settingsModel.Status = snapshot; settingsModel.NotifyChanged();
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
@@ -305,6 +307,19 @@ public sealed class TrayController : IDisposable
         foreach (var a in found)
             if (!notifier.Show(a.Title, QuotaAlertService.Body(a, now, loc), () => card.Present())) alerts.Unmark(a);
         alertState.Save(statePath);
+    }
+
+    /// <summary>One local notification when a quota window resets, seen in the readings the tray already takes (no request is made). On unless <c>quotapilot config reset-notify off</c>.</summary>
+    async Task CheckQuotaResetsAsync(StatusSnapshot snapshot, double now)
+    {
+        // The readings are compared all the time, so turning the switch on never reports an old reset.
+        var found = resets.Evaluate(snapshot, now, loc);
+        if (found.Count == 0) return;
+        // The switch lives in the CLI's settings (also changed by `quotapilot config reset-notify`): read it only when there is something to say.
+        var read = await cliConfig.ReadAsync();
+        if ((read ?? settingsModel.Cli)?.ResetNotify == false) return;
+        foreach (var n in found)
+            if (!notifier.Show(n.Title, n.Body, () => card.Present())) resets.Unmark(n);
     }
 
     /// <summary>The update driver (daily check, notification, automatic install): see <see cref="UpdateDriver"/>.</summary>

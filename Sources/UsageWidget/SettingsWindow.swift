@@ -51,6 +51,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private let openAtLogin = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let updateChecks = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let alerts = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let resetNotify = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let eco = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let versionValue = NSTextField(labelWithString: "")
     private let latestValue = NSTextField(labelWithString: "")
@@ -160,6 +161,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         updateChecks.state = on(app.updateChecksEnabled)
         autoUpdateBox.state = on(app.autoUpdateEnabled)
         alerts.state = on(app.quotaAlertsEnabled)
+        resetNotify.state = on(app.quotaResetNotifyEnabled)
         eco.state = on(app.options.energySaver)
         styleMenu.selectItem(at: CardStyle.allCases.firstIndex(of: app.cardStyle ?? .detailed) ?? 0)
         multiple.state = on(app.options.multiple)
@@ -294,9 +296,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let updatesSection = updatesSection()
         let autoUpdate = check(autoUpdateBox, "upd.autoLabelNotify", on: settings.autoUpdateEnabled, help: l.text("upd.autoHelpNotifyOnly"))
         let alertsBox = check(alerts, "quotaAlerts", on: settings.quotaAlertsEnabled, help: l.text("quotaAlertsHelp"))
+        let resetBox = check(resetNotify, "quotaResetNotify", on: settings.quotaResetNotifyEnabled, help: l.text("quotaResetNotifyHelp"))
         let saver = check(eco, "eco", on: settings.options.energySaver)
         return page([row("language", [language]), login, note(l.text("openAtLoginHelp")), alertsBox,
-                     note(l.text("quotaAlertsHelp")), saver, updatesSection, updates, autoUpdate, note(l.text("upd.autoHelpNotifyOnly")), reportSection()])
+                     note(l.text("quotaAlertsHelp")), resetBox, note(l.text("quotaResetNotifyHelp")), saver, updatesSection, updates, autoUpdate, note(l.text("upd.autoHelpNotifyOnly")), reportSection()])
     }
 
     /// "Report a problem": copies the redacted diagnostics and opens the repository's bug form. QuotaPilot sends nothing itself.
@@ -875,6 +878,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         options.energySaver = eco.state == .on; options.bridges = bridges.state == .on
         next.options = options
         next.quotaAlertsEnabled = alerts.state == .on
+        next.quotaResetNotifyEnabled = resetNotify.state == .on
         next.autoUpdateEnabled = autoUpdateBox.state == .on
         next.autoContinueEnabled = autoContinue.state == .on
         next.agentLogsEnabled = agentLogs.state == .on

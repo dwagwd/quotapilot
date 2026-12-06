@@ -211,6 +211,8 @@ public struct WidgetSettings: Codable, Equatable {
     public var rateUnit: TimeUnit = .hour
     public var customization: Customization? = nil
     public var quotaAlerts: Bool? = nil
+    /// One notification when a quota window resets (`QuotaResetTracker`); on unless switched off.
+    public var quotaResetNotify: Bool? = nil
     /// Daily check for a newer release (on unless turned off). Installing always asks first.
     public var updateChecks: Bool? = nil
     /// Which releases count as an update: `stable` (default) or `latest` (includes pre-releases). See `UpdateChannel`.
@@ -349,6 +351,10 @@ public struct WidgetSettings: Codable, Equatable {
     public var quotaAlertsEnabled: Bool {
         get { quotaAlerts ?? false }
         set { quotaAlerts = newValue }
+    }
+    public var quotaResetNotifyEnabled: Bool {
+        get { quotaResetNotify ?? true }
+        set { quotaResetNotify = newValue }
     }
     public var options: Customization {
         get { customization ?? Customization() }

@@ -58,6 +58,9 @@ public struct L10n {
         for (key, values) in forecastTranslations {
             result[key, default: [:]].merge(values) { _, new in new }
         }
+        for (key, values) in quotaResetTranslations {
+            result[key, default: [:]].merge(values) { _, new in new }
+        }
         for (key, values) in featureTranslations {
             result[key, default: [:]].merge(values) { _, new in new }
         }

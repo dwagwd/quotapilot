@@ -970,6 +970,7 @@ USAGE
                                              Choose credential access and local log collection
   quotapilot config mode <auto|preferCodex|preferClaude|prefer:AGENT>
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
+  quotapilot config reset-notify <on|off>   Notify when a quota window resets (app and tray; on by default)
   quotapilot config update-channel <stable|latest>
                                              Which releases count as an update: stable (default) or latest (also pre-releases)
   quotapilot config auto-update <on|off>    The command line and the macOS app: notify only (off by default). The Windows tray
@@ -1280,6 +1281,10 @@ case "config":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config <bridges|auto-connect> <on|off>", code: 2) }
         if rest[0] == "bridges" { var o = settings.options; o.bridges = rest[1] == "on"; settings.options = o } else { settings.autoConnectEnabled = rest[1] == "on" }
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "reset-notify":
+        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config reset-notify <on|off>", code: 2) }
+        settings.quotaResetNotifyEnabled = rest[1] == "on"
+        saveCLISettings(settings); print("reset-notify = \(rest[1])")
     case "log-level":
         guard rest.count == 2, let level = LogLevel.parse(rest[1]) else { fail("usage: quotapilot config log-level <normal|debug>", code: 2) }
         settings.logLevelValue = level; saveCLISettings(settings); print("log-level = \(level.rawValue)")
@@ -1342,6 +1347,7 @@ case "config":
     default:
         print("agent-logs: " + (settings.agentLogsEnabled ? "on" : "off"))
         print("claude-desktop: " + (settings.claudeDesktopEnabled ? "on" : "off"))
+        print("reset-notify: " + (settings.quotaResetNotifyEnabled ? "on" : "off"))
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
         print("auto-update: " + (settings.autoUpdateEnabled ? "on" : "off"))

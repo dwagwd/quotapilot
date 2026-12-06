@@ -10,6 +10,24 @@
 
 <img src="assets/screenshot-card.png" width="380" alt="QuotaPilot card showing Claude and Codex quota, token rates and reset countdowns">
 
+## Install
+
+**One line.** macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+```
+
+Both scripts download the latest release from `github.com/dwagwd/quotapilot/releases/download/` only, check the file's SHA-256 against that release's `SHA256SUMS.txt` and install nothing if it does not match. On Windows it runs `QuotaPilot-Setup-x64.exe` for your user (no administrator rights); on Linux it puts the `quotapilot` command in `~/.local/bin`; on macOS it uses Homebrew (without Homebrew it prints the one `brew` command and stops). Read the scripts first if you like: [install.sh](install.sh), [install.ps1](install.ps1). To remove QuotaPilot again: `curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall` (macOS, Linux) or `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall` (Windows).
+
+**macOS with Homebrew** (what the macOS one-liner runs):
+
 ```sh
 brew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot
 brew install dwagwd/quotapilot/quotapilot

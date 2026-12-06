@@ -48,6 +48,19 @@ jobs:
           .build/release/quotapilot version
       - name: Acceptance (works, uploads, privacy, CPU and memory)
         run: python3 scripts/platform-acceptance.py .build/release/quotapilot
+  install-sh:
+    # install.sh against a local fake release (no network, no secrets): a good checksum installs, a bad one is refused.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Lint install.sh (shellcheck is preinstalled on the runner)
+        run: |
+          sh -n install.sh
+          shellcheck -s sh install.sh
+      - name: install.sh against the fake release
+        run: python3 -m unittest -v scripts/tests/test_install_sh.py
   windows:
     runs-on: windows-latest
     steps:
@@ -66,3 +79,29 @@ jobs:
           .build\release\quotapilot.exe version
       - name: Acceptance (works, uploads, privacy, CPU and memory)
         run: python scripts/platform-acceptance.py .build\release\quotapilot.exe
+      - name: install.ps1 against a fake release (checksum good, then bad)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'fake-release'
+          $dir = Join-Path $root 'download\v9.9.9'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          '{"tag_name":"v9.9.9"}' | Out-File -Encoding ascii (Join-Path $root 'latest.json')
+          $fake = Join-Path $dir 'QuotaPilot-Setup-x64.exe'
+          # A tiny program that records the arguments it was started with, standing in for the real installer.
+          Add-Type -TypeDefinition 'public class P { public static int Main(string[] a) { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("FAKE_SETUP_LOG"), string.Join(" ", a)); return 0; } }' -OutputAssembly $fake -OutputType ConsoleApplication
+          $log = Join-Path $env:RUNNER_TEMP 'fake-setup.log'
+          $env:QUOTAPILOT_INSTALL_TEST_BASE = $root
+          $env:FAKE_SETUP_LOG = $log
+          $good = (Get-FileHash -LiteralPath $fake -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$good  QuotaPilot-Setup-x64.exe" | Out-File -Encoding ascii (Join-Path $dir 'SHA256SUMS.txt')
+          # The way users run it: the text goes through Invoke-Expression.
+          Invoke-Expression (Get-Content -Raw .\install.ps1)
+          $got = (Get-Content -Raw $log).Trim()
+          if ($got -ne '/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1') { throw "installer arguments were: $got" }
+          Remove-Item $log
+          ('0' * 64) + '  QuotaPilot-Setup-x64.exe' | Out-File -Encoding ascii (Join-Path $dir 'SHA256SUMS.txt')
+          $refused = $false
+          try { Invoke-Expression (Get-Content -Raw .\install.ps1) } catch { $refused = $_.Exception.Message -like '*checksum mismatch*' }
+          if (-not $refused) { throw 'a wrong checksum was not refused' }
+          if (Test-Path $log) { throw 'the installer ran although the checksum was wrong' }

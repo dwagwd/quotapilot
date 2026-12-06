@@ -803,6 +803,14 @@ public sealed class SettingsWindow : Window
         var status = model.Status;
         if (status is null) return "";
         if (status.Windows.Any(w => w.Id.StartsWith(agent + ":", StringComparison.Ordinal))) return loc["set.connected"];
+        if (agent == "claude" && status.Claude?.State is { } state)
+        {
+            // "Not connected" only when connecting would work: a connected bridge that waits for its first reading, a computer that does not run
+            // Claude Code and a status line used by another tool each say so.
+            if (state == "waiting") return loc["set.claudeWaiting"];
+            if (state == "remote") return loc["set.claudeRemote"];
+            if (state == "occupied") return loc["set.claudeOccupied"];
+        }
         if (status.Errors.TryGetValue(agent, out var e) && e == "clientMissing") return loc["set.notInstalled"];
         if (status.Errors.TryGetValue(agent, out e) && e == "clientUnusable") return loc["err.clientUnusable"];
         return loc["set.notConnected"];

@@ -99,7 +99,7 @@ own status bars (waybar, polybar, tmux).
 
 ## Open questions
 
-- Claude quota needs the Claude Code status-line bridge on Linux and Windows too; `status` prints a hint while Claude Code is installed and no reading exists.
+- Claude quota needs the Claude Code status-line bridge on Linux and Windows too, and only on the computer where Claude Code runs; `status` prints a hint while no reading exists (connect it, or: Claude Code does not seem to run here, see docs/providers.md).
 
 ## When Codex or Claude Code is not found
 

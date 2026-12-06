@@ -134,6 +134,17 @@ extension AgentDetection {
         try? fresh.write(to: target, options: .atomic)
     }
 
+    /// Why automatic connection leaves an agent alone (fixed codes, see `ClaudeStatusAdvice.skipReason`); agents it will connect are absent.
+    static func skippedBridges() -> [String: String] {
+        var result: [String: String] = [:]
+        for (provider, installed) in [("claude", claudeInstalled), ("antigravity", antigravityInstalled)] {
+            let file = home.appendingPathComponent(provider == "claude" ? ".claude/settings.json" : ".gemini/antigravity-cli/settings.json")
+            let slot = ClaudeStatusAdvice.slot(settingsJSON: try? Data(contentsOf: file), provider: provider)
+            if let reason = ClaudeStatusAdvice.skipReason(installed: installed, slot: slot) { result[provider] = reason }
+        }
+        return result
+    }
+
     static func pendingBridges() -> [String] {
         [("claude", claudeInstalled), ("antigravity", antigravityInstalled)].compactMap { provider, installed in
             guard installed, !bridgeInstalled(provider) else { return nil }

@@ -7,6 +7,11 @@ namespace QuotaPilotTray.Core;
 public static class ConnectClaude
 {
     public enum Outcome { Connected, NoPython, NoScript, Failed }
+
+    /// <summary>The outcome of the newest attempt per agent (this run only): the card says "Python is needed" instead of "connect it" after <see cref="Outcome.NoPython"/>.</summary>
+    public static string? LastOutcome(string provider) { lock (outcomes) return outcomes.GetValueOrDefault(provider); }
+    static readonly Dictionary<string, string> outcomes = [];
+    static Result Remember(string provider, Result result) { lock (outcomes) outcomes[provider] = result.Outcome.ToString(); return result; }
     public sealed record Result(Outcome Outcome, string Output);
 
     /// <summary>The Python launchers to try, in order: the Windows <c>py -3</c> launcher first, then <c>python3</c>, then <c>python</c>.</summary>
@@ -42,7 +47,7 @@ public static class ConnectClaude
     {
         if (provider is not ("claude" or "antigravity")) return new Result(Outcome.Failed, "");
         var script = FindScript(appDirectory);
-        if (script is null) { TrayLog.Warn("bridge.connect.noScript", ("provider", provider)); return new Result(Outcome.NoScript, ""); }
+        if (script is null) { TrayLog.Warn("bridge.connect.noScript", ("provider", provider)); return Remember(provider, new Result(Outcome.NoScript, "")); }
         run ??= (exe, args) => CliRunner.RunAsync(exe, args, TimeSpan.FromSeconds(60), ct);
         var started = false;
         var output = "";
@@ -52,11 +57,11 @@ public static class ConnectClaude
             if (code == -1 && !timedOut) continue;  // the program does not exist on this computer
             started = true;
             output = (stdout.Trim() + "\n" + stderr.Trim()).Trim();
-            if (code == 0 && !timedOut) { TrayLog.Info("bridge.connect.ok", ("provider", provider), ("launcher", exe)); return new Result(Outcome.Connected, output); }
+            if (code == 0 && !timedOut) { TrayLog.Info("bridge.connect.ok", ("provider", provider), ("launcher", exe)); return Remember(provider, new Result(Outcome.Connected, output)); }
             TrayLog.Warn("bridge.connect.failed", ("provider", provider), ("launcher", exe), ("exit", code.ToString()), ("timedOut", timedOut.ToString()));
             // The Microsoft Store "python.exe" stub starts but is not a Python: try the next launcher before giving up.
         }
         if (!started) TrayLog.Warn("bridge.connect.noPython", ("provider", provider));
-        return started ? new Result(Outcome.Failed, output) : new Result(Outcome.NoPython, "");
+        return Remember(provider, started ? new Result(Outcome.Failed, output) : new Result(Outcome.NoPython, ""));
     }
 }

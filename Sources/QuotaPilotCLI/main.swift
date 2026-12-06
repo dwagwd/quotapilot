@@ -272,6 +272,8 @@ struct Snapshot {
     let errors: [String: String]
     /// When Claude Code's status line last wrote a reading; nil when it never did.
     let claudeUpdatedAt: Double?
+    /// What to tell the person about Claude Code's status line (`ClaudeStatusAdvice`).
+    let claudeState: ClaudeStatusAdvice.State
     /// Approximate Claude numbers that include Claude desktop app usage; display only, never routed on (`ClaudeDesktopUsage`).
     let claudeEstimate: ClaudeDesktopUsage.Result?
     let tokens: [String: TokenBreakdown]
@@ -289,6 +291,7 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     // Antigravity and Cursor windows come from their status-line bridges, and only while "Import other agents' usage" is on (as on macOS).
     let imported = settings.options.bridges ? BridgeSnapshots.windows(now: Date().timeIntervalSince1970).flatMap(\.windows) : []
     let snapshot = Snapshot(windows: codex.windows + claude.windows + imported, errors: errors, claudeUpdatedAt: claude.updatedAt,
+                            claudeState: AgentDetectionCLI.claudeState(hasReading: claude.updatedAt != nil, settings: settings, now: Date().timeIntervalSince1970),
                             claudeEstimate: fetchClaudeEstimate(),
                             tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
                             settings: settings, now: Date().timeIntervalSince1970)
@@ -315,6 +318,33 @@ func recordHistory(codexWindows: [WindowItem], now: Double) -> HistoryRecordResu
 enum AgentDetectionCLI {
     static var claudeInstalled: Bool {
         FileManager.default.fileExists(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude").path)
+    }
+
+    private static var recentSessionsCache: (at: Double, recent: Bool)?
+
+    /// The state of Claude Code's status line on this computer. Reads file times of the session folder (kept for five minutes) and the
+    /// `statusLine` field of Claude Code's settings file, nothing else.
+    static func claudeState(hasReading: Bool, settings: WidgetSettings, now: Double) -> ClaudeStatusAdvice.State {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let data = AgentLocator.claudeData(environment: ProcessInfo.processInfo.environment, home: home, overrides: settings.agentOverrides, countLimit: 1)
+        guard let folder = data.chosen, folder.exists else { return .notInstalled }
+        if hasReading { return .connected }
+        if recentSessionsCache == nil || now - recentSessionsCache!.at > 300 {
+            recentSessionsCache = (now, ClaudeStatusAdvice.hasRecentSessions(root: data.root, now: now))
+        }
+        let slot = ClaudeStatusAdvice.slot(settingsJSON: try? Data(contentsOf: URL(fileURLWithPath: folder.path).appendingPathComponent("settings.json")))
+        return ClaudeStatusAdvice.state(installed: true, recentSessions: recentSessionsCache!.recent, slot: slot, hasReading: false)
+    }
+
+    /// The line `quotapilot status` prints for each state (English, like the other Claude lines); nil when there is nothing to say.
+    static func claudeLine(_ state: ClaudeStatusAdvice.State) -> String? {
+        switch state {
+        case .notInstalled, .connected: return nil
+        case .available: return "Claude: no data yet. Connect the Claude Code status line (QuotaPilot app or tray: Connect agents)."
+        case .waiting: return "Claude: the Claude Code status line is connected; quota appears after the next Claude Code reply on this computer."
+        case .remote: return "Claude: Claude Code does not seem to run on this computer (no recent local session files). Its status line only works where Claude Code itself runs, so the desktop estimate is shown here. QuotaPilot on the computer that runs Claude Code shows the real quota."
+        case .occupied: return "Claude: the Claude Code status line is used by another tool and is never replaced; see docs/providers.md to add the QuotaPilot bridge by hand."
+        }
     }
 }
 
@@ -486,7 +516,8 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         },
         "claude": ["source": "Claude Code status line", "updatedAt": snapshot.claudeUpdatedAt ?? NSNull(),
                    "stale": snapshot.claudeUpdatedAt.map { snapshot.now - $0 > ClaudeStatusLine.freshFor } ?? NSNull(),
-                   "hint": snapshot.claudeUpdatedAt == nil && AgentDetectionCLI.claudeInstalled ? "connect the Claude Code status line" : NSNull()] as [String: Any],
+                   "state": snapshot.claudeState.rawValue,
+                   "hint": snapshot.claudeState == .available ? "connect the Claude Code status line" : NSNull()] as [String: Any],
         "claudeEstimate": estimateObject(snapshot.claudeEstimate),
         "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "known": TokenTotalDisplay.isKnown(total.total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
@@ -514,8 +545,8 @@ func renderText(_ snapshot: Snapshot) -> String {
         let when = DateFormatter(); when.dateFormat = "MM-dd HH:mm"
         let old = snapshot.now - updated > ClaudeStatusLine.freshFor
         lines.append("Claude: from the Claude Code status line, " + (old ? "stale, last update " : "updated ") + when.string(from: Date(timeIntervalSince1970: updated)))
-    } else if AgentDetectionCLI.claudeInstalled {
-        lines.append("Claude: no data yet. Connect the Claude Code status line (QuotaPilot app or tray: Connect agents).")
+    } else if let line = AgentDetectionCLI.claudeLine(snapshot.claudeState) {
+        lines.append(line)
     }
     if let estimate = snapshot.claudeEstimate {
         let when = DateFormatter(); when.dateFormat = "HH:mm"

@@ -265,10 +265,12 @@ public sealed class TrayController : IDisposable
             catch (Exception e) when (e is not OutOfMemoryException) { result = new StatusResult(null, "err.cliFailed", e.Message); }
             lastFetch = DateTime.UtcNow;
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (result.Snapshot is { } snapshot)
+            if (result.Snapshot is { } read)
             {
+                var snapshot = read;
                 try
                 {
+                    snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"));
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
                     last = snapshot;
                     card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));

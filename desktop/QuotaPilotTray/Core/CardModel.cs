@@ -119,7 +119,7 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             var when = DateTimeOffset.FromUnixTimeSeconds((long)at).ToLocalTime().ToString(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - at > 86400 ? "MM-dd HH:mm" : "HH:mm");
             claudeNote = loc["card.claude.source"] + " · " + (s.Claude.Stale ? loc["card.stale"] + " · " : "") + loc.Format("card.updated", when);
         }
-        else if (s.Claude is { Hint: { Length: > 0 } }) claudeNote = loc["card.claude.hint"];
+        else if (s.Claude is not null) claudeNote = ClaudeHint(s.Claude, loc);
         // The note says where the approximate numbers come from; the status line's own note stays when it also has a reading.
         if (s.Claude?.Estimate is { } estimate)
         {
@@ -132,6 +132,19 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             ApiLines = (s.Api ?? []).Select(a => ApiUsageFormat.Line(a, loc)).Concat(DeepSeekLines(s.DeepSeek, loc)).ToList(),
         };
     }
+
+    /// <summary>The note under the card when Claude Code's status line gave no reading: what is true here and, only where it can work, what to do. A CLI that does not
+    /// report <c>state</c> keeps the old behaviour (its hint, when it sends one, asks to connect).</summary>
+    public static string? ClaudeHint(ClaudeSource claude, Loc loc) => claude.State switch
+    {
+        "remote" => loc["card.claude.hint.remote"],
+        "waiting" => loc["card.claude.hint.waiting"],
+        "occupied" => loc["card.claude.hint.occupied"],
+        "needsPython" => loc["connectClaude.nopython"],
+        "available" => loc["card.claude.hint"],
+        "notInstalled" or "connected" => null,
+        _ => claude.Hint is { Length: > 0 } ? loc["card.claude.hint"] : null,
+    };
 
     /// <summary>"DeepSeek balance: 12.50 USD" per currency, or the plain error line (as on macOS). No key, no line.</summary>
     static IEnumerable<string> DeepSeekLines(DeepSeekInfo? d, Loc loc)

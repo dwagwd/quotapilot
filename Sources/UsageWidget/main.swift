@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var deepSeekTick: Timer?
     private var autoConnectTick: Timer?
     private var autoConnectResults: [String: String] = [:]
+    private var lastAutoConnectSkips: [String: String] = [:]
     private var statsBackfill: Progress?
     private var statsStore = UsageStatsStore()
     private var usageDisplayCache = UsageDisplayCache()
@@ -1525,6 +1526,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func autoConnectAgents() {
         DispatchQueue.global(qos: .utility).async { AgentDetection.refreshBridgeModule() }
         guard settings.autoConnectEnabled else { return }
+        // Say why an agent was left alone (a fixed code per agent), once per change so the log does not repeat it every 30 minutes.
+        let skipped = AgentDetection.skippedBridges()
+        for provider in ["claude", "antigravity"] {
+            let reason = skipped[provider]
+            if lastAutoConnectSkips[provider] != reason {
+                lastAutoConnectSkips[provider] = reason
+                if let reason { AppLog.shared.info("autoconnect.skip", ["provider": provider, "reason": reason]) }
+            }
+        }
         let pending = AgentDetection.pendingBridges()
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let results = pending.map { ($0, AgentDetection.installBridge($0)) }

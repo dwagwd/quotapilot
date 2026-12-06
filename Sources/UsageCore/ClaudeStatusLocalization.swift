@@ -1,0 +1,60 @@
+import Foundation
+
+/// Texts about the Claude Code status line (hints and Settings states). All ten languages; mapped to the tray tables.
+let claudeStatusTranslations: [String: [String: String]] = [
+    "claudeHintRemote": [
+        "en": "Claude Code does not seem to run on this computer (no recent local session files). Its status line only works where Claude Code itself runs, so the desktop estimate is shown here for now. QuotaPilot on the computer that runs Claude Code shows the real quota.",
+        "zh-Hant": "這台電腦上似乎沒有在執行 Claude Code（沒有近期的本機工作階段檔案）。狀態列只在 Claude Code 實際執行的電腦上有效，因此這裡暫時顯示桌面版的估算值。請在執行 Claude Code 的電腦上用 QuotaPilot 查看實際額度。",
+        "zh-Hans": "这台电脑上似乎没有运行 Claude Code（没有近期的本地会话文件）。状态栏只在 Claude Code 实际运行的电脑上有效，因此这里暂时显示桌面版的估算值。请在运行 Claude Code 的电脑上用 QuotaPilot 查看实际额度。",
+        "ja": "このコンピュータでは Claude Code が動いていないようです（最近のローカルセッションファイルがありません）。ステータスラインは Claude Code 自体が動くコンピュータでのみ機能するため、ここでは当面デスクトップ版の推定値を表示します。実際のクォータは、Claude Code が動くコンピュータの QuotaPilot で確認できます。",
+        "ko": "이 컴퓨터에서는 Claude Code가 실행되지 않는 것 같습니다(최근 로컬 세션 파일 없음). 상태 표시줄은 Claude Code가 실제로 실행되는 컴퓨터에서만 작동하므로 여기서는 우선 데스크톱 추정치를 표시합니다. 실제 한도는 Claude Code가 실행되는 컴퓨터의 QuotaPilot에서 확인하세요.",
+        "es": "Claude Code no parece ejecutarse en este equipo (no hay archivos de sesión locales recientes). Su línea de estado solo funciona donde se ejecuta Claude Code, así que aquí se muestra por ahora la estimación de la aplicación de escritorio. QuotaPilot en el equipo que ejecuta Claude Code muestra la cuota real.",
+        "fr": "Claude Code ne semble pas tourner sur cet ordinateur (aucun fichier de session local récent). Sa ligne d’état ne fonctionne que là où Claude Code s’exécute : l’estimation de l’app de bureau est donc affichée pour l’instant. QuotaPilot sur l’ordinateur qui exécute Claude Code affiche le vrai quota.",
+        "de": "Claude Code scheint auf diesem Computer nicht zu laufen (keine aktuellen lokalen Sitzungsdateien). Die Statuszeile funktioniert nur dort, wo Claude Code selbst läuft; hier wird vorerst die Schätzung der Desktop-App angezeigt. QuotaPilot auf dem Computer, auf dem Claude Code läuft, zeigt das echte Kontingent.",
+        "pt-BR": "O Claude Code não parece rodar neste computador (sem arquivos de sessão locais recentes). A linha de status só funciona onde o próprio Claude Code roda, então aqui aparece por enquanto a estimativa do app de desktop. O QuotaPilot no computador que roda o Claude Code mostra a cota real.",
+        "it": "Claude Code non sembra girare su questo computer (nessun file di sessione locale recente). La sua riga di stato funziona solo dove gira Claude Code, quindi qui per ora si vede la stima dell’app desktop. QuotaPilot sul computer che esegue Claude Code mostra la quota reale."],
+    "claudeHintWaiting": [
+        "en": "The Claude Code status line is connected. Claude quota appears after the next Claude Code reply on this computer.",
+        "zh-Hant": "Claude Code 狀態列已連接。這台電腦上的 Claude Code 下一次回覆後就會顯示 Claude 額度。",
+        "zh-Hans": "Claude Code 状态栏已连接。这台电脑上的 Claude Code 下一次回复后就会显示 Claude 额度。",
+        "ja": "Claude Code のステータスラインは接続済みです。このコンピュータで Claude Code が次に応答すると、Claude のクォータが表示されます。",
+        "ko": "Claude Code 상태 표시줄이 연결되어 있습니다. 이 컴퓨터에서 Claude Code가 다음에 응답하면 Claude 한도가 표시됩니다.",
+        "es": "La línea de estado de Claude Code está conectada. La cuota de Claude aparece tras la próxima respuesta de Claude Code en este equipo.",
+        "fr": "La ligne d’état de Claude Code est connectée. Le quota Claude s’affiche après la prochaine réponse de Claude Code sur cet ordinateur.",
+        "de": "Die Claude-Code-Statuszeile ist verbunden. Das Claude-Kontingent erscheint nach der nächsten Antwort von Claude Code auf diesem Computer.",
+        "pt-BR": "A linha de status do Claude Code está conectada. A cota do Claude aparece após a próxima resposta do Claude Code neste computador.",
+        "it": "La riga di stato di Claude Code è connessa. La quota di Claude compare dopo la prossima risposta di Claude Code su questo computer."],
+    "claudeHintOccupied": [
+        "en": "Claude Code's status line is already used by something that QuotaPilot does not replace. Add the QuotaPilot bridge by hand (docs/providers.md) to see Claude quota.",
+        "zh-Hant": "Claude Code 的狀態列已被其他項目使用，QuotaPilot 不會覆蓋它。請依 docs/providers.md 手動加入 QuotaPilot 橋接，才能看到 Claude 額度。",
+        "zh-Hans": "Claude Code 的状态栏已被其他项目使用，QuotaPilot 不会覆盖它。请按 docs/providers.md 手动加入 QuotaPilot 桥接，才能看到 Claude 额度。",
+        "ja": "Claude Code のステータスラインはすでに別のもので使われており、QuotaPilot は置き換えません。Claude のクォータを表示するには、docs/providers.md に従って QuotaPilot のブリッジを手動で追加してください。",
+        "ko": "Claude Code의 상태 표시줄이 이미 다른 항목에서 사용 중이며 QuotaPilot은 이를 대체하지 않습니다. Claude 한도를 보려면 docs/providers.md에 따라 QuotaPilot 브리지를 직접 추가하세요.",
+        "es": "La línea de estado de Claude Code ya la usa otra cosa y QuotaPilot no la sustituye. Añade el puente de QuotaPilot a mano (docs/providers.md) para ver la cuota de Claude.",
+        "fr": "La ligne d’état de Claude Code est déjà utilisée par autre chose et QuotaPilot ne la remplace pas. Ajoutez le pont QuotaPilot à la main (docs/providers.md) pour voir le quota Claude.",
+        "de": "Die Statuszeile von Claude Code wird bereits von etwas anderem genutzt, und QuotaPilot ersetzt sie nicht. Füge die QuotaPilot-Brücke von Hand hinzu (docs/providers.md), um das Claude-Kontingent zu sehen.",
+        "pt-BR": "A linha de status do Claude Code já é usada por outra coisa e o QuotaPilot não a substitui. Adicione a ponte do QuotaPilot manualmente (docs/providers.md) para ver a cota do Claude.",
+        "it": "La riga di stato di Claude Code è già usata da altro e QuotaPilot non la sostituisce. Aggiungi il bridge di QuotaPilot a mano (docs/providers.md) per vedere la quota di Claude."],
+    "claudeStateWaiting": [
+        "en": "status line connected, waiting for the first reading",
+        "zh-Hant": "狀態列已連接，等待第一筆讀數", "zh-Hans": "状态栏已连接，等待第一次读数",
+        "ja": "ステータスライン接続済み、最初の読み取り待ち", "ko": "상태 표시줄 연결됨, 첫 값 대기 중",
+        "es": "línea de estado conectada, esperando la primera lectura", "fr": "ligne d’état connectée, en attente de la première lecture",
+        "de": "Statuszeile verbunden, wartet auf den ersten Wert", "pt-BR": "linha de status conectada, aguardando a primeira leitura",
+        "it": "riga di stato connessa, in attesa della prima lettura"],
+    "claudeStateRemote": [
+        "en": "not used on this computer (the status line works only where Claude Code runs)",
+        "zh-Hant": "這台電腦未使用（狀態列只在 Claude Code 執行的電腦上有效）", "zh-Hans": "这台电脑未使用（状态栏只在 Claude Code 运行的电脑上有效）",
+        "ja": "このコンピュータでは未使用（ステータスラインは Claude Code が動くコンピュータでのみ機能）",
+        "ko": "이 컴퓨터에서 사용 안 함(상태 표시줄은 Claude Code가 실행되는 컴퓨터에서만 작동)",
+        "es": "no se usa en este equipo (la línea de estado solo funciona donde se ejecuta Claude Code)",
+        "fr": "non utilisé sur cet ordinateur (la ligne d’état ne fonctionne que là où Claude Code s’exécute)",
+        "de": "auf diesem Computer nicht genutzt (die Statuszeile funktioniert nur dort, wo Claude Code läuft)",
+        "pt-BR": "não usado neste computador (a linha de status só funciona onde o Claude Code roda)",
+        "it": "non usato su questo computer (la riga di stato funziona solo dove gira Claude Code)"],
+    "claudeStateOccupied": [
+        "en": "status line used by another tool",
+        "zh-Hant": "狀態列被其他工具使用", "zh-Hans": "状态栏被其他工具使用", "ja": "ステータスラインは別のツールが使用中",
+        "ko": "상태 표시줄을 다른 도구가 사용 중", "es": "línea de estado usada por otra herramienta", "fr": "ligne d’état utilisée par un autre outil",
+        "de": "Statuszeile von einem anderen Tool belegt", "pt-BR": "linha de status usada por outra ferramenta", "it": "riga di stato usata da un altro strumento"],
+]

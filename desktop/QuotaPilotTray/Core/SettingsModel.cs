@@ -259,7 +259,10 @@ public sealed class SettingsModel
     {
         // The consent and the CLI switch are read afresh for every pass and again before every installation: `quotapilot config
         // auto-connect off` (or the macOS app) may have revoked it since the last timer tick. A failed read skips the pass.
-        if (!await StillAllowedAsync().ConfigureAwait(false)) return false;
+        if (!await StillAllowedAsync().ConfigureAwait(false)) { LogSkip("all", CliReadFailed ? "cliReadFailed" : "consentOff"); return false; }
+        // Say why an agent is left alone (a fixed code per agent, never a path), once per change so the log does not repeat it every 30 minutes.
+        foreach (var provider in BridgeState.Providers)
+            LogSkip(provider, ClaudeAdvice.SkipReason(BridgeState.Installed(provider, home), BridgeState.SlotOf(provider, home)));
         var any = false;
         foreach (var provider in BridgeState.PendingProviders(home))
         {
@@ -269,6 +272,18 @@ public sealed class SettingsModel
             any |= result.Outcome == ConnectClaude.Outcome.Connected;
         }
         return any;
+    }
+
+    readonly Dictionary<string, string?> lastSkip = [];
+
+    void LogSkip(string provider, string? reason)
+    {
+        lock (lastSkip)
+        {
+            if (lastSkip.TryGetValue(provider, out var before) && before == reason) return;
+            lastSkip[provider] = reason;
+        }
+        if (reason is not null) TrayLog.Info("autoconnect.skip", ("provider", provider), ("reason", reason));
     }
 
     async Task<bool> StillAllowedAsync()

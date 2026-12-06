@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
-
 namespace QuotaPilotTray.Core;
 
 /// <summary>
@@ -11,7 +8,6 @@ namespace QuotaPilotTray.Core;
 public static class BridgeState
 {
     public static readonly string[] Providers = ["claude", "antigravity"];
-    static Regex Script(string provider) => new(@"[/\\]bridges[/\\]" + provider + @"-statusline\.py", RegexOptions.IgnoreCase);
 
     public static string Home(string? home = null) => home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -20,42 +16,23 @@ public static class BridgeState
 
     public static bool Installed(string provider, string? home = null) => Directory.Exists(Folder(provider, home));
 
-    /// <summary>The <c>statusLine</c> object of the agent's settings file, or null when there is none or the file cannot be read.</summary>
-    static JsonElement? StatusLine(string provider, string? home)
+    /// <summary>What <c>statusLine</c> holds in the agent's settings file (Free when there is no file or it cannot be read; only that one field is looked at).</summary>
+    public static ClaudeSlot SlotOf(string provider, string? home = null)
     {
         try
         {
             var path = Path.Combine(Folder(provider, home), "settings.json");
-            if (!File.Exists(path) || new FileInfo(path).Length > 1_000_000) return null;
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("statusLine", out var s) && s.ValueKind == JsonValueKind.Object) return s.Clone();
+            if (!File.Exists(path) || new FileInfo(path).Length > 1_000_000) return ClaudeSlot.Free;
+            return ClaudeAdvice.SlotOf(File.ReadAllText(path), provider);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
-        return null;
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ClaudeSlot.Free; }
     }
 
-    /// <summary>True when the file has a <c>statusLine</c> that is not an object (<c>false</c>, <c>null</c>, a string): the person's own choice, never replaced.</summary>
-    static bool HasNonObjectStatusLine(string provider, string? home)
-    {
-        try
-        {
-            var path = Path.Combine(Folder(provider, home), "settings.json");
-            if (!File.Exists(path) || new FileInfo(path).Length > 1_000_000) return false;
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("statusLine", out var s) && s.ValueKind != JsonValueKind.Object;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
-    }
-
-    public static bool Connected(string provider, string? home = null) =>
-        StatusLine(provider, home) is { } s && s.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.String && Script(provider).IsMatch(c.GetString() ?? "");
+    public static bool Connected(string provider, string? home = null) => SlotOf(provider, home) == ClaudeSlot.Bridge;
 
     /// <summary>Installed, not connected yet, and the status line is free or a command (a status line of another type is never overwritten).</summary>
-    public static bool Pending(string provider, string? home = null)
-    {
-        if (!Installed(provider, home) || Connected(provider, home) || HasNonObjectStatusLine(provider, home)) return false;
-        return StatusLine(provider, home) is not { } s || !s.TryGetProperty("type", out var t) || t.ValueKind != JsonValueKind.String || t.GetString() == "command";
-    }
+    public static bool Pending(string provider, string? home = null) =>
+        Installed(provider, home) && SlotOf(provider, home) is ClaudeSlot.Free or ClaudeSlot.Command;
 
     public static IReadOnlyList<string> PendingProviders(string? home = null) => Providers.Where(p => Pending(p, home)).ToList();
 }

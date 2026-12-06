@@ -19,7 +19,11 @@ public sealed record RoutableAgent(string Id, string Name, bool Detected, bool H
 public sealed record RouterInfo(string? Agent, string? Reason, IReadOnlyList<RoutableAgent>? Routable = null);
 
 /// <summary>Where Claude's numbers come from: Claude Code's status line. <c>UpdatedAt</c> is null when it never wrote any; <c>Hint</c> asks to connect it.</summary>
-public sealed record ClaudeSource(double? UpdatedAt, bool Stale, string? Hint, ClaudeEstimate? Estimate = null);
+public sealed record ClaudeSource(double? UpdatedAt, bool Stale, string? Hint, ClaudeEstimate? Estimate = null)
+{
+    /// <summary>What to tell the person about the status line (<see cref="ClaudeAdvice.Codes"/>): <c>claude.state</c> of <c>status --json</c>, or the tray's own decision (<see cref="ClaudeAdvice.Apply"/>). Null from an older CLI.</summary>
+    public string? State { get; init; }
+}
 
 /// <summary>One approximate Claude window (<c>claudeEstimate.windows</c> in <c>status --json</c>): the Claude desktop app's own anchor, plus an estimate from local
 /// logs. Display only: it is never part of <c>Windows</c>, so alerts and the router never see it.</summary>
@@ -116,7 +120,7 @@ public static class StatusParser
         var estimate = ParseEstimate(root);
         if (!root.TryGetProperty("claude", out var c) || c.ValueKind != JsonValueKind.Object)
             return estimate is null ? null : new ClaudeSource(null, false, null, estimate);
-        return new ClaudeSource(Num(c, "updatedAt"), Bool(c, "stale"), Str(c, "hint"), estimate);
+        return new ClaudeSource(Num(c, "updatedAt"), Bool(c, "stale"), Str(c, "hint"), estimate) { State = Str(c, "state") };
     }
 
     static ClaudeEstimate? ParseEstimate(JsonElement root)

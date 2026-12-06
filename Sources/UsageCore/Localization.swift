@@ -97,6 +97,9 @@ public struct L10n {
         for (key, values) in quotaViewTranslations {
             result[key, default: [:]].merge(values) { _, new in new }
         }
+        for (key, values) in claudeStatusTranslations {
+            result[key, default: [:]].merge(values) { _, new in new }
+        }
         return result
     }()
     private static let baseTable: [String: [String: String]] = [

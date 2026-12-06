@@ -93,7 +93,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP 'fake-setup.log'
           $env:QUOTAPILOT_INSTALL_TEST_BASE = $root
           $env:FAKE_SETUP_LOG = $log
-          $good = (Get-FileHash -LiteralPath $fake -Algorithm SHA256).Hash.ToLowerInvariant()
+          $good = (-join ([System.Security.Cryptography.SHA256]::Create().ComputeHash([System.IO.File]::ReadAllBytes($fake)) | ForEach-Object { $_.ToString('x2') }))
           "$good  QuotaPilot-Setup-x64.exe" | Out-File -Encoding ascii (Join-Path $dir 'SHA256SUMS.txt')
           # The way users run it: the text goes through Invoke-Expression.
           Invoke-Expression (Get-Content -Raw .\install.ps1)

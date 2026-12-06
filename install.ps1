@@ -97,7 +97,10 @@ function Install-QuotaPilot {
             if ($line -match '^([0-9A-Fa-f]{64})\s+\*?(.+?)\s*$' -and $Matches[2] -ceq $asset) { $expected = $Matches[1].ToLowerInvariant(); break }
         }
         if (-not $expected) { throw "quotapilot install: $asset is not listed in SHA256SUMS.txt; nothing was installed" }
-        $actual = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+        # .NET directly, not Get-FileHash: that cmdlet is missing when Windows PowerShell inherits a PowerShell 7 module path.
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $stream = [System.IO.File]::OpenRead($setup)
+        try { $actual = (-join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') })) } finally { $stream.Dispose(); $sha.Dispose() }
         if ($actual -ne $expected) { throw "quotapilot install: checksum mismatch for $asset (expected $expected, got $actual); nothing was installed" }
         Write-Host 'Checksum verified.'
 

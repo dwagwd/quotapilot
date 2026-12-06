@@ -269,7 +269,7 @@ class ScriptHygieneTests(unittest.TestCase):
 
     def test_install_ps1_checks_the_checksum_before_running_the_installer(self):
         text = (ROOT / "install.ps1").read_text()
-        self.assertLess(text.index("Get-FileHash"), text.index("Start-Process -FilePath $setup"))
+        self.assertLess(text.index("ComputeHash"), text.index("Start-Process -FilePath $setup"))
         self.assertIn("checksum mismatch", text)
         self.assertIn("SHA256SUMS.txt", text)
         self.assertIn("QuotaPilot-Setup-x64.exe", text)

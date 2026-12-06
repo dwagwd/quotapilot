@@ -32,6 +32,7 @@ public final class UsageClient {
     /// Program and data folder the user chose in Settings (Choose codex.exe… / Choose folder…); nil means detect automatically.
     public var overrides = AgentOverrides.none { didSet { if overrides != oldValue { rejectedExecutables = [] } } }
     private let requestTimeout: Double
+    private var lastQuotaSuccessLogged = false
     public var pollInterval: Double
     private let retryBase: Double
     public init(executable: String? = nil, requestTimeout: Double = 20, pollInterval: Double = 60, retryBase: Double = 15) {
@@ -346,6 +347,9 @@ public final class UsageClient {
         }
         timeout?.invalidate(); failures = 0; lastFailureCode = nil
         lastQuotaSuccessAt = Date().timeIntervalSince1970
+        // Success is logged too, so a support log shows that limits arrived (no values, no account).
+        log.info("codex.limits.read", ["first": String(lastQuotaSuccessLogged == false)])
+        lastQuotaSuccessLogged = true
         pendingTokenAccount = identity
         onResult?(limits, identity); publishDiagnostics()
         armTimeout()

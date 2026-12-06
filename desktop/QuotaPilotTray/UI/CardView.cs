@@ -236,7 +236,8 @@ public sealed class CardView : UserControl
         };
         var radius = new CornerRadius(height / 2);
         var track = new Border { CornerRadius = radius };
-        Themed(track, Border.BackgroundProperty, "QpTrack");
+        // At the limit in remaining mode the fill is empty; the track turns to the severity colour so a depleted quota still looks red.
+        Themed(track, Border.BackgroundProperty, row.EmptyButCritical ? BarKey(row) : "QpTrack");
         Grid.SetColumnSpan(track, 2);
         bar.Children.Add(track);
         if (f > 0)

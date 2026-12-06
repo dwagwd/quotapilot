@@ -18,10 +18,13 @@ function Install-QuotaPilot {
     $repo = 'dwagwd/quotapilot'
     $apiUrl = "https://api.github.com/repos/$repo/releases/latest"
     $downloadBase = "https://github.com/$repo/releases/download"
+    # When the API fails or is rate-limited, the Location header of this redirect names the latest tag.
+    $redirectUrl = "https://github.com/$repo/releases/latest"
     $testBase = $env:QUOTAPILOT_INSTALL_TEST_BASE
     if ($testBase) {
         $apiUrl = Join-Path $testBase 'latest.json'
         $downloadBase = Join-Path $testBase 'download'
+        $redirectUrl = Join-Path $testBase 'latest-redirect.txt'
     } else {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     }
@@ -40,6 +43,8 @@ function Install-QuotaPilot {
         if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw "quotapilot install: the uninstaller was not found at $uninstaller" }
         Write-Host 'Removing QuotaPilot...'
         $p = Start-Process -FilePath $uninstaller -ArgumentList @('/SILENT') -PassThru
+        # Reading Handle keeps the process handle open, so ExitCode is reliable in Windows PowerShell 5.1 (not -Wait, see below).
+        $null = $p.Handle
         $p.WaitForExit()
         if ($p.ExitCode -ne 0) { throw "quotapilot install: the uninstaller stopped with exit code $($p.ExitCode)" }
         Write-Host 'QuotaPilot was removed.'
@@ -50,8 +55,31 @@ function Install-QuotaPilot {
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
         $latestFile = Join-Path $work 'latest.json'
-        if ($testBase) { Copy-Item -LiteralPath $apiUrl -Destination $latestFile } else { Invoke-WebRequest -UseBasicParsing -Uri $apiUrl -OutFile $latestFile -Headers @{ 'User-Agent' = 'quotapilot-install' } }
-        $tag = [string](Get-Content -LiteralPath $latestFile -Raw | ConvertFrom-Json).tag_name
+        $tag = ''
+        try {
+            if ($testBase) { Copy-Item -LiteralPath $apiUrl -Destination $latestFile -ErrorAction Stop } else { Invoke-WebRequest -UseBasicParsing -Uri $apiUrl -OutFile $latestFile -Headers @{ 'User-Agent' = 'quotapilot-install' } -ErrorAction Stop }
+            $tag = [string](Get-Content -LiteralPath $latestFile -Raw | ConvertFrom-Json).tag_name
+        } catch { $tag = '' }
+        if (-not $tag) {
+            # The API failed or is rate-limited: read the tag from the Location header of the releases/latest redirect.
+            $location = $null
+            try {
+                if ($testBase) { $location = (Get-Content -LiteralPath $redirectUrl -Raw -ErrorAction Stop).Trim() }
+                else {
+                    try {
+                        $resp = Invoke-WebRequest -UseBasicParsing -Uri $redirectUrl -MaximumRedirection 0 -Headers @{ 'User-Agent' = 'quotapilot-install' } -ErrorAction Stop
+                        $location = [string]$resp.Headers['Location']
+                    } catch {
+                        $resp = $_.Exception.Response
+                        if ($resp -and $resp.Headers) {
+                            if ($resp.Headers.Location) { $location = [string]$resp.Headers.Location } else { $location = [string]$resp.Headers['Location'] }
+                        }
+                    }
+                }
+            } catch { $location = $null }
+            if ($location -match '/releases/tag/([^/?#]+)$') { $tag = $Matches[1] }
+            if (-not $tag) { throw 'quotapilot install: could not read the latest release information' }
+        }
         # Only a plain release tag is accepted, so the download address can only be a QuotaPilot release asset.
         if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "quotapilot install: unexpected release tag: $tag" }
 
@@ -76,6 +104,7 @@ function Install-QuotaPilot {
         # The same switches the app's "Update now" uses: shows progress, asks nothing, closes a running tray, starts QuotaPilot when done.
         $setupArgs = @('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/RELAUNCH=1')
         $p = Start-Process -FilePath $setup -ArgumentList $setupArgs -PassThru
+        $null = $p.Handle
         # WaitForExit, not -Wait: -Wait also waits for the tray that setup starts again, which never exits.
         $p.WaitForExit()
         if ($p.ExitCode -ne 0) { throw "quotapilot install: the installer stopped with exit code $($p.ExitCode)" }

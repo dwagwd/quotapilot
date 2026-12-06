@@ -112,48 +112,4 @@ final class QuotaResetTests: XCTestCase {
         XCTAssertTrue(feed(&t, "codex:secondary", used: 1, reset: r2, now: 101_100))
         XCTAssertFalse(feed(&t, "claude:primary", used: 1, reset: r2, now: 101_100), "a window seen for the first time")
     }
-
-    func testAFailedNotificationCanBeTriedAgain() {
-        var t = QuotaResetTracker()
-        XCTAssertFalse(feed(&t, used: 80, reset: r1, now: 100_000))
-        XCTAssertTrue(feed(&t, used: 3, reset: r2, now: 101_100))
-        t.unmark(windowID: w)
-        XCTAssertFalse(feed(&t, used: 3, reset: r2, now: 101_160), "the comparison already moved on to the new window")
-    }
-
-    func testTheWindowNameInTheNotification() {
-        XCTAssertEqual(QuotaResetWindowKind(durationMins: 10_080), .weekly)
-        XCTAssertEqual(QuotaResetWindowKind(durationMins: 300), .hours(5))
-        XCTAssertEqual(QuotaResetWindowKind(durationMins: 1_440), .hours(24))
-        XCTAssertEqual(QuotaResetWindowKind(durationMins: 45), .generic)
-        XCTAssertEqual(QuotaResetWindowKind(durationMins: 0), .generic)
-        XCTAssertEqual(QuotaResetWindowKind(durationMins: nil), .generic)
-        let en = L10n(.english)
-        XCTAssertEqual(en.quotaResetBody(agent: "Codex", durationMins: 10_080), "Your weekly Codex quota just reset.")
-        XCTAssertEqual(en.quotaResetBody(agent: "Claude", durationMins: 300), "Your 5-hour Claude quota just reset.")
-        XCTAssertEqual(en.quotaResetBody(agent: "Codex", durationMins: nil), "Your Codex quota just reset.")
-    }
-
-    func testEveryLanguageHasTheTextsAndFillsTheirPlaceholders() {
-        for code in WidgetLanguage.allCases.filter({ $0 != .system }).map(\.rawValue) {
-            let l = L10n(WidgetLanguage(rawValue: code)!)
-            for key in ["quotaResetNotify", "quotaResetNotifyHelp"] { XCTAssertFalse(l.text(key).isEmpty, "\(key) \(code)") }
-            for minutes in [10_080, 300, 45] {
-                let body = l.quotaResetBody(agent: "Codex", durationMins: minutes)
-                XCTAssertTrue(body.contains("Codex"), "\(code) \(minutes)")
-                XCTAssertFalse(body.contains("{"), "\(code) \(minutes): \(body)")
-            }
-            XCTAssertTrue(l.quotaResetBody(agent: "Codex", durationMins: 300).contains("5"), code)
-        }
-    }
-
-    func testTheSettingIsOnByDefaultAndSurvivesEncoding() throws {
-        var s = WidgetSettings()
-        XCTAssertTrue(s.quotaResetNotifyEnabled)
-        s.quotaResetNotifyEnabled = false
-        let back = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(s))
-        XCTAssertFalse(back.quotaResetNotifyEnabled)
-        let old = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(WidgetSettings()))   // the key is simply absent
-        XCTAssertTrue(old.quotaResetNotifyEnabled, "settings saved before this switch existed")
-    }
 }

@@ -28,15 +28,20 @@ public enum QuotaDisplay: String, Codable, CaseIterable, Equatable {
     /// "61%" or "39%". `estimate` puts "≈" in front (the Claude desktop estimate is approximate in either mode). `long` adds the word
     /// ("39% left") in remaining mode, for places with no second number next to it; used mode never gets a word (it is what was always shown).
     public func percentText(used: Double, _ l: L10n, estimate: Bool = false, long: Bool = false) -> String {
-        let number = (estimate ? "≈" : "") + l.number(shown(used: used), decimals: 0) + "%"
+        let number = (estimate ? "≈" : "") + Self.roundedPercent(shown(used: used), l) + "%"
         return self == .remaining && long ? number + " " + l.text("remaining") : number
+    }
+
+    /// A percentage rounded half away from zero (12.5 -> 13), the way the Windows/Linux tray rounds. `%.0f` would round half to even (12.5 -> 12).
+    public static func roundedPercent(_ value: Double, _ l: L10n) -> String {
+        l.number(value.rounded(.toNearestOrAwayFromZero), decimals: 0)
     }
 
     /// The other reading, for a tooltip that shows both: "39% left" in used mode, "61% used" in remaining mode.
     public func complementText(used: Double, _ l: L10n) -> String {
         switch self {
-        case .used: return l.number(100 - min(100, max(0, used)), decimals: 0) + "% " + l.text("remaining")
-        case .remaining: return l.number(min(100, max(0, used)), decimals: 0) + "% " + l.text("quotaDisplayUsed").lowercased()
+        case .used: return Self.roundedPercent(100 - min(100, max(0, used)), l) + "% " + l.text("remaining")
+        case .remaining: return Self.roundedPercent(min(100, max(0, used)), l) + "% " + l.text("quotaDisplayUsed").lowercased()
         }
     }
 

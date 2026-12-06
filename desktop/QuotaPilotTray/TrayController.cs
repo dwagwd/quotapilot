@@ -270,7 +270,7 @@ public sealed class TrayController : IDisposable
                 var snapshot = read;
                 try
                 {
-                    snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"));
+                    snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"), BridgeState.ChosenClaudeFolder(settingsModel.Cli?.ClaudeHome));
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
                     last = snapshot;
                     card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));

@@ -43,6 +43,8 @@ public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOn
 {
     /// <summary>"Show quota as" (<c>quotaDisplay</c> of <c>status --json</c>). The windows always carry the used percentage; this only says what to draw. Used when the CLI does not send it.</summary>
     public QuotaDisplay Display { get; init; } = QuotaDisplayFormat.Default;
+    /// <summary>A short hash of the Codex account (<c>codexAccount</c> of <c>status --json</c>), so a switch of account is not taken for a quota reset. Null from an older CLI or when unknown.</summary>
+    public string? CodexAccount { get; init; }
 }
 
 public static class StatusParser
@@ -108,6 +110,7 @@ public static class StatusParser
             return new StatusSnapshot(Str(root, "version"), Num(root, "generatedAt") ?? 0, windows, tokens, router, errors, ApiUsageFormat.ParseStatus(root), ParseClaude(root), ParseDeepSeek(root))
             {
                 Display = QuotaDisplayFormat.Parse(Str(root, "quotaDisplay")),
+                CodexAccount = Str(root, "codexAccount") is { Length: > 0 } account ? account : null,
             };
         }
     }

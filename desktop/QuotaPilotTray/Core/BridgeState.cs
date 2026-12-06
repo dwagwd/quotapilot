@@ -11,17 +11,28 @@ public static class BridgeState
 
     public static string Home(string? home = null) => home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    public static string Folder(string provider, string? home = null) =>
-        provider == "claude" ? Path.Combine(Home(home), ".claude") : Path.Combine(Home(home), ".gemini", "antigravity-cli");
+    /// <summary>Claude's data folder: the one chosen in the CLI's settings (<c>claude-home</c>) or <c>CLAUDE_CONFIG_DIR</c>, as the CLI itself does; <c>~\.claude</c> otherwise.
+    /// <paramref name="claudeFolder"/> is that choice (only a rooted path counts).</summary>
+    public static string Folder(string provider, string? home = null, string? claudeFolder = null) =>
+        provider == "claude"
+            ? (!string.IsNullOrWhiteSpace(claudeFolder) && Path.IsPathRooted(claudeFolder) ? claudeFolder : Path.Combine(Home(home), ".claude"))
+            : Path.Combine(Home(home), ".gemini", "antigravity-cli");
 
-    public static bool Installed(string provider, string? home = null) => Directory.Exists(Folder(provider, home));
+    /// <summary>The Claude folder the person chose or the environment names; null when nothing was chosen (<c>~\.claude</c>).</summary>
+    public static string? ChosenClaudeFolder(string? cliClaudeHome, string? environmentValue = null)
+    {
+        var chosen = !string.IsNullOrWhiteSpace(cliClaudeHome) ? cliClaudeHome : environmentValue ?? Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        return !string.IsNullOrWhiteSpace(chosen) && Path.IsPathRooted(chosen) ? chosen : null;
+    }
+
+    public static bool Installed(string provider, string? home = null, string? claudeFolder = null) => Directory.Exists(Folder(provider, home, claudeFolder));
 
     /// <summary>What <c>statusLine</c> holds in the agent's settings file (Free when there is no file or it cannot be read; only that one field is looked at).</summary>
-    public static ClaudeSlot SlotOf(string provider, string? home = null)
+    public static ClaudeSlot SlotOf(string provider, string? home = null, string? claudeFolder = null)
     {
         try
         {
-            var path = Path.Combine(Folder(provider, home), "settings.json");
+            var path = Path.Combine(Folder(provider, home, claudeFolder), "settings.json");
             if (!File.Exists(path) || new FileInfo(path).Length > 1_000_000) return ClaudeSlot.Free;
             return ClaudeAdvice.SlotOf(File.ReadAllText(path), provider);
         }

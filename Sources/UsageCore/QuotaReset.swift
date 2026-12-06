@@ -25,7 +25,10 @@ public struct QuotaResetTracker {
     private struct Sent { var at: Double; var resetsAt: Double? }
     private var last: [String: Reading] = [:]
     private var sent: [String: Sent] = [:]
+    fileprivate var accountOf: [String: String] = [:]
     public init() {}
+
+    fileprivate mutating func forget(_ key: String) { last[key] = nil; sent[key] = nil }
 
     /// The rule alone: did a window with the previous reading turn into the current one by a reset?
     public static func isReset(previousUsed: Double, previousResetsAt: Double?, used: Double, resetsAt: Double?, now: Double) -> Bool {
@@ -61,6 +64,53 @@ public struct QuotaResetTracker {
 
     /// The notification could not be shown: forget that it was reported so a later reading can try again.
     public mutating func unmark(windowID: String) { sent[windowID] = nil }
+}
+
+/// One window's current reading, as the app sees it on a refresh. `account` is a hashed account key where the agent has one (Codex).
+public struct QuotaResetReading: Equatable {
+    public var id: String
+    public var account: String?
+    public var used: Double?
+    public var resetsAt: Double?
+    public var observedAt: Double?
+    public init(id: String, account: String? = nil, used: Double?, resetsAt: Double?, observedAt: Double?) {
+        self.id = id; self.account = account; self.used = used; self.resetsAt = resetsAt; self.observedAt = observedAt
+    }
+}
+
+extension QuotaResetTracker {
+    /// The key a window is tracked under: the account is part of it, so a different account's numbers are never compared with the previous one's.
+    public static func trackingID(windowID: String, account: String?) -> String {
+        guard let account, !account.isEmpty else { return windowID }
+        return windowID + "|" + account
+    }
+
+    /// Feed the readings of every window on each refresh, whatever the "notify" setting and whatever the card shows, so the tracker never holds
+    /// an old reading (turning the setting on later, or showing another window, cannot report a reset that happened days ago). `notify` only
+    /// decides whether the resets found are returned for a notification. A window whose account changed starts over: no reset is reported
+    /// for the switch itself.
+    public mutating func observe(_ readings: [QuotaResetReading], now: Double, notify: Bool) -> [QuotaResetReading] {
+        var found: [QuotaResetReading] = []
+        for reading in readings {
+            let key = Self.trackingID(windowID: reading.id, account: reading.account)
+            if let account = reading.account, !account.isEmpty {
+                if let before = accountOf[reading.id], before != account {
+                    let oldKey = Self.trackingID(windowID: reading.id, account: before)
+                    forget(oldKey)
+                }
+                accountOf[reading.id] = account
+            }
+            if didReset(windowID: key, used: reading.used, resetsAt: reading.resetsAt, observedAt: reading.observedAt, now: now), notify {
+                found.append(reading)
+            }
+        }
+        return found
+    }
+
+    /// The notification of this reading could not be shown: let a later reading try again.
+    public mutating func unmark(_ reading: QuotaResetReading) {
+        unmark(windowID: Self.trackingID(windowID: reading.id, account: reading.account))
+    }
 }
 
 /// How a window is named in the notification: "weekly", "N-hour" or just the agent.

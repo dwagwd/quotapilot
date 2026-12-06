@@ -148,6 +148,39 @@ public class QuotaResetTests
         Assert.False(Feed(t, 3, R2, 101_160)); // the comparison already moved on to the new window
     }
 
+    // ---- account switch (L6) ----
+
+    [Fact]
+    public void SwitchingAccountIsNotAReset()
+    {
+        var t = new QuotaResetTracker();
+        Assert.False(t.DidReset(W, "A", 80, R1, null, 100_000));
+        // Account B: much lower use and a later reset time looks exactly like a reset, but the account changed.
+        Assert.False(t.DidReset(W, "B", 10, R2, null, 100_060));
+        Assert.False(t.DidReset(W, "A", 85, R1, null, 100_120)); // back to A, whose old reading was forgotten
+        Assert.True(t.DidReset(W, "A", 2, R2, null, 101_100));   // a real reset of the same account is still reported
+    }
+
+    [Fact]
+    public void ServiceDoesNotReportAnAccountSwitchButReportsARealReset()
+    {
+        var service = new QuotaResetService();
+        var loc = new Loc("en");
+        StatusSnapshot Snap(double now, string? account, double used, double reset) =>
+            new("0.9.20", now, [new QuotaWindow("codex:secondary", "Codex", "Pro", used, reset, 10_080, false)], null, null, new Dictionary<string, string>()) { CodexAccount = account };
+        Assert.Empty(service.Evaluate(Snap(100_000, "aaaa", 80, R1), 100_000, loc));
+        Assert.Empty(service.Evaluate(Snap(101_100, "bbbb", 5, R2), 101_100, loc));        // another account
+        Assert.Single(service.Evaluate(Snap(120_000, "bbbb", 90, R2 + 600_000), 120_000, loc).Concat(service.Evaluate(Snap(121_000, "bbbb", 2, R2 + 1_200_000), 121_000, loc)));
+    }
+
+    [Fact]
+    public void TheStatusParserReadsTheAccountHash()
+    {
+        Assert.Equal("0123abcd", StatusParser.Parse("""{"windows":[],"errors":{},"codexAccount":"0123abcd"}""").CodexAccount);
+        Assert.Null(StatusParser.Parse("""{"windows":[],"errors":{},"codexAccount":null}""").CodexAccount);
+        Assert.Null(StatusParser.Parse("""{"windows":[],"errors":{}}""").CodexAccount);
+    }
+
     [Fact]
     public void TheWindowNameInTheNotification()
     {

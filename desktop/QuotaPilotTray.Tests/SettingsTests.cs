@@ -188,6 +188,7 @@ sealed class FakeCli : ICliConfig
             case "bridges": Config = c with { Bridges = args[1] == "on" }; break;
             case "auto-connect": Config = c with { AutoConnect = args[1] == "on" }; break;
             case "quota-display": Config = c with { QuotaDisplay = QuotaDisplayFormat.Parse(args[1]) }; break;
+            case "reset-notify": Config = c with { ResetNotify = args[1] == "on" }; break;
         }
         return Task.FromResult(NextResult);
     }

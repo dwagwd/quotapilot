@@ -89,14 +89,50 @@ final class ClaudeStatusAdviceTests: XCTestCase {
     func testTheHintsExistInEveryLanguageAndSayWhereTheStatusLineWorks() {
         for language in WidgetLanguage.allCases where language != .system {
             let l = L10n(language)
-            for key in ["claudeHintRemote", "claudeHintWaiting", "claudeHintOccupied", "claudeStateWaiting", "claudeStateRemote", "claudeStateOccupied"] {
+            for key in ["claudeHintRemote", "claudeHintRemoteEstimate", "claudeHintWaiting", "claudeHintOccupied", "claudeStateWaiting", "claudeStateRemote", "claudeStateOccupied"] {
                 XCTAssertNotEqual(l.text(key), key, "\(key) \(language.rawValue)")
                 if language != .english { XCTAssertNotEqual(l.text(key), L10n(.english).text(key), "\(key) \(language.rawValue)") }
             }
         }
         let remote = L10n(.english).text("claudeHintRemote")
         XCTAssertTrue(remote.contains("only works where Claude Code itself runs"))
-        XCTAssertTrue(remote.contains("desktop estimate"))
+        XCTAssertFalse(remote.contains("estimate"), "the plain hint never promises an estimate that is not shown")
         XCTAssertTrue(remote.contains("QuotaPilot on the computer that runs Claude Code"))
+        let withEstimate = L10n(.english).text("claudeHintRemoteEstimate")
+        XCTAssertTrue(withEstimate.contains("desktop estimate is shown here"))
+        XCTAssertTrue(withEstimate.contains("QuotaPilot on the computer that runs Claude Code"))
+    }
+
+    func testNoLanguageOfThePlainRemoteHintMentionsTheEstimate() {
+        // The estimate clause is the only difference: the plain text is shorter in every language.
+        for language in WidgetLanguage.allCases where language != .system {
+            let l = L10n(language)
+            XCTAssertLessThan(l.text("claudeHintRemote").count, l.text("claudeHintRemoteEstimate").count, language.rawValue)
+            XCTAssertFalse(l.text("claudeHintRemote").isEmpty)
+        }
+    }
+
+    func testTheStatusLineMentionsTheEstimateOnlyWhenOneIsShown() {
+        let with = ClaudeStatusAdvice.statusLine(for: .remote, hasEstimate: true) ?? ""
+        let without = ClaudeStatusAdvice.statusLine(for: .remote, hasEstimate: false) ?? ""
+        XCTAssertTrue(with.contains("the desktop estimate is shown here"))
+        XCTAssertFalse(without.contains("estimate"))
+        XCTAssertTrue(without.hasSuffix("QuotaPilot on the computer that runs Claude Code shows the real quota."))
+        XCTAssertNil(ClaudeStatusAdvice.statusLine(for: .connected, hasEstimate: true))
+        XCTAssertNotNil(ClaudeStatusAdvice.statusLine(for: .available, hasEstimate: false))
+    }
+
+    func testARecentSessionIsFoundAmongThousandsOfOldOnesWhateverTheOrder() {
+        // 6,000 old files list first (the old 5,000-file limit would have stopped there), one recent file last.
+        let now = 2_000_000_000.0
+        let old = (0..<6_000).map { LocatorFileSystem.Entry("old\($0).jsonl", false) }
+        let tree: [String: [LocatorFileSystem.Entry]] = ["/r": [.init("p1", true)], "/r/p1": old + [.init("new.jsonl", false)]]
+        let times: [String: Double] = ["/r/p1/new.jsonl": now - 3_600]
+        let modified: (String) -> Double? = { times[$0] ?? now - 60 * 86400 }
+        XCTAssertTrue(ClaudeStatusAdvice.hasRecentSessions(root: "/r", now: now, modified: modified, entries: { tree[$0] ?? [] }))
+        XCTAssertFalse(ClaudeStatusAdvice.hasRecentSessions(root: "/r", now: now, fileLimit: 5000, modified: modified, entries: { tree[$0] ?? [] }),
+                       "the old limit would have missed it: that is why the default is high")
+        let allOld: (String) -> Double? = { _ in now - 60 * 86400 }
+        XCTAssertFalse(ClaudeStatusAdvice.hasRecentSessions(root: "/r", now: now, modified: allOld, entries: { tree[$0] ?? [] }))
     }
 }

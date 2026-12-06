@@ -210,7 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let name = group.first?.name ?? ""
         return name + "  " + group.map { item in
             let stale = isStale(item, now: now)
-            let pct = item.valueText(l, display: settings.quotaDisplayMode) ?? "—"
+            // Remaining mode adds the short word ("8% left"): a bare "8%" next to a window name reads as 8% used.
+            let pct = item.valueText(l, display: settings.quotaDisplayMode, long: true) ?? "—"
             let countdown = settings.shows(.countdown) ? " " + shortCountdown(item.window.resetsAt, now: now) : ""
             return shortWindow(item.window.windowDurationMins) + " " + pct + (stale ? " ⚠︎" : countdown)
         }.joined(separator: "  ")
@@ -383,7 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             let used = item.window.validUsedPercent
             let fill = used.map { settings.quotaDisplayMode.barValue(used: $0) } ?? 0
             if row.bar.doubleValue != fill { row.bar.doubleValue = fill }
-            let text = (used.map { settings.quotaDisplayMode.percentText(used: $0, l) } ?? "—") + " " + (isStale(item, now: now) ? "⚠︎" : shortCountdown(item.window.resetsAt, now: now))
+            let text = (used.map { settings.quotaDisplayMode.percentText(used: $0, l, long: true) } ?? "—") + " " + (isStale(item, now: now) ? "⚠︎" : shortCountdown(item.window.resetsAt, now: now))
             if row.text.stringValue != text { row.text.stringValue = text }
             row.text.textColor = (used ?? 0) >= 90 ? .systemOrange : foregroundColor
             row.text.toolTip = title(for: item) + " · " + resetText(item, now: now)
@@ -1010,7 +1011,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var notificationsAvailable: Bool { Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app" }
 
     private func requestAlertAuthorizationIfNeeded() {
-        guard settings.quotaAlertsEnabled || settings.quotaResetNotifyEnabled, notificationsAvailable else { return }
+        // Only the quota alerts ask at launch; a reset notification asks the first time one would really be shown (checkQuotaResets).
+        guard settings.quotaAlertsEnabled, notificationsAvailable else { return }
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
@@ -1042,19 +1044,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     /// One local notification when a quota window resets, seen in the readings already on the card (no request is made). Estimates never count.
+    /// Every window is compared on every refresh, whatever the setting and whatever the card shows (as in the Windows tray), so the tracker never
+    /// holds an old reading; the setting only decides whether a notification is posted.
     private func checkQuotaResets(now: Double) {
-        guard settings.quotaResetNotifyEnabled, notificationsAvailable, !ratesDirty else { return }
-        for item in ([current].compactMap { $0 } + extraItems) where !isStale(item, now: now) && !item.isEstimate {
-            guard AgentRouter.agentID(windowID: item.id) != "grok" else { continue }   // Grok numbers are display-only session usage
-            guard quotaResetTracker.didReset(windowID: item.id, used: item.window.validUsedPercent, resetsAt: item.window.resetsAt,
-                                             observedAt: item.observedAt, now: now) else { continue }
+        let codexAccount = history.account
+        let readings = items.filter { !isStale($0, now: now) && !$0.isEstimate && AgentRouter.agentID(windowID: $0.id) != "grok" }   // Grok numbers are display-only session usage
+            .map { item in
+                QuotaResetReading(id: item.id, account: AgentRouter.agentID(windowID: item.id) == "codex" ? codexAccount : nil,
+                                  used: item.window.validUsedPercent, resetsAt: item.window.resetsAt, observedAt: item.observedAt)
+            }
+        let notify = settings.quotaResetNotifyEnabled && notificationsAvailable
+        let found = quotaResetTracker.observe(readings, now: now, notify: notify)
+        guard notify else { return }
+        for reading in found {
+            guard let item = items.first(where: { $0.id == reading.id }) else { continue }
             let content = UNMutableNotificationContent()
             content.title = title(for: item)
             content.body = l.quotaResetBody(agent: providerName(AgentRouter.agentID(windowID: item.id)), durationMins: item.window.windowDurationMins)
             let request = UNNotificationRequest(identifier: "quota.\(item.id).reset", content: content, trigger: nil)
-            let windowID = item.id
-            UNUserNotificationCenter.current().add(request) { [weak self] error in
-                if error != nil { DispatchQueue.main.async { self?.quotaResetTracker.unmark(windowID: windowID) } }
+            // The permission is asked for here, the first time a reset notification would really be shown (a no-op once it was decided,
+            // for example by the quota alerts).
+            UNUserNotificationCenter.current().delegate = self
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
+                guard granted else { DispatchQueue.main.async { self?.quotaResetTracker.unmark(reading) }; return }
+                UNUserNotificationCenter.current().add(request) { error in
+                    if error != nil { DispatchQueue.main.async { self?.quotaResetTracker.unmark(reading) } }
+                }
             }
         }
     }

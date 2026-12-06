@@ -123,6 +123,80 @@ class InstallShTests(unittest.TestCase):
         self.assertFalse((self.bin / "quotapilot").exists())
         self.assertFalse((self.tmp / "escape").exists())
 
+    def link_archive(self, kind):
+        name = "quotapilot-linux-x64.tar.gz"
+        with tarfile.open(self.assets / name, "w:gz") as tar:
+            data = FAKE_CLI.encode()
+            info = tarfile.TarInfo("real")
+            info.size = len(data)
+            info.mode = 0o755
+            tar.addfile(info, io.BytesIO(data))
+            link = tarfile.TarInfo("quotapilot")
+            link.type = kind
+            link.linkname = "/etc/hostname" if kind == tarfile.SYMTYPE else "real"
+            link.mode = 0o755
+            tar.addfile(link)
+        return name
+
+    def test_a_symlink_entry_is_refused(self):
+        name = self.link_archive(tarfile.SYMTYPE)
+        self.sums([(name, sha(self.assets / name))])
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a plain file", result.stderr)
+        self.assertFalse((self.bin / "quotapilot").exists())
+
+    def test_a_hardlink_entry_is_refused(self):
+        name = self.link_archive(tarfile.LNKTYPE)
+        self.sums([(name, sha(self.assets / name))])
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a plain file", result.stderr)
+        self.assertFalse((self.bin / "quotapilot").exists())
+
+    def test_the_latest_redirect_is_used_when_the_api_fails(self):
+        name = self.archive()
+        self.sums([(name, sha(self.assets / name))])
+        (self.release / "latest.json").unlink()
+        (self.release / "latest-redirect.txt").write_text(
+            f"HTTP/2 302\r\nlocation: https://github.com/dwagwd/quotapilot/releases/tag/{TAG}\r\n\r\n")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual((self.bin / "quotapilot").read_text(), FAKE_CLI)
+
+    def test_the_redirect_tag_is_validated_like_the_api_tag(self):
+        (self.release / "latest.json").unlink()
+        (self.release / "latest-redirect.txt").write_text("location: https://github.com/dwagwd/quotapilot/releases/tag/v1.0.0-evil\n")
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unexpected release tag", result.stderr)
+
+    def fake_chmod(self, body):
+        fakes = self.tmp / "fakes"
+        fakes.mkdir()
+        tool = fakes / "chmod"
+        tool.write_text("#!/bin/sh\n" + body)
+        tool.chmod(0o755)
+        return str(fakes) + os.pathsep + os.environ["PATH"]
+
+    def test_a_failed_copy_step_leaves_no_new_file_behind(self):
+        name = self.archive()
+        self.sums([(name, sha(self.assets / name))])
+        result = self.run_script(path=self.fake_chmod("exit 1\n"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.bin / "quotapilot.new").exists())
+        self.assertFalse((self.bin / "quotapilot").exists())
+
+    def test_ctrl_c_cleans_up_and_stops_the_script(self):
+        name = self.archive()
+        self.sums([(name, sha(self.assets / name))])
+        result = self.run_script(path=self.fake_chmod("kill -INT $PPID\nsleep 1\nexit 0\n"))
+        self.assertEqual(result.returncode, 130, result.stderr + result.stdout)
+        self.assertNotIn("Installed", result.stdout)
+        self.assertFalse((self.bin / "quotapilot.new").exists())
+        self.assertFalse((self.bin / "quotapilot").exists())
+        self.assertEqual(list(self.tmp.glob("quotapilot-install.*")), [])
+
     def test_an_odd_release_tag_is_refused(self):
         (self.release / "latest.json").write_text(json.dumps({"tag_name": "v1.0.0/../../evil"}))
         result = self.run_script()
@@ -186,6 +260,7 @@ class ScriptHygieneTests(unittest.TestCase):
         text = SCRIPT.read_text()
         self.assertIn('https://github.com/$REPO/releases/download', text)
         self.assertIn('https://api.github.com/repos/$REPO/releases/latest', text)
+        self.assertIn('https://github.com/$REPO/releases/latest', text)
         self.assertIn('REPO="dwagwd/quotapilot"', text)
         code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
         hosts = set(re.findall(r"https?://([^/\s\"',$]+)", code))
@@ -199,6 +274,7 @@ class ScriptHygieneTests(unittest.TestCase):
         self.assertIn("SHA256SUMS.txt", text)
         self.assertIn("QuotaPilot-Setup-x64.exe", text)
         self.assertIn("https://github.com/$repo/releases/download", text)
+        self.assertEqual(text.count("$null = $p.Handle"), 2, "both Start-Process calls read the handle (reliable ExitCode in PowerShell 5.1)")
         self.assertIsNone(re.search(r"^\s*exit\b", text, re.M), "exit would close the user's PowerShell when run through iex")
         for flag in ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"):
             self.assertIn(flag, text)

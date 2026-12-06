@@ -280,6 +280,8 @@ struct Snapshot {
     let tokenHours: Double
     let settings: WidgetSettings
     let now: Double
+    /// The hashed Codex account of this poll (the one the history records), so a client can tell an account switch from a reset; nil when unknown.
+    var codexAccount: String? = nil
 }
 
 func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
@@ -290,11 +292,13 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     let claude = fetchClaudeWindows()
     // Antigravity and Cursor windows come from their status-line bridges, and only while "Import other agents' usage" is on (as on macOS).
     let imported = settings.options.bridges ? BridgeSnapshots.windows(now: Date().timeIntervalSince1970).flatMap(\.windows) : []
-    let snapshot = Snapshot(windows: codex.windows + claude.windows + imported, errors: errors, claudeUpdatedAt: claude.updatedAt,
+    var snapshot = Snapshot(windows: codex.windows + claude.windows + imported, errors: errors, claudeUpdatedAt: claude.updatedAt,
                             claudeState: AgentDetectionCLI.claudeState(hasReading: claude.updatedAt != nil, settings: settings, now: Date().timeIntervalSince1970),
                             claudeEstimate: fetchClaudeEstimate(),
                             tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
                             settings: settings, now: Date().timeIntervalSince1970)
+    // Only a short prefix of the hash leaves the process: enough to see that the account changed.
+    snapshot.codexAccount = codex.windows.isEmpty ? nil : lastCodexAccount.map { String($0.prefix(16)) }
     // Every status, watch cycle and tray poll (the Windows/Linux tray runs `status --json`) adds to the usage history.
     recordHistory(codexWindows: codex.windows, now: snapshot.now)
     return snapshot
@@ -336,15 +340,9 @@ enum AgentDetectionCLI {
         return ClaudeStatusAdvice.state(installed: true, recentSessions: recentSessionsCache!.recent, slot: slot, hasReading: false)
     }
 
-    /// The line `quotapilot status` prints for each state (English, like the other Claude lines); nil when there is nothing to say.
-    static func claudeLine(_ state: ClaudeStatusAdvice.State) -> String? {
-        switch state {
-        case .notInstalled, .connected: return nil
-        case .available: return "Claude: no data yet. Connect the Claude Code status line (QuotaPilot app or tray: Connect agents)."
-        case .waiting: return "Claude: the Claude Code status line is connected; quota appears after the next Claude Code reply on this computer."
-        case .remote: return "Claude: Claude Code does not seem to run on this computer (no recent local session files). Its status line only works where Claude Code itself runs, so the desktop estimate is shown here. QuotaPilot on the computer that runs Claude Code shows the real quota."
-        case .occupied: return "Claude: the Claude Code status line is used by another tool and is never replaced; see docs/providers.md to add the QuotaPilot bridge by hand."
-        }
+    /// The line `quotapilot status` prints for each state (see `ClaudeStatusAdvice.statusLine`).
+    static func claudeLine(_ state: ClaudeStatusAdvice.State, hasEstimate: Bool) -> String? {
+        ClaudeStatusAdvice.statusLine(for: state, hasEstimate: hasEstimate)
     }
 }
 
@@ -510,6 +508,8 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "version": version, "generatedAt": snapshot.now, "errors": snapshot.errors,
         // How the person wants quota shown (used or remaining). The numbers below stay as read (used percent); clients choose what to draw.
         "quotaDisplay": snapshot.settings.quotaDisplayMode.rawValue,
+        // A hash of the Codex account (never the id): lets the tray tell an account switch from a quota reset. Null when unknown.
+        "codexAccount": snapshot.codexAccount ?? NSNull(),
         "windows": snapshot.windows.map { item -> [String: Any] in
             ["id": item.id, "name": item.name, "planType": item.planType ?? NSNull(), "planName": PlanCatalog.displayName(provider: item.id.split(separator: ":").first.map(String.init), raw: item.planType) ?? NSNull(), "usedPercent": item.window.validUsedPercent ?? NSNull(),
              "windowDurationMins": item.window.windowDurationMins ?? NSNull(), "resetsAt": item.window.resetsAt ?? NSNull(),
@@ -547,7 +547,7 @@ func renderText(_ snapshot: Snapshot) -> String {
         let when = DateFormatter(); when.dateFormat = "MM-dd HH:mm"
         let old = snapshot.now - updated > ClaudeStatusLine.freshFor
         lines.append("Claude: from the Claude Code status line, " + (old ? "stale, last update " : "updated ") + when.string(from: Date(timeIntervalSince1970: updated)))
-    } else if let line = AgentDetectionCLI.claudeLine(snapshot.claudeState) {
+    } else if let line = AgentDetectionCLI.claudeLine(snapshot.claudeState, hasEstimate: snapshot.claudeEstimate != nil) {
         lines.append(line)
     }
     if let estimate = snapshot.claudeEstimate {

@@ -341,14 +341,21 @@ public final class UsageClient {
     private var heldLimits: LimitsResponse?
     private var accountReadDone = false
 
+    /// Whether a successful limits read is written to the log: the first one, and the first one after a failure.
+    static func shouldLogLimitsRead(alreadyLogged: Bool, afterFailure: Bool) -> Bool { !alreadyLogged || afterFailure }
+
     private func deliver(_ limits: LimitsResponse) {
         guard let identity = limits.accountId.map({ Self.hash($0) }) ?? accountIdentity else {
             fail("loginRequired"); return
         }
+        let afterFailure = failures > 0 || lastFailureCode != nil
         timeout?.invalidate(); failures = 0; lastFailureCode = nil
         lastQuotaSuccessAt = Date().timeIntervalSince1970
-        // Success is logged too, so a support log shows that limits arrived (no values, no account).
-        log.info("codex.limits.read", ["first": String(lastQuotaSuccessLogged == false)])
+        // Success is logged so a support log shows that limits arrived (no values, no account), but only the first one after the start and the
+        // first one after a failure: a line on every poll (about once a minute) would push the useful history out of the rotating log.
+        if Self.shouldLogLimitsRead(alreadyLogged: lastQuotaSuccessLogged, afterFailure: afterFailure) {
+            log.info("codex.limits.read", ["first": String(lastQuotaSuccessLogged == false), "afterFailure": String(afterFailure)])
+        }
         lastQuotaSuccessLogged = true
         pendingTokenAccount = identity
         onResult?(limits, identity); publishDiagnostics()

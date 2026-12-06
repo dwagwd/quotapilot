@@ -112,7 +112,7 @@ public class ClaudeAdviceTests : IDisposable
     {
         var note = Card("remote", "connect the Claude Code status line").ClaudeNote!;
         Assert.Contains("only works where Claude Code itself runs", note);
-        Assert.Contains("desktop estimate", note);
+        Assert.DoesNotContain("estimate", note);   // no estimate row is shown here, so none is promised
         Assert.Contains("QuotaPilot on the computer that runs Claude Code", note);
         Assert.DoesNotContain("Choose", note);
         Assert.DoesNotContain("Connect Claude Code status line", note);
@@ -167,6 +167,74 @@ public class ClaudeAdviceTests : IDisposable
         var model = Card("remote", null, json);
         Assert.Contains("≈7%", model.Rows.Single().Percent);
         Assert.Contains("only works where Claude Code itself runs", model.ClaudeNote);
+        Assert.Contains("desktop estimate is shown here", model.ClaudeNote);   // an estimate row exists: the variant that says so
+    }
+
+    [Fact]
+    public void TheRemoteHintPromisesAnEstimateOnlyWhenOneIsShown()
+    {
+        var plain = CardModel.ClaudeHint(new ClaudeSource(null, false, null) { State = "remote" }, En)!;
+        var estimate = new ClaudeEstimate(1795850000, [new EstimateWindow("claude:five_hour:estimate", "Claude Code", 7, 300, true)]);
+        var withEstimate = CardModel.ClaudeHint(new ClaudeSource(null, false, null, estimate) { State = "remote" }, En)!;
+        Assert.DoesNotContain("estimate", plain);
+        Assert.Contains("the desktop estimate is shown here", withEstimate);
+        foreach (var language in GeneratedStrings.LanguageCodes)
+        {
+            var loc = new Loc(language);
+            Assert.True(loc["card.claude.hint.remote"].Length < loc["card.claude.hint.remoteEstimate"].Length, language);
+            if (language != "en") Assert.NotEqual(En["card.claude.hint.remoteEstimate"], loc["card.claude.hint.remoteEstimate"]);
+        }
+    }
+
+    // ---- the CLI's answer is kept; the chosen Claude folder is used (L8) ----
+
+    [Fact]
+    public void TheCliStateIsKeptAndOnlyNeedsPythonReplacesAvailable()
+    {
+        var home = Home(0, 0);   // ~/.claude is empty here: a local decision would say "remote"
+        var cliSaysAvailable = StatusParser.Parse("""{"windows":[],"claude":{"state":"available"},"errors":{}}""");
+        Assert.Equal("available", ClaudeAdvice.Apply(cliSaysAvailable, now, home).Claude!.State);
+        Assert.Equal("needsPython", ClaudeAdvice.Apply(cliSaysAvailable, now, home, "NoPython").Claude!.State);
+        var cliSaysWaiting = StatusParser.Parse("""{"windows":[],"claude":{"state":"waiting"},"errors":{}}""");
+        Assert.Equal("waiting", ClaudeAdvice.Apply(cliSaysWaiting, now, home, "NoPython").Claude!.State);
+        var cliSaysNotInstalled = StatusParser.Parse("""{"windows":[],"claude":{"state":"notInstalled"},"errors":{}}""");
+        Assert.Equal("notInstalled", ClaudeAdvice.Apply(cliSaysNotInstalled, now, Home(500, 0)).Claude!.State);
+    }
+
+    [Fact]
+    public void TheChosenClaudeFolderIsUsedInsteadOfTheDefaultOne()
+    {
+        var empty = Path.Combine(dir, "nobody"); Directory.CreateDirectory(empty);   // ~/.claude does not exist here
+        var chosen = Path.Combine(dir, "elsewhere", "claude-data");
+        var project = Path.Combine(chosen, "projects", "p1"); Directory.CreateDirectory(project);
+        File.WriteAllText(Path.Combine(project, "new.jsonl"), "{}");
+        Assert.Equal("notInstalled", ClaudeAdvice.Current(false, now, empty));
+        Assert.Equal("available", ClaudeAdvice.Current(false, now, empty, null, chosen));
+        var raw = StatusParser.Parse("""{"windows":[],"errors":{}}""");
+        Assert.Equal("available", ClaudeAdvice.Apply(raw, now, empty, null, chosen).Claude!.State);
+        Assert.Equal(chosen, BridgeState.ChosenClaudeFolder(chosen));
+        Assert.Equal(chosen, BridgeState.ChosenClaudeFolder(null, chosen));
+        Assert.Null(BridgeState.ChosenClaudeFolder("relative/folder", ""));
+    }
+
+    // ---- many old files do not hide a recent one (L7) ----
+
+    [Fact]
+    public void AThousandsOfOldFilesDoNotHideARecentOne()
+    {
+        var home = Home(0, 0);
+        var projects = Path.Combine(home, ".claude", "projects");
+        for (var p = 0; p < 30; p++)
+        {
+            var folder = Path.Combine(projects, "old" + p); Directory.CreateDirectory(folder);
+            for (var i = 0; i < 200; i++)
+            {
+                var f = Path.Combine(folder, i + ".jsonl"); File.WriteAllText(f, "{}"); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-60));
+            }
+        }
+        var recentFolder = Path.Combine(projects, "zzz-last"); Directory.CreateDirectory(recentFolder);
+        File.WriteAllText(Path.Combine(recentFolder, "now.jsonl"), "{}");
+        Assert.True(ClaudeAdvice.HasRecentSessions(projects, now), "6,000 old files and one recent file");
     }
 
     [Fact]
@@ -195,6 +263,45 @@ public class ClaudeAdviceTests : IDisposable
         Assert.Equal("NoPython", ConnectClaude.LastOutcome("claude"));
         await ConnectClaude.RunAsync(app, true, default, (_, _) => Task.FromResult((0, "ok", "", false)), "claude");
         Assert.Equal("Connected", ConnectClaude.LastOutcome("claude"));
+    }
+
+    // ---- the Microsoft Store python alias is no Python (M3) ----
+
+    [Fact]
+    public async Task TheWindowsStoreStubExitingWith9009IsNoPython()
+    {
+        var app = Path.Combine(dir, "app9009"); var scripts = Path.Combine(app, "cli", "scripts");
+        Directory.CreateDirectory(scripts);
+        File.WriteAllText(Path.Combine(scripts, "setup-provider.py"), ""); File.WriteAllText(Path.Combine(scripts, "provider_bridge.py"), "");
+        var launchers = new List<string>();
+        // `py` is missing (-1); python3 and python are the Store alias stub: it starts, says "Python was not found" and exits 9009.
+        var result = await ConnectClaude.RunAsync(app, true, default, (exe, _) =>
+        {
+            launchers.Add(exe);
+            return Task.FromResult(exe == "py" ? (-1, "", "", false) : (9009, "", "Python was not found; run without arguments to install from the Microsoft Store", false));
+        }, "claude");
+        Assert.Equal(ConnectClaude.Outcome.NoPython, result.Outcome);
+        Assert.Equal(["py", "python3", "python"], launchers);
+        Assert.Equal("NoPython", ConnectClaude.LastOutcome("claude"));
+        // ...and the card then says Python is needed, not "connect it" (a status line that is free, with Claude Code running here).
+        var home = Home(0, 1);
+        Assert.Equal("needsPython", ClaudeAdvice.Current(false, now, home, ConnectClaude.LastOutcome("claude")));
+    }
+
+    [Fact]
+    public async Task ARealPythonThatFailsIsStillAFailureAndTheStubWithAnotherCodeIsToo()
+    {
+        var app = Path.Combine(dir, "appFail"); var scripts = Path.Combine(app, "cli", "scripts");
+        Directory.CreateDirectory(scripts);
+        File.WriteAllText(Path.Combine(scripts, "setup-provider.py"), ""); File.WriteAllText(Path.Combine(scripts, "provider_bridge.py"), "");
+        var failed = await ConnectClaude.RunAsync(app, true, default, (_, _) => Task.FromResult((1, "", "boom", false)), "claude");
+        Assert.Equal(ConnectClaude.Outcome.Failed, failed.Outcome);
+        // 9009 on Linux/macOS is an ordinary exit code of a real Python: not treated as "no Python".
+        var linux = await ConnectClaude.RunAsync(app, false, default, (_, _) => Task.FromResult((9009, "", "", false)), "claude");
+        Assert.Equal(ConnectClaude.Outcome.Failed, linux.Outcome);
+        // A working `py` after a stub still connects.
+        var py = await ConnectClaude.RunAsync(app, true, default, (exe, _) => Task.FromResult(exe == "py" ? (9009, "", "", false) : (0, "ok", "", false)), "claude");
+        Assert.Equal(ConnectClaude.Outcome.Connected, py.Outcome);
     }
 
     // ---- the log says why an agent was left alone ----
@@ -229,7 +336,7 @@ public class ClaudeAdviceTests : IDisposable
     [Fact]
     public void TheNewTextsExistInEveryLanguage()
     {
-        foreach (var key in new[] { "card.claude.hint.remote", "card.claude.hint.waiting", "card.claude.hint.occupied", "set.claudeWaiting", "set.claudeRemote", "set.claudeOccupied" })
+        foreach (var key in new[] { "card.claude.hint.remote", "card.claude.hint.remoteEstimate", "card.claude.hint.waiting", "card.claude.hint.occupied", "set.claudeWaiting", "set.claudeRemote", "set.claudeOccupied" })
             foreach (var language in GeneratedStrings.LanguageCodes)
             {
                 var text = new Loc(language)[key];

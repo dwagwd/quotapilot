@@ -22,6 +22,24 @@ public sealed class QuotaResetTracker
 
     readonly Dictionary<string, (double Used, double? ResetsAt)> last = new();
     readonly Dictionary<string, (double At, double? ResetsAt)> sent = new();
+    readonly Dictionary<string, string> accountOf = new();
+
+    /// <summary>The key a window is tracked under: the account is part of it, so a different account's numbers are never compared with the previous one's.</summary>
+    public static string TrackingId(string windowId, string? account) => string.IsNullOrEmpty(account) ? windowId : windowId + "|" + account;
+
+    /// <summary>Like <see cref="DidReset(string,double?,double?,double?,double)"/> for a window whose account is known: when the account changed since the last reading
+    /// the window starts over (the switch itself is never reported as a reset).</summary>
+    public bool DidReset(string windowId, string? account, double? used, double? resetsAt, double? observedAt, double now)
+    {
+        if (!string.IsNullOrEmpty(account))
+        {
+            if (accountOf.TryGetValue(windowId, out var before) && before != account) Forget(TrackingId(windowId, before));
+            accountOf[windowId] = account;
+        }
+        return DidReset(TrackingId(windowId, account), used, resetsAt, observedAt, now);
+    }
+
+    void Forget(string key) { last.Remove(key); sent.Remove(key); }
 
     /// <summary>The rule alone: did a window with the previous reading turn into the current one by a reset?</summary>
     public static bool IsReset(double previousUsed, double? previousResetsAt, double used, double? resetsAt, double now)
@@ -78,7 +96,7 @@ public readonly record struct QuotaResetWindowKind(string Kind, int Hours = 0)
 public sealed class QuotaResetService
 {
     readonly QuotaResetTracker tracker = new();
-    public sealed record Notice(string WindowId, string Title, string Body);
+    public sealed record Notice(string WindowId, string Title, string Body, string? Account = null);
 
     /// <summary>Windows with a reading to compare. Grok numbers are display-only session usage; an old or stale reading is skipped.</summary>
     public IReadOnlyList<Notice> Evaluate(StatusSnapshot snapshot, double now, Loc loc)
@@ -88,16 +106,18 @@ public sealed class QuotaResetService
         {
             if (w.Id.StartsWith("grok", StringComparison.OrdinalIgnoreCase)) continue;
             if (w.Stale || QuotaAlertService.IsOld(w, now)) continue;
-            if (!tracker.DidReset(w.Id, w.UsedPercent, w.ResetsAt, w.ObservedAt, now)) continue;
+            // Codex is the one agent with an account key; its windows are tracked per account.
+            var account = w.Id.StartsWith("codex", StringComparison.OrdinalIgnoreCase) ? snapshot.CodexAccount : null;
+            if (!tracker.DidReset(w.Id, account, w.UsedPercent, w.ResetsAt, w.ObservedAt, now)) continue;
             var parts = new List<string> { w.Name };
             if (!string.IsNullOrEmpty(w.PlanName)) parts.Add(w.PlanName!);
             if (Format.DurationLabel(w.WindowDurationMins, loc) is { } d) parts.Add(d);
-            notices.Add(new Notice(w.Id, string.Join(" · ", parts), Body(w.Name, w.WindowDurationMins, loc)));
+            notices.Add(new Notice(w.Id, string.Join(" · ", parts), Body(w.Name, w.WindowDurationMins, loc), account));
         }
         return notices;
     }
 
-    public void Unmark(Notice notice) => tracker.Unmark(notice.WindowId);
+    public void Unmark(Notice notice) => tracker.Unmark(QuotaResetTracker.TrackingId(notice.WindowId, notice.Account));
 
     public static string Body(string agent, int? durationMins, Loc loc)
     {

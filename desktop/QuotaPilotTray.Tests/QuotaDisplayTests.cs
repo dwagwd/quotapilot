@@ -18,6 +18,12 @@ public class QuotaDisplayTests
     [InlineData(QuotaDisplay.Remaining, 100.0, false, true, "0% left")]
     [InlineData(QuotaDisplay.Used, 100.0, false, false, "100%")]
     [InlineData(QuotaDisplay.Used, 0.0, false, false, "0%")]
+    // Half rounds away from zero in both modes and on both platforms (12.5 -> 13, not the half-to-even 12); the Swift table holds the same rows.
+    [InlineData(QuotaDisplay.Used, 12.5, false, false, "13%")]
+    [InlineData(QuotaDisplay.Remaining, 87.5, false, false, "13%")]
+    [InlineData(QuotaDisplay.Remaining, 12.5, false, false, "88%")]
+    [InlineData(QuotaDisplay.Used, 0.5, false, false, "1%")]
+    [InlineData(QuotaDisplay.Used, 99.5, false, false, "100%")]
     [InlineData(QuotaDisplay.Used, 7.0, true, false, "≈7%")]
     [InlineData(QuotaDisplay.Used, 7.0, true, true, "≈7%")]
     [InlineData(QuotaDisplay.Remaining, 7.0, true, false, "≈93%")]
@@ -109,8 +115,12 @@ public class QuotaDisplayTests
         Assert.Equal(0, rows["claude:five_hour:primary"].Fraction, 3);
         Assert.Equal(0, rows["antigravity:pro"].Fraction);            // no percentage: an empty bar in both modes
         Assert.Equal(0.93, rows["claude:five_hour:estimate"].Fraction, 3);
-        Assert.StartsWith("8% ↻", rows["codex:primary"].Compact);      // compact lines stay a plain number
-        Assert.StartsWith("≈93%", rows["claude:five_hour:estimate"].Compact);
+        Assert.StartsWith("8% left ↻", rows["codex:primary"].Compact);  // compact lines say "left" too: a bare "8%" reads as used
+        Assert.StartsWith("≈93% left", rows["claude:five_hour:estimate"].Compact);
+        // At the limit the bar is empty but the row is critical, so the view draws the track in the severity colour.
+        Assert.True(rows["claude:five_hour:primary"].EmptyButCritical);
+        Assert.False(rows["codex:primary"].EmptyButCritical);
+        Assert.False(CardModel.From(Snapshot(QuotaDisplay.Used), Now, En).Rows.ToDictionary(r => r.Id)["claude:five_hour:primary"].EmptyButCritical);
     }
 
     [Fact]
@@ -131,7 +141,7 @@ public class QuotaDisplayTests
     public void TheCompactLineAndTheTooltipFollowTheSetting()
     {
         var model = CardModel.From(Snapshot(QuotaDisplay.Remaining), Now, En);
-        Assert.Contains("5h 8% ↻", model.Groups.First(g => g.Name == "Codex").Line);
+        Assert.Contains("5h 8% left ↻", model.Groups.First(g => g.Name == "Codex").Line);
         Assert.Equal("Claude 0% left", Format.Tooltip(Snapshot(QuotaDisplay.Remaining), Now, En));
         Assert.Equal("Claude 100%", Format.Tooltip(Snapshot(QuotaDisplay.Used), Now, En));
         var codexOnly = StatusParser.Parse("""{"windows":[{"id":"codex:primary","name":"Codex","usedPercent":92,"resetsAt":1795859166}],"quotaDisplay":"remaining","errors":{}}""");
@@ -182,6 +192,24 @@ public class QuotaDisplayTests
         Assert.Equal(QuotaDisplay.Remaining, model.Cli!.QuotaDisplay);
         Assert.True(await model.SetQuotaDisplayAsync(QuotaDisplay.Used));
         Assert.Equal(QuotaDisplay.Used, model.Cli!.QuotaDisplay);
+    }
+
+    [Fact]
+    public async Task AFailedWriteIsReportedAndLeavesTheStoredValueSoTheWindowCanPutTheControlBack()
+    {
+        var cli = new FakeCli();
+        var model = new SettingsModel(cli, new FakeAutostart(), En, new TraySettings(), Path.Combine(Path.GetTempPath(), "qp-qd-" + Guid.NewGuid().ToString("N"), "t.json"));
+        await model.ReloadAsync();
+        cli.NextResult = new CliWriteResult(false, "err.cliFailed", "disk full");
+        Assert.False(await model.SetQuotaDisplayAsync(QuotaDisplay.Remaining));
+        Assert.Equal(QuotaDisplay.Used, model.Cli!.QuotaDisplay);              // the control is put back to this
+        Assert.False(string.IsNullOrEmpty(model.VisibleError));               // and this error text is shown
+        Assert.False(await model.SetResetNotifyAsync(false));
+        Assert.True(model.Cli!.ResetNotify);
+        cli.NextResult = new CliWriteResult(true);
+        Assert.True(await model.SetResetNotifyAsync(false));
+        Assert.False(model.Cli!.ResetNotify);
+        Assert.True(string.IsNullOrEmpty(model.VisibleError));
     }
 
     [Fact]

@@ -64,6 +64,23 @@ public enum ClaudeStatusAdvice {
         return fields.isEmpty ? .free : .command
     }
 
+    /// How many session files the scan looks at at most (see `hasRecentSessions`).
+    public static let defaultFileLimit = 200_000
+
+    /// The line `quotapilot status` prints for each state (English, like the other Claude lines); nil when there is nothing to say. The "desktop estimate"
+    /// clause is there only when an estimate is really shown (not on Linux, without the Claude desktop app, or with claude-desktop off).
+    public static func statusLine(for state: State, hasEstimate: Bool) -> String? {
+        switch state {
+        case .notInstalled, .connected: return nil
+        case .available: return "Claude: no data yet. Connect the Claude Code status line (QuotaPilot app or tray: Connect agents)."
+        case .waiting: return "Claude: the Claude Code status line is connected; quota appears after the next Claude Code reply on this computer."
+        case .remote:
+            return "Claude: Claude Code does not seem to run on this computer (no recent local session files). Its status line only works where Claude Code itself runs"
+                + (hasEstimate ? ", so the desktop estimate is shown here" : "") + ". QuotaPilot on the computer that runs Claude Code shows the real quota."
+        case .occupied: return "Claude: the Claude Code status line is used by another tool and is never replaced; see docs/providers.md to add the QuotaPilot bridge by hand."
+        }
+    }
+
     /// A command that runs `…/bridges/<provider>-statusline.py` from QuotaPilot's state folder (either slash).
     public static func isBridge(command: String, provider: String) -> Bool {
         let normalized = command.replacingOccurrences(of: "\\", with: "/").lowercased()
@@ -71,8 +88,9 @@ public enum ClaudeStatusAdvice {
     }
 
     /// Whether any session file below `root` (Claude Code's `projects` folder) was changed in the last `recentDays`; `now` in seconds.
-    /// Looks at file times only, never at contents, and stops after `fileLimit` files.
-    public static func hasRecentSessions(root: String, now: Double, fileLimit: Int = 5000,
+    /// Looks at file times only, never at contents. The scan stops at the first recent file, whatever order the folders list their files in, so the limit only
+    /// matters on a computer with no recent file; it is high so that thousands of old subagent transcripts cannot hide a recent session.
+    public static func hasRecentSessions(root: String, now: Double, fileLimit: Int = defaultFileLimit,
                                          modified: (String) -> Double? = { (try? FileManager.default.attributesOfItem(atPath: $0))?[.modificationDate].flatMap { $0 as? Date }?.timeIntervalSince1970 },
                                          entries: (String) -> [LocatorFileSystem.Entry] = LocatorFileSystem.real.entries) -> Bool {
         let since = now - Double(recentDays) * 86400

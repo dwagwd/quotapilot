@@ -16,6 +16,9 @@ final class QuotaDisplayTests: XCTestCase {
             (.remaining, 7, true, false, "≈93%"), (.remaining, 7, true, true, "≈93% left"),
             (.remaining, 120, false, false, "0%"), (.remaining, -5, false, false, "100%"),
             (.used, 120, false, false, "100%"), (.used, -5, false, false, "0%"),
+            // Half rounds away from zero in both modes and on both platforms (12.5 -> 13, not the half-to-even 12).
+            (.used, 12.5, false, false, "13%"), (.remaining, 87.5, false, false, "13%"), (.remaining, 12.5, false, false, "88%"),
+            (.used, 0.5, false, false, "1%"), (.used, 99.5, false, false, "100%"),
         ]
         for (mode, used, estimate, long, expected) in table {
             XCTAssertEqual(mode.percentText(used: used, l, estimate: estimate, long: long), expected, "\(mode) \(used) estimate \(estimate) long \(long)")
@@ -37,6 +40,11 @@ final class QuotaDisplayTests: XCTestCase {
         for used in [0.0, 1, 27, 49, 50.4, 61, 99, 100] {
             XCTAssertEqual(QuotaDisplay.used.shown(used: used) + QuotaDisplay.remaining.shown(used: used), 100, accuracy: 0.0001)
         }
+    }
+
+    func testTheOtherReadingRoundsTheSameWay() {
+        XCTAssertEqual(QuotaDisplay.used.complementText(used: 87.5, l), "13% left")
+        XCTAssertEqual(QuotaDisplay.remaining.complementText(used: 12.5, l), "13% used")
     }
 
     func testTheOtherReadingIsNamed() {

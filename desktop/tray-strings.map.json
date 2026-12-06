@@ -24,6 +24,7 @@
  "card.claude.hint": "tray.claude.hint",
  "card.claude.hint.occupied": "claudeHintOccupied",
  "card.claude.hint.remote": "claudeHintRemote",
+ "card.claude.hint.remoteEstimate": "claudeHintRemoteEstimate",
  "card.claude.hint.waiting": "claudeHintWaiting",
  "card.claude.source": "claudeSource",
  "card.collapse": "collapse",

@@ -3,6 +3,17 @@ import Foundation
 /// Texts about the Claude Code status line (hints and Settings states). All ten languages; mapped to the tray tables.
 let claudeStatusTranslations: [String: [String: String]] = [
     "claudeHintRemote": [
+        "en": "Claude Code does not seem to run on this computer (no recent local session files). Its status line only works where Claude Code itself runs. QuotaPilot on the computer that runs Claude Code shows the real quota.",
+        "zh-Hant": "這台電腦上似乎沒有在執行 Claude Code（沒有近期的本機工作階段檔案）。狀態列只在 Claude Code 實際執行的電腦上有效。請在執行 Claude Code 的電腦上用 QuotaPilot 查看實際額度。",
+        "zh-Hans": "这台电脑上似乎没有运行 Claude Code（没有近期的本地会话文件）。状态栏只在 Claude Code 实际运行的电脑上有效。请在运行 Claude Code 的电脑上用 QuotaPilot 查看实际额度。",
+        "ja": "このコンピュータでは Claude Code が動いていないようです（最近のローカルセッションファイルがありません）。ステータスラインは Claude Code 自体が動くコンピュータでのみ機能します。実際のクォータは、Claude Code が動くコンピュータの QuotaPilot で確認できます。",
+        "ko": "이 컴퓨터에서는 Claude Code가 실행되지 않는 것 같습니다(최근 로컬 세션 파일 없음). 상태 표시줄은 Claude Code가 실제로 실행되는 컴퓨터에서만 작동합니다. 실제 한도는 Claude Code가 실행되는 컴퓨터의 QuotaPilot에서 확인하세요.",
+        "es": "Claude Code no parece ejecutarse en este equipo (no hay archivos de sesión locales recientes). Su línea de estado solo funciona donde se ejecuta Claude Code. QuotaPilot en el equipo que ejecuta Claude Code muestra la cuota real.",
+        "fr": "Claude Code ne semble pas tourner sur cet ordinateur (aucun fichier de session local récent). Sa ligne d’état ne fonctionne que là où Claude Code s’exécute. QuotaPilot sur l’ordinateur qui exécute Claude Code affiche le vrai quota.",
+        "de": "Claude Code scheint auf diesem Computer nicht zu laufen (keine aktuellen lokalen Sitzungsdateien). Die Statuszeile funktioniert nur dort, wo Claude Code selbst läuft. QuotaPilot auf dem Computer, auf dem Claude Code läuft, zeigt das echte Kontingent.",
+        "pt-BR": "O Claude Code não parece rodar neste computador (sem arquivos de sessão locais recentes). A linha de status só funciona onde o próprio Claude Code roda. O QuotaPilot no computador que roda o Claude Code mostra a cota real.",
+        "it": "Claude Code non sembra girare su questo computer (nessun file di sessione locale recente). La sua riga di stato funziona solo dove gira Claude Code. QuotaPilot sul computer che esegue Claude Code mostra la quota reale."],
+    "claudeHintRemoteEstimate": [
         "en": "Claude Code does not seem to run on this computer (no recent local session files). Its status line only works where Claude Code itself runs, so the desktop estimate is shown here for now. QuotaPilot on the computer that runs Claude Code shows the real quota.",
         "zh-Hant": "這台電腦上似乎沒有在執行 Claude Code（沒有近期的本機工作階段檔案）。狀態列只在 Claude Code 實際執行的電腦上有效，因此這裡暫時顯示桌面版的估算值。請在執行 Claude Code 的電腦上用 QuotaPilot 查看實際額度。",
         "zh-Hans": "这台电脑上似乎没有运行 Claude Code（没有近期的本地会话文件）。状态栏只在 Claude Code 实际运行的电脑上有效，因此这里暂时显示桌面版的估算值。请在运行 Claude Code 的电脑上用 QuotaPilot 查看实际额度。",

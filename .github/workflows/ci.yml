@@ -89,7 +89,7 @@ jobs:
           '{"tag_name":"v9.9.9"}' | Out-File -Encoding ascii (Join-Path $root 'latest.json')
           $fake = Join-Path $dir 'QuotaPilot-Setup-x64.exe'
           # A tiny program that records the arguments it was started with, standing in for the real installer.
-          Add-Type -TypeDefinition 'public class P { public static int Main(string[] a) { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("FAKE_SETUP_LOG"), string.Join(" ", a)); return 0; } }' -OutputAssembly $fake -OutputType ConsoleApplication
+          Add-Type -TypeDefinition 'public class P { public static int Main(string[] a) { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("FAKE_SETUP_LOG"), string.Join(" ", a)); string e = System.Environment.GetEnvironmentVariable("FAKE_SETUP_EXIT"); return string.IsNullOrEmpty(e) ? 0 : int.Parse(e); } }' -OutputAssembly $fake -OutputType ConsoleApplication
           $log = Join-Path $env:RUNNER_TEMP 'fake-setup.log'
           $env:QUOTAPILOT_INSTALL_TEST_BASE = $root
           $env:FAKE_SETUP_LOG = $log
@@ -105,3 +105,14 @@ jobs:
           try { Invoke-Expression (Get-Content -Raw .\install.ps1) } catch { $refused = $_.Exception.Message -like '*checksum mismatch*' }
           if (-not $refused) { throw 'a wrong checksum was not refused' }
           if (Test-Path $log) { throw 'the installer ran although the checksum was wrong' }
+          # A failing installer must be reported with its exit code (Start-Process -PassThru handle).
+          "$good  QuotaPilot-Setup-x64.exe" | Out-File -Encoding ascii (Join-Path $dir 'SHA256SUMS.txt')
+          $env:FAKE_SETUP_EXIT = '1'
+          $stopped = $false
+          try { Invoke-Expression (Get-Content -Raw .\install.ps1) } catch { $stopped = $_.Exception.Message -like '*exit code 1*' }
+          if (-not $stopped) { throw 'a failing installer was not reported' }
+          $env:FAKE_SETUP_EXIT = ''
+          # The GitHub API fails (no latest.json): the tag comes from the releases/latest redirect.
+          Remove-Item (Join-Path $root 'latest.json')
+          'https://github.com/dwagwd/quotapilot/releases/tag/v9.9.9' | Out-File -Encoding ascii (Join-Path $root 'latest-redirect.txt')
+          Invoke-Expression (Get-Content -Raw .\install.ps1)

@@ -8,6 +8,9 @@ public static class ConnectClaude
 {
     public enum Outcome { Connected, NoPython, NoScript, Failed }
 
+    /// <summary>Exit code of the Windows App Execution Alias stub for <c>python</c>/<c>python3</c> when Python is not installed (cmd's "command not found").</summary>
+    public const int StoreAliasExitCode = 9009;
+
     /// <summary>The outcome of the newest attempt per agent (this run only): the card says "Python is needed" instead of "connect it" after <see cref="Outcome.NoPython"/>.</summary>
     public static string? LastOutcome(string provider) { lock (outcomes) return outcomes.GetValueOrDefault(provider); }
     static readonly Dictionary<string, string> outcomes = [];
@@ -55,6 +58,8 @@ public static class ConnectClaude
         {
             var (code, stdout, stderr, timedOut) = await run(exe, [.. prefix, script, provider]).ConfigureAwait(false);
             if (code == -1 && !timedOut) continue;  // the program does not exist on this computer
+            // The Microsoft Store "python.exe" alias (a clean Windows PC without Python) starts, prints "Python was not found" and exits 9009: that is no Python.
+            if (windows && code == StoreAliasExitCode && !timedOut) continue;
             started = true;
             output = (stdout.Trim() + "\n" + stderr.Trim()).Trim();
             if (code == 0 && !timedOut) { TrayLog.Info("bridge.connect.ok", ("provider", provider), ("launcher", exe)); return Remember(provider, new Result(Outcome.Connected, output)); }

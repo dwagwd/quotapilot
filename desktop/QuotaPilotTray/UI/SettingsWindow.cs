@@ -240,7 +240,12 @@ public sealed class SettingsWindow : Window
         alertsBox = Check(loc["set.alerts"], false);
         alertsBox.IsCheckedChanged += (_, _) => { if (!building) model.SetQuotaAlerts(alertsBox.IsChecked == true); };
         resetNotifyBox = Check(loc["set.resetNotify"], true);
-        resetNotifyBox.IsCheckedChanged += (_, _) => { if (!building) _ = model.SetResetNotifyAsync(resetNotifyBox.IsChecked == true); };
+        resetNotifyBox.IsCheckedChanged += (_, _) =>
+        {
+            if (building) return;
+            // A failed write puts the box back to the stored value and shows the error (the card refreshes itself after a good one).
+            _ = WriteSettingAsync(model.SetResetNotifyAsync(resetNotifyBox.IsChecked == true), () => resetNotifyBox.IsChecked = model.Cli?.ResetNotify ?? true);
+        };
         ecoBox = Check(loc["set.eco"], false);
         ecoBox.IsCheckedChanged += (_, _) => { if (!building) model.SetEnergySaver(ecoBox.IsChecked == true); };
 
@@ -394,7 +399,7 @@ public sealed class SettingsWindow : Window
         {
             if (building || quotaDisplayBox.SelectedIndex < 0) return;
             var chosen = quotaDisplayBox.SelectedIndex == 1 ? QuotaDisplay.Remaining : QuotaDisplay.Used;
-            if (model.Cli?.QuotaDisplay != chosen) _ = model.SetQuotaDisplayAsync(chosen);
+            if (model.Cli?.QuotaDisplay != chosen) _ = WriteSettingAsync(model.SetQuotaDisplayAsync(chosen), () => quotaDisplayBox.SelectedIndex = model.Cli?.QuotaDisplay == QuotaDisplay.Remaining ? 1 : 0);
         };
         pinBox = Combo(PinOptions.Select(x => x.Length == 0 ? loc["set.pinNone"] : loc["set.pinFirst"] + " " + ProviderNames[x]), 0, 150);
         pinBox.SelectionChanged += (_, _) => { if (!building && pinBox.SelectedIndex >= 0) model.SetPinnedProvider(PinOptions[pinBox.SelectedIndex]); };
@@ -825,6 +830,21 @@ public sealed class SettingsWindow : Window
         if (status.Errors.TryGetValue(agent, out var e) && e == "clientMissing") return loc["set.notInstalled"];
         if (status.Errors.TryGetValue(agent, out e) && e == "clientUnusable") return loc["err.clientUnusable"];
         return loc["set.notConnected"];
+    }
+
+    /// <summary>Waits for a settings write; when it failed, puts the control back to the stored value (without raising its change event) and shows the error text.</summary>
+    async Task WriteSettingAsync(Task<bool> write, Action revert)
+    {
+        bool ok;
+        try { ok = await write; }
+        catch (Exception e) when (e is not OutOfMemoryException) { ok = false; }
+        if (ok) return;
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            building = true;
+            try { revert(); errorLabel.Text = model.VisibleError; }
+            finally { building = false; }
+        });
     }
 
     /// <summary>Puts every control to the stored value. Called after each change, so the window shows what is really stored.</summary>

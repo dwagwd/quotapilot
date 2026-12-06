@@ -28,7 +28,7 @@ Windows（PowerShell）：
 irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
 ```
 
-兩個腳本都只會從 `github.com/dwagwd/quotapilot/releases/download/` 下載最新版本，並用該版本的 `SHA256SUMS.txt` 檢查檔案的 SHA-256；不符就什麼都不安裝。Windows 會替目前使用者執行 `QuotaPilot-Setup-x64.exe`（不需要系統管理員權限）；Linux 會把 `quotapilot` 指令放進 `~/.local/bin`；macOS 使用 Homebrew（沒有 Homebrew 時，只會印出那一行 `brew` 指令然後停止）。想先看腳本內容：[install.sh](install.sh)、[install.ps1](install.ps1)。要再次移除 QuotaPilot：`curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall`（macOS、Linux）或 `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall`（Windows）。
+兩個腳本都會透過 `api.github.com` 查詢最新版本號（若被限流，則改用 `github.com/dwagwd/quotapilot/releases/latest` 的重新導向）。在 Windows 和 Linux 上，它們只會從 `github.com/dwagwd/quotapilot/releases/download/` 下載檔案，並用該版本的 `SHA256SUMS.txt` 檢查檔案的 SHA-256；不符就什麼都不安裝。Windows 會替目前使用者執行 `QuotaPilot-Setup-x64.exe`（不需要系統管理員權限）；Linux 會把 `quotapilot` 指令放進 `~/.local/bin`（壓縮檔內含一般檔案以外的項目時會被拒絕）。在 macOS 上，腳本只是執行 Homebrew：安裝由 Homebrew 完成，它檢查的是 formula 中記錄的 bottle 本身的 SHA-256，而不是 `SHA256SUMS.txt`（沒有 Homebrew 時，只會印出那一行 `brew` 指令然後停止）。想先看腳本內容：[install.sh](install.sh)、[install.ps1](install.ps1)。要再次移除 QuotaPilot：`curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall`（macOS、Linux）或 `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall`（Windows）。
 
 **macOS 使用 Homebrew**（macOS 的一行指令實際執行的就是這些）：
 

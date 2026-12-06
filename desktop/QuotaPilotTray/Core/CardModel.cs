@@ -4,7 +4,11 @@ namespace QuotaPilotTray.Core;
 public sealed record WindowRow(string Title, string Percent, double Fraction, Severity Severity, string ResetLine,
                                string Agent = "", string? Plan = null, string Tag = "?", string Compact = "",
                                string Id = "", string Provider = "", double? Used = null, double? ResetsAt = null, int? DurationMins = null, bool Stale = false,
-                               bool Estimate = false);
+                               bool Estimate = false)
+{
+    /// <summary>The bar is empty (remaining mode at the limit) but the window is critical: the view draws the track in the warning colour so the state stays visible.</summary>
+    public bool EmptyButCritical => Fraction <= 0 && Severity == Severity.Critical;
+}
 
 /// <summary>One agent's windows, in display order. <c>Line</c> is the compact one-line text ("Claude  5h 24% ↻2h10m  wk 95% ↻4h5m").</summary>
 public sealed record CardGroup(string Provider, string Name, string? Plan, IReadOnlyList<WindowRow> Rows, string Line);
@@ -62,13 +66,13 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             var parts = new List<string> { w.Name };
             if (!string.IsNullOrEmpty(w.PlanName)) parts.Add(w.PlanName!);
             if (Format.DurationLabel(w.WindowDurationMins, loc) is { } d) parts.Add(d);
-            // Used or remaining as the person chose: the row's own text says "39% left" (no second number beside it), the compact line stays "39%".
+            // Used or remaining as the person chose: the row's own text and the compact line say "39% left" (no second number beside them; a bare "8%" reads as used).
             // An amount ("12 left") is a remaining figure already and reads the same in both modes. Severity, sorting and alerts keep using the used share.
             var amountOnly = w.UsedPercent is null && w.RemainingAmount is { } amount && double.IsFinite(amount) && amount >= 0;
             var percent = w.LimitReached ? QuotaDisplayFormat.PercentText(display, 100, loc, isLong: true)
                 : amountOnly ? Format.Compact(w.RemainingAmount!.Value) + " " + loc["card.remaining"] : QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, isLong: true);
-            var plain = w.LimitReached ? QuotaDisplayFormat.PercentText(display, 100, loc)
-                : amountOnly ? percent : QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc);
+            var plain = w.LimitReached ? QuotaDisplayFormat.PercentText(display, 100, loc, isLong: true)
+                : amountOnly ? percent : QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, isLong: true);
             var reset = Format.ResetLine(w.ResetsAt, now, loc);
             if (w.LimitReached) reset = loc["card.limit"] + " · " + reset;
             var compact = plain + Format.ShortCountdown(w.ResetsAt, now);
@@ -84,7 +88,7 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             foreach (var w in est.Windows)
             {
                 var percent = QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, estimate: true, isLong: true);
-                var plain = QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, estimate: true);
+                var plain = QuotaDisplayFormat.PercentText(display, w.UsedPercent, loc, estimate: true, isLong: true);
                 var tag = Format.ShortWindow(w.WindowDurationMins, loc);
                 var duration = Format.DurationLabel(w.WindowDurationMins, loc);
                 rows.Add(new WindowRow(string.Join(" · ", new[] { w.Name, duration }.Where(x => !string.IsNullOrEmpty(x))), percent, QuotaDisplayFormat.Fill(display, Math.Clamp(w.UsedPercent, 0, 100) / 100),
@@ -144,7 +148,8 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
     /// report <c>state</c> keeps the old behaviour (its hint, when it sends one, asks to connect).</summary>
     public static string? ClaudeHint(ClaudeSource claude, Loc loc) => claude.State switch
     {
-        "remote" => loc["card.claude.hint.remote"],
+        // The desktop estimate is promised only when one is really shown (not on Linux, without the Claude desktop app, or with claude-desktop off).
+        "remote" => loc[claude.Estimate is not null ? "card.claude.hint.remoteEstimate" : "card.claude.hint.remote"],
         "waiting" => loc["card.claude.hint.waiting"],
         "occupied" => loc["card.claude.hint.occupied"],
         "needsPython" => loc["connectClaude.nopython"],

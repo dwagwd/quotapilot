@@ -10,7 +10,7 @@ DIRECTORIES = ("Sources", "Tests", "scripts", "skills", ".github", ".codex-plugi
 SKIPPED_PARTS = {"node_modules", "_site", "__pycache__", "bin", "obj", "TestResults"}
 # Pages that site/scripts/build-pages.mjs regenerates (ignored in site/.gitignore).
 GENERATED = ("site/plans/", "site/effort/", "site/resets/", "site/models/", "site/zh/", "site/sitemap.xml", "site/robots.txt")
-FILES = ("Package.swift", "VERSION", "LICENSE", "README.md", "README.zh-TW.md", "install.sh", "install.ps1", "CONTRIBUTING.md", "SECURITY.md", "PRIVACY.md", "CHANGELOG.md", ".gitignore")
+FILES = ("Package.swift", "VERSION", "LICENSE", "README.md", "README.zh-TW.md", "README.zh-CN.md", "README.ja.md", "install.sh", "install.ps1", "CONTRIBUTING.md", "SECURITY.md", "PRIVACY.md", "CHANGELOG.md", ".gitignore")
 def public_files():
     files = [ROOT / name for name in FILES if (ROOT / name).is_file()]
     for name in DIRECTORIES:

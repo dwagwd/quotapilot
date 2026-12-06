@@ -1,5 +1,9 @@
 # QuotaPilot
 
+**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+
+<p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot: know your Codex and Claude Code quota before you hit the limit. The card shows the remaining quota and the reset countdown of each agent."></p>
+
 [![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)
 
 **Free, open-source quota monitor for Codex and Claude Code on macOS, Windows and Linux, with a recommendation for which one to use next.** A native macOS card and menu bar item, a Windows tray app, and a `quotapilot` command for macOS, Linux and Windows.
@@ -40,7 +44,7 @@ On Apple Silicon Macs with macOS 15 or later, Homebrew installs a prebuilt packa
 
 **[AI Quota Watch](https://aiquotawatch.pages.dev/)** is the project's website: plan limits, reset history and community-measured speed for ChatGPT, Claude, Gemini and Grok, every number with its source ([site source](site/)).
 
-[繁體中文](README.zh-TW.md) · [All features](docs/features.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[All features](docs/features.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthropic, Google, or Cursor. Product names belong to their respective owners.
 
@@ -86,7 +90,7 @@ QuotaPilot never reads or sends your Claude login or token (or any other subscri
 
 **Know before it runs out**
 - Burn rate in percentage points per hour, and a forecast of where you will be at reset.
-- Optional alerts at 90% used or when the current pace would run out before the reset.
+- Optional alerts at 90% used or when the current pace would run out before the reset, and one notification when a quota resets (on by default; `quotapilot config reset-notify off` turns it off). Nothing is requested for this: it only compares the readings QuotaPilot already takes.
 - Optional auto-continue: resume an interrupted Codex session once the window resets.
 
 **Use the agent that has room**

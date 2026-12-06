@@ -76,7 +76,9 @@ public struct DoctorReport {
             return UsageSourceCheck(id: provider, kind: "planQuota", state: state, enabled: bridgeEnabled,
                                     executableOnPath: hasProgram, fileExists: hasFile, observedAt: snapshot.flatMap { $0.windows().isEmpty ? nil : $0.updatedAt })
         }
-        let grokLog = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".grok/logs/unified.jsonl")
+        // Grok Build's own log (`$GROK_HOME`, else `~/.grok`): the `shell.turn.inference_done` lines hold the token counts. Presence checks only.
+        let grokLog = AgentLogScanner.grokHome(home: URL(fileURLWithPath: home, isDirectory: true), environment: environment)
+            .appendingPathComponent("logs/unified.jsonl")
         let grokFile = Portable.status(grokLog.path)?.isRegular == true
         let grokProgram = onPath("grok")
         let grokWrite = grokFile ? (try? manager.attributesOfItem(atPath: grokLog.path)[.modificationDate] as? Date) : nil

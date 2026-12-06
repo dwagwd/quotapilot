@@ -274,14 +274,20 @@ public final class AgentLogScanner {
         self.sources = sources; self.isCancelled = isCancelled
     }
 
-    public static func defaultSources(home: URL) -> [Source] {
+    /// Grok Build keeps its data in `$GROK_HOME` when that is set and not empty (documented override), else in `~/.grok`.
+    public static func grokHome(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        if let custom = environment["GROK_HOME"], !custom.isEmpty { return URL(fileURLWithPath: custom, isDirectory: true) }
+        return home.appendingPathComponent(".grok", isDirectory: true)
+    }
+
+    public static func defaultSources(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment) -> [Source] {
         [Source(provider: "codex", root: home.appendingPathComponent(".codex/sessions", isDirectory: true), parse: AgentLogParser.codexEvent,
                 parseModel: AgentLogParser.codexModelEvent),
          Source(provider: "claude", root: home.appendingPathComponent(".claude/projects", isDirectory: true), parse: AgentLogParser.claudeEvent,
                 parseModel: AgentLogParser.claudeModelEvent),
          Source(provider: "gemini", root: home.appendingPathComponent(".gemini/tmp", isDirectory: true), parse: AgentLogParser.geminiEvent,
                 parseModel: AgentLogParser.geminiModelEvent),
-         Source(provider: "grok", root: home.appendingPathComponent(".grok/logs", isDirectory: true), parse: AgentLogParser.grokEvent)]
+         Source(provider: "grok", root: grokHome(home: home, environment: environment).appendingPathComponent("logs", isDirectory: true), parse: AgentLogParser.grokEvent)]
     }
 
     private var knownFiles: [String: Int] = [:]  // path -> source index

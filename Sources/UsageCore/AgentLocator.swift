@@ -321,7 +321,7 @@ extension AgentLogScanner {
                                       fs: LocatorFileSystem = .real) -> [Source] {
         let codex = AgentLocator.codexData(environment: environment, home: home.path, overrides: overrides, fs: fs, countLimit: 1)
         let claude = AgentLocator.claudeData(environment: environment, home: home.path, overrides: overrides, fs: fs, countLimit: 1)
-        var sources = defaultSources(home: home)
+        var sources = defaultSources(home: home, environment: environment)
         sources[0] = Source(provider: "codex", root: URL(fileURLWithPath: codex.root, isDirectory: true), parse: AgentLogParser.codexEvent,
                             parseModel: AgentLogParser.codexModelEvent)
         sources[1] = Source(provider: "claude", root: URL(fileURLWithPath: claude.root, isDirectory: true), parse: AgentLogParser.claudeEvent,

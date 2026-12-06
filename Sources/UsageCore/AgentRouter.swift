@@ -121,8 +121,11 @@ public enum AgentCatalog {
     private static let absoluteMarkers: [String: [String]] = ["cursor": ["/Applications/Cursor.app"]]
 
     /// Agents found installed on this machine, by marker folders only (no log reading). Same rule on macOS and in the CLI.
-    public static func installedAgents(home: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Set<String> {
+    public static func installedAgents(home: String, environment: [String: String] = ProcessInfo.processInfo.environment,
+                                       exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Set<String> {
         var found = Set<String>()
+        // Grok Build's documented GROK_HOME override moves its folder.
+        if let custom = environment["GROK_HOME"], !custom.isEmpty, exists(custom) { found.insert("grok") }
         for (id, markers) in installMarkers where markers.contains(where: { exists(home + "/" + $0) }) { found.insert(id) }
         for (id, paths) in absoluteMarkers where paths.contains(where: exists) { found.insert(id) }
         return found

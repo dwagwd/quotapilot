@@ -33,7 +33,8 @@ let configURL = stateDirectory.appendingPathComponent("cli-config.json")
 
 func loadSettings() -> WidgetSettings {
     #if os(macOS)
-    if let data = UserDefaults(suiteName: "io.github.dwagwd.quotapilot")?.data(forKey: "settings"),
+    // With QUOTAPILOT_HOME (tests, trials) the app's preferences are not read: they belong to the real user.
+    if Portable.isolatedHome() == nil, let data = UserDefaults(suiteName: "io.github.dwagwd.quotapilot")?.data(forKey: "settings"),
        let settings = try? JSONDecoder().decode(WidgetSettings.self, from: data) { return settings }
     #endif
     if let data = try? Data(contentsOf: configURL), let settings = try? JSONDecoder().decode(WidgetSettings.self, from: data) { return settings }
@@ -47,7 +48,7 @@ func saveCLISettings(_ settings: WidgetSettings) {
     guard let data = try? JSONEncoder().encode(settings) else { fail("Could not encode settings") }
     #if os(macOS)
     // loadSettings prefers the app's settings, so changes must land there too or they would be ignored.
-    if let defaults = UserDefaults(suiteName: "io.github.dwagwd.quotapilot"), defaults.data(forKey: "settings") != nil {
+    if Portable.isolatedHome() == nil, let defaults = UserDefaults(suiteName: "io.github.dwagwd.quotapilot"), defaults.data(forKey: "settings") != nil {
         defaults.set(data, forKey: "settings")
         defaults.synchronize()
     }

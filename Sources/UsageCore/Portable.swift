@@ -99,9 +99,20 @@ public enum Portable {
         return h.map { String(format: "%08x", $0) }.joined()
     }
 
+    /// The folder named by `QUOTAPILOT_HOME`, or nil when it is unset or empty.
+    public static func isolatedHome(environment env: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+        guard let other = env["QUOTAPILOT_HOME"], !other.isEmpty else { return nil }
+        return URL(fileURLWithPath: other, isDirectory: true)
+    }
+
     /// Per-user state folder: Application Support on macOS, XDG state on Linux, LocalAppData on Windows.
     public static func stateDirectory(environment env: [String: String] = ProcessInfo.processInfo.environment,
                                       home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        // QUOTAPILOT_HOME (tests, trials) moves every per-user file under another home folder, with no inherited XDG/LOCALAPPDATA,
+        // so a test or a trial can never touch the real settings of the person running it.
+        let isolated = isolatedHome(environment: env)
+        let home = isolated ?? home
+        let env = isolated == nil ? env : [:]
         #if os(macOS)
         return home.appendingPathComponent("Library/Application Support/QuotaPilot", isDirectory: true)
         #elseif os(Windows)

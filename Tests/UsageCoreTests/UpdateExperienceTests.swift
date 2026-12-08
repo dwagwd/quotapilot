@@ -71,6 +71,39 @@ final class UpdateExperienceTests: XCTestCase {
         XCTAssertFalse(old.autoUpdateEnabled)
     }
 
+    /// QUOTAPILOT_HOME moves the state folder, so a test or a trial can never write the real user's files.
+    func testStateDirectoryFollowsQuotapilotHome() {
+        let other = URL(fileURLWithPath: "/tmp/qp-isolated-home", isDirectory: true)
+        let real = URL(fileURLWithPath: "/Users/someone", isDirectory: true)
+        let env = ["QUOTAPILOT_HOME": other.path, "XDG_STATE_HOME": "/should/not/be/used", "LOCALAPPDATA": "/should/not/be/used"]
+        let isolated = Portable.stateDirectory(environment: env, home: real)
+        XCTAssertTrue(isolated.path.hasPrefix(other.path), isolated.path)
+        XCTAssertFalse(isolated.path.contains("/Users/someone"))
+        XCTAssertFalse(isolated.path.contains("should/not"))
+        XCTAssertEqual(Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": ""], home: real), Portable.stateDirectory(environment: [:], home: real))
+        XCTAssertEqual(AppLog.directory(environment: env, home: real).deletingLastPathComponent(), isolated)
+    }
+
+    /// Regression: `quotapilot config ...` with QUOTAPILOT_HOME wrote cli-config.json (and the app's preferences) of the real user.
+    func testConfigCommandNeverTouchesTheRealFiles() throws {
+        let cli = Bundle(for: UpdateExperienceTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: cli.path), "the CLI is not built next to the tests")
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("qp-iso-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let realConfig = Portable.stateDirectory(environment: [:]).appendingPathComponent("cli-config.json")
+        let before = try? Data(contentsOf: realConfig)
+        let process = Process(); process.executableURL = cli; process.arguments = ["config", "auto-update", "on"]
+        var env = ProcessInfo.processInfo.environment; env["QUOTAPILOT_HOME"] = home.path; process.environment = env
+        process.standardOutput = Pipe(); process.standardError = Pipe()
+        try process.run(); process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        XCTAssertEqual(try? Data(contentsOf: realConfig), before, "the real cli-config.json must not change")
+        let written = Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": home.path], home: home).appendingPathComponent("cli-config.json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: written.path), "the isolated home receives the file")
+        XCTAssertTrue(written.path.hasPrefix(home.path))
+    }
+
     func testConfigAutoUpdateCommand() throws {
         let cli = Bundle(for: UpdateExperienceTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: cli.path), "the CLI is not built next to the tests")

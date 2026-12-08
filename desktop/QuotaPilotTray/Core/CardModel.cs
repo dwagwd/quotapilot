@@ -4,7 +4,7 @@ namespace QuotaPilotTray.Core;
 public sealed record WindowRow(string Title, string Percent, double Fraction, Severity Severity, string ResetLine,
                                string Agent = "", string? Plan = null, string Tag = "?", string Compact = "",
                                string Id = "", string Provider = "", double? Used = null, double? ResetsAt = null, int? DurationMins = null, bool Stale = false,
-                               bool Estimate = false)
+                               bool Estimate = false, bool LimitReached = false)
 {
     /// <summary>The bar is empty (remaining mode at the limit) but the window is critical: the view draws the track in the warning colour so the state stays visible.</summary>
     public bool EmptyButCritical => Fraction <= 0 && Severity == Severity.Critical;
@@ -85,7 +85,7 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             return new WindowRow(string.Join(" · ", parts), percent, QuotaDisplayFormat.Fill(display, Format.Fraction(w), w.LimitReached || w.UsedPercent is not null), Format.SeverityOf(w), reset,
                                  w.Name, w.PlanName, Format.ShortWindow(w.WindowDurationMins, loc), compact,
                                  w.Id, ProviderOf(w), w.UsedPercent, w.ResetsAt, w.WindowDurationMins,
-                                 Stale: w.Stale || (s.Claude is { Stale: true } && ProviderOf(w) == "claude"));
+                                 Stale: w.Stale || (s.Claude is { Stale: true } && ProviderOf(w) == "claude"), LimitReached: w.LimitReached);
         }).ToList();
         // Approximate Claude numbers (the Claude desktop app's anchors): shown after the exact rows with "≈", greyed (Stale), never given a
         // Used value, so sorting by use, alerts and the router treat them as unknown.

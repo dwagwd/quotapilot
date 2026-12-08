@@ -149,6 +149,14 @@ public func visibleOrigin(for frame: CGRect, screens: [CGRect]) -> CGPoint {
                    y: max(screen.minY, min(frame.minY, screen.maxY-frame.height)))
 }
 
+/// The card's frame after a size change: the top-right corner stays where it was in both directions (collapse and expand return to the
+/// same place), then the card is moved back onto the visible screen when it would stick out.
+public func anchoredCardFrame(old: CGRect, size: CGSize, screens: [CGRect]) -> CGRect {
+    var frame = CGRect(x: old.maxX - size.width, y: old.maxY - size.height, width: size.width, height: size.height)
+    if !screens.isEmpty { frame.origin = visibleOrigin(for: frame, screens: screens) }
+    return frame
+}
+
 public let historyRetentionSeconds: Double = 31 * 86400
 
 /// Whether two reported reset times are the same reset. Claude's usage endpoint returns a slightly different

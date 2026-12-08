@@ -228,8 +228,18 @@ public class CardOptionsTests : IDisposable
         Assert.Equal(4, Model(new CardOptions { WindowsPerAgent = "banana" }).Rows.Count);
     }
 
-    static WindowRow Row(string id, double? used, int? mins, bool stale = false) =>
-        new(id, "", 0, Severity.Ok, "", "A", null, "t", "", id, "a", used, null, mins, stale);
+    static WindowRow Row(string id, double? used, int? mins, bool stale = false, bool estimate = false, bool limit = false) =>
+        new(id, "", 0, Severity.Ok, "", "A", null, "t", "", id, "a", used, null, mins, stale, estimate, limit);
+
+    [Fact]
+    public void AnEstimateNeverBeatsAnExactReadingAndAReachedLimitCountsAsFull()
+    {
+        Assert.Equal("a:p", WindowsPerAgentMode.TightestOf([Row("a:p", 92, 300), Row("a:w", 95, 10080, stale: true, estimate: true)])!.Id);
+        Assert.Equal("a:p", WindowsPerAgentMode.TightestOf([Row("a:p", 10, 300, stale: true), Row("a:w", 95, 10080, stale: true, estimate: true)])!.Id);
+        Assert.Equal("a:w", WindowsPerAgentMode.TightestOf([Row("a:w", 95, 10080, stale: true, estimate: true)])!.Id);
+        Assert.Equal("a:p", WindowsPerAgentMode.TightestOf([Row("a:p", 40, 300, limit: true), Row("a:w", 90, 10080)])!.Id);
+        Assert.Equal("a:p", WindowsPerAgentMode.TightestOf([Row("a:p", null, 300, limit: true), Row("a:w", 90, 10080)])!.Id);
+    }
 
     [Fact]
     public void TightestPicksTheHighestUsedThenTheShorterWindow()

@@ -394,7 +394,7 @@ public sealed class SettingsWindow : Window
 
         sortBox = Combo(CardOptions.Sorts.Select(x => loc["set.sort." + x]), 0, 150);
         sortBox.SelectionChanged += (_, _) => { if (!building && sortBox.SelectedIndex >= 0) model.SetQuotaSort(CardOptions.Sorts[sortBox.SelectedIndex]); };
-        windowsPerAgentBox = Combo([loc["set.windowsPerAgentAll"], loc["set.windowsPerAgentTightest"]], 0, 150);
+        windowsPerAgentBox = Combo([loc["set.windowsPerAgentAll"], loc["set.windowsPerAgentTightest"]], 0, 200);
         windowsPerAgentBox.SelectionChanged += (_, _) =>
         {
             if (!building && windowsPerAgentBox.SelectedIndex >= 0) model.SetWindowsPerAgent(WindowsPerAgentMode.Modes[windowsPerAgentBox.SelectedIndex]);

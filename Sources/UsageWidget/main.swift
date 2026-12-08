@@ -904,7 +904,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let old = panel.frame
         let now = Date().timeIntervalSince1970
         let size = collapsed ? NSSize(width: collapsedWidth(now: now), height: 32) : NSSize(width: 260, height: 146 + CGFloat(extraGroups.count) * Self.extraRowHeight)
-        panel.setFrame(NSRect(x: old.width > 260 ? old.maxX - size.width : old.minX, y: old.maxY-size.height, width: size.width, height: size.height), display: true)
+        // Keep the top-right corner in both directions (collapse, expand, style change) and on screen.
+        panel.setFrame(anchoredCardFrame(old: old, size: size, screens: NSScreen.screens.map(\.visibleFrame)), display: true)
         if collapsed {
             let titleWidth = max(44, textWidth(collapsedTitle, font: titleButton.font ?? .systemFont(ofSize: 13)) + 14)
             let valueWidth = size.width - (9 + titleWidth + 2 + 6 + 20 + 6 + 18 + 6)
@@ -1049,6 +1050,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 return title(for: extra) + " · " + percent + "\n" + rate + "\n" + (old ? l.text("stale") + " · " + (sourceUpdate(for: extra).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") : "") + resetText(extra, now: now)
             }.joined(separator: "\n\n") + "\n" + l.text("quotaHelp")
         }
+        if cardStyle == .detailed && !collapsed && extraGroups.count != extraLabels.count { resize() }
         if cardStyle != .detailed && !collapsed {
             let groups = providerGroups
             let expectedBars = cardStyle == .bars ? groups.reduce(0) { $0 + $1.count } : 0

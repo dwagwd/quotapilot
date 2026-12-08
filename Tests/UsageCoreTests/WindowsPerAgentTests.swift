@@ -74,6 +74,40 @@ final class WindowsPerAgentTests: XCTestCase {
         XCTAssertNil(QuotaWindowSelection.tightest([]))
     }
 
+    func testAnEstimateNeverBeatsAnExactReading() {
+        var estimate = item("claude:seven_day:desktop", used: 95, mins: 10080); estimate.isEstimate = true
+        let exact = item("claude:five_hour:primary", used: 92, mins: 300)
+        XCTAssertEqual(QuotaWindowSelection.tightest([exact, estimate])?.id, exact.id)
+        XCTAssertEqual(QuotaWindowSelection.tightest([estimate, exact], isStale: { $0.id == exact.id })?.id, exact.id, "even a stale exact reading")
+        XCTAssertEqual(QuotaWindowSelection.tightest([estimate])?.id, estimate.id, "an estimate wins only when nothing exact exists")
+    }
+
+    func testAReachedLimitCountsAsFull() {
+        var limited = item("codex:primary", used: 40, mins: 300); limited.limitReached = true
+        var noPercent = item("codex:primary", used: nil, mins: 300); noPercent.limitReached = true
+        let other = item("codex:secondary", used: 90, mins: 10080)
+        XCTAssertEqual(QuotaWindowSelection.tightest([other, limited])?.id, "codex:primary")
+        XCTAssertEqual(QuotaWindowSelection.tightest([other, noPercent])?.id, "codex:primary")
+    }
+
+    /// Collapse and expand return the card to the same place and never leave the screen.
+    func testCardFrameKeepsItsTopRightCornerAndStaysOnScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let detailed = CGRect(x: 1100, y: 600, width: 260, height: 146)
+        let collapsed = anchoredCardFrame(old: detailed, size: CGSize(width: 330, height: 32), screens: [screen])
+        XCTAssertEqual(collapsed.maxX, detailed.maxX); XCTAssertEqual(collapsed.maxY, detailed.maxY)
+        for _ in 0..<5 {
+            let wide = anchoredCardFrame(old: detailed, size: CGSize(width: 330, height: 32), screens: [screen])
+            let back = anchoredCardFrame(old: wide, size: detailed.size, screens: [screen])
+            XCTAssertEqual(back, detailed)
+        }
+        let nearEdge = CGRect(x: 1180, y: 600, width: 260, height: 146)
+        let grown = anchoredCardFrame(old: nearEdge, size: CGSize(width: 340, height: 146), screens: [screen])
+        XCTAssertLessThanOrEqual(grown.maxX, screen.maxX)
+        let off = anchoredCardFrame(old: CGRect(x: 100, y: 600, width: 260, height: 146), size: CGSize(width: 340, height: 146), screens: [screen])
+        XCTAssertGreaterThanOrEqual(off.minX, screen.minX)
+    }
+
     func testWindowsAreNeverAddedTogether() {
         // 100% + 20% must not become a "total": the tightest window is shown as it is.
         XCTAssertEqual(QuotaWindowSelection.tightest(codex)?.window.validUsedPercent, 100)
@@ -104,6 +138,7 @@ final class WindowsPerAgentTests: XCTestCase {
             for key in ["windowsPerAgent", "windowsPerAgentAll", "windowsPerAgentTightest", "windowsPerAgentHelp"] {
                 XCTAssertFalse(L10n.table[key]?[code, default: ""].isEmpty ?? true, "\(key) \(code)")
             }
+            XCTAssertFalse(L10n.table["windowsPerAgentHelp"]?[code, default: ""].contains("quotapilot status") ?? true, "the shared help must not promise the CLI status text, \(code)")
             if code != "en" { XCTAssertNotEqual(L10n.table["windowsPerAgentAll"]?[code], L10n.table["windowsPerAgentAll"]?["en"], code) }
         }
     }

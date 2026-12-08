@@ -28,17 +28,22 @@ public extension WidgetSettings {
 public enum QuotaWindowSelection {
     static func provider(_ id: String) -> String { String(id.split(separator: ":").first ?? "") }
 
-    /// The window of `group` that is closest to running out: highest valid used percent, preferring windows that are not stale (a stale
-    /// reading only wins when every window is stale), the shorter window on a tie. A window with no valid percentage is chosen only when
-    /// none has one (then the shortest window).
+    /// How used a window is for ranking: 100 when the backend says the limit is reached, else the valid used percent (nil when unknown).
+    static func effectiveUsed(_ item: WindowItem) -> Double? { item.limitReached ? 100 : item.window.validUsedPercent }
+
+    /// The window of `group` that is closest to running out: highest used share (a reached limit counts as 100), preferring exact readings
+    /// that are not stale; a stale exact reading beats an estimate, and an estimate only wins when nothing exact exists. The shorter
+    /// window wins a tie. A window with no usable percentage is chosen only when none has one (then the shortest window).
     public static func tightest(_ group: [WindowItem], isStale: (WindowItem) -> Bool = { _ in false }) -> WindowItem? {
-        let fresh = group.filter { !isStale($0) }
-        let pool = fresh.isEmpty ? group : fresh
+        let exact = group.filter { !$0.isEstimate }
+        let base = exact.isEmpty ? group : exact
+        let fresh = base.filter { !isStale($0) }
+        let pool = fresh.isEmpty ? base : fresh
         func duration(_ item: WindowItem) -> Int { item.window.windowDurationMins ?? .max }
-        let measured = pool.filter { $0.window.validUsedPercent != nil }
+        let measured = pool.filter { effectiveUsed($0) != nil }
         let candidates = measured.isEmpty ? pool : measured
         return candidates.min { a, b in
-            let ua = a.window.validUsedPercent ?? -1, ub = b.window.validUsedPercent ?? -1
+            let ua = effectiveUsed(a) ?? -1, ub = effectiveUsed(b) ?? -1
             if ua != ub { return ua > ub }
             return duration(a) < duration(b)
         }

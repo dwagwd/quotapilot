@@ -15,17 +15,21 @@ public static class WindowsPerAgentMode
         return v is not null && Modes.Contains(v) ? v : All;
     }
 
-    static bool Valid(WindowRow r) => r.Used is { } u && double.IsFinite(u) && u is >= 0 and <= 100;
+    /// <summary>How used a window is for ranking: 100 when the backend says its limit is reached, else the valid used percent; null when unknown.</summary>
+    static double? Effective(WindowRow r) => r.LimitReached ? 100 : r.Used is { } u && double.IsFinite(u) && u is >= 0 and <= 100 ? u : null;
 
-    /// <summary>The window closest to running out: highest valid used percent, preferring windows that are not stale (a stale reading only wins when every
-    /// window is stale), the shorter window on a tie (unknown length counts as the longest). A window without a valid percentage is chosen only when none has one.</summary>
+    /// <summary>The window closest to running out: highest used share (a reached limit counts as 100), preferring exact readings that are not stale; a stale exact
+    /// reading beats an estimate, and an estimate only wins when nothing exact exists. The shorter window wins a tie (unknown length counts as the longest).
+    /// A window without a usable percentage is chosen only when none has one.</summary>
     public static WindowRow? TightestOf(IReadOnlyList<WindowRow> rows)
     {
         if (rows.Count == 0) return null;
-        var fresh = rows.Where(r => !r.Stale).ToList();
-        var pool = fresh.Count > 0 ? fresh : rows.ToList();
-        var measured = pool.Where(Valid).ToList();
+        var exact = rows.Where(r => !r.Estimate).ToList();
+        var basis = exact.Count > 0 ? exact : rows.ToList();
+        var fresh = basis.Where(r => !r.Stale).ToList();
+        var pool = fresh.Count > 0 ? fresh : basis;
+        var measured = pool.Where(r => Effective(r) is not null).ToList();
         var candidates = measured.Count > 0 ? measured : pool;
-        return candidates.OrderByDescending(r => Valid(r) ? r.Used!.Value : -1).ThenBy(r => r.DurationMins ?? int.MaxValue).First();
+        return candidates.OrderByDescending(r => Effective(r) ?? -1).ThenBy(r => r.DurationMins ?? int.MaxValue).First();
     }
 }

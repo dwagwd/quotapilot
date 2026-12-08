@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.21
+
+- **CI fix: collector tests no longer depend on today's date.** The three `/v1/forget` tests of the old-format key walk ran on the real clock and failed once it passed `LEGACY_KEYS_UNTIL` (2026-12-08); they now run the forget call at a fixed date before the cutoff. The collector itself is unchanged: from that date it no longer walks old-format keys, as designed.
+- **Reset notification tests restored (macOS).** The four Swift tests removed in 0.9.20 (window names, all ten languages, the setting's default and encoding, unmark) are back, with new tests for the refresh path: a reset while the switch is off is not reported when it is turned on, a switch of Codex account is not a reset, and a real reset of the same account notifies once. No change to app behaviour; a code comment now says plainly that a notification the system refused is not retried.
+
 ## 0.9.20
 
 - **One-line install.** `install.sh` (macOS and Linux) and `install.ps1` (Windows) look up the latest version through `api.github.com` (when that fails or is rate-limited, from the `Location` header of the `github.com/dwagwd/quotapilot/releases/latest` redirect, with the same tag check). On Linux and Windows they download only from `github.com/dwagwd/quotapilot/releases/download/` and check the SHA-256 against that release's `SHA256SUMS.txt` (a mismatch installs nothing; on Linux an archive that holds a symlink, a hardlink or any other non-plain entry is refused, Ctrl-C cleans up and stops, and a failed copy never leaves `quotapilot.new` behind), then install: `~/.local/bin/quotapilot` on Linux, the per-user installer on Windows (`install.ps1` reads the process handle so a failing installer's exit code is reported). On macOS the install goes through Homebrew, which checks the bottle's own SHA-256 from the formula, not `SHA256SUMS.txt`. Both support uninstall (`--uninstall` / `-Uninstall`). Tests in `scripts/tests/test_install_sh.py` run against a local fake release; CI shellchecks `install.sh` and runs `install.ps1` against a fake installer on Windows.

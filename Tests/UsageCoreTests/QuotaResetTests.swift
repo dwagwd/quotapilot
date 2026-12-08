@@ -165,8 +165,8 @@ final class QuotaResetTests: XCTestCase {
 
     func testObserveAResetWhileTheSwitchIsOffIsNotReportedWhenItIsTurnedOn() {
         var t = QuotaResetTracker()
-        XCTAssertEqual(t.observe([reading(80, r1)], now: 100_000, notify: false), [])
-        XCTAssertEqual(t.observe([reading(3, r2)], now: 101_100, notify: false), [], "the switch is off: nothing is returned")
+        XCTAssertEqual(t.observe([reading(80, r1)], now: 100_000, notify: true), [])
+        XCTAssertEqual(t.observe([reading(3, r2)], now: 101_100, notify: false), [], "the switch is off: nothing is returned, but the reading is kept")
         XCTAssertEqual(t.observe([reading(4, r2)], now: 101_160, notify: true), [], "turning it on later does not report the old reset")
         XCTAssertEqual(t.observe([reading(90, r2)], now: 118_000, notify: true), [])
         XCTAssertEqual(t.observe([reading(2, r2 + 18_000)], now: 119_100, notify: true).map(\.id), [w], "the next real reset is reported")
@@ -177,8 +177,8 @@ final class QuotaResetTests: XCTestCase {
         XCTAssertEqual(t.observe([reading(80, r1, account: "a@example.com")], now: 100_000, notify: true), [])
         XCTAssertEqual(t.observe([reading(3, r2, account: "b@example.com")], now: 100_060, notify: true), [],
                        "account B with a later reset time and lower use is a switch, not a reset")
-        XCTAssertEqual(t.observe([reading(70, r1, account: "a@example.com")], now: 100_120, notify: true), [],
-                       "switching back starts account A over too")
+        XCTAssertEqual(t.observe([reading(3, r2, account: "a@example.com")], now: 101_100, notify: true), [],
+                       "switching back starts account A over: its old 80% reading was forgotten, so 3% with a later reset is not a reset")
     }
 
     func testObserveARealResetOfTheSameAccountIsReported() {

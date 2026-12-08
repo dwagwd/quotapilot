@@ -179,6 +179,9 @@ final class QuotaResetTests: XCTestCase {
                        "account B with a later reset time and lower use is a switch, not a reset")
         XCTAssertEqual(t.observe([reading(3, r2, account: "a@example.com")], now: 101_100, notify: true), [],
                        "switching back starts account A over: its old 80% reading was forgotten, so 3% with a later reset is not a reset")
+        var unknown = QuotaResetTracker()   // a reading without an account is tracked apart from account A's
+        XCTAssertEqual(unknown.observe([reading(80, r1, account: "a@example.com")], now: 100_000, notify: true), [])
+        XCTAssertEqual(unknown.observe([reading(3, r2)], now: 101_100, notify: true), [], "no account is not account A: nothing to compare with")
     }
 
     func testObserveARealResetOfTheSameAccountIsReported() {

@@ -48,10 +48,10 @@ class UpdateExperienceTests(unittest.TestCase):
     def test_changelog_unreleased_mentions_the_feature(self):
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         sections = changelog.split("\n## ")[1:]
-        # The newest section is "Unreleased" before a release is prepared and the version number after; the feature is in the
-        # first section, or in the one under a newer "Unreleased" section (0.9.19 and later).
+        # The newest section is "Unreleased" before a release is prepared and the version number after. The feature shipped in
+        # 0.9.19; look its section up by heading, so later releases on top of it do not break this test.
         self.assertRegex(sections[0], r"^(Unreleased|\d+\.\d+\.\d+)")
-        unreleased = next(sec for sec in sections[:2] if "Report a problem" in sec)
+        unreleased = next(sec for sec in sections if sec.startswith("0.9.19\n"))
         self.assertIn("Report a problem", unreleased)
         self.assertIn("Install updates automatically", unreleased)
 

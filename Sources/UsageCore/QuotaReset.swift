@@ -62,7 +62,9 @@ public struct QuotaResetTracker {
         return true
     }
 
-    /// The notification could not be shown: forget that it was reported so a later reading can try again.
+    /// The notification could not be shown: forget that it was reported, so the next reading of this window that again looks like a reset
+    /// (the next real reset, or a flapping cached reading) is not held back by `minGap` or the same-reset rule. This reset itself is not
+    /// sent again: the comparison has already moved on to the new window.
     public mutating func unmark(windowID: String) { sent[windowID] = nil }
 }
 
@@ -107,7 +109,7 @@ extension QuotaResetTracker {
         return found
     }
 
-    /// The notification of this reading could not be shown: let a later reading try again.
+    /// The notification of this reading could not be shown: clear its sent mark (see `unmark(windowID:)`; the reset itself is not retried).
     public mutating func unmark(_ reading: QuotaResetReading) {
         unmark(windowID: Self.trackingID(windowID: reading.id, account: reading.account))
     }

@@ -112,4 +112,81 @@ final class QuotaResetTests: XCTestCase {
         XCTAssertTrue(feed(&t, "codex:secondary", used: 1, reset: r2, now: 101_100))
         XCTAssertFalse(feed(&t, "claude:primary", used: 1, reset: r2, now: 101_100), "a window seen for the first time")
     }
+
+    func testAFailedNotificationCanBeTriedAgain() {
+        var t = QuotaResetTracker()
+        XCTAssertFalse(feed(&t, used: 80, reset: r1, now: 100_000))
+        XCTAssertTrue(feed(&t, used: 3, reset: r2, now: 101_100))
+        t.unmark(windowID: w)
+        XCTAssertFalse(feed(&t, used: 3, reset: r2, now: 101_160), "the comparison already moved on to the new window")
+    }
+
+    func testTheWindowNameInTheNotification() {
+        XCTAssertEqual(QuotaResetWindowKind(durationMins: 10_080), .weekly)
+        XCTAssertEqual(QuotaResetWindowKind(durationMins: 300), .hours(5))
+        XCTAssertEqual(QuotaResetWindowKind(durationMins: 1_440), .hours(24))
+        XCTAssertEqual(QuotaResetWindowKind(durationMins: 45), .generic)
+        XCTAssertEqual(QuotaResetWindowKind(durationMins: 0), .generic)
+        XCTAssertEqual(QuotaResetWindowKind(durationMins: nil), .generic)
+        let en = L10n(.english)
+        XCTAssertEqual(en.quotaResetBody(agent: "Codex", durationMins: 10_080), "Your weekly Codex quota just reset.")
+        XCTAssertEqual(en.quotaResetBody(agent: "Claude", durationMins: 300), "Your 5-hour Claude quota just reset.")
+        XCTAssertEqual(en.quotaResetBody(agent: "Codex", durationMins: nil), "Your Codex quota just reset.")
+    }
+
+    func testEveryLanguageHasTheTextsAndFillsTheirPlaceholders() {
+        for code in WidgetLanguage.allCases.filter({ $0 != .system }).map(\.rawValue) {
+            let l = L10n(WidgetLanguage(rawValue: code)!)
+            for key in ["quotaResetNotify", "quotaResetNotifyHelp"] { XCTAssertFalse(l.text(key).isEmpty, "\(key) \(code)") }
+            for minutes in [10_080, 300, 45] {
+                let body = l.quotaResetBody(agent: "Codex", durationMins: minutes)
+                XCTAssertTrue(body.contains("Codex"), "\(code) \(minutes)")
+                XCTAssertFalse(body.contains("{"), "\(code) \(minutes): \(body)")
+            }
+            XCTAssertTrue(l.quotaResetBody(agent: "Codex", durationMins: 300).contains("5"), code)
+        }
+    }
+
+    func testTheSettingIsOnByDefaultAndSurvivesEncoding() throws {
+        var s = WidgetSettings()
+        XCTAssertTrue(s.quotaResetNotifyEnabled)
+        s.quotaResetNotifyEnabled = false
+        let back = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(s))
+        XCTAssertFalse(back.quotaResetNotifyEnabled)
+        let old = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(WidgetSettings()))   // the key is simply absent
+        XCTAssertTrue(old.quotaResetNotifyEnabled, "settings saved before this switch existed")
+    }
+
+    // observe(_:now:notify:), the path the macOS app uses on every refresh (M1 and L6 of the 2026-12-06 review).
+
+    private func reading(_ used: Double, _ reset: Double, account: String? = nil, id: String? = nil) -> QuotaResetReading {
+        QuotaResetReading(id: id ?? w, account: account, used: used, resetsAt: reset, observedAt: nil)
+    }
+
+    func testObserveAResetWhileTheSwitchIsOffIsNotReportedWhenItIsTurnedOn() {
+        var t = QuotaResetTracker()
+        XCTAssertEqual(t.observe([reading(80, r1)], now: 100_000, notify: false), [])
+        XCTAssertEqual(t.observe([reading(3, r2)], now: 101_100, notify: false), [], "the switch is off: nothing is returned")
+        XCTAssertEqual(t.observe([reading(4, r2)], now: 101_160, notify: true), [], "turning it on later does not report the old reset")
+        XCTAssertEqual(t.observe([reading(90, r2)], now: 118_000, notify: true), [])
+        XCTAssertEqual(t.observe([reading(2, r2 + 18_000)], now: 119_100, notify: true).map(\.id), [w], "the next real reset is reported")
+    }
+
+    func testObserveAnAccountSwitchIsNotAReset() {
+        var t = QuotaResetTracker()
+        XCTAssertEqual(t.observe([reading(80, r1, account: "a@example.com")], now: 100_000, notify: true), [])
+        XCTAssertEqual(t.observe([reading(3, r2, account: "b@example.com")], now: 100_060, notify: true), [],
+                       "account B with a later reset time and lower use is a switch, not a reset")
+        XCTAssertEqual(t.observe([reading(70, r1, account: "a@example.com")], now: 100_120, notify: true), [],
+                       "switching back starts account A over too")
+    }
+
+    func testObserveARealResetOfTheSameAccountIsReported() {
+        var t = QuotaResetTracker()
+        XCTAssertEqual(t.observe([reading(80, r1, account: "a@example.com"), reading(60, r1, id: "claude:primary")], now: 100_000, notify: true), [])
+        let found = t.observe([reading(3, r2, account: "a@example.com"), reading(61, r1, id: "claude:primary")], now: 101_100, notify: true)
+        XCTAssertEqual(found.map(\.id), [w])
+        XCTAssertEqual(found.first?.account, "a@example.com")
+        XCTAssertEqual(t.observe([reading(4, r2, account: "a@example.com")], now: 101_160, notify: true), [], "one notification per reset")
+    }
 }

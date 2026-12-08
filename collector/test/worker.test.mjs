@@ -25,6 +25,13 @@ const post = (body, ip = "1.2.3.4", origin) => new Request("https://c.example/v1
 });
 const install = "0f8d6c2a-1111-4222-8333-944455556666";
 const good = { type: "speed", model: "gpt-6-1-sol", outputTokens: 1000, seconds: 10, calls: 3, effort: "high" };
+// Old-format keys are only walked before LEGACY_KEYS_UNTIL, so tests of that walk run the forget call at a fixed clock
+// one day before the cutoff instead of on the real date (which passed the cutoff on 2026-12-08).
+async function beforeLegacyCutoff(fn) {
+  const realNow = Date.now;
+  Date.now = () => Date.parse(LEGACY_KEYS_UNTIL + "T00:00:00Z") - 86400000;
+  try { return await fn(); } finally { Date.now = realNow; }
+}
 
 test("stores sanitized reports under an anonymous id, never the install id or IP", async () => {
   const e = env();
@@ -263,7 +270,7 @@ test("forget deletes every report from one install and nothing else", async () =
   // an older-format key (no reporter id in its name) holding this install's reports
   e.REPORTS.m.set("r:2026-11-01:legacy", e.REPORTS.m.get(keys().find((k) => reporterOf(k) === mine)));
   const forget = (body) => new Request("https://c.example/v1/forget", { method: "POST", body: JSON.stringify(body), headers: { "CF-Connecting-IP": "1.2.3.4" } });
-  const res = await worker.fetch(forget({ install }), e);
+  const res = await beforeLegacyCutoff(() => worker.fetch(forget({ install }), e));
   assert.equal(res.status, 200);
   const left = keys().map(reporterOf);
   assert.equal(left.length, 1, "only the other install's report remains");
@@ -315,7 +322,7 @@ test("forget lists by reporter prefix plus a bounded scan of old date-prefixed k
   const prefixes = [];
   const list = e.REPORTS.list.bind(e.REPORTS);
   e.REPORTS.list = async (o) => { prefixes.push(o.prefix); return list(o); };
-  const res = await worker.fetch(new Request("https://c.example/v1/forget", { method: "POST", body: JSON.stringify({ install }), headers: { "CF-Connecting-IP": "1.2.3.4" } }), e);
+  const res = await beforeLegacyCutoff(() => worker.fetch(new Request("https://c.example/v1/forget", { method: "POST", body: JSON.stringify({ install }), headers: { "CF-Connecting-IP": "1.2.3.4" } }), e));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).deleted, 2);
   assert.deepEqual(prefixes, ["r:" + reporter + ":", "r:20"]);
@@ -332,7 +339,7 @@ test("forget removes old-format keys beyond the first 1,000", async () => {
   let oldLists = 0;
   const list = e.REPORTS.list.bind(e.REPORTS);
   e.REPORTS.list = async (o) => { if (o.prefix === "r:20") oldLists++; return list(o); };
-  const res = await worker.fetch(new Request("https://c.example/v1/forget", { method: "POST", body: JSON.stringify({ install }), headers: { "CF-Connecting-IP": "1.2.3.4" } }), e);
+  const res = await beforeLegacyCutoff(() => worker.fetch(new Request("https://c.example/v1/forget", { method: "POST", body: JSON.stringify({ install }), headers: { "CF-Connecting-IP": "1.2.3.4" } }), e));
   assert.equal(res.status, 200);
   assert.equal((await res.json()).deleted, 4);
   assert.ok(oldLists >= 2, "walked past the first page");

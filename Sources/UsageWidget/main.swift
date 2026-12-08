@@ -209,7 +209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }.joined(separator: " · ")
         let worst = QuotaWindowSelection.tightest(agent, isStale: { isStale($0, now: now) }) ?? item
         let used = worst.window.validUsedPercent
-        let color: NSColor = (isStale(worst, now: now) || worst.isEstimate || used == nil) ? .secondaryLabelColor : ((used ?? 0) >= 90 ? .systemOrange : .labelColor)
+        let color: NSColor = isWarning(worst) && !worst.isEstimate ? .systemOrange
+            : (isStale(worst, now: now) || worst.isEstimate || used == nil) ? .secondaryLabelColor : .labelColor
         let tooltip = group.map { title(for: $0) + " · " + resetText($0, now: now) }.joined(separator: "\n")
         return (text, color, tooltip)
     }
@@ -416,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                   width: field.frame.width, font: field.font ?? Self.compactFont)
             }
             if field.stringValue != text { field.stringValue = text }
-            field.textColor = group.contains { ($0.window.validUsedPercent ?? 0) >= 90 } ? .systemOrange : foregroundColor
+            field.textColor = group.contains { isWarning($0) } ? .systemOrange : foregroundColor
             field.toolTip = (group.map { title(for: $0) + " · " + resetText($0, now: now) }
                 + [modelLine(provider).map { l.text("currentModel") + ": " + $0 }, rerouteNote(provider, now: now)].compactMap { $0 })
                 .joined(separator: "\n")
@@ -428,7 +429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             if row.bar.doubleValue != fill { row.bar.doubleValue = fill }
             let text = (used.map { settings.quotaDisplayMode.percentText(used: $0, l, long: true) } ?? "—") + " " + (isStale(item, now: now) ? "⚠︎" : shortCountdown(item.window.resetsAt, now: now))
             if row.text.stringValue != text { row.text.stringValue = text }
-            row.text.textColor = (used ?? 0) >= 90 ? .systemOrange : foregroundColor
+            row.text.textColor = isWarning(item) ? .systemOrange : foregroundColor
             row.text.toolTip = title(for: item) + " · " + resetText(item, now: now)
         }
     }
@@ -636,6 +637,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func desktopEstimateNote(for item: WindowItem) -> String {
         l.text("claudeDesktopEstimate").replacingOccurrences(of: "{0}", with: sourceUpdate(for: item).map { shortTime($0) } ?? "—")
     }
+    /// The warning colour: 90% used or more, or a window whose limit is reached (as the tray does).
+    private func isWarning(_ item: WindowItem) -> Bool { item.limitReached || (item.window.validUsedPercent ?? 0) >= 90 }
     private func isStale(_ item: WindowItem, now: Double) -> Bool {
         if item.isEstimate { return false }  // an estimate is never "current" data; it is labelled and greyed instead
         guard let provider = providerFor(item) else { return stale }
@@ -1040,9 +1043,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             panel.contentView?.toolTip = content.tooltip
             if abs(collapsedWidth(now: now) - panel.frame.width) > 0.5 { resize() }
         }
+        if cardStyle == .detailed && !collapsed && extraGroups.count != extraLabels.count { resize() }
         for (index, group) in extraGroups.enumerated() where index < extraLabels.count {
             extraLabels[index].stringValue = compactLine(group, now: now)
-            extraLabels[index].textColor = group.contains { ($0.window.validUsedPercent ?? 0) >= 90 } ? .systemOrange : .labelColor
+            extraLabels[index].textColor = group.contains { isWarning($0) } ? .systemOrange : .labelColor
             extraLabels[index].toolTip = group.map { extra -> String in
                 let old = isStale(extra, now: now)
                 let percent = extra.window.validUsedPercent.map { settings.quotaDisplayMode.percentText(used: $0, l, long: true) } ?? "—"
@@ -1050,7 +1054,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 return title(for: extra) + " · " + percent + "\n" + rate + "\n" + (old ? l.text("stale") + " · " + (sourceUpdate(for: extra).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") : "") + resetText(extra, now: now)
             }.joined(separator: "\n\n") + "\n" + l.text("quotaHelp")
         }
-        if cardStyle == .detailed && !collapsed && extraGroups.count != extraLabels.count { resize() }
         if cardStyle != .detailed && !collapsed {
             let groups = providerGroups
             let expectedBars = cardStyle == .bars ? groups.reduce(0) { $0 + $1.count } : 0

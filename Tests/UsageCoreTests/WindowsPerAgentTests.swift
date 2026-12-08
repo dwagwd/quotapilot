@@ -138,6 +138,9 @@ final class WindowsPerAgentTests: XCTestCase {
             for key in ["windowsPerAgent", "windowsPerAgentAll", "windowsPerAgentTightest", "windowsPerAgentHelp"] {
                 XCTAssertFalse(L10n.table[key]?[code, default: ""].isEmpty ?? true, "\(key) \(code)")
             }
+            let help = L10n.table["windowsPerAgentHelp"]?[code, default: ""] ?? ""
+            XCTAssertTrue(help.contains(L10n.table["windowsPerAgentTightest"]?[code, default: "?"] ?? "?"), "help quotes the current tightest label, \(code)")
+            XCTAssertTrue(help.contains(L10n.table["windowsPerAgentAll"]?[code, default: "?"] ?? "?"), "help quotes the current each-window label, \(code)")
             XCTAssertFalse(L10n.table["windowsPerAgentHelp"]?[code, default: ""].contains("quotapilot status") ?? true, "the shared help must not promise the CLI status text, \(code)")
             if code != "en" { XCTAssertNotEqual(L10n.table["windowsPerAgentAll"]?[code], L10n.table["windowsPerAgentAll"]?["en"], code) }
         }

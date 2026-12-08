@@ -94,7 +94,11 @@ final class UpdateExperienceTests: XCTestCase {
         let realConfig = Portable.stateDirectory(environment: [:]).appendingPathComponent("cli-config.json")
         let before = try? Data(contentsOf: realConfig)
         // The original bug also wrote the app's preferences: read them before and after, never modify them.
-        let defaultsBefore = UserDefaults(suiteName: "io.github.dwagwd.quotapilot")?.data(forKey: "settings")
+        func storedCodexHome() -> String? {
+            UserDefaults(suiteName: "io.github.dwagwd.quotapilot")?.data(forKey: "settings")
+                .flatMap { try? JSONDecoder().decode(WidgetSettings.self, from: $0) }?.codexHome
+        }
+        let codexHomeBefore = storedCodexHome()
         let process = Process(); process.executableURL = cli; process.arguments = ["config", "auto-update", "on"]
         var env = ProcessInfo.processInfo.environment; env["QUOTAPILOT_HOME"] = home.path; process.environment = env
         process.standardOutput = Pipe(); process.standardError = Pipe()
@@ -102,7 +106,9 @@ final class UpdateExperienceTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0)
         XCTAssertEqual(try? Data(contentsOf: realConfig), before, "the real cli-config.json must not change")
         UserDefaults(suiteName: "io.github.dwagwd.quotapilot")?.synchronize()
-        XCTAssertEqual(UserDefaults(suiteName: "io.github.dwagwd.quotapilot")?.data(forKey: "settings"), defaultsBefore, "the app's preferences must not change")
+        // Only this value is compared (the running app may save its own preferences meanwhile): the test's folder never reaches them.
+        XCTAssertEqual(storedCodexHome(), codexHomeBefore, "the app's preferences must not change")
+        XCTAssertFalse(storedCodexHome()?.hasPrefix(home.path) ?? false)
         let written = Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": home.path], home: home).appendingPathComponent("cli-config.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: written.path), "the isolated home receives the file")
         XCTAssertTrue(written.path.hasPrefix(home.path))

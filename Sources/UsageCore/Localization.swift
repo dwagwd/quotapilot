@@ -103,6 +103,9 @@ public struct L10n {
         for (key, values) in quotaDisplayTranslations {
             result[key, default: [:]].merge(values) { _, new in new }
         }
+        for (key, values) in windowsPerAgentTranslations {
+            result[key, default: [:]].merge(values) { _, new in new }
+        }
         return result
     }()
     private static let baseTable: [String: [String: String]] = [

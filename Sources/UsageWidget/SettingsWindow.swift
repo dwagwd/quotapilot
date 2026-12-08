@@ -77,6 +77,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private var quotaChecks: [(String, NSButton)] = []
     private let sortMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let quotaDisplayMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let windowsPerAgentMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let pinMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let pinOptions = ["", "codex", "claude", "antigravity", "cursor"]
     private var fieldBoxes: [NSButton] = []
@@ -169,6 +170,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         for (id, box) in quotaChecks { box.state = on(app.options.windowIDs.contains(id)) }
         sortMenu.selectItem(at: QuotaSort.allCases.firstIndex(of: app.quotaSort ?? .detected) ?? 0)
         quotaDisplayMenu.selectItem(at: QuotaDisplay.allCases.firstIndex(of: app.quotaDisplayMode) ?? 0)
+        windowsPerAgentMenu.selectItem(at: WindowsPerAgent.allCases.firstIndex(of: app.windowsPerAgentMode) ?? 0)
         pinMenu.selectItem(at: pinOptions.firstIndex(of: app.pinnedProviders?.first ?? "") ?? 0)
         for box in fieldBoxes { if let raw = box.identifier?.rawValue, let field = CardField(rawValue: raw) { box.state = on(app.shows(field)) } }
         for box in systemBoxes { if let raw = box.identifier?.rawValue, let field = SystemField(rawValue: raw) { box.state = on(app.showsSystem(field)) } }
@@ -418,6 +420,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
                          selected: QuotaSort.allCases.firstIndex(of: settings.quotaSort ?? .detected) ?? 0, width: 150)
         let display = popup(quotaDisplayMenu, QuotaDisplay.allCases.map { l.text($0 == .used ? "quotaDisplayUsed" : "quotaDisplayRemaining") },
                             selected: QuotaDisplay.allCases.firstIndex(of: settings.quotaDisplayMode) ?? 0, width: 150)
+        let perAgent = popup(windowsPerAgentMenu, WindowsPerAgent.allCases.map { l.text($0 == .all ? "windowsPerAgentAll" : "windowsPerAgentTightest") },
+                             selected: WindowsPerAgent.allCases.firstIndex(of: settings.windowsPerAgentMode) ?? 0, width: 150)
         let names = ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Cursor"]
         let pin = popup(pinMenu, pinOptions.map { $0.isEmpty ? l.text("pinNone") : l.text("pinFirst") + " " + names[$0, default: $0] },
                         selected: pinOptions.firstIndex(of: settings.pinnedProviders?.first ?? "") ?? 0, width: 150)
@@ -454,7 +458,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
 
         let selectionHint = note(l.text("selectionHint"))
         return page([row("cardStyle", [style]), preview, many, scroll, selectionHint,
-                     row("quotaSort", [sort, pin]), row("quotaDisplay", [display]), note(l.text("quotaDisplayHelp")), heading("cardFields"), fieldGrid,
+                     row("quotaSort", [sort, pin]), row("quotaDisplay", [display]), note(l.text("quotaDisplayHelp")),
+                     row("windowsPerAgent", [perAgent]), note(l.text("windowsPerAgentHelp")), heading("cardFields"), fieldGrid,
                      heading("systemFields"), systemRow, row("colorMode", [mode]), colorRow])
     }
 
@@ -891,6 +896,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         next.cardStyle = CardStyle.allCases[max(0, styleMenu.indexOfSelectedItem)]
         next.quotaSort = QuotaSort.allCases[max(0, sortMenu.indexOfSelectedItem)]
         next.quotaDisplayMode = QuotaDisplay.allCases[max(0, quotaDisplayMenu.indexOfSelectedItem)]
+        next.windowsPerAgentMode = WindowsPerAgent.allCases[max(0, windowsPerAgentMenu.indexOfSelectedItem)]
         next.systemFields = systemBoxes.filter { $0.state == .on }.compactMap { $0.identifier?.rawValue }
         if next.systemFields?.isEmpty == true { next.systemFields = nil }
         next.temperatureUnit = temperatureMenu.indexOfSelectedItem == 1 ? "f" : "c"

@@ -367,6 +367,7 @@ public sealed class SettingsModel
     public void SetCardStyle(string style) => Update(t => t with { CardStyle = CardOptions.Styles.Contains(style) ? style : t.CardStyle });
     public void SetMultipleQuotas(bool on) => Update(t => t with { MultipleQuotas = on });
     public void SetQuotaSort(string sort) => Update(t => t with { QuotaSort = CardOptions.Sorts.Contains(sort) ? sort : t.QuotaSort });
+    public void SetWindowsPerAgent(string mode) => Update(t => t with { WindowsPerAgent = WindowsPerAgentMode.Normalize(mode) });
     public void SetPinnedProvider(string provider) => Update(t => t with { PinnedProvider = CardOptions.Pins.Contains(provider) ? provider : t.PinnedProvider });
     /// <summary>Whether this system has a temperature an ordinary user can read; when not, the option is hidden.</summary>
     bool? temperatureSupported;

@@ -354,7 +354,11 @@ func groups(_ windows: [WindowItem], settings: WidgetSettings, now: Double) -> [
         if map[key] == nil { order.append(key) }
         map[key, default: []].append(item)
     }
-    let sorted = order.compactMap { map[$0]?.sorted { ($0.window.windowDurationMins ?? .max) < ($1.window.windowDurationMins ?? .max) } }
+    var sorted = order.compactMap { map[$0]?.sorted { ($0.window.windowDurationMins ?? .max) < ($1.window.windowDurationMins ?? .max) } }
+    // "Windows per agent: Tightest only" keeps the one window of each agent that is closest to running out.
+    if settings.windowsPerAgentMode == .tightest {
+        sorted = sorted.compactMap { group in QuotaWindowSelection.tightest(group, isStale: { $0.isBridgeStale(now: now) }).map { [$0] } }
+    }
     return sortQuotaGroups(sorted, sort: settings.quotaSort ?? .detected, pinned: settings.pinnedProviders ?? [], now: now)
 }
 
@@ -509,6 +513,8 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "version": version, "generatedAt": snapshot.now, "errors": snapshot.errors,
         // How the person wants quota shown (used or remaining). The numbers below stay as read (used percent); clients choose what to draw.
         "quotaDisplay": snapshot.settings.quotaDisplayMode.rawValue,
+        // "Windows per agent" (all or tightest): which of an agent's windows the card shows. `windows` always lists every window.
+        "windowsPerAgent": snapshot.settings.windowsPerAgentMode.rawValue,
         // A hash of the Codex account (never the id): lets the tray tell an account switch from a quota reset. Null when unknown.
         "codexAccount": snapshot.codexAccount ?? NSNull(),
         "windows": snapshot.windows.map { item -> [String: Any] in
@@ -1319,6 +1325,9 @@ case "config":
     case "quota-display":
         guard rest.count == 2, let mode = QuotaDisplay.parse(rest[1]) else { fail("usage: quotapilot config quota-display <remaining|used>", code: 2) }
         settings.quotaDisplayMode = mode; saveCLISettings(settings); print("quota-display = \(mode.rawValue)")
+    case "windows-per-agent":
+        guard rest.count == 2, let mode = WindowsPerAgent.parse(rest[1]) else { fail("usage: quotapilot config windows-per-agent <all|tightest>", code: 2) }
+        settings.windowsPerAgentMode = mode; saveCLISettings(settings); print("windows-per-agent = \(mode.rawValue)")
     case "reset-notify":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config reset-notify <on|off>", code: 2) }
         settings.quotaResetNotifyEnabled = rest[1] == "on"
@@ -1387,6 +1396,7 @@ case "config":
         print("claude-desktop: " + (settings.claudeDesktopEnabled ? "on" : "off"))
         print("reset-notify: " + (settings.quotaResetNotifyEnabled ? "on" : "off"))
         print("quota-display: " + settings.quotaDisplayMode.rawValue)
+        print("windows-per-agent: " + settings.windowsPerAgentMode.rawValue)
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
         print("auto-update: " + (settings.autoUpdateEnabled ? "on" : "off"))

@@ -281,6 +281,8 @@ public struct WidgetSettings: Codable, Equatable {
     public var cardStyle: CardStyle? = nil
     public var taskRules: [String: String]? = nil
     public var quotaSort: QuotaSort? = nil
+    /// "Windows per agent" (`all` or `tightest`, see `WindowsPerAgent`); nil means all. Read through `windowsPerAgentMode`.
+    public var windowsPerAgent: String? = nil
     /// System readings shown on the card (none by default) and the temperature unit ("c" or "f").
     public var systemFields: [String]? = nil
     public var temperatureUnit: String? = nil

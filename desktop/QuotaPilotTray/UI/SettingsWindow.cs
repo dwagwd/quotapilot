@@ -367,7 +367,7 @@ public sealed class SettingsWindow : Window
         finally { refreshCommitting = false; }
     }
 
-    ComboBox styleBox = new(), sortBox = new(), pinBox = new(), colorModeBox = new(), quotaDisplayBox = new();
+    ComboBox styleBox = new(), sortBox = new(), pinBox = new(), colorModeBox = new(), quotaDisplayBox = new(), windowsPerAgentBox = new();
     CheckBox multipleBox = new();
     StackPanel windowList = new() { Spacing = 2, Margin = new Thickness(6) };
     readonly ContentControl previewHost = new();
@@ -394,6 +394,11 @@ public sealed class SettingsWindow : Window
 
         sortBox = Combo(CardOptions.Sorts.Select(x => loc["set.sort." + x]), 0, 150);
         sortBox.SelectionChanged += (_, _) => { if (!building && sortBox.SelectedIndex >= 0) model.SetQuotaSort(CardOptions.Sorts[sortBox.SelectedIndex]); };
+        windowsPerAgentBox = Combo([loc["set.windowsPerAgentAll"], loc["set.windowsPerAgentTightest"]], 0, 150);
+        windowsPerAgentBox.SelectionChanged += (_, _) =>
+        {
+            if (!building && windowsPerAgentBox.SelectedIndex >= 0) model.SetWindowsPerAgent(WindowsPerAgentMode.Modes[windowsPerAgentBox.SelectedIndex]);
+        };
         quotaDisplayBox = Combo([loc["set.quotaDisplayUsed"], loc["set.quotaDisplayRemaining"]], 0, 150);
         quotaDisplayBox.SelectionChanged += (_, _) =>
         {
@@ -461,6 +466,8 @@ public sealed class SettingsWindow : Window
             Row(loc["set.quotaSort"], sortBox, pinBox),
             Row(loc["set.quotaDisplay"], quotaDisplayBox),
             Note(loc["set.quotaDisplayHelp"]),
+            Row(loc["set.windowsPerAgent"], windowsPerAgentBox),
+            Note(loc["set.windowsPerAgentHelp"]),
             Heading(loc["set.cardFields"]), fields,
             Heading(loc["set.systemFields"]), system,
             model.TemperatureSupported ? new StackPanel() : Note(loc["set.system.noTemperature"]),
@@ -479,6 +486,7 @@ public sealed class SettingsWindow : Window
         temperatureUnitBox.SelectedIndex = t.Fahrenheit ? 1 : 0;
         sortBox.SelectedIndex = Math.Max(0, Array.IndexOf(CardOptions.Sorts, t.QuotaSort));
         pinBox.SelectedIndex = Math.Max(0, Array.IndexOf(PinOptions, t.PinnedProvider));
+        windowsPerAgentBox.SelectedIndex = Math.Max(0, Array.IndexOf(WindowsPerAgentMode.Modes, WindowsPerAgentMode.Normalize(t.WindowsPerAgent)));
         quotaDisplayBox.IsEnabled = model.Cli is not null;
         quotaDisplayBox.SelectedIndex = model.Cli?.QuotaDisplay == QuotaDisplay.Remaining ? 1 : 0;
         colorModeBox.SelectedIndex = t.CustomColors ? 1 : 0;

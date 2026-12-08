@@ -42,6 +42,12 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         }
     }
 
+    /// <summary>The collapsed card: the first agent with its windows ("Codex 5h 92% · wk 51%", or just the tightest one) in the color of its tightest window.</summary>
+    public string CollapsedText => Groups.FirstOrDefault() is { } g ? g.Name + " " + string.Join(" · ", g.Rows.Select(r => r.Tag + " " + r.Percent)) : Title;
+    public Severity CollapsedSeverity => Groups.FirstOrDefault() is { } g ? g.Rows.Max(r => r.Severity) : Severity.Unknown;
+    /// <summary>One line per window of that agent with its reset time.</summary>
+    public string CollapsedTooltip => Groups.FirstOrDefault() is { } g ? string.Join("\n", g.Rows.Select(r => r.Title + " · " + r.ResetLine)) : StatusLine;
+
     public static string CompactLine(string name, IEnumerable<WindowRow> rows) =>
         name + "  " + string.Join("  ", rows.Select(r => r.Tag + " " + (string.IsNullOrEmpty(r.Compact) ? r.Percent : r.Compact)));
 
@@ -177,13 +183,11 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
     /// <summary>Applies "which windows" (ticked ids; none ticked shows all), groups by agent, sorts windows by length and agents by the chosen order with the pinned agent first (macOS sortQuotaGroups).</summary>
     public static IReadOnlyList<CardGroup> Arrange(IReadOnlyList<WindowRow> rows, CardOptions o, double now)
     {
-        var present = rows.Select(r => r.Id).ToHashSet();
-        static string Prov(string id) { var i = id.IndexOf(':'); return i > 0 ? id[..i] : id; }
-        var staleProviders = o.WindowIds.Where(id => !present.Contains(id)).Select(Prov).ToHashSet();
-        staleProviders.ExceptWith(o.WindowIds.Where(present.Contains).Select(Prov));
-        var chosen = o.WindowIds.ToHashSet();
-        // A ticked window the backend no longer reports keeps all of that agent's current windows; nothing ticked shows every window.
-        var visible = o.WindowIds.Count == 0 ? rows.ToList() : rows.Where(r => chosen.Contains(r.Id) || staleProviders.Contains(r.Provider)).ToList();
+        // Ticking a window chooses its agent: every window that agent reports is considered (an unticked 5-hour limit must not hide the limit that
+        // binds), also when the ticked id is one the backend no longer reports. Nothing ticked shows every agent.
+        static string Prov(string id) { var i = id.IndexOf(':'); return (i > 0 ? id[..i] : id).ToLowerInvariant(); }
+        var chosen = o.WindowIds.Select(Prov).ToHashSet();
+        var visible = o.WindowIds.Count == 0 ? rows.ToList() : rows.Where(r => chosen.Contains(r.Provider)).ToList();
         // Ticked ids that match nothing (an agent that went away) must not leave an empty card.
         if (visible.Count == 0 && rows.Count > 0) visible = rows.ToList();
         var order = new List<string>();
@@ -194,6 +198,9 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
             list.Add(r);
         }
         var groups = order.Select(k => byAgent[k].OrderBy(r => r.DurationMins ?? int.MaxValue).ToList()).ToList();
+        // "Windows per agent: Tightest only" keeps the one window of each agent that is closest to running out.
+        if (WindowsPerAgentMode.Normalize(o.WindowsPerAgent) == WindowsPerAgentMode.Tightest)
+            groups = groups.Select(g => new List<WindowRow> { WindowsPerAgentMode.TightestOf(g)! }).ToList();
 
         double MaxUsed(List<WindowRow> g) => g.Where(r => r.Used is { } u && double.IsFinite(u) && u is >= 0 and <= 100).Select(r => r.Used!.Value).DefaultIfEmpty(-1).Max();
         double NextReset(List<WindowRow> g) => g.Where(r => r.ResetsAt is { } t && t > now).Select(r => r.ResetsAt!.Value).DefaultIfEmpty(double.PositiveInfinity).Min();

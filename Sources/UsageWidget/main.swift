@@ -176,21 +176,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var lastFreshness: [Bool] = []
     private let dateFormatter = DateFormatter()
     private static let extraRowHeight: CGFloat = 16
-    /// Extra windows grouped by provider, so a 5-hour and a weekly limit share one compact line.
+    /// Extra windows grouped by provider, so a 5-hour and a weekly limit share one compact line. The selected window's agent
+    /// is listed with its other windows; "Windows per agent: Tightest only" keeps one window per agent, and a row that would only
+    /// repeat the selected window (the big number above) is left out.
     private var extraGroups: [[WindowItem]] {
-        var order: [String] = [], groups: [String: [WindowItem]] = [:]
-        let extras = extraItems
-        let currentProvider = current.map { String($0.id.split(separator: ":").first ?? "") }
-        // The selected window's siblings stay on one line with it, e.g. 5h next to the weekly limit.
-        let siblings = extras.contains { String($0.id.split(separator: ":").first ?? "") == currentProvider } ? [current].compactMap { $0 } : []
-        for item in siblings + extras {
-            let key = String(item.id.split(separator: ":").first ?? "")
-            if groups[key] == nil { order.append(key) }
-            groups[key, default: []].append(item)
-        }
-        return sortQuotaGroups(order.compactMap { groups[$0]?.sorted { ($0.window.windowDurationMins ?? .max) < ($1.window.windowDurationMins ?? .max) } },
-                               sort: settings.quotaSort ?? .detected, pinned: settings.pinnedProviders ?? [], now: Date().timeIntervalSince1970)
+        let now = Date()
+        let pool = [current].compactMap { $0 } + extraItems
+        let groups = QuotaWindowSelection.groups(items: pool, ticked: [], current: nil, mode: settings.windowsPerAgentMode,
+                                                 isStale: { isStale($0, now: now.timeIntervalSince1970) })
+            .filter { !($0.count == 1 && $0[0].id == current?.id) }
+        return sortQuotaGroups(groups, sort: settings.quotaSort ?? .detected, pinned: settings.pinnedProviders ?? [], now: now.timeIntervalSince1970)
     }
+    // MARK: Collapsed card
+
+    private static let collapsedValueFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+    private var collapsedTitle: String {
+        current?.name ?? (errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled ? "QuotaPilot" : "Codex")
+    }
+    /// What the collapsed card says: the selected window's agent, with every window of that agent ("Windows per agent: Each window",
+    /// e.g. `5h 100% · 週 100%`) or only its tightest one (`5h 100%`). The colour follows the agent's tightest window whichever are
+    /// shown; the tooltip lists every window with its reset.
+    private func collapsedContent(now: Double) -> (text: String, color: NSColor, tooltip: String)? {
+        guard let item = current else { return nil }
+        let agent = items.filter { providerKey([$0]) == providerKey([item]) }
+        let group = QuotaWindowSelection.groups(items: agent, ticked: [], current: nil, mode: settings.windowsPerAgentMode,
+                                                isStale: { isStale($0, now: now) }).first ?? [item]
+        let text = group.map { window -> String in
+            let value = window.isEstimate
+                ? window.window.validUsedPercent.map { settings.quotaDisplayMode.percentText(used: $0, l, estimate: true, long: true) }
+                : window.valueText(l, display: settings.quotaDisplayMode, long: true)
+            return shortWindow(window.window.windowDurationMins) + " " + (value ?? "—") + (isStale(window, now: now) ? " ⚠︎" : "")
+        }.joined(separator: " · ")
+        let worst = QuotaWindowSelection.tightest(agent, isStale: { isStale($0, now: now) }) ?? item
+        let used = worst.window.validUsedPercent
+        let color: NSColor = (isStale(worst, now: now) || worst.isEstimate || used == nil) ? .secondaryLabelColor : ((used ?? 0) >= 90 ? .systemOrange : .labelColor)
+        let tooltip = group.map { title(for: $0) + " · " + resetText($0, now: now) }.joined(separator: "\n")
+        return (text, color, tooltip)
+    }
+    /// Width of the collapsed card: the title, the windows text and the two buttons, never narrower than before (182).
+    private func collapsedWidth(now: Double) -> CGFloat {
+        let titleWidth = max(44, textWidth(collapsedTitle, font: titleButton.font ?? .systemFont(ofSize: 13)) + 14)
+        let valueWidth = textWidth(collapsedContent(now: now)?.text ?? "—", font: Self.collapsedValueFont) + 8
+        return min(520, max(182, (9 + titleWidth + 2 + valueWidth + 6 + 20 + 6 + 18 + 6).rounded(.up)))
+    }
+
     private func shortWindow(_ minutes: Int?) -> String {
         guard let m = minutes, m > 0 else { return "?" }
         if m == 10080 { return l.text("weekTag") }
@@ -258,32 +287,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var styledBars: [(bar: NSProgressIndicator, text: NSTextField, group: Int, window: Int)] = []
     /// Every quota window grouped by provider, for the compact and bar styles.
     private var providerGroups: [[WindowItem]] {
-        var order: [String] = [], groups: [String: [WindowItem]] = [:]
-        // With "multiple quotas" chosen in Settings, show the selected window plus the chosen extras; otherwise all.
-        // Compact and Bars show the selected window plus the windows ticked in Settings (window by window, so an
-        // unticked 5-hour limit disappears). A ticked window the backend no longer reports (such as Codex's old
-        // secondary window) keeps all of that agent's current windows. With nothing ticked, every window shows.
-        func provider(_ id: String) -> String { String(id.split(separator: ":").first ?? "") }
-        let ticked = settings.options.windowIDs
-        let present = Set(items.map(\.id))
-        let staleProviders = Set(ticked.filter { !present.contains($0) }.map(provider))
-            .subtracting(ticked.filter { present.contains($0) }.map(provider))
-        let chosen = Set(ticked).union([current?.id].compactMap { $0 })
-        let visible = ticked.isEmpty ? items : items.filter { chosen.contains($0.id) || staleProviders.contains(provider($0.id)) }
-        for item in visible {
-            let key = String(item.id.split(separator: ":").first ?? "")
-            if groups[key] == nil { order.append(key) }
-            groups[key, default: []].append(item)
-        }
-        return sortQuotaGroups(order.compactMap { groups[$0]?.sorted { ($0.window.windowDurationMins ?? .max) < ($1.window.windowDurationMins ?? .max) } },
-                               sort: settings.quotaSort ?? .detected, pinned: settings.pinnedProviders ?? [], now: Date().timeIntervalSince1970)
+        // Compact and Bars show every agent that has a window ticked in Settings (and the selected window's agent), with all of that
+        // agent's windows, or only its tightest one ("Windows per agent"). Ticking a window chooses its agent, so an unticked
+        // 5-hour limit can no longer hide the limit that actually binds. With nothing ticked every agent shows.
+        let now = Date().timeIntervalSince1970
+        let groups = QuotaWindowSelection.groups(items: items, ticked: settings.options.windowIDs, current: current?.id,
+                                                 mode: settings.windowsPerAgentMode, isStale: { isStale($0, now: now) })
+        return sortQuotaGroups(groups, sort: settings.quotaSort ?? .detected, pinned: settings.pinnedProviders ?? [], now: now)
     }
     private func displaySnapshot(now: Double) -> UsageDisplaySnapshot {
         usageDisplayCache.snapshot(ledger: agentLedger, stats: statsStore, lookback: settings.lookback, now: now)
     }
     private func providerKey(_ group: [WindowItem]) -> String { String(group.first?.id.split(separator: ":").first ?? "") }
-    /// Quota rate of the shortest window plus the provider's tokens in the observation window.
-    private func providerExtras(_ group: [WindowItem], now: Double) -> String {
+    /// Quota rate of the shortest window plus the provider's tokens in the observation window, one entry per figure, most
+    /// important first. The card drops entries from the end when the line is too narrow (see `fittedLine`).
+    private func providerExtraParts(_ group: [WindowItem], now: Double) -> [String] {
         var parts: [String] = []
         if settings.shows(.quotaRate), let first = group.first, !isStale(first, now: now), let rate = cachedRates[first.id] {
             parts.append("≈" + l.rateNumber(rate.value(per: settings.rateUnit)) + "%/" + l.unit(settings.rateUnit, short: true))
@@ -294,7 +312,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             parts.append(l.number(speed.tokensPerSecond, decimals: 0) + "t/s")
         }
         if let model = shortModel(providerKey(group)) { parts.append(model) }
-        return parts.joined(separator: " ")
+        return parts
+    }
+    private static let compactFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    private func textWidth(_ text: String, font: NSFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }
+    /// The quota part (names, window tags, percentages, countdowns) is never cut: trailing figures are dropped one by one, last first,
+    /// until the line fits `width`.
+    private func fittedLine(quota: String, extras: [String], width: CGFloat, font: NSFont) -> String {
+        var kept = extras
+        while true {
+            let text = quota + (kept.isEmpty ? "" : "  " + kept.joined(separator: " "))
+            if kept.isEmpty || textWidth(text, font: font) <= width { return text }
+            kept.removeLast()
+        }
+    }
+    private func quotaPart(_ group: [WindowItem], now: Double) -> String {
+        compactLine(group, now: now) + (rerouteNote(providerKey(group), now: now) != nil ? "  ⚠︎" : "")
+    }
+    /// Compact card width: 340 points, wider (in steps of 20) when the quota part of a line needs more room.
+    private func compactWidth(_ groups: [[WindowItem]], now: Double) -> CGFloat {
+        let widest = groups.map { textWidth(quotaPart($0, now: now), font: Self.compactFont) }.max() ?? 0
+        return min(560, max(340, ((widest + 24 + 8) / 20).rounded(.up) * 20))
     }
     /// Output tokens per second of model-call time across agents (decode lower bound), or nil without samples.
     private func combinedOutputSpeed(now: Double) -> Double? {
@@ -317,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         styledViews.forEach { $0.removeFromSuperview() }; styledViews = []; styledLines = []; styledBars = []
         guard !collapsed, cardStyle != .detailed, let content = panel.contentView else { return }
         let groups = providerGroups
-        let width: CGFloat = cardStyle == .compact ? 340 : 260
+        let width: CGFloat = cardStyle == .compact ? compactWidth(groups, now: Date().timeIntervalSince1970) : 260
         let rows = groups.map { cardStyle == .compact ? CGFloat(16) : 15 + CGFloat($0.count) * 13 }
         let systemRow: CGFloat = systemFieldsSelected.isEmpty ? 0 : 16
         let height = 30 + rows.reduce(0, +) + systemRow + 6
@@ -368,13 +406,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if titleButton.title != titleText { titleButton.title = titleText }
         for (field, index) in styledLines where index < groups.count {
             let group = groups[index]
-            let extras = providerExtras(group, now: now)
-            let text = cardStyle == .compact ? compactLine(group, now: now) + (extras.isEmpty ? "" : "  " + extras)
-                                             : (group.first?.name ?? "") + (extras.isEmpty ? "" : "  " + extras)
+            let provider = providerKey(group)
+            let extras = providerExtraParts(group, now: now)
+            let text: String
+            if cardStyle == .compact {
+                text = fittedLine(quota: quotaPart(group, now: now), extras: extras, width: field.frame.width, font: Self.compactFont)
+            } else {
+                text = fittedLine(quota: (group.first?.name ?? "") + (rerouteNote(provider, now: now) != nil ? "  ⚠︎" : ""), extras: extras,
+                                  width: field.frame.width, font: field.font ?? Self.compactFont)
+            }
             if field.stringValue != text { field.stringValue = text }
             field.textColor = group.contains { ($0.window.validUsedPercent ?? 0) >= 90 } ? .systemOrange : foregroundColor
-            let provider = providerKey(group)
-            if rerouteNote(provider, now: now) != nil && !field.stringValue.hasSuffix("⚠︎") { field.stringValue += "  ⚠︎" }
             field.toolTip = (group.map { title(for: $0) + " · " + resetText($0, now: now) }
                 + [modelLine(provider).map { l.text("currentModel") + ": " + $0 }, rerouteNote(provider, now: now)].compactMap { $0 })
                 .joined(separator: "\n")
@@ -390,7 +432,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             row.text.toolTip = title(for: item) + " · " + resetText(item, now: now)
         }
     }
+    /// The other windows of every agent that has a window ticked in Settings (ticking a window chooses its agent).
     private var extraItems: [WindowItem] {
+        guard settings.options.multiple else { return [] }
+        let agents = Set(settings.options.windowIDs.map { String($0.split(separator: ":").first ?? "") })
+        return Array(items.filter { $0.id != current?.id && agents.contains(String($0.id.split(separator: ":").first ?? "")) }.prefix(maxExtraWindows))
+    }
+    /// The windows ticked one by one (what quota alerts have always watched), independent of how the card shows them.
+    private var tickedExtraItems: [WindowItem] {
         guard settings.options.multiple else { return [] }
         return Array(items.filter { $0.id != current?.id && settings.options.windowIDs.contains($0.id) }.prefix(maxExtraWindows))
     }
@@ -853,14 +902,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         valueLabel.isHidden = false
         let old = panel.frame
-        let size = collapsed ? NSSize(width: 182, height: 32) : NSSize(width: 260, height: 146 + CGFloat(extraGroups.count) * Self.extraRowHeight)
+        let now = Date().timeIntervalSince1970
+        let size = collapsed ? NSSize(width: collapsedWidth(now: now), height: 32) : NSSize(width: 260, height: 146 + CGFloat(extraGroups.count) * Self.extraRowHeight)
         panel.setFrame(NSRect(x: old.width > 260 ? old.maxX - size.width : old.minX, y: old.maxY-size.height, width: size.width, height: size.height), display: true)
         if collapsed {
-            titleButton.frame = NSRect(x: 9, y: 6, width: 70, height: 20)
-            valueLabel.frame = NSRect(x: 78, y: 6, width: 49, height: 20)
-            settingsButton.frame = NSRect(x: 132, y: 6, width: 20, height: 20)
-            foldButton.frame = NSRect(x: 158, y: 6, width: 18, height: 20)
-            valueLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+            let titleWidth = max(44, textWidth(collapsedTitle, font: titleButton.font ?? .systemFont(ofSize: 13)) + 14)
+            let valueWidth = size.width - (9 + titleWidth + 2 + 6 + 20 + 6 + 18 + 6)
+            titleButton.frame = NSRect(x: 9, y: 6, width: titleWidth, height: 20)
+            valueLabel.frame = NSRect(x: 9 + titleWidth + 2, y: 6, width: max(49, valueWidth), height: 20)
+            settingsButton.frame = NSRect(x: size.width - 50, y: 6, width: 20, height: 20)
+            foldButton.frame = NSRect(x: size.width - 24, y: 6, width: 18, height: 20)
+            valueLabel.font = Self.collapsedValueFont
         } else {
             titleButton.frame = NSRect(x: 10, y: 119, width: 202, height: 20)
             settingsButton.frame = NSRect(x: 216, y: 119, width: 20, height: 20)
@@ -921,7 +973,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let item = current
         // Someone who only uses Claude Code has no Codex to read: say what to switch on instead of a Codex error.
         let claudeOnly = errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled
-        titleButton.title = collapsed ? (item?.name ?? (claudeOnly ? "QuotaPilot" : "Codex")) : ((item.map { title(for: $0) } ?? "QuotaPilot") + " ▾")
+        titleButton.title = collapsed ? collapsedTitle : ((item.map { title(for: $0) } ?? "QuotaPilot") + " ▾")
         if let used = item?.window.usedPercent, used.isFinite, (0...100).contains(used) {
             let estimated = item?.isEstimate == true
             valueLabel.stringValue = settings.quotaDisplayMode.percentText(used: used, l, estimate: estimated)
@@ -982,6 +1034,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         rateLabel.toolTip = detail + forecastDetail(forecast, now: now) + "\n" + l.text("quotaHelp") + observedDetail(planRate)
         tokenLabel.toolTip = codexTokens ? detail + "\n" + l.text("tokensHelp") + observedDetail(tokenRate) : detail
         status?.button?.toolTip = detail
+        if collapsed, let content = collapsedContent(now: now) {
+            valueLabel.stringValue = content.text; valueLabel.textColor = content.color; valueLabel.toolTip = content.tooltip
+            panel.contentView?.toolTip = content.tooltip
+            if abs(collapsedWidth(now: now) - panel.frame.width) > 0.5 { resize() }
+        }
         for (index, group) in extraGroups.enumerated() where index < extraLabels.count {
             extraLabels[index].stringValue = compactLine(group, now: now)
             extraLabels[index].textColor = group.contains { ($0.window.validUsedPercent ?? 0) >= 90 } ? .systemOrange : .labelColor
@@ -995,7 +1052,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if cardStyle != .detailed && !collapsed {
             let groups = providerGroups
             let expectedBars = cardStyle == .bars ? groups.reduce(0) { $0 + $1.count } : 0
-            if styledLines.count != groups.count || styledBars.count != expectedBars { resize() }
+            if styledLines.count != groups.count || styledBars.count != expectedBars
+                || (cardStyle == .compact && abs(compactWidth(groups, now: now) - panel.frame.width) > 0.5) { resize() }
         }
         renderStyled(now: now)
         checkQuotaAlerts(now: now)
@@ -1026,7 +1084,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func checkQuotaAlerts(now: Double) {
         guard settings.quotaAlertsEnabled, notificationsAvailable, !ratesDirty else { return }
         // An estimate (Claude desktop app anchors) never raises an alert: alerts claim exact numbers.
-        for item in ([current].compactMap { $0 } + extraItems) where !isStale(item, now: now) && !item.isEstimate {
+        for item in ([current].compactMap { $0 } + tickedExtraItems) where !isStale(item, now: now) && !item.isEstimate {
             let forecast = forecastQuota(used: item.window.validUsedPercent, perHour: cachedRates[item.id]?.perHour,
                                          resetsAt: item.window.resetsAt, now: now)
             for kind in quotaAlertTracker.alerts(windowID: item.id, used: item.window.validUsedPercent,
@@ -2674,7 +2732,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             "selectedIsEstimate": current?.isEstimate ?? false,
             "windows": items.map { ["id": $0.id, "title": title(for: $0), "estimate": $0.isEstimate] as [String: Any] },
             "frame": NSStringFromRect(panel?.frame ?? .zero)]
-        data["displayedWindows"] = ([current].compactMap { $0 } + extraItems).map(\.id)
+        data["displayedWindows"] = ([current].compactMap { $0 } + extraGroups.flatMap { $0 }).map(\.id).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         data["energySaver"] = settings.options.energySaver
         data["enabledBridges"] = settings.options.bridges
         data["quotaAlerts"] = settings.quotaAlertsEnabled

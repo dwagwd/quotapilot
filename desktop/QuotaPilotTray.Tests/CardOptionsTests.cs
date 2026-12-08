@@ -147,17 +147,22 @@ public class CardOptionsTests : IDisposable
     }
 
     [Fact]
-    public void WindowSelectionHidesUntickedWindows()
+    public void TickingAWindowChoosesItsAgentAndShowsAllItsWindows()
     {
-        var m = Model(new CardOptions { WindowIds = ["codex:primary", "claude:seven_day:primary"] });
-        Assert.Equal(["codex:primary", "claude:seven_day:primary"], m.Rows.Select(r => r.Id));
+        // Only Codex's 5-hour window is ticked: Claude (no tick) is hidden, Codex shows both of its windows.
+        var m = Model(new CardOptions { WindowIds = ["codex:primary"] });
+        Assert.Equal(["codex:primary", "codex:secondary"], m.Rows.Select(r => r.Id));
+        // Only the weekly window ticked: the 5-hour window (the one that may bind) still shows.
+        var weekly = Model(new CardOptions { WindowIds = ["codex:secondary"] });
+        Assert.Equal(["codex:primary", "codex:secondary"], weekly.Rows.Select(r => r.Id));
+        Assert.Equal(4, Model(new CardOptions { WindowIds = ["codex:primary", "claude:seven_day:primary"] }).Rows.Count);
     }
 
     [Fact]
     public void AWindowTheBackendNoLongerReportsKeepsThatAgentVisible()
     {
         var m = Model(new CardOptions { WindowIds = ["codex:primary", "claude:gone"] });
-        Assert.Equal(["codex:primary", "claude:five_hour:primary", "claude:seven_day:primary"], m.Rows.Select(r => r.Id));
+        Assert.Equal(["codex:primary", "codex:secondary", "claude:five_hour:primary", "claude:seven_day:primary"], m.Rows.Select(r => r.Id));
     }
 
     [Fact]
@@ -195,6 +200,84 @@ public class CardOptionsTests : IDisposable
         Assert.Equal(2, many.ExtraLines.Count);
         Assert.StartsWith("Codex  wk 51%", many.ExtraLines[0]);
         Assert.StartsWith("Claude  5h 45%", many.ExtraLines[1]);
+    }
+
+    // ---- windows per agent (same cases as Tests/UsageCoreTests/WindowsPerAgentTests.swift) ----
+
+    [Fact]
+    public void TightestKeepsOneWindowPerAgentWithItsTag()
+    {
+        var m = Model(new CardOptions { WindowsPerAgent = "tightest" });
+        Assert.Equal(["codex:primary", "claude:seven_day:primary"], m.Rows.Select(r => r.Id));   // 92% beats 51%; 78% beats 45%
+        Assert.StartsWith("Codex  5h 92%", m.Groups[0].Line);
+        Assert.Equal("Codex 5h 92%", m.CollapsedText);
+    }
+
+    [Fact]
+    public void TightestWithOnlyTheWeeklyTickedStillShowsTheBindingWindow()
+    {
+        var m = Model(new CardOptions { WindowsPerAgent = "tightest", WindowIds = ["codex:secondary"] });
+        Assert.Equal(["codex:primary"], m.Rows.Select(r => r.Id));
+    }
+
+    [Fact]
+    public void AllIsTheDefaultAndKeepsEveryWindow()
+    {
+        Assert.Equal("all", new CardOptions().WindowsPerAgent);
+        Assert.Equal(4, Model(new CardOptions { WindowsPerAgent = "all" }).Rows.Count);
+        Assert.Equal(4, Model(new CardOptions { WindowsPerAgent = "banana" }).Rows.Count);
+    }
+
+    static WindowRow Row(string id, double? used, int? mins, bool stale = false) =>
+        new(id, "", 0, Severity.Ok, "", "A", null, "t", "", id, "a", used, null, mins, stale);
+
+    [Fact]
+    public void TightestPicksTheHighestUsedThenTheShorterWindow()
+    {
+        Assert.Equal("a:p", WindowsPerAgentMode.TightestOf([Row("a:w", 40, 10080), Row("a:p", 40, 300)])!.Id);
+        Assert.Equal("a:p", WindowsPerAgentMode.TightestOf([Row("a:p", 40, 300), Row("a:w", 40, 10080)])!.Id);
+        Assert.Equal("a:y", WindowsPerAgentMode.TightestOf([Row("a:x", 40, null), Row("a:y", 40, 60)])!.Id);   // unknown length counts as the longest
+        Assert.Equal("a:w", WindowsPerAgentMode.TightestOf([Row("a:p", 20, 300), Row("a:w", 60, 10080)])!.Id);
+        Assert.Null(WindowsPerAgentMode.TightestOf([]));
+    }
+
+    [Fact]
+    public void TightestPrefersFreshWindowsAndIgnoresInvalidPercentages()
+    {
+        Assert.Equal("a:w", WindowsPerAgentMode.TightestOf([Row("a:p", 95, 300, stale: true), Row("a:w", 30, 10080)])!.Id);
+        Assert.Equal("a:p", WindowsPerAgentMode.TightestOf([Row("a:p", 95, 300, stale: true), Row("a:w", 30, 10080, stale: true)])!.Id);
+        Assert.Equal("a:z", WindowsPerAgentMode.TightestOf([Row("a:x", null, 60), Row("a:y", 150, 120), Row("a:z", 3, 300)])!.Id);
+        Assert.Equal("a:x", WindowsPerAgentMode.TightestOf([Row("a:y", null, 300), Row("a:x", null, 60)])!.Id);   // no percentage anywhere: the shortest
+    }
+
+    [Fact]
+    public void CollapsedCardListsTheWindowsOfTheFirstAgent()
+    {
+        var all = Model(new CardOptions { Collapsed = true });
+        Assert.Equal("Codex 5h 92% · wk 51%", all.CollapsedText);
+        Assert.Equal(Severity.Critical, all.CollapsedSeverity);
+        Assert.Contains("\n", all.CollapsedTooltip);   // one line per window, each with its reset
+        Assert.Equal("Codex 5h 92%", Model(new CardOptions { Collapsed = true, WindowsPerAgent = "tightest" }).CollapsedText);
+    }
+
+    [Fact]
+    public void WindowsPerAgentIsStoredSanitizedAndOldFilesReadAll()
+    {
+        Assert.Equal("all", new TraySettings().WindowsPerAgent);
+        var dir2 = Path.Combine(Path.GetTempPath(), "qp-wpa-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = Path.Combine(dir2, "tray-settings.json");
+            Directory.CreateDirectory(dir2);
+            File.WriteAllText(path, "{\"Language\":\"en\"}");
+            Assert.Equal("all", TraySettings.Load(path).WindowsPerAgent);
+            File.WriteAllText(path, "{\"WindowsPerAgent\":\"sum\"}");
+            Assert.Equal("all", TraySettings.Load(path).WindowsPerAgent);
+            Assert.True(new TraySettings { WindowsPerAgent = "tightest" }.Save(path));
+            Assert.Equal("tightest", TraySettings.Load(path).WindowsPerAgent);
+            Assert.Equal("tightest", CardOptions.From(new TraySettings { WindowsPerAgent = "tightest" }).WindowsPerAgent);
+        }
+        finally { try { Directory.Delete(dir2, true); } catch (IOException) { } }
     }
 
     [Theory]

@@ -15,6 +15,8 @@ public sealed record CardOptions
     public bool Multiple { get; init; }
     /// <summary>Ticked quota windows (ids); empty shows every window, as on macOS.</summary>
     public IReadOnlyList<string> WindowIds { get; init; } = [];
+    /// <summary>"all" (every window of an agent) or "tightest" (one window per agent, see <see cref="WindowsPerAgentMode"/>).</summary>
+    public string WindowsPerAgent { get; init; } = WindowsPerAgentMode.All;
     public string Sort { get; init; } = "detected";
     public string Pinned { get; init; } = "";
     public bool CustomColors { get; init; }
@@ -26,7 +28,7 @@ public sealed record CardOptions
 
     public static CardOptions From(TraySettings s) => new()
     {
-        Style = s.CardStyle, Multiple = s.MultipleQuotas, WindowIds = s.WindowIds, Sort = s.QuotaSort, Pinned = s.PinnedProvider,
+        Style = s.CardStyle, Multiple = s.MultipleQuotas, WindowIds = s.WindowIds, Sort = s.QuotaSort, WindowsPerAgent = WindowsPerAgentMode.Normalize(s.WindowsPerAgent), Pinned = s.PinnedProvider,
         SystemFields = s.SystemFields, Fahrenheit = s.Fahrenheit, CustomColors = s.CustomColors, TextColor = s.TextColor, BackgroundColor = s.BackgroundColor, Collapsed = s.Collapsed,
     };
 

@@ -39,6 +39,8 @@ public sealed record TraySettings
     public bool MultipleQuotas { get; init; }
     public string[] WindowIds { get; init; } = [];
     public string QuotaSort { get; init; } = "detected";
+    /// <summary>"Windows per agent": <c>all</c> (default) or <c>tightest</c>; an unknown stored value reads as <c>all</c>.</summary>
+    public string WindowsPerAgent { get; init; } = WindowsPerAgentMode.All;
     public string PinnedProvider { get; init; } = "";
     public bool CustomColors { get; init; }
     /// <summary>System readings shown on the card (none by default) and the temperature unit, as on macOS.</summary>
@@ -123,6 +125,7 @@ public sealed record TraySettings
             WindowIds = (WindowIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(64).ToArray(),
             SystemFields = KnownFields(SystemFields),
             QuotaSort = CardOptions.Sorts.Contains(QuotaSort) ? QuotaSort : "detected",
+            WindowsPerAgent = WindowsPerAgentMode.Normalize(WindowsPerAgent),
             PinnedProvider = CardOptions.Pins.Contains(PinnedProvider) ? PinnedProvider : "",
             TextColor = CardOptions.TryParseColor(TextColor, out _) ? TextColor.ToUpperInvariant() : CardOptions.DefaultText,
             BackgroundColor = CardOptions.TryParseColor(BackgroundColor, out _) ? BackgroundColor.ToUpperInvariant() : CardOptions.DefaultBackground,

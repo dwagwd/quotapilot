@@ -29,7 +29,8 @@ public sealed class CardView : UserControl
     {
         this.loc = loc;
         options = model.Options;
-        Width = options.Width;
+        // The collapsed card is as wide as its text needs (never narrower than the old 230); the others keep their fixed width.
+        if (options.Collapsed) MinWidth = options.Width; else Width = options.Width;
         if (options.CustomColors) ApplyCustomColors();
         Content = Build(model);
     }
@@ -92,10 +93,9 @@ public sealed class CardView : UserControl
         {
             // macOS collapsed card: just the title row (first window and its percentage) and the expand button.
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            var p = m.Primary;
-            var label = p is null ? m.Title : p.Agent + " " + p.Percent;
-            var t = Text(label, p is null ? "QpText" : TextKey(p.Severity), 14, FontWeight.SemiBold, wrap: false);
-            ToolTip.SetTip(t, p is null ? m.StatusLine : p.Title + " · " + p.ResetLine);
+            // The first agent with its windows per "Windows per agent" ("Codex 5h 92% · wk 51%"); the color follows its tightest window.
+            var t = Text(m.CollapsedText, m.Groups.Count == 0 ? "QpText" : TextKey(m.CollapsedSeverity), 14, FontWeight.SemiBold, wrap: false);
+            ToolTip.SetTip(t, m.CollapsedTooltip);
             row.Children.Add(t);
             var expand = IconButton("⌄", loc["card.expand"], () => CollapseRequested?.Invoke());
             Grid.SetColumn(expand, 1);

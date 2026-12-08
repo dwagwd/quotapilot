@@ -213,11 +213,12 @@ public class RenderTests
         Assert.NotNull(frame);
         var name = $"card-style-{style}{(collapsed ? "-collapsed" : "")}{(custom ? "-custom" : "")}-{lang}.png";
         frame!.Save(Path.Combine(OutDir(), name));
-        Assert.Equal((int)options.Width, frame.PixelSize.Width);
+        // The collapsed card is as wide as its windows text needs, never narrower than its minimum.
+        if (collapsed) Assert.True(frame.PixelSize.Width >= (int)options.Width, $"{name} width {frame.PixelSize.Width}"); else Assert.Equal((int)options.Width, frame.PixelSize.Width);
         Assert.True(collapsed ? frame.PixelSize.Height < 60 : frame.PixelSize.Height > 90, $"{name} height {frame.PixelSize.Height}");
-        // The collapsed card is just the title row, with the first window's percentage.
+        // The collapsed card is just the title row, with the first agent's windows ("Windows per agent: Each window").
         var texts = view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        if (collapsed) { Assert.Contains(texts, t => t is not null && t.StartsWith("Codex 92%")); Assert.DoesNotContain(texts, t => t == "5h"); }
+        if (collapsed) { Assert.Contains(texts, t => t is not null && t.StartsWith("Codex 5h 92% · ")); Assert.DoesNotContain(texts, t => t == "5h"); }
         window.Close();
     }
 

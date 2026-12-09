@@ -1,10 +1,10 @@
 {
-  "generated": "2026-12-08T18:38:38.975Z",
+  "generated": "2026-12-09T11:34:15.612Z",
   "windowDays": 7,
   "eventWindowDays": 30,
   "minSamples": 3,
   "totals": {
-    "reports": 38,
+    "reports": 30,
     "reporters": 1,
     "established": 1,
     "rejected": 0
@@ -24,7 +24,7 @@
       {
         "model": "claude-opus-5-5",
         "n": 1,
-        "median": 100
+        "median": 105
       },
       {
         "model": "gpt-6-luna",
@@ -39,7 +39,7 @@
       {
         "model": "gpt-6-2-astra",
         "n": 1,
-        "median": 25
+        "median": 30
       }
     ],
     "quota": [
@@ -48,15 +48,7 @@
         "plan": "Plus",
         "window": "weekly",
         "n": 1,
-        "medianTokens": 1200000,
-        "lowerBound": true
-      },
-      {
-        "provider": "chatgpt",
-        "plan": "Plus",
-        "window": "5h",
-        "n": 1,
-        "medianTokens": 590000,
+        "medianTokens": 1100000,
         "lowerBound": true
       }
     ]

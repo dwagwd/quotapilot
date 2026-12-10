@@ -88,6 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private let maxPendingUsageEventWrites = 1_000
     private var quotaAlertTracker = QuotaAlertTracker()
     private var quotaResetTracker = QuotaResetTracker()
+    /// The floating companion "Pilot" (0.10.0) and the resets it celebrates (kept for `CompanionMood.celebrationWindow`).
+    private let companion = CompanionController()
+    private var companionResets: [CompanionReset] = []
+    private var companionMood: CompanionMood?
+    private var companionExpiry: Timer?
+    private var companionMoodItem: NSMenuItem?
+    /// A new install is offered the companion once, in the first-run dialog (`CompanionOffer`).
+    private var companionOfferPending = false
     private var autoContinuePlanner = AutoContinuePlanner()
     private var autoContinueRunning = false
     private var autoContinueCapture: CodexSessionLocator.Attribution?
@@ -467,6 +475,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // Decided before anything below stores settings or the version of this run.
+        companionOfferPending = CompanionOffer.shouldOffer(
+            isNewInstall: CompanionOffer.isNewInstall(hasSavedSettings: defaults.object(forKey: "settings") != nil,
+                                                      consentAsked: defaults.bool(forKey: "connectionConsentAsked"),
+                                                      lastRunVersion: defaults.string(forKey: "lastRunVersion")),
+            alreadyOffered: defaults.bool(forKey: "companionOffered"))
         // Versions before 0.6.8 sent the Claude and DeepSeek requests through URLSession.shared, which stored them
         // (Authorization header included) in Cache.db. Clear that once per launch; nothing else uses the shared cache.
         SecretSession.purgeSharedCache()
@@ -486,7 +500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         loadUsageEventLedger()
         if let saved = loadPrivateLedger(UsageStatsStore.self, named: "usage-stats.json") { statsStore = saved }
         client.pollInterval = settings.options.energySaver ? 120 : 60
-        setupPanel(); setupStatus()
+        setupPanel(); setupStatus(); setupCompanion()
         updater.onChange = { [weak self] in self?.updaterChanged() }
         // Release testing: download, verify and install the latest release without prompts.
         if ProcessInfo.processInfo.environment["QUOTAPILOT_UPDATE_SELFTEST"] == "1" {
@@ -821,6 +835,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         add(l.text("refresh"), #selector(refresh))
         add(l.text("toggleCollapsed"), #selector(toggleCollapsed))
         add(l.text("pin"), #selector(togglePinned)).state = pinned ? .on : .off
+        // The companion, reachable from the keyboard here as well as from its own right-click menu.
+        let pilot = submenu(l.text("companion.menu"))
+        let moodItem = NSMenuItem(title: companionLine(now: Date().timeIntervalSince1970), action: nil, keyEquivalent: ""); moodItem.isEnabled = false
+        pilot.addItem(moodItem); companionMoodItem = moodItem
+        pilot.addItem(.separator())
+        for item in companionMenuItems() { pilot.addItem(item) }
         menu.addItem(.separator())
         // 2. What people open most.
         let todayItem = NSMenuItem(title: "", action: nil, keyEquivalent: ""); todayItem.isEnabled = false; todayItem.isHidden = true
@@ -1069,6 +1089,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         renderAgentTokens(now: now)
         lastFreshness = items.map { isStale($0, now: now) || ($0.window.resetsAt.map { $0 <= now } ?? false) } + [stale, tokenStale]
         applyColors()
+        updateCompanion(now: now)
     }
     /// Notification delivery needs an app bundle; a bare `swift run` executable has none.
     private var notificationsAvailable: Bool { Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app" }
@@ -1106,6 +1127,108 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
     }
 
+    // MARK: Companion ("Pilot", 0.10.0)
+
+    private func setupCompanion() {
+        companion.onClick = { [weak self] in self?.showPanel() }
+        companion.makeMenu = { [weak self] in
+            guard let self else { return nil }
+            let menu = NSMenu()
+            let open = NSMenuItem(title: self.l.text("companion.open"), action: #selector(self.showPanel), keyEquivalent: ""); open.target = self
+            menu.addItem(open); menu.addItem(.separator())
+            for item in self.companionMenuItems(inCompanion: true) { menu.addItem(item) }
+            return menu
+        }
+        companion.tooltip = { [weak self] in self?.companionTooltip() ?? "" }
+        applyCompanion()
+    }
+
+    /// Shows or hides the companion and applies its size and level from the settings.
+    private func applyCompanion() {
+        companion.apply(enabled: settings.companionEnabled, size: settings.companionSizeValue, onTop: settings.companionOnTopEnabled,
+                        help: l.text("companion.open"))
+        updateCompanion(now: Date().timeIntervalSince1970, animated: false)
+    }
+
+    /// The mood from the windows the card shows (ticked windows, the selected window, Windows per agent), the card's own staleness rule
+    /// and the resets the reset tracker saw. Redraws only when the mood changes.
+    private func companionState(now: Double) -> CompanionState {
+        Companion.state(items: items, ticked: settings.options.windowIDs, current: current?.id, mode: settings.windowsPerAgentMode,
+                        resets: companionResets, now: now, isStale: { [unowned self] in self.isStale($0, now: now) })
+    }
+
+    private func companionLine(now: Double) -> String { l.companionLine(companionState(now: now), now: now) }
+
+    private func updateCompanion(now: Double, animated: Bool = true) {
+        let state = companionState(now: now)
+        let line = l.companionLine(state, now: now)
+        companionMoodItem?.title = line
+        companion.update(mood: state.mood, label: line, animated: animated && companionMood != nil)
+        companionMood = state.mood
+        // Celebrating ends five minutes after the reset: one timer for that moment, nothing in between.
+        companionExpiry?.invalidate(); companionExpiry = nil
+        if state.mood == .celebrating, let newest = companionResets.map(\.at).max() {
+            let delay = max(1, newest + CompanionMood.celebrationWindow + 1 - now)
+            let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.updateCompanion(now: Date().timeIntervalSince1970) }
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common); companionExpiry = timer
+        }
+    }
+
+    /// Hover text, worked out when the tooltip opens: the mood line, then the deciding window with its share and reset time.
+    private func companionTooltip() -> String {
+        let now = Date().timeIntervalSince1970
+        let state = companionState(now: now)
+        var lines = [l.companionLine(state, now: now)]
+        if let id = state.windowID, let item = items.first(where: { $0.id == id }) {
+            var reset = title(for: item) + " · " + resetText(item, now: now)
+            if let at = item.window.resetsAt, at > now {
+                let formatter = DateFormatter(); formatter.locale = l.locale
+                formatter.dateStyle = at - now > 20 * 3600 ? .medium : .none; formatter.timeStyle = .short
+                reset += " (" + formatter.string(from: Date(timeIntervalSince1970: at)) + ")"
+            }
+            lines.append(reset)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Show, size and always-on-top, for the menu bar's Companion submenu and the companion's own menu.
+    private func companionMenuItems(inCompanion: Bool = false) -> [NSMenuItem] {
+        func item(_ title: String, _ action: Selector, state: Bool, object: Any? = nil) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self
+            item.state = state ? .on : .off; item.representedObject = object
+            return item
+        }
+        var items: [NSMenuItem] = []
+        if inCompanion { items.append(item(l.text("companion.hide"), #selector(toggleCompanion), state: false)) }
+        else { items.append(item(l.text("companion.show"), #selector(toggleCompanion), state: settings.companionEnabled)) }
+        let sizes = NSMenu()
+        for size in CompanionSize.allCases {
+            sizes.addItem(item(l.text("companion.size." + size.rawValue), #selector(chooseCompanionSize(_:)), state: settings.companionSizeValue == size, object: size.rawValue))
+        }
+        let sizeItem = NSMenuItem(title: l.text("companion.size"), action: nil, keyEquivalent: ""); sizeItem.submenu = sizes
+        items.append(sizeItem)
+        items.append(item(l.text("pin"), #selector(toggleCompanionOnTop), state: settings.companionOnTopEnabled))
+        return items
+    }
+
+    private func changeCompanion(_ change: (inout WidgetSettings) -> Void) {
+        var next = settings
+        change(&next)
+        guard next != settings else { return }
+        let names = next.changedNames(from: settings)
+        if !names.isEmpty { AppLog.shared.info("setting.changed", ["names": names.joined(separator: ",")]) }
+        settings = next
+        saveSettings()   // also rebuilds the menu bar menu and syncs an open Settings window
+        applyCompanion()
+    }
+    @objc private func toggleCompanion() { changeCompanion { $0.companionEnabled.toggle() } }
+    @objc private func toggleCompanionOnTop() { changeCompanion { $0.companionOnTopEnabled.toggle() } }
+    @objc private func chooseCompanionSize(_ sender: NSMenuItem) {
+        guard let size = CompanionSize.parse(sender.representedObject as? String) else { return }
+        changeCompanion { $0.companionSizeValue = size }
+    }
+
     /// One local notification when a quota window resets, seen in the readings already on the card (no request is made). Estimates never count.
     /// Every window is compared on every refresh, whatever the setting and whatever the card shows (as in the Windows tray), so the tracker never
     /// holds an old reading; the setting only decides whether a notification is posted.
@@ -1117,7 +1240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                   used: item.window.validUsedPercent, resetsAt: item.window.resetsAt, observedAt: item.observedAt)
             }
         let notify = settings.quotaResetNotifyEnabled && notificationsAvailable
-        let found = quotaResetTracker.observe(readings, now: now, notify: notify)
+        // Every reset found is kept for the companion; the notification setting only decides whether one is posted.
+        let found = quotaResetTracker.observe(readings, now: now, notify: true)
+        companionResets = (companionResets + found.map { CompanionReset(windowID: $0.id, at: now) })
+            .filter { now - $0.at <= CompanionMood.celebrationWindow }
         guard notify else { return }
         for reading in found {
             guard let item = items.first(where: { $0.id == reading.id }) else { continue }
@@ -1565,9 +1691,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             field.widthAnchor.constraint(equalToConstant: 400).isActive = true
             return field
         }
-        let stack = NSStackView(views: [connect, note("consentAutoConnectNote"), share, note("consentShareNote")])
+        // A new install is offered the companion here, once (ticked: it only draws on this Mac; unticking keeps it off).
+        let offer = companionOfferPending && !force
+        let pilot = NSButton(checkboxWithTitle: l.text("companion.offer"), target: nil, action: nil)
+        pilot.state = .on
+        let stack = NSStackView(views: [connect, note("consentAutoConnectNote"), share, note("consentShareNote")] + (offer ? [pilot, note("companion.offerNote")] : []))
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
         stack.setCustomSpacing(14, after: stack.views[1])
+        if offer { stack.setCustomSpacing(14, after: stack.views[3]) }
         stack.layoutSubtreeIfNeeded()
         stack.setFrameSize(stack.fittingSize)
         let alert = NSAlert()
@@ -1580,10 +1711,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         next.autoConnectEnabled = connect.state == .on
         let startedSharing = share.state == .on && !settings.autoShareEnabled
         next.autoShareEnabled = share.state == .on
+        if offer {
+            next.companionEnabled = pilot.state == .on
+            companionOfferPending = false
+            defaults.set(true, forKey: "companionOffered")
+        }
         settings = next
         defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
         defaults.set(true, forKey: "connectionConsentAsked")
-        setupStatus()
+        setupStatus(); applyCompanion()
         // The first share waits a couple of minutes so the first quota and speed readings are in.
         if startedSharing { DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in self?.autoShareIfDue() } }
     }
@@ -2023,7 +2159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             self.foldButton.setAccessibilityLabel(self.l.text("toggleCollapsed"))
             self.settingsButton.setAccessibilityLabel(self.l.text("settings"))
             self.settingsButton.toolTip = self.l.text("settings")
-            self.resize(); self.setupStatus(); self.render(); self.writeStatus()
+            self.resize(); self.setupStatus(); self.render(); self.writeStatus(); self.applyCompanion()
         }
         settingsWindow?.perform = { [weak self] action in self?.performSettingsAction(action) }
         settingsWindow?.currentSettings = { [weak self] in self?.settings ?? WidgetSettings() }
@@ -3201,6 +3337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     @objc private func screensChanged() {
         guard let panel, !NSScreen.screens.isEmpty else { return }
         panel.setFrameOrigin(visibleOrigin(for: panel.frame, screens: NSScreen.screens.map(\.visibleFrame)))
+        companion.screensChanged()
     }
     private func savePosition() {
         defaults.set(panel.frame.minX, forKey: "positionX"); defaults.set(panel.frame.minY, forKey: "positionY")
@@ -3208,7 +3345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     func windowDidMove(_ notification: Notification) { if !adjustingFrame { savePosition(); writeStatus() } }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showPanel(); return false }
     func applicationWillTerminate(_ notification: Notification) {
-        tick?.invalidate(); bridgeTick?.invalidate(); systemTick?.invalidate(); statsBackfill?.cancel()
+        tick?.invalidate(); bridgeTick?.invalidate(); systemTick?.invalidate(); companionExpiry?.invalidate(); statsBackfill?.cancel()
         localService.stop()
         saveStats(now: Date().timeIntervalSince1970)
         persistUsageEventChanges([], now: Date().timeIntervalSince1970)

@@ -86,6 +86,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private let colorModeMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let textWell = NSColorWell()
     private let backgroundWell = NSColorWell()
+    // Companion
+    private let companionShow = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let companionSizeMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let companionOnTop = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     // Agents
     private let autoConnect = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let autoContinue = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -178,6 +182,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         colorModeMenu.selectItem(at: app.options.customColors ? 1 : 0)
         if Self.rgb(textWell.color) != app.options.foreground { textWell.color = Self.nsColor(app.options.foreground) }
         if Self.rgb(backgroundWell.color) != app.options.background { backgroundWell.color = Self.nsColor(app.options.background) }
+        companionShow.state = on(app.companionEnabled)
+        companionSizeMenu.selectItem(at: CompanionSize.allCases.firstIndex(of: app.companionSizeValue) ?? 1)
+        companionOnTop.state = on(app.companionOnTopEnabled)
+        companionSizeMenu.isEnabled = app.companionEnabled; companionOnTop.isEnabled = app.companionEnabled
         autoConnect.state = on(app.autoConnectEnabled)
         autoContinue.state = on(app.autoContinueEnabled)
         bridges.state = on(app.options.bridges)
@@ -213,7 +221,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         window?.title = "QuotaPilot · " + l.text("settings")
         let selected = max(0, tabBar.selectedSegment)
         quotaChecks = []; fieldBoxes = []; systemBoxes = []; shareBoxes = []
-        let built: [(String, NSView)] = [("tab.general", generalPage()), ("tab.card", cardPage()), ("tab.agents", agentsPage()),
+        let built: [(String, NSView)] = [("tab.general", generalPage()), ("tab.card", cardPage()), ("tab.companion", companionPage()), ("tab.agents", agentsPage()),
                                          ("tab.privacy", privacyPage()), ("tab.advanced", advancedPage())]
         pages = built.map(\.1)
         tabBar.segmentCount = built.count
@@ -462,6 +470,30 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
                      row("quotaSort", [sort, pin]), row("quotaDisplay", [display]), note(l.text("quotaDisplayHelp")),
                      row("windowsPerAgent", [perAgent]), note(l.text("windowsPerAgentHelp")), heading("cardFields"), fieldGrid,
                      heading("systemFields"), systemRow, row("colorMode", [mode]), colorRow])
+    }
+
+    /// The quota companion: show it, its size, always on top, and every pose (hover one for an example of its line).
+    private func companionPage() -> NSView {
+        let show = check(companionShow, "companion.show", on: settings.companionEnabled)
+        let sizes = CompanionSize.allCases.map { l.text("companion.size." + $0.rawValue) }
+        let size = popup(companionSizeMenu, sizes, selected: CompanionSize.allCases.firstIndex(of: settings.companionSizeValue) ?? 1,
+                         width: max(120, sizes.map { ($0 as NSString).size(withAttributes: [.font: NSFont.menuFont(ofSize: 0)]).width }.max()! + 44))
+        size.setAccessibilityLabel(l.text("companion.size"))
+        let onTop = check(companionOnTop, "pin", on: settings.companionOnTopEnabled)
+        companionSizeMenu.isEnabled = settings.companionEnabled; companionOnTop.isEnabled = settings.companionEnabled
+        let poses = CompanionMood.allCases.map { mood -> NSView in
+            let image = NSImageView(image: CompanionController.image(mood, points: 56))
+            image.imageScaling = .scaleNone
+            let sample = CompanionState(mood: mood, windowID: mood == .unknown ? nil : "codex:primary", resetsAt: nil,
+                                        agentName: mood == .unknown ? nil : "Codex", windowDurationMins: mood == .unknown ? nil : 300,
+                                        leftPercent: [.cruising: 72, .alert: 35, .worried: 8, .grounded: 0, .celebrating: 100][mood])
+            image.toolTip = l.companionLine(sample)
+            image.setAccessibilityLabel(image.toolTip)
+            return image
+        }
+        let gallery = NSStackView(views: poses)
+        gallery.orientation = .horizontal; gallery.spacing = 12; gallery.alignment = .centerY
+        return page([gallery, show, row("companion.size", [size]), onTop, note(l.text("companion.help"))])
     }
 
     private func labelled(_ key: String, _ control: NSView) -> NSView {
@@ -894,6 +926,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         next.agentLogsEnabled = agentLogs.state == .on
         next.claudeDesktopEnabled = claudeDesktop.state == .on
         next.autoConnectEnabled = autoConnect.state == .on
+        next.companionEnabled = companionShow.state == .on
+        next.companionSizeValue = CompanionSize.allCases[max(0, min(companionSizeMenu.indexOfSelectedItem, CompanionSize.allCases.count - 1))]
+        next.companionOnTopEnabled = companionOnTop.state == .on
+        companionSizeMenu.isEnabled = next.companionEnabled; companionOnTop.isEnabled = next.companionEnabled
         next.cardStyle = CardStyle.allCases[max(0, styleMenu.indexOfSelectedItem)]
         next.quotaSort = QuotaSort.allCases[max(0, sortMenu.indexOfSelectedItem)]
         next.quotaDisplayMode = QuotaDisplay.allCases[max(0, quotaDisplayMenu.indexOfSelectedItem)]

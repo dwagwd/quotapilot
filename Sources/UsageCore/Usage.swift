@@ -296,6 +296,8 @@ public struct WidgetSettings: Codable, Equatable {
     public var companion: Bool? = nil
     public var companionSize: String? = nil
     public var companionOnTop: Bool? = nil
+    /// "Offer a share image on reset" (nil = on), read through `companionShareOnResetEnabled` (CompanionArt.swift).
+    public var companionShare: Bool? = nil
     /// System readings shown on the card (none by default) and the temperature unit ("c" or "f").
     public var systemFields: [String]? = nil
     public var temperatureUnit: String? = nil

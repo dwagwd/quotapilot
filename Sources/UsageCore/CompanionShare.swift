@@ -1,0 +1,94 @@
+import Foundation
+
+/// The share image of the quota companion (0.10.0 C3): what is written on it. Pure and portable: the macOS renderer
+/// (`CompanionShareRenderer`) and the Windows tray (C4) draw exactly these strings, so this is also the privacy boundary.
+///
+/// The text model is built from a `CompanionState` and the interface language only, and uses nothing but:
+///  - the agent's fixed display name ("Codex", "Claude", ...), taken from the window id's agent, never from the window's own name (which
+///    can carry a model name or an account) or the plan;
+///  - the window length as a short tag ("5h", "wk") and the share left as a whole percent;
+///  - the app's wordmark and its public repository address.
+/// No account e-mail or id, plan id, path, token count, model name or project name can reach the image.
+public struct CompanionShareContent: Equatable {
+    public enum Kind: String, Equatable { case reset, status }
+
+    public var mood: CompanionMood
+    public var kind: Kind
+    /// The one headline: "Codex weekly quota reset", or "Codex 5h: 72% left".
+    public var headline: String
+    /// The window length tag ("5h", "wk"); empty when the length is unknown.
+    public var windowTag: String
+    public var wordmark: String
+    public var address: String
+    /// What VoiceOver reads for the picture.
+    public var accessibilityLabel: String
+
+    /// Every string the renderer draws (the privacy test checks these).
+    public var strings: [String] { [headline, windowTag, wordmark, address].filter { !$0.isEmpty } }
+
+    public static let wordmark = "QuotaPilot"
+    /// The public repository, without the scheme: the address the app's own menu already opens (`ProjectLinks.repository`).
+    public static var address: String {
+        let url = ProjectLinks.repository
+        return (url.host ?? "") + url.path
+    }
+
+    /// Fixed display names of the agents (never a window's own, free-text name).
+    static func agentName(windowID: String?) -> String {
+        let id = windowID.map { AgentRouter.agentID(windowID: $0) } ?? ""
+        return ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Cursor", "grok": "Grok"][id] ?? ""
+    }
+
+    /// The content for `state`; nil when there is nothing to share (no fresh reading: `unknown`). A celebrating state is a reset; every
+    /// other mood is the on-demand status.
+    public static func make(_ state: CompanionState, language l: L10n) -> CompanionShareContent? {
+        guard state.mood != .unknown else { return nil }
+        let agent = agentName(windowID: state.windowID)
+        let tag = l.companionWindowTag(state.windowDurationMins)
+        var headline: String
+        let kind: Kind
+        if state.mood == .celebrating {
+            kind = .reset
+            switch QuotaResetWindowKind(durationMins: state.windowDurationMins) {
+            case .weekly: headline = l.text("share.reset.weekly")
+            case .hours(let h): headline = l.text("share.reset.hours").replacingOccurrences(of: "{hours}", with: String(h))
+            case .generic: headline = l.text("share.reset.generic")
+            }
+        } else {
+            kind = .status
+            headline = l.text(state.mood == .grounded ? "share.limit" : "share.left")
+                .replacingOccurrences(of: "{left}", with: state.leftPercent.map { String(Int($0)) } ?? "")
+        }
+        headline = headline
+            .replacingOccurrences(of: "{agent}", with: agent)
+            .replacingOccurrences(of: "{window}", with: tag)
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return CompanionShareContent(mood: state.mood, kind: kind, headline: headline, windowTag: tag, wordmark: wordmark, address: address,
+                                     accessibilityLabel: l.text("share.alt").replacingOccurrences(of: "{headline}", with: headline))
+    }
+}
+
+let companionShareTranslations: [String: [String: String]] = [
+    "share.reset.weekly": ["en": "{agent} weekly quota reset", "zh-Hant": "{agent} 每週額度已重置", "zh-Hans": "{agent} 每周额度已重置", "ja": "{agent} の週間使用枠がリセット", "ko": "{agent} 주간 한도 재설정", "es": "Cuota semanal de {agent} reiniciada", "fr": "Quota hebdomadaire {agent} réinitialisé", "de": "{agent}: Wochenkontingent zurückgesetzt", "pt-BR": "Cota semanal do {agent} redefinida", "it": "Quota settimanale di {agent} ripristinata"],
+    "share.reset.hours": ["en": "{agent} {hours}-hour quota reset", "zh-Hant": "{agent} {hours} 小時額度已重置", "zh-Hans": "{agent} {hours} 小时额度已重置", "ja": "{agent} の {hours} 時間使用枠がリセット", "ko": "{agent} {hours}시간 한도 재설정", "es": "Cuota de {hours} h de {agent} reiniciada", "fr": "Quota {agent} de {hours} h réinitialisé", "de": "{agent}: {hours}-Stunden-Kontingent zurückgesetzt", "pt-BR": "Cota de {hours} h do {agent} redefinida", "it": "Quota di {hours} h di {agent} ripristinata"],
+    "share.reset.generic": ["en": "{agent} quota reset", "zh-Hant": "{agent} 額度已重置", "zh-Hans": "{agent} 额度已重置", "ja": "{agent} の使用枠がリセット", "ko": "{agent} 한도 재설정", "es": "Cuota de {agent} reiniciada", "fr": "Quota {agent} réinitialisé", "de": "{agent}: Kontingent zurückgesetzt", "pt-BR": "Cota do {agent} redefinida", "it": "Quota di {agent} ripristinata"],
+    "share.left": ["en": "{agent} {window}: {left}% left", "zh-Hant": "{agent} {window}：剩 {left}%", "zh-Hans": "{agent} {window}：剩 {left}%", "ja": "{agent} {window}: 残り {left}%", "ko": "{agent} {window}: {left}% 남음", "es": "{agent} {window}: queda el {left}%", "fr": "{agent} {window} : {left} % restant", "de": "{agent} {window}: noch {left} %", "pt-BR": "{agent} {window}: restam {left}%", "it": "{agent} {window}: resta il {left}%"],
+    "share.limit": ["en": "{agent} {window}: limit reached", "zh-Hant": "{agent} {window}：已達上限", "zh-Hans": "{agent} {window}：已达上限", "ja": "{agent} {window}: 上限に達しました", "ko": "{agent} {window}: 한도 도달", "es": "{agent} {window}: límite alcanzado", "fr": "{agent} {window} : limite atteinte", "de": "{agent} {window}: Limit erreicht", "pt-BR": "{agent} {window}: limite atingido", "it": "{agent} {window}: limite raggiunto"],
+    "share.alt": ["en": "Share image: {headline}", "zh-Hant": "分享圖片：{headline}", "zh-Hans": "分享图片：{headline}", "ja": "共有画像: {headline}", "ko": "공유 이미지: {headline}", "es": "Imagen para compartir: {headline}", "fr": "Image à partager : {headline}", "de": "Bild zum Teilen: {headline}", "pt-BR": "Imagem para compartilhar: {headline}", "it": "Immagine da condividere: {headline}"],
+    "share.menu": ["en": "Share image…", "zh-Hant": "分享圖片…", "zh-Hans": "分享图片…", "ja": "共有画像…", "ko": "공유 이미지…", "es": "Imagen para compartir…", "fr": "Image à partager…", "de": "Bild zum Teilen …", "pt-BR": "Imagem para compartilhar…", "it": "Immagine da condividere…"],
+    "share.title": ["en": "Share image", "zh-Hant": "分享圖片", "zh-Hans": "分享图片", "ja": "共有画像", "ko": "공유 이미지", "es": "Imagen para compartir", "fr": "Image à partager", "de": "Bild zum Teilen", "pt-BR": "Imagem para compartilhar", "it": "Immagine da condividere"],
+    "share.copy": ["en": "Copy", "zh-Hant": "拷貝", "zh-Hans": "拷贝", "ja": "コピー", "ko": "복사", "es": "Copiar", "fr": "Copier", "de": "Kopieren", "pt-BR": "Copiar", "it": "Copia"],
+    "share.save": ["en": "Save…", "zh-Hant": "儲存…", "zh-Hans": "存储…", "ja": "保存…", "ko": "저장…", "es": "Guardar…", "fr": "Enregistrer…", "de": "Sichern …", "pt-BR": "Salvar…", "it": "Salva…"],
+    "share.close": ["en": "Close", "zh-Hant": "關閉", "zh-Hans": "关闭", "ja": "閉じる", "ko": "닫기", "es": "Cerrar", "fr": "Fermer", "de": "Schließen", "pt-BR": "Fechar", "it": "Chiudi"],
+    "share.copied": ["en": "Copied to the clipboard.", "zh-Hant": "已拷貝到剪貼簿。", "zh-Hans": "已拷贝到剪贴板。", "ja": "クリップボードにコピーしました。", "ko": "클립보드에 복사했습니다.", "es": "Copiada en el portapapeles.", "fr": "Copiée dans le presse-papiers.", "de": "In die Zwischenablage kopiert.", "pt-BR": "Copiada para a área de transferência.", "it": "Copiata negli appunti."],
+    "share.saved": ["en": "Saved.", "zh-Hant": "已儲存。", "zh-Hans": "已存储。", "ja": "保存しました。", "ko": "저장했습니다.", "es": "Guardada.", "fr": "Enregistrée.", "de": "Gesichert.", "pt-BR": "Salva.", "it": "Salvata."],
+    "share.failed": ["en": "The image could not be saved.", "zh-Hant": "無法儲存圖片。", "zh-Hans": "无法存储图片。", "ja": "画像を保存できませんでした。", "ko": "이미지를 저장할 수 없습니다.", "es": "No se pudo guardar la imagen.", "fr": "Impossible d’enregistrer l’image.", "de": "Das Bild konnte nicht gesichert werden.", "pt-BR": "Não foi possível salvar a imagem.", "it": "Impossibile salvare l’immagine."],
+    "share.format": ["en": "Format", "zh-Hant": "格式", "zh-Hans": "格式", "ja": "形式", "ko": "형식", "es": "Formato", "fr": "Format", "de": "Format", "pt-BR": "Formato", "it": "Formato"],
+    "share.wide": ["en": "Wide", "zh-Hant": "橫式", "zh-Hans": "横式", "ja": "横長", "ko": "가로형", "es": "Panorámico", "fr": "Large", "de": "Breit", "pt-BR": "Largo", "it": "Largo"],
+    "share.square": ["en": "Square", "zh-Hant": "正方形", "zh-Hans": "正方形", "ja": "正方形", "ko": "정사각형", "es": "Cuadrado", "fr": "Carré", "de": "Quadratisch", "pt-BR": "Quadrado", "it": "Quadrato"],
+    "share.note": ["en": "The image shows only the agent, the window and the share left. Nothing is uploaded.", "zh-Hant": "圖片只顯示 agent、額度視窗和剩餘比例，不會上傳任何資料。", "zh-Hans": "图片只显示 agent、额度窗口和剩余比例，不会上传任何数据。", "ja": "画像に表示されるのはエージェント、枠、残りの割合だけです。何もアップロードされません。", "ko": "이미지에는 에이전트, 한도 창, 남은 비율만 표시됩니다. 아무것도 업로드되지 않습니다.", "es": "La imagen solo muestra el agente, la ventana y lo que queda. No se sube nada.", "fr": "L’image n’indique que l’agent, la fenêtre et la part restante. Rien n’est envoyé.", "de": "Das Bild zeigt nur den Agenten, das Fenster und den Rest. Es wird nichts hochgeladen.", "pt-BR": "A imagem mostra apenas o agente, a janela e o que resta. Nada é enviado.", "it": "L’immagine mostra solo l’agente, la finestra e la quota rimasta. Non viene caricato nulla."],
+    "share.offer": ["en": "Share this reset…", "zh-Hant": "分享這次重置…", "zh-Hans": "分享这次重置…", "ja": "このリセットを共有…", "ko": "이 재설정 공유…", "es": "Compartir este reinicio…", "fr": "Partager cette réinitialisation…", "de": "Dieses Zurücksetzen teilen …", "pt-BR": "Compartilhar esta redefinição…", "it": "Condividi questo ripristino…"],
+    "share.offerDismiss": ["en": "Dismiss", "zh-Hant": "略過", "zh-Hans": "忽略", "ja": "閉じる", "ko": "닫기", "es": "Descartar", "fr": "Ignorer", "de": "Verwerfen", "pt-BR": "Dispensar", "it": "Ignora"],
+    "share.offerSetting": ["en": "Offer a share image on reset", "zh-Hant": "重置時提供分享圖片", "zh-Hans": "重置时提供分享图片", "ja": "リセット時に共有画像を提案", "ko": "재설정 시 공유 이미지 제안", "es": "Ofrecer una imagen para compartir al reiniciar", "fr": "Proposer une image à partager lors d’une réinitialisation", "de": "Beim Zurücksetzen ein Bild zum Teilen anbieten", "pt-BR": "Oferecer uma imagem para compartilhar ao redefinir", "it": "Proponi un’immagine da condividere al ripristino"],
+]

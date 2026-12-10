@@ -42,8 +42,10 @@ public enum CompanionPathOp: Equatable {
 /// Named inks; `CompanionPalette` turns them into colours for a mood and an appearance.
 public enum CompanionInk: String, CaseIterable, Equatable {
     case outline, body, keel, eye, pupil, highlight, accent, sweat, ground, sparkleA, sparkleB, sparkleC
-    /// A soft rim under the thin coloured marks, so they stay visible on any wallpaper (the window is transparent).
-    case halo
+    /// A soft rim under the thin coloured marks, so they stay visible on any wallpaper (the window is transparent). The rim is the inverse
+    /// of the mark's own luminance: a light mark (yellow, orange, green, teal) gets a dark rim, a dark mark (red, indigo, blue, pink) a light
+    /// one, in both appearances (`CompanionDrawing.haloInk`).
+    case haloLight, haloDark
 }
 
 public struct CompanionShape: Equatable {
@@ -61,6 +63,8 @@ public enum CompanionAppearance: String, CaseIterable, Equatable { case light, d
 
 public struct CompanionRGBA: Equatable {
     public var red: Double, green: Double, blue: Double, alpha: Double
+    /// Perceived brightness, 0 (black) to 1 (white): Rec. 709 weights on the encoded values.
+    public var luminance: Double { 0.2126 * red + 0.7152 * green + 0.0722 * blue }
     public init(_ red: Double, _ green: Double, _ blue: Double, _ alpha: Double = 1) { self.red = red; self.green = green; self.blue = blue; self.alpha = alpha }
     init(hex: UInt32, alpha: Double = 1) {
         self.init(Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255, alpha)
@@ -73,7 +77,8 @@ public enum CompanionPalette {
     public static func color(_ ink: CompanionInk, mood: CompanionMood, appearance: CompanionAppearance) -> CompanionRGBA {
         let dark = appearance == .dark
         let gray = CompanionRGBA(hex: 0x8E8E93)
-        if ink == .halo { return CompanionRGBA(hex: dark ? 0x1C1C1E : 0xFFFFFF, alpha: 0.7) }
+        if ink == .haloLight { return CompanionRGBA(hex: 0xFFFFFF, alpha: 0.7) }
+        if ink == .haloDark { return CompanionRGBA(hex: 0x1C1C1E, alpha: 0.4) }
         if mood == .unknown {
             switch ink {
             case .outline, .eye, .accent, .ground: return gray
@@ -93,7 +98,7 @@ public enum CompanionPalette {
         case .sparkleA: return CompanionRGBA(hex: dark ? 0xFFD60A : 0xFFCC00)
         case .sparkleB: return CompanionRGBA(hex: dark ? 0xFF375F : 0xFF2D55)
         case .sparkleC: return CompanionRGBA(hex: dark ? 0x40C8E0 : 0x30B0C7)
-        case .halo: return CompanionRGBA(hex: dark ? 0x1C1C1E : 0xFFFFFF, alpha: 0.7)
+        case .haloLight, .haloDark: return CompanionRGBA(hex: 0xFFFFFF)   // handled above
         case .accent:
             switch mood {
             case .cruising, .celebrating: return CompanionRGBA(hex: dark ? 0x30D158 : 0x34C759)
@@ -141,6 +146,16 @@ public struct CompanionDrawing: Equatable {
         case .celebrating: return (-14, 0, -2)
         case .unknown: return (0, 0, 0)
         }
+    }
+
+    /// Marks brighter than this (Rec. 709 luma of the encoded colour) get a dark rim. A little above the middle, so the mid-grey of the
+    /// "no reading" marks (0.56) keeps a light rim and the lightest accent (teal, 0.59) a dark one in both appearances.
+    public static let haloThreshold: Double = 0.58
+
+    /// The rim for a coloured mark: dark under a light mark, light under a dark one. Decided on the mark's light-appearance colour, which sits
+    /// on the same side of the middle as its dark-appearance colour for every ink (a test checks both), so the drawing stays appearance-free.
+    public static func haloInk(for ink: CompanionInk, mood: CompanionMood) -> CompanionInk {
+        CompanionPalette.color(ink, mood: mood, appearance: .light).luminance > haloThreshold ? .haloDark : .haloLight
     }
 
     public static func make(_ mood: CompanionMood) -> CompanionDrawing {
@@ -229,12 +244,12 @@ public struct CompanionDrawing: Equatable {
             front.append(CompanionShape([.ellipse(Q(80, 22.5), 1.5, 1.5)], fill: .accent))
         }
 
-        // Every coloured mark gets a halo drawn just under it: the same path, stroked wider in the halo ink.
+        // Every coloured mark gets a halo drawn just under it: the same path, stroked wider in the inverse-luminance halo ink.
         func withHalo(_ list: [CompanionShape]) -> [CompanionShape] {
             list.flatMap { shape -> [CompanionShape] in
                 let coloured: Set<CompanionInk> = [.accent, .ground, .sweat, .sparkleA, .sparkleB, .sparkleC]
-                guard [shape.fill, shape.stroke].contains(where: { $0.map(coloured.contains) ?? false }) else { return [shape] }
-                return [CompanionShape(shape.ops, stroke: .halo, lineWidth: (shape.stroke == nil ? 0 : shape.lineWidth) + 2.4), shape]
+                guard let ink = [shape.fill, shape.stroke].compactMap({ $0 }).first(where: coloured.contains) else { return [shape] }
+                return [CompanionShape(shape.ops, stroke: haloInk(for: ink, mood: mood), lineWidth: (shape.stroke == nil ? 0 : shape.lineWidth) + 2.4), shape]
             }
         }
         back = withHalo(back); front = withHalo(front)
@@ -345,7 +360,13 @@ public extension WidgetSettings {
         get { CompanionSize.parse(companionSize) ?? .default }
         set { companionSize = newValue == .default ? nil : newValue.rawValue }
     }
-    /// "Always on top" for the companion: on unless turned off.
+    /// "Offer a share image on reset" (C3): on unless turned off. Pilot shows a small dismissible offer after a celebrated reset; nothing is
+    /// copied or saved without a click, and nothing is uploaded either way.
+    var companionShareOnResetEnabled: Bool {
+        get { companionShare ?? true }
+        set { companionShare = newValue ? nil : false }
+    }
+    /// "Keep Pilot on top" for the companion: on unless turned off.
     var companionOnTopEnabled: Bool {
         get { companionOnTop ?? true }
         set { companionOnTop = newValue ? nil : false }

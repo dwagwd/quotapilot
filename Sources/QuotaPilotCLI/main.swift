@@ -1001,6 +1001,8 @@ quotapilot \(version) — plan quota, token usage and agent routing for Codex an
 USAGE
   quotapilot [status] [--json] [--hours N]   Quota, tokens (default last 24 h) and routing
   quotapilot companion [--json]              The quota companion's mood (cruising, alert, worried, grounded, celebrating, unknown)
+  quotapilot companion --share FILE.png [--square] [--light|--dark]
+                                             Write the share image of the tightest quota (macOS only; nothing is uploaded)
   quotapilot watch [--interval SECONDS]      Refresh status in the terminal (default 60 s)
   quotapilot route <web|review|plan|implement> [--json]
                                              Print the agent for a kind of task (exit 3 if none)
@@ -1025,6 +1027,7 @@ USAGE
   quotapilot config companion <on|off>      macOS app: show Pilot, the floating quota companion (off by default)
   quotapilot config companion-size <small|medium|large>   ... its size (default medium)
   quotapilot config companion-on-top <on|off>             ... keep it above other windows (on by default)
+  quotapilot config companion-share <on|off>              ... offer a share image after a reset (on by default)
   quotapilot config update-channel <stable|latest>
                                              Which releases count as an update: stable (default) or latest (also pre-releases)
   quotapilot config auto-update <on|off>    The command line and the macOS app: notify only (off by default). The Windows tray
@@ -1131,7 +1134,22 @@ case "companion":
     let language = L10n(snapshot.settings.language)
     // Why there is no reading (a failed Codex poll) goes to standard error, as `status` shows it, so the output stays one line / clean JSON.
     if state.mood == .unknown, let error = snapshot.errors["codex"] { FileHandle.standardError.write(Data((providerName("codex") + ": " + cliText(error) + "\n").utf8)) }
-    if wantsJSON {
+    if arguments.contains("--share") {
+        // The share image of what the companion shows now: a PNG file, nothing uploaded (macOS only).
+        #if canImport(CoreGraphics) && canImport(CoreText) && canImport(ImageIO)
+        guard let out = option("--share"), !out.hasPrefix("-"), !out.isEmpty else { fail("usage: quotapilot companion --share FILE.png [--square] [--light|--dark]", code: 2) }
+        guard let content = CompanionShareContent.make(state, language: language) else { fail("No fresh quota reading, so there is nothing to share.", code: 3) }
+        let dark = arguments.contains("--dark") || (!arguments.contains("--light") && UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
+        guard let png = CompanionShareRenderer.pngData(content, appearance: dark ? .dark : .light, format: arguments.contains("--square") ? .square : .wide) else {
+            fail("The image could not be drawn.")
+        }
+        do { try png.write(to: URL(fileURLWithPath: (out as NSString).expandingTildeInPath), options: .atomic) } catch { fail("Could not write \(out): \(error.localizedDescription)") }
+        print(content.headline)
+        print("Wrote " + out)
+        #else
+        fail("--share draws the image with macOS graphics and is available on macOS only.", code: 2)
+        #endif
+    } else if wantsJSON {
         var object = Companion.jsonObject(state)
         if !snapshot.errors.isEmpty { object["errors"] = snapshot.errors }
         printJSON(object)
@@ -1352,10 +1370,14 @@ case "config":
     case "windows-per-agent":
         guard rest.count == 2, let mode = WindowsPerAgent.parse(rest[1]) else { fail("usage: quotapilot config windows-per-agent <all|tightest>", code: 2) }
         settings.windowsPerAgentMode = mode; saveCLISettings(settings); print("windows-per-agent = \(mode.rawValue)")
-    case "companion", "companion-on-top":
-        // The macOS app's floating companion (Pilot): shown (off by default), always on top (on by default).
-        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config <companion|companion-on-top> <on|off>", code: 2) }
-        if rest[0] == "companion" { settings.companionEnabled = rest[1] == "on" } else { settings.companionOnTopEnabled = rest[1] == "on" }
+    case "companion", "companion-on-top", "companion-share":
+        // The macOS app's floating companion (Pilot): shown (off by default), on top and the share-image offer (on by default).
+        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config <companion|companion-on-top|companion-share> <on|off>", code: 2) }
+        switch rest[0] {
+        case "companion": settings.companionEnabled = rest[1] == "on"
+        case "companion-share": settings.companionShareOnResetEnabled = rest[1] == "on"
+        default: settings.companionOnTopEnabled = rest[1] == "on"
+        }
         saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
     case "companion-size":
         guard rest.count == 2, let size = CompanionSize.parse(rest[1]) else { fail("usage: quotapilot config companion-size <small|medium|large>", code: 2) }
@@ -1430,7 +1452,7 @@ case "config":
         print("quota-display: " + settings.quotaDisplayMode.rawValue)
         print("windows-per-agent: " + settings.windowsPerAgentMode.rawValue)
         print("companion: " + (settings.companionEnabled ? "on" : "off") + " (size " + settings.companionSizeValue.rawValue
-              + ", on top " + (settings.companionOnTopEnabled ? "on" : "off") + ")")
+              + ", on top " + (settings.companionOnTopEnabled ? "on" : "off") + ", share image on reset " + (settings.companionShareOnResetEnabled ? "on" : "off") + ")")
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
         print("auto-update: " + (settings.autoUpdateEnabled ? "on" : "off"))

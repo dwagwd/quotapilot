@@ -22,6 +22,28 @@ final class CompanionArtTests: XCTestCase {
         }
     }
 
+    /// The halo is the inverse luminance of the mark under it, in both appearances: yellow and orange marks get a dark rim, red and
+    /// indigo marks a light one, whatever the appearance.
+    func testHaloIsTheInverseLuminanceOfItsMark() throws {
+        let coloured: Set<CompanionInk> = [.accent, .ground, .sweat, .sparkleA, .sparkleB, .sparkleC]
+        for mood in CompanionMood.allCases {
+            let shapes = CompanionDrawing.make(mood).shapes
+            for (index, shape) in shapes.enumerated() {
+                guard let halo = shape.stroke, halo == .haloLight || halo == .haloDark else { continue }
+                let mark = shapes[index + 1]
+                let ink = try XCTUnwrap([mark.fill, mark.stroke].compactMap { $0 }.first(where: coloured.contains))
+                for appearance in CompanionAppearance.allCases {
+                    let markLuma = CompanionPalette.color(ink, mood: mood, appearance: appearance).luminance
+                    XCTAssertEqual(markLuma > CompanionDrawing.haloThreshold, halo == .haloDark, "\(mood) \(ink) \(appearance): rim must be the opposite tone of the mark")
+                }
+            }
+        }
+        XCTAssertEqual(CompanionDrawing.haloInk(for: .sparkleA, mood: .celebrating), .haloDark, "yellow gets a dark rim")
+        XCTAssertEqual(CompanionDrawing.haloInk(for: .accent, mood: .alert), .haloDark, "orange gets a dark rim in light mode too")
+        XCTAssertEqual(CompanionDrawing.haloInk(for: .accent, mood: .worried), .haloLight, "red gets a light rim")
+        XCTAssertEqual(CompanionDrawing.haloInk(for: .sweat, mood: .worried), .haloLight)
+    }
+
     func testEveryMoodHasItsOwnPose() {
         let drawings = CompanionMood.allCases.map(CompanionDrawing.make)
         for (i, a) in drawings.enumerated() {
@@ -182,11 +204,13 @@ final class CompanionArtTests: XCTestCase {
             try process.run(); process.waitUntilExit()
             return (process.terminationStatus, String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
         }
-        XCTAssertTrue(try run(["config"]).1.contains("companion: off (size medium, on top on)"))
+        XCTAssertTrue(try run(["config"]).1.contains("companion: off (size medium, on top on, share image on reset on)"))
         XCTAssertEqual(try run(["config", "companion", "on"]).0, 0)
         XCTAssertEqual(try run(["config", "companion-size", "large"]).0, 0)
         XCTAssertEqual(try run(["config", "companion-on-top", "off"]).0, 0)
-        XCTAssertTrue(try run(["config"]).1.contains("companion: on (size large, on top off)"))
+        XCTAssertEqual(try run(["config", "companion-share", "off"]).0, 0)
+        XCTAssertTrue(try run(["config"]).1.contains("companion: on (size large, on top off, share image on reset off)"))
+        XCTAssertEqual(try run(["config", "companion-share", "sometimes"]).0, 2)
         XCTAssertEqual(try run(["config", "companion-size", "huge"]).0, 2)
         XCTAssertEqual(try run(["config", "companion", "maybe"]).0, 2)
     }
@@ -283,20 +307,24 @@ final class CompanionArtTests: XCTestCase {
         if let out { try XCTUnwrap(contactSheet()).write(to: out.appendingPathComponent("pilot-all-moods.png")) }
     }
 
-    /// One picture of every mood at the large size, light row over a white strip and dark row over a dark strip, for the review.
+    /// One picture of every mood at the large size: light appearance over white, dark appearance over near-black, and light appearance over
+    /// a mid-grey (the case where the halo, not the appearance, keeps the marks readable), for the review.
     private func contactSheet() -> Data? {
         let cell = 112.0, scale = 2.0, moods = CompanionMood.allCases
-        let width = Int(cell * Double(moods.count) * scale), height = Int(cell * 2 * scale)
+        let width = Int(cell * Double(moods.count) * scale), height = Int(cell * 3 * scale)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.scaleBy(x: scale, y: scale)
-        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)); context.fill(CGRect(x: 0, y: cell, width: cell * Double(moods.count), height: cell))
-        context.setFillColor(CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: cell * Double(moods.count), height: cell))
+        let rowWidth = cell * Double(moods.count)
+        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)); context.fill(CGRect(x: 0, y: cell * 2, width: rowWidth, height: cell))
+        context.setFillColor(CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)); context.fill(CGRect(x: 0, y: cell, width: rowWidth, height: cell))
+        context.setFillColor(CGColor(srgbRed: 0.56, green: 0.56, blue: 0.58, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: rowWidth, height: cell))
         for (i, mood) in moods.enumerated() {
             let x = Double(i) * cell + (cell - 96) / 2
-            CompanionRenderer.draw(mood: mood, appearance: .light, in: context, rect: CGRect(x: x, y: cell + 8, width: 96, height: 96))
-            CompanionRenderer.draw(mood: mood, appearance: .dark, in: context, rect: CGRect(x: x, y: 8, width: 96, height: 96))
+            CompanionRenderer.draw(mood: mood, appearance: .light, in: context, rect: CGRect(x: x, y: cell * 2 + 8, width: 96, height: 96))
+            CompanionRenderer.draw(mood: mood, appearance: .dark, in: context, rect: CGRect(x: x, y: cell + 8, width: 96, height: 96))
+            CompanionRenderer.draw(mood: mood, appearance: .light, in: context, rect: CGRect(x: x, y: 8, width: 96, height: 96))
         }
         return context.makeImage().flatMap(CompanionRenderer.png)
     }

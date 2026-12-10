@@ -1,0 +1,281 @@
+import XCTest
+@testable import UsageCore
+#if canImport(CoreGraphics) && canImport(ImageIO)
+import CoreGraphics
+import ImageIO
+#endif
+
+/// The companion's share image (0.10.0 C3): the text model (portable), the privacy boundary, the picture (macOS) and the command line.
+final class CompanionShareTests: XCTestCase {
+    private let now = 1_000_000.0
+    private func item(_ id: String, used: Double, mins: Int? = 300, name: String? = nil, plan: String? = nil, reached: Bool = false) -> WindowItem {
+        var w = WindowItem(id: id, name: name ?? (id.hasPrefix("claude") ? "Claude" : "Codex"),
+                           window: QuotaWindow(usedPercent: used, windowDurationMins: mins, resetsAt: now + 3600))
+        w.planType = plan; w.limitReached = reached
+        return w
+    }
+    private func state(_ items: [WindowItem], resets: [CompanionReset] = []) -> CompanionState { Companion.state(items: items, resets: resets, now: now) }
+    private func english() -> L10n { L10n(.english) }
+
+    // MARK: The text model
+
+    func testResetHeadlinesNameTheAgentAndTheWindow() throws {
+        let reset = [CompanionReset(windowID: "codex:primary", at: now - 10)]
+        let weekly = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 1, mins: 10080)], resets: reset), language: english()))
+        XCTAssertEqual(weekly.kind, .reset); XCTAssertEqual(weekly.mood, .celebrating)
+        XCTAssertEqual(weekly.headline, "Codex weekly quota reset"); XCTAssertEqual(weekly.windowTag, "wk")
+        let hours = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 1)], resets: reset), language: english()))
+        XCTAssertEqual(hours.headline, "Codex 5-hour quota reset"); XCTAssertEqual(hours.windowTag, "5h")
+        let generic = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 1, mins: nil)], resets: reset), language: english()))
+        XCTAssertEqual(generic.headline, "Codex quota reset"); XCTAssertEqual(generic.windowTag, "")
+        XCTAssertEqual(weekly.wordmark, "QuotaPilot")
+        XCTAssertEqual(weekly.address, "github.com/dwagwd/quotapilot", "the repository address the app already uses (ProjectLinks.repository)")
+        XCTAssertEqual(weekly.address, (ProjectLinks.repository.host ?? "") + ProjectLinks.repository.path)
+    }
+
+    func testOnDemandHeadlineIsTheShareLeft() throws {
+        let cruising = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 28)]), language: english()))
+        XCTAssertEqual(cruising.kind, .status); XCTAssertEqual(cruising.headline, "Codex 5h: 72% left")
+        let worried = try XCTUnwrap(CompanionShareContent.make(state([item("claude:five_hour:primary", used: 93)]), language: english()))
+        XCTAssertEqual(worried.headline, "Claude 5h: 7% left")
+        let grounded = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 40, reached: true)]), language: english()))
+        XCTAssertEqual(grounded.headline, "Codex 5h: limit reached")
+        XCTAssertNil(CompanionShareContent.make(state([]), language: english()), "no fresh reading: nothing to share")
+        XCTAssertEqual(cruising.accessibilityLabel, "Share image: Codex 5h: 72% left")
+    }
+
+    func testEveryLanguageHasEveryShareString() throws {
+        let codes = WidgetLanguage.allCases.filter { $0 != .system }.map(\.rawValue)
+        XCTAssertEqual(codes.count, 10)
+        for key in companionShareTranslations.keys {
+            for code in codes { XCTAssertFalse(L10n.table[key]?[code, default: ""].isEmpty ?? true, "\(key) \(code)") }
+        }
+        for code in codes {
+            let l = L10n(WidgetLanguage(rawValue: code)!)
+            let reset = [CompanionReset(windowID: "codex:primary", at: now - 10)]
+            for content in [CompanionShareContent.make(state([item("codex:primary", used: 1, mins: 10080)], resets: reset), language: l),
+                            CompanionShareContent.make(state([item("codex:primary", used: 1)], resets: reset), language: l),
+                            CompanionShareContent.make(state([item("codex:primary", used: 1, mins: nil)], resets: reset), language: l),
+                            CompanionShareContent.make(state([item("codex:primary", used: 28)]), language: l),
+                            CompanionShareContent.make(state([item("codex:primary", used: 40, reached: true)]), language: l)] {
+                let content = try XCTUnwrap(content, code)
+                XCTAssertTrue(content.headline.contains("Codex"), "\(code): \(content.headline)")
+                XCTAssertFalse(content.headline.contains("{"), "\(code): an unfilled placeholder in \(content.headline)")
+                XCTAssertFalse(content.headline.contains("  "), "\(code): \(content.headline)")
+            }
+            let status = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 28)]), language: l))
+            XCTAssertTrue(status.headline.contains("72"), "\(code): the share left is in \(status.headline)")
+            XCTAssertTrue(status.accessibilityLabel.contains(status.headline), code)
+            for key in ["share.menu", "share.copy", "share.save", "share.close", "share.offer", "share.offerSetting"] {
+                XCTAssertFalse(l.text(key).isEmpty, "\(key) \(code)")
+            }
+        }
+    }
+
+    // MARK: Privacy
+
+    /// The strings the picture is drawn from, for fixtures that carry an account e-mail, plan ids, paths, model names, token counts and a
+    /// project name in every field a window has. None of it may appear, in any language and for any mood.
+    func testTheImageTextHoldsNoAccountPlanPathTokenModelOrProject() throws {
+        let secrets = ["person@example.com", "acct_9f3a77c1", "plus_secret_plan", "/Users/danny/Projects/ledger", "gpt-5.3-codex-spark",
+                       "Project Ledger", "1234567 tokens", "ledger"]
+        let dirty = secrets.joined(separator: " ")
+        var fixtures: [(String, [WindowItem], [CompanionReset])] = []
+        for (id, mins, used, reached) in [("codex_spark:primary", 300, 28.0, false), ("codex:primary", 10080, 92.0, false), ("claude:seven_day:primary", 10080, 60.0, true),
+                                          ("antigravity:main", 300, 10.0, false), ("cursor:monthly", 43200, 55.0, false)] as [(String, Int, Double, Bool)] {
+            fixtures.append((id, [item(id, used: used, mins: mins, name: dirty, plan: "plus_secret_plan", reached: reached)], []))
+            fixtures.append((id + " reset", [item(id, used: 1, mins: mins, name: dirty, plan: "plus_secret_plan")],
+                             [CompanionReset(windowID: id + "|acct_9f3a77c1", at: now - 10)]))
+        }
+        var checked = 0
+        for code in WidgetLanguage.allCases.filter({ $0 != .system }).map(\.rawValue) {
+            let l = L10n(WidgetLanguage(rawValue: code)!)
+            for (label, items, resets) in fixtures {
+                let content = try XCTUnwrap(CompanionShareContent.make(state(items, resets: resets), language: l), "\(code) \(label)")
+                let text = (content.strings + [content.accessibilityLabel]).joined(separator: "\n")
+                for secret in secrets { XCTAssertFalse(text.localizedCaseInsensitiveContains(secret), "\(code) \(label): \"\(secret)\" in the image text") }
+                for fragment in ["@", "token", "spark", "gpt", "plan", "/Users", "~", "acct"] {
+                    XCTAssertFalse(text.localizedCaseInsensitiveContains(fragment), "\(code) \(label): \"\(fragment)\" in \(text)")
+                }
+                // Only a fixed agent name, a short tag, a whole percent, the wordmark and the address are ever drawn.
+                XCTAssertTrue(["Codex", "Claude", "Antigravity", "Cursor"].contains { content.headline.contains($0) }, "\(code) \(label): \(content.headline)")
+                XCTAssertEqual(content.strings.last, content.address); XCTAssertEqual(content.wordmark, "QuotaPilot")
+                checked += 1
+            }
+        }
+        XCTAssertEqual(checked, 10 * 10)
+    }
+
+    #if canImport(CoreGraphics) && canImport(ImageIO)
+    // MARK: The picture (macOS)
+
+    private func rgba(_ image: CGImage) -> [UInt8] {
+        let w = image.width, h = image.height
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        data.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return data
+    }
+    private func content(_ items: [WindowItem], resets: [CompanionReset] = [], language: WidgetLanguage = .english) throws -> CompanionShareContent {
+        try XCTUnwrap(CompanionShareContent.make(state(items, resets: resets), language: L10n(language)))
+    }
+    private var resetContent: CompanionShareContent {
+        get throws { try content([item("codex:primary", used: 1, mins: 10080)], resets: [CompanionReset(windowID: "codex:primary", at: now - 10)]) }
+    }
+    private var statusContent: CompanionShareContent { get throws { try content([item("codex:primary", used: 28)]) } }
+
+    func testSizesAreTheSocialCardAndTheSquare() throws {
+        let wide = try XCTUnwrap(CompanionShareRenderer.image(try resetContent, appearance: .light))
+        XCTAssertEqual(wide.width, 1200); XCTAssertEqual(wide.height, 630)
+        let square = try XCTUnwrap(CompanionShareRenderer.image(try resetContent, appearance: .light, format: .square))
+        XCTAssertEqual(square.width, 1080); XCTAssertEqual(square.height, 1080)
+        let big = try XCTUnwrap(CompanionShareRenderer.image(try resetContent, appearance: .dark, scale: 2))
+        XCTAssertEqual(big.width, 2400)
+        let png = try XCTUnwrap(CompanionShareRenderer.pngData(try resetContent, appearance: .light))
+        XCTAssertEqual(Array(png.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        XCTAssertLessThan(png.count, 250_000, "a share image stays small")
+    }
+
+    func testTheImageIsOpaqueAndHasContent() throws {
+        for appearance in CompanionAppearance.allCases {
+            for format in CompanionShareFormat.allCases {
+                let image = try XCTUnwrap(CompanionShareRenderer.image(try resetContent, appearance: appearance, format: format))
+                let bytes = rgba(image)
+                XCTAssertTrue(stride(from: 3, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 255 }, "\(appearance) \(format): not fully opaque")
+                // The background colour is in all four corners; the middle of the picture has something else (Pilot, the plate, text).
+                let corner = Array(bytes[0..<4])
+                let different = stride(from: 0, to: bytes.count, by: 4).filter { Array(bytes[$0..<$0 + 4]) != corner }.count
+                XCTAssertGreaterThan(Double(different) / Double(image.width * image.height), 0.12, "\(appearance) \(format): too little is drawn")
+                for point in [(0, 0), (image.width - 1, 0), (0, image.height - 1), (image.width - 1, image.height - 1)] {
+                    let o = (point.1 * image.width + point.0) * 4
+                    XCTAssertEqual(Array(bytes[o..<o + 4]), corner, "\(appearance) \(format): a corner is not background")
+                }
+            }
+        }
+    }
+
+    func testLightDarkResetAndOnDemandAllDiffer() throws {
+        func picture(_ c: CompanionShareContent, _ a: CompanionAppearance, _ f: CompanionShareFormat = .wide) throws -> [UInt8] {
+            rgba(try XCTUnwrap(CompanionShareRenderer.image(c, appearance: a, format: f)))
+        }
+        let reset = try resetContent, status = try statusContent
+        XCTAssertNotEqual(try picture(reset, .light), try picture(reset, .dark))
+        XCTAssertNotEqual(try picture(status, .light), try picture(status, .dark))
+        XCTAssertNotEqual(try picture(reset, .light), try picture(status, .light), "celebrating and on-demand look the same")
+        XCTAssertNotEqual(try picture(reset, .dark), try picture(status, .dark))
+        XCTAssertNotEqual(try picture(reset, .light, .wide).count, try picture(reset, .light, .square).count)
+        // The same content draws the same picture twice (no clock, no randomness).
+        XCTAssertEqual(try picture(reset, .light), try picture(reset, .light))
+        // Moods differ from each other on the same text.
+        var worried = status; worried.mood = .worried
+        XCTAssertNotEqual(try picture(status, .light), try picture(worried, .light))
+    }
+
+    func testLongAndCJKHeadlinesStayInsideTheCard() throws {
+        // A headline far longer than any real one still draws (smaller, then an ellipsis) without leaving the picture.
+        var long = try resetContent
+        long.headline = String(repeating: "Codex weekly quota reset ", count: 8)
+        let image = try XCTUnwrap(CompanionShareRenderer.image(long, appearance: .light))
+        XCTAssertEqual(image.width, 1200)
+        for language in [WidgetLanguage.japanese, .zhHant, .korean, .german] {
+            let c = try content([item("claude:seven_day:primary", used: 1, mins: 10080)], resets: [CompanionReset(windowID: "claude:seven_day:primary", at: now - 10)], language: language)
+            XCTAssertNotNil(CompanionShareRenderer.image(c, appearance: .dark, format: .square), "\(language)")
+        }
+    }
+
+    /// QUOTAPILOT_SHARE_SNAPSHOTS=<folder> also writes the example pictures (docs/screenshots/companion/share-*.png holds the committed set).
+    func testWriteTheExamplePicturesWhenAsked() throws {
+        guard let folder = ProcessInfo.processInfo.environment["QUOTAPILOT_SHARE_SNAPSHOTS"] else { throw XCTSkip("QUOTAPILOT_SHARE_SNAPSHOTS is not set") }
+        let out = URL(fileURLWithPath: folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let japanese = try content([item("claude:seven_day:primary", used: 1, mins: 10080)], resets: [CompanionReset(windowID: "claude:seven_day:primary", at: now - 10)], language: .japanese)
+        let examples: [(String, CompanionShareContent, CompanionAppearance, CompanionShareFormat)] = [
+            ("share-reset-light", try resetContent, .light, .wide), ("share-reset-dark", try resetContent, .dark, .wide),
+            ("share-status-light", try statusContent, .light, .wide), ("share-status-dark", try statusContent, .dark, .wide),
+            ("share-reset-ja-light", japanese, .light, .wide), ("share-square-reset-dark", try resetContent, .dark, .square)]
+        for (name, content, appearance, format) in examples {
+            try XCTUnwrap(CompanionShareRenderer.pngData(content, appearance: appearance, format: format)).write(to: out.appendingPathComponent(name + ".png"))
+        }
+    }
+    #endif
+
+    // MARK: Command line
+
+    /// `quotapilot companion --share` in a closed environment: a temporary state folder holding a fresh Claude status-line reading that
+    /// carries an account e-mail, no Codex (an explicit dead path, so there is no fallback to the apps), a minimal PATH and a deadline.
+    private func runCLI(_ arguments: [String], withClaudeReading: Bool, timeout: TimeInterval = 40, in home: URL) throws -> (out: String, err: String, status: Int32) {
+        let cli = Bundle(for: CompanionShareTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
+        guard FileManager.default.isExecutableFile(atPath: cli.path) else { throw XCTSkip("quotapilot binary not built next to the tests") }
+        let state = Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": home.path])
+        try FileManager.default.createDirectory(at: state.appendingPathComponent("providers", isDirectory: true), withIntermediateDirectories: true)
+        try Data(#"{"agentLogs":false,"claudeDesktop":false}"#.utf8).write(to: state.appendingPathComponent("cli-config.json"))
+        let claude = state.appendingPathComponent("providers/claude.json")
+        if withClaudeReading {
+            let t = Date().timeIntervalSince1970
+            let json = """
+            {"provider":"claude","account":"person@example.com","updatedAt":\(t),"limits":{"rateLimitsByLimitId":{
+              "claude:five_hour":{"limitName":"Claude Code (person@example.com)","planType":"max_secret_plan","primary":{"usedPercent":28,"resetsAt":\(t + 3600),"windowDurationMins":300}}}}}
+            """
+            try Data(json.utf8).write(to: claude)
+        } else { try? FileManager.default.removeItem(at: claude) }
+        let process = Process(); process.executableURL = cli; process.arguments = arguments
+        process.environment = ["QUOTAPILOT_HOME": home.path, "HOME": home.path, "CODEX_HOME": home.path + "/.codex", "CLAUDE_CONFIG_DIR": home.path + "/.claude",
+                               "QUOTAPILOT_CODEX_PATH": home.path + "/no-such-codex", "PATH": "/usr/bin:/bin"]
+        let out = Pipe(), err = Pipe(); process.standardOutput = out; process.standardError = err
+        try process.run()
+        var outData = Data(), errData = Data()
+        let group = DispatchGroup()
+        for (pipe, assign) in [(out, { outData = $0 }), (err, { errData = $0 })] as [(Pipe, (Data) -> Void)] {
+            group.enter(); DispatchQueue.global().async { assign(pipe.fileHandleForReading.readDataToEndOfFile()); group.leave() }
+        }
+        if group.wait(timeout: .now() + timeout) == .timedOut { process.terminate(); XCTFail("quotapilot \(arguments.joined(separator: " ")) did not finish in \(timeout) s") }
+        process.waitUntilExit()
+        return (String(decoding: outData, as: UTF8.self), String(decoding: errData, as: UTF8.self), process.terminationStatus)
+    }
+
+    func testCLIShareWritesTheImageOnMacAndFailsCleanlyOtherwise() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("companion-share-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent("share.png")
+        #if canImport(CoreGraphics) && canImport(ImageIO)
+        let ok = try runCLI(["companion", "--share", file.path, "--light"], withClaudeReading: true, in: home)
+        XCTAssertEqual(ok.status, 0, ok.err)
+        XCTAssertTrue(ok.out.contains("Claude 5h: 72% left"), ok.out)
+        for secret in ["person@example.com", "secret_plan", "max_secret"] {
+            XCTAssertFalse(ok.out.contains(secret), "the command prints no account or plan"); XCTAssertFalse(ok.err.contains(secret))
+        }
+        let png = try Data(contentsOf: file)
+        XCTAssertEqual(Array(png.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, 1200); XCTAssertEqual(image.height, 630)
+        // Square and dark are options; a missing file name is a usage error; no reading means nothing to share (exit 3, no file).
+        let square = home.appendingPathComponent("square.png")
+        XCTAssertEqual(try runCLI(["companion", "--share", square.path, "--square", "--dark"], withClaudeReading: true, in: home).status, 0)
+        let squareImage = try XCTUnwrap(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithData(try Data(contentsOf: square) as CFData, nil)), 0, nil))
+        XCTAssertEqual(squareImage.width, 1080); XCTAssertEqual(squareImage.height, 1080)
+        XCTAssertEqual(try runCLI(["companion", "--share"], withClaudeReading: true, in: home).status, 2)
+        let none = home.appendingPathComponent("none.png")
+        let empty = try runCLI(["companion", "--share", none.path], withClaudeReading: false, in: home)
+        XCTAssertEqual(empty.status, 3); XCTAssertFalse(FileManager.default.fileExists(atPath: none.path))
+        XCTAssertEqual(try runCLI(["companion", "--share", home.appendingPathComponent("no/such/folder/x.png").path], withClaudeReading: true, in: home).status, 1)
+        #else
+        let result = try runCLI(["companion", "--share", file.path], withClaudeReading: true, in: home)
+        XCTAssertEqual(result.status, 2); XCTAssertTrue(result.err.contains("macOS"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        #endif
+    }
+
+    func testShareSettingDefaultsAndConfig() throws {
+        var settings = WidgetSettings()
+        XCTAssertTrue(settings.companionShareOnResetEnabled, "on by default")
+        XCTAssertFalse((String(data: try JSONEncoder().encode(settings), encoding: .utf8) ?? "").contains("companionShare"), "the default is not written")
+        settings.companionShareOnResetEnabled = false
+        XCTAssertFalse(try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(settings)).companionShareOnResetEnabled)
+        XCTAssertEqual(settings.changedNames(from: WidgetSettings()), ["companionShare"])
+    }
+}

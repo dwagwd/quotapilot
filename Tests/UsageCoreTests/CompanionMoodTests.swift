@@ -17,10 +17,11 @@ final class CompanionMoodTests: XCTestCase {
 
     func testBoundaries() {
         let cases: [(Double, CompanionMood)] = [
-            (0, .cruising), (49.9, .cruising), (50, .alert),       // exactly 50% left is alert, more than 50% left cruises
-            (50.1, .alert), (79.9, .alert), (80, .alert),           // exactly 20% left is still alert
-            (80.1, .worried), (99, .worried), (99.9, .worried),
-            (100, .grounded)]                                      // 0% left
+            // The mood is decided on the share left rounded to a whole percent (half away from zero), the number the line prints.
+            (0, .cruising), (49.4, .cruising), (49.5, .cruising), (49.6, .alert), (50, .alert),   // 50.5% left is 51 (cruising); 50.4 is 50 (alert)
+            (79.5, .alert), (80, .alert), (80.5, .alert), (80.6, .worried),                       // 19.5% left is 20 (alert); 19.4 is 19 (worried)
+            (99, .worried), (99.4, .worried),
+            (99.5, .worried), (99.6, .grounded), (100, .grounded)]                                 // 0.5% left is 1 (worried); 0.4 is 0 (grounded)
         for (used, expected) in cases {
             XCTAssertEqual(mood([item("codex:primary", used: used)]).mood, expected, "used \(used)")
         }
@@ -127,8 +128,7 @@ final class CompanionMoodTests: XCTestCase {
         XCTAssertEqual(mood(items, resets: [CompanionReset(windowID: "codex:primary", at: now - 20)]).mood, .celebrating)
     }
 
-    func testStatusJSONGainsOnlyTheCompanionKey() throws {
-        // Additive: the object has exactly the three documented keys, all JSON-serialisable.
+    func testCompanionObjectHasExactlyTheDocumentedKeys() throws {
         let object = Companion.jsonObject(mood([item("codex:primary", used: 30)]))
         XCTAssertEqual(Set(object.keys), ["mood", "window", "resetsAt"])
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: object))
@@ -148,24 +148,103 @@ final class CompanionMoodTests: XCTestCase {
 
     func testLineIsFilledIn() {
         let s = mood([item("codex:primary", used: 28)])
-        XCTAssertEqual(L10n(.english).companionLine(s, windowLabel: "5h"), "Pilot is cruising: Codex 5h has 72% left.")
-        XCTAssertEqual(L10n(.english).companionLine(CompanionState(mood: .unknown), windowLabel: ""), "Pilot is resting: no fresh quota reading yet.")
-        XCTAssertFalse(L10n(.german).companionLine(s, windowLabel: "5h").contains("{"))
+        XCTAssertEqual(L10n(.english).companionLine(s), "Pilot is cruising: Codex 5h has 72% left.")
+        XCTAssertEqual(L10n(.english).companionLine(CompanionState(mood: .unknown)), "Pilot has no signal: no fresh quota reading yet.")
+        XCTAssertFalse(L10n(.german).companionLine(s).contains("{"))
     }
 
-    func testCLICompanionCommand() throws {
+    /// What is printed and the mood always agree near a boundary.
+    func testPrintedPercentMatchesTheMood() {
+        for (used, text, expected) in [(99.5, "1% left", CompanionMood.worried), (49.6, "50% left", .alert), (49.4, "51% left", .cruising), (80.6, "19% left", .worried), (80.5, "20% left", .alert)] {
+            let s = mood([item("codex:primary", used: used)])
+            XCTAssertEqual(s.mood, expected, "used \(used)")
+            XCTAssertTrue(L10n(.english).companionLine(s).contains(text), "used \(used): \(L10n(.english).companionLine(s))")
+        }
+        let grounded = mood([item("codex:primary", used: 99.6)])
+        XCTAssertEqual(grounded.mood, .grounded)
+        XCTAssertEqual(grounded.leftPercent, 0)
+    }
+
+    func testLocalizedWindowTagAndGroundedCountdown() {
+        let weekly = mood([item("codex:secondary", used: 100, mins: 10080, resets: now + 7_800)])
+        XCTAssertTrue(L10n(.zhHant).companionLine(weekly, now: now).hasPrefix("Pilot 停飛了：Codex 週 已達上限。"))
+        XCTAssertFalse(L10n(.english).companionLine(weekly, now: now).contains("wk wk"))
+        XCTAssertEqual(L10n(.english).companionLine(weekly, now: now), "Pilot is grounded: Codex wk has reached its limit. Back in 02:10:00.")
+        XCTAssertFalse(L10n(.english).companionLine(weekly).contains("Back in"), "no clock, no countdown")
+        let unknownLength = mood([item("codex:primary", used: 30, mins: nil)])
+        XCTAssertEqual(L10n(.english).companionLine(unknownLength), "Pilot is cruising: Codex has 70% left.")
+        XCTAssertEqual(L10n(.german).companionWindowTag(300), "5" + L10n(.german).text("hourShort"))
+    }
+
+    func testTightestModeStillCelebratesAResetOfAHiddenWindow() {
+        // Weekly just reset (0%), the 5-hour window is at 30%: tightest mode shows only the 5h window, the weekly reset still celebrates.
+        let weeklyReset = [item("codex:primary", used: 30), item("codex:secondary", used: 0, mins: 10080, resets: 1_600_000)]
+        let s = mood(weeklyReset, resets: [CompanionReset(windowID: "codex:secondary", at: now - 30)], mode: .tightest)
+        XCTAssertEqual(s.mood, .celebrating)
+        XCTAssertEqual(s.windowID, "codex:secondary")
+        XCTAssertEqual(s.resetsAt, 1_600_000)
+        // The 5-hour window reset (0%), the weekly one is at 40%.
+        let fiveReset = [item("codex:primary", used: 0), item("codex:secondary", used: 40, mins: 10080)]
+        XCTAssertEqual(mood(fiveReset, resets: [CompanionReset(windowID: "codex:primary", at: now - 30)], mode: .tightest).mood, .celebrating)
+        // Without the reset the same readings are not celebrating, and the other agent stays out.
+        XCTAssertEqual(mood(fiveReset, mode: .tightest).mood, .cruising)
+        let other = [item("codex:primary", used: 5), item("claude:five_hour", used: 0)]
+        XCTAssertEqual(mood(other, resets: [CompanionReset(windowID: "claude:five_hour", at: now - 30)], mode: .tightest, ticked: ["codex:primary"]).mood, .cruising)
+    }
+
+    func testNewestResetWinsAndCelebratingOverridesWorried() {
+        let items = [item("codex:primary", used: 0), item("codex:secondary", used: 90, mins: 10080), item("claude:five_hour", used: 0)]
+        let resets = [CompanionReset(windowID: "codex:primary", at: now - 200), CompanionReset(windowID: "claude:five_hour", at: now - 20)]
+        let s = mood(items, resets: resets)
+        XCTAssertEqual(s.mood, .celebrating, "celebrating overrides worried")
+        XCTAssertEqual(s.windowID, "claude:five_hour", "the newest reset")
+        XCTAssertEqual(mood(items, resets: resets.reversed()).windowID, "claude:five_hour", "input order does not matter")
+    }
+
+    func testCallerCanSupplyItsOwnStaleness() {
+        let items = [item("codex:primary", used: 95, observed: now - 10)]
+        XCTAssertEqual(Companion.state(items: items, now: now).mood, .worried)
+        XCTAssertEqual(Companion.state(items: items, now: now, isStale: { _ in true }).mood, .unknown, "e.g. a failed Codex poll")
+    }
+
+    func testTickedWindowsFromTheSavedSettingsChooseTheAgents() throws {
+        var settings = WidgetSettings(); settings.options.windowIDs = ["codex:primary"]
+        let decoded = try JSONDecoder().decode(WidgetSettings.self, from: JSONEncoder().encode(settings))
+        let items = [item("codex:primary", used: 10), item("claude:five_hour", used: 95)]
+        XCTAssertEqual(Companion.state(items: items, ticked: decoded.options.windowIDs, now: now).mood, .cruising)
+    }
+
+    /// Runs the real command in a closed environment: a temporary state folder, a dead Codex path, a minimal PATH, agent logs and the Claude
+    /// desktop estimate off in the settings, and a deadline so a hang fails the test. Foundation ignores $HOME for the real home on macOS,
+    /// so the command itself must not walk the agent folders (`companion` skips the estimate).
+    private func runCLI(_ arguments: [String], timeout: TimeInterval = 40) throws -> (out: Data, seconds: TimeInterval) {
         let cli = Bundle(for: CompanionMoodTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
         guard FileManager.default.isExecutableFile(atPath: cli.path) else { throw XCTSkip("quotapilot binary not built next to the tests") }
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("companion-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
-        let process = Process(); process.executableURL = cli; process.arguments = ["companion", "--json"]
-        var env = ProcessInfo.processInfo.environment
-        env["QUOTAPILOT_HOME"] = home.path; env["HOME"] = home.path; env["CODEX_HOME"] = home.path + "/.codex"
-        process.environment = env
+        try Data(#"{"agentLogs":false,"claudeDesktop":false}"#.utf8).write(to: home.appendingPathComponent("cli-config.json"))
+        let process = Process(); process.executableURL = cli; process.arguments = arguments
+        process.environment = ["QUOTAPILOT_HOME": home.path, "HOME": home.path, "CODEX_HOME": home.path + "/.codex", "CLAUDE_CONFIG_DIR": home.path + "/.claude",
+                               "QUOTAPILOT_CODEX_PATH": home.path + "/no-such-codex", "PATH": "/usr/bin:/bin"]
         let pipe = Pipe(); process.standardOutput = pipe; process.standardError = Pipe()
-        try process.run(); process.waitUntilExit()
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: pipe.fileHandleForReading.readDataToEndOfFile()) as? [String: Any])
-        XCTAssertEqual(Set(object.keys), ["mood", "window", "resetsAt"])
+        let started = Date()
+        try process.run()
+        var data = Data()
+        let reader = DispatchQueue(label: "companion.cli.read"); let done = DispatchSemaphore(value: 0)
+        reader.async { data = pipe.fileHandleForReading.readDataToEndOfFile(); done.signal() }
+        if done.wait(timeout: .now() + timeout) == .timedOut { process.terminate(); XCTFail("quotapilot \(arguments.joined(separator: " ")) did not finish in \(timeout) s") }
+        process.waitUntilExit()
+        return (data, Date().timeIntervalSince(started))
+    }
+
+    func testCLICompanionCommand() throws {
+        let (out, seconds) = try runCLI(["companion", "--json"])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: out) as? [String: Any])
+        XCTAssertEqual(object["mood"] as? String, "unknown", "no Codex, no Claude reading in the closed environment")
+        XCTAssertTrue(Set(object.keys).isSuperset(of: ["mood", "window", "resetsAt"]))
+        XCTAssertLessThan(seconds, 30)
+        let (line, _) = try runCLI(["companion"])
+        XCTAssertTrue(String(decoding: line, as: UTF8.self).hasPrefix("Pilot "))
     }
 }

@@ -285,7 +285,9 @@ struct Snapshot {
     var codexAccount: String? = nil
 }
 
-func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
+/// `moodOnly` skips what only the full status needs: the Claude desktop estimate (a walk of the agent folders, minutes on a big home), the
+/// Claude status-line advice and the tokens. History is still recorded.
+func collect(tokenHours: Double, includeTokens: Bool = true, moodOnly: Bool = false) -> Snapshot {
     let settings = loadSettings()
     var errors: [String: String] = [:]
     let codex = fetchCodexWindows()
@@ -294,8 +296,8 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     // Antigravity and Cursor windows come from their status-line bridges, and only while "Import other agents' usage" is on (as on macOS).
     let imported = settings.options.bridges ? BridgeSnapshots.windows(now: Date().timeIntervalSince1970).flatMap(\.windows) : []
     var snapshot = Snapshot(windows: codex.windows + claude.windows + imported, errors: errors, claudeUpdatedAt: claude.updatedAt,
-                            claudeState: AgentDetectionCLI.claudeState(hasReading: claude.updatedAt != nil, settings: settings, now: Date().timeIntervalSince1970),
-                            claudeEstimate: fetchClaudeEstimate(),
+                            claudeState: moodOnly ? .notInstalled : AgentDetectionCLI.claudeState(hasReading: claude.updatedAt != nil, settings: settings, now: Date().timeIntervalSince1970),
+                            claudeEstimate: moodOnly ? nil : fetchClaudeEstimate(),
                             tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
                             settings: settings, now: Date().timeIntervalSince1970)
     // Only a short prefix of the hash leaves the process: enough to see that the account changed.
@@ -508,7 +510,8 @@ func estimateObject(_ estimate: ClaudeDesktopUsage.Result?) -> Any {
 }
 
 func companionState(_ snapshot: Snapshot) -> CompanionState {
-    Companion.state(items: snapshot.windows, mode: snapshot.settings.windowsPerAgentMode, now: snapshot.now)
+    // The card's rule: ticked windows choose their agent, and the windows-per-agent mode applies. The CLI has no selected window.
+    Companion.state(items: snapshot.windows, ticked: snapshot.settings.options.windowIDs, mode: snapshot.settings.windowsPerAgentMode, now: snapshot.now)
 }
 
 func statusObject(_ snapshot: Snapshot) -> [String: Any] {
@@ -1120,10 +1123,16 @@ case "status":
     let snapshot = collect(tokenHours: hours)
     if wantsJSON { printJSON(statusObject(snapshot)) } else { print(renderText(snapshot)) }
 case "companion":
-    let snapshot = collect(tokenHours: hours, includeTokens: false)
+    let snapshot = collect(tokenHours: hours, includeTokens: false, moodOnly: true)
     let state = companionState(snapshot)
     let language = L10n(snapshot.settings.language)
-    if wantsJSON { printJSON(Companion.jsonObject(state)) } else { print(language.companionLine(state, windowLabel: shortWindow(state.windowDurationMins))) }
+    // Why there is no reading (a failed Codex poll) goes to standard error, as `status` shows it, so the output stays one line / clean JSON.
+    if state.mood == .unknown, let error = snapshot.errors["codex"] { FileHandle.standardError.write(Data((providerName("codex") + ": " + cliText(error) + "\n").utf8)) }
+    if wantsJSON {
+        var object = Companion.jsonObject(state)
+        if !snapshot.errors.isEmpty { object["errors"] = snapshot.errors }
+        printJSON(object)
+    } else { print(language.companionLine(state, now: snapshot.now)) }
 case "watch":
     let interval = max(15, Double(option("--interval") ?? "") ?? 60)
     let session = CodexSession(keepAlive: true)

@@ -165,7 +165,7 @@ final class CompanionArtTests: XCTestCase {
             .appendingPathComponent("Fixtures/companion-drawing.txt")
         let current = CompanionDrawing.goldenText()
         if ProcessInfo.processInfo.environment["QUOTAPILOT_UPDATE_FIXTURES"] == "1" { try current.write(to: url, atomically: true, encoding: .utf8) }
-        let golden = try String(contentsOf: url, encoding: .utf8)
+        let golden = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
         XCTAssertEqual(current, golden, "Pilot's drawing changed. If on purpose, regenerate with QUOTAPILOT_UPDATE_FIXTURES=1 and update the C# port.")
         for mood in CompanionMood.allCases { XCTAssertTrue(golden.contains("mood \(mood.rawValue) pose"), "\(mood)") }
     }

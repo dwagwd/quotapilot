@@ -496,7 +496,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         }
         let gallery = NSStackView(views: poses)
         gallery.orientation = .horizontal; gallery.spacing = 12; gallery.alignment = .centerY
-        return page([show, row("companion.size", [size]), onTop, share, gallery, note(l.text("companion.help"))])
+        return page([show, row("companion.size", [size]), onTop, share, gallery, note(l.text("companion.help")), note(l.text("companion.helpMotion"))])
     }
 
     private func labelled(_ key: String, _ control: NSView) -> NSView {

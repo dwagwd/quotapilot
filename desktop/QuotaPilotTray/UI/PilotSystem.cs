@@ -15,7 +15,30 @@ internal static class NoActivate
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+
     public static void Apply(Window window) => Set(window, true);
+
+    /// <summary>Windows: the window that has the keyboard focus now (zero elsewhere or on failure), to hand focus back to it after Pilot's menu.</summary>
+    public static IntPtr Foreground()
+    {
+        if (!OperatingSystem.IsWindows()) return IntPtr.Zero;
+        try { return GetForegroundWindow(); }
+        catch (Exception e) when (e is not OutOfMemoryException) { return IntPtr.Zero; }
+    }
+
+    /// <summary>Windows: gives the focus back to <paramref name="previous"/> unless it is zero or is <paramref name="window"/> itself. The system may refuse; that is ignored.</summary>
+    public static void HandBack(Window window, IntPtr previous)
+    {
+        if (!OperatingSystem.IsWindows() || previous == IntPtr.Zero) return;
+        try
+        {
+            if (window.TryGetPlatformHandle()?.Handle is { } own && own == previous) return;
+            SetForegroundWindow(previous);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+    }
 
     /// <summary>Turns the "never activate" style on or off (off while a context menu is open, so the menu can close when another window is clicked).</summary>
     public static void Set(Window window, bool noActivate)
@@ -29,7 +52,7 @@ internal static class NoActivate
                 SetWindowLong(handle, GwlExStyle, noActivate ? style | WsExNoActivate | WsExToolWindow : (style & ~WsExNoActivate) | WsExToolWindow);
             }
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException) { }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
     }
 }
 
@@ -53,10 +76,10 @@ internal static class ReduceMotion
                 using var process = Process.Start(new ProcessStartInfo("gsettings", "get org.gnome.desktop.interface enable-animations")
                 { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true });
                 if (process is null) return;
-                if (!process.WaitForExit(1500)) { try { process.Kill(); } catch (Exception e) when (e is InvalidOperationException or Win32Exception) { } return; }
+                if (!process.WaitForExit(1500)) { try { process.Kill(); } catch (Exception e) when (e is not OutOfMemoryException) { } return; }
                 linuxReduced = process.StandardOutput.ReadToEnd().Trim() == "false";
             }
-            catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) { }
+            catch (Exception e) when (e is not OutOfMemoryException) { }
         });
     }
 
@@ -71,6 +94,6 @@ internal static class ReduceMotion
             }
             return OperatingSystem.IsLinux() && linuxReduced;
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return false; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
     }
 }

@@ -28,6 +28,7 @@ public sealed class PilotWindow : Window
     CompanionMood mood = CompanionMood.Unknown;
     bool moodKnown;
     bool pressed, dragging, menuOpen, menuStale;
+    IntPtr previousForeground;
     PixelPoint pressScreen, pressPosition;
 
     public event Action? OpenCardRequested;
@@ -172,11 +173,14 @@ public sealed class PilotWindow : Window
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("companion.hide", () => HideRequested?.Invoke()));
         // While the menu is open the window may take focus: a window that never activates would not see a click elsewhere or Esc, and the menu would stay.
-        menu.Opened += (_, _) => { menuOpen = true; NoActivate.Set(this, false); Activate(); };
+        menu.Opened += (_, _) => { menuOpen = true; previousForeground = NoActivate.Foreground(); NoActivate.Set(this, false); Activate(); };
         menu.Closed += (_, _) =>
         {
             menuOpen = false;
             NoActivate.Set(this, true);
+            // Pilot must not stay the focused window: the window the person was typing in gets the focus back.
+            NoActivate.HandBack(this, previousForeground);
+            previousForeground = IntPtr.Zero;
             if (menuStale) { menuStale = false; Dispatcher.UIThread.Post(BuildMenu); }
         };
         surface.ContextMenu = menu;

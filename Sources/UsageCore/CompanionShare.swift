@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// The share image of the quota companion (0.10.0 C3): what is written on it. Pure and portable: the macOS renderer
 /// (`CompanionShareRenderer`) and the Windows tray (C4) draw exactly these strings, so this is also the privacy boundary.
@@ -91,6 +96,7 @@ let companionShareTranslations: [String: [String: String]] = [
     "share.left": ["en": "{agent} {window}: {left}% left", "zh-Hant": "{agent} {window}：剩 {left}%", "zh-Hans": "{agent} {window}：剩 {left}%", "ja": "{agent} {window}: 残り {left}%", "ko": "{agent} {window}: {left}% 남음", "es": "{agent} {window}: queda el {left}%", "fr": "{agent} {window} : {left} % restant", "de": "{agent} {window}: noch {left} %", "pt-BR": "{agent} {window}: restam {left}%", "it": "{agent} {window}: resta il {left}%"],
     "share.limit": ["en": "{agent} {window}: limit reached", "zh-Hant": "{agent} {window}：已達上限", "zh-Hans": "{agent} {window}：已达上限", "ja": "{agent} {window}: 上限に達しました", "ko": "{agent} {window}: 한도 도달", "es": "{agent} {window}: límite alcanzado", "fr": "{agent} {window} : limite atteinte", "de": "{agent} {window}: Limit erreicht", "pt-BR": "{agent} {window}: limite atingido", "it": "{agent} {window}: limite raggiunto"],
     "share.pill.reset": ["en": "Reset", "zh-Hant": "已重置", "zh-Hans": "已重置", "ja": "リセット", "ko": "재설정", "es": "Reinicio", "fr": "Réinitialisation", "de": "Zurückgesetzt", "pt-BR": "Redefinição", "it": "Ripristino"],
+    "share.nothingModel": ["en": "The tightest quota is a model-only limit, and there is no other fresh quota of that agent to share.", "zh-Hant": "最緊的額度是僅限特定模型的上限，而且該 agent 沒有其他最新額度可分享。", "zh-Hans": "最紧的额度是仅限特定模型的上限，而且该 agent 没有其他最新额度可分享。", "ja": "最も厳しい枠は特定モデル専用の上限で、共有できるそのエージェントの最新の枠が他にありません。", "ko": "가장 빠듯한 한도는 특정 모델 전용 한도이고, 공유할 수 있는 해당 에이전트의 다른 최신 한도가 없습니다.", "es": "La cuota más justa es un límite solo de modelo y no hay otra cuota reciente de ese agente para compartir.", "fr": "Le quota le plus serré est une limite propre à un modèle, et ce même agent n’a aucun autre quota récent à partager.", "de": "Das knappste Kontingent ist ein reines Modell-Limit, und es gibt kein anderes aktuelles Kontingent dieses Agenten zum Teilen.", "pt-BR": "A cota mais apertada é um limite só de modelo e não há outra cota recente desse agente para compartilhar.", "it": "La quota più stretta è un limite solo per modello e non c’è un’altra quota recente di quell’agente da condividere."],
     "share.alt": ["en": "Share image: {headline}", "zh-Hant": "分享圖片：{headline}", "zh-Hans": "分享图片：{headline}", "ja": "共有画像: {headline}", "ko": "공유 이미지: {headline}", "es": "Imagen para compartir: {headline}", "fr": "Image à partager : {headline}", "de": "Bild zum Teilen: {headline}", "pt-BR": "Imagem para compartilhar: {headline}", "it": "Immagine da condividere: {headline}"],
     "share.menu": ["en": "Share image…", "zh-Hant": "分享圖片…", "zh-Hans": "分享图片…", "ja": "共有画像…", "ko": "공유 이미지…", "es": "Imagen para compartir…", "fr": "Image à partager…", "de": "Bild zum Teilen …", "pt-BR": "Imagem para compartilhar…", "it": "Immagine da condividere…"],
     "share.title": ["en": "Share image", "zh-Hant": "分享圖片", "zh-Hans": "分享图片", "ja": "共有画像", "ko": "공유 이미지", "es": "Imagen para compartir", "fr": "Image à partager", "de": "Bild zum Teilen", "pt-BR": "Imagem para compartilhar", "it": "Immagine da condividere"],
@@ -108,3 +114,72 @@ let companionShareTranslations: [String: [String: String]] = [
     "share.offerDismiss": ["en": "Dismiss", "zh-Hant": "略過", "zh-Hans": "忽略", "ja": "閉じる", "ko": "닫기", "es": "Descartar", "fr": "Ignorer", "de": "Verwerfen", "pt-BR": "Dispensar", "it": "Ignora"],
     "share.offerSetting": ["en": "Offer a share image on reset", "zh-Hant": "重置時提供分享圖片", "zh-Hans": "重置时提供分享图片", "ja": "リセット時に共有画像を提案", "ko": "재설정 시 공유 이미지 제안", "es": "Ofrecer una imagen para compartir al reiniciar", "fr": "Proposer une image à partager lors d’une réinitialisation", "de": "Beim Zurücksetzen ein Bild zum Teilen anbieten", "pt-BR": "Oferecer uma imagem para compartilhar ao redefinir", "it": "Proponi un’immagine da condividere al ripristino"],
 ]
+
+extension Companion {
+    /// The state the share image is made from: the companion's own state, but when the deciding window is a model-only bucket (Spark and the
+    /// like) or Grok's session usage, the card falls back to the agent's main windows (`AgentRouter.decidesHeadroom`). Nil when nothing
+    /// shareable remains (no fresh reading, or only such windows). Same parameters as `state`.
+    public static func shareState(items: [WindowItem], ticked: [String] = [], current: String? = nil, mode: WindowsPerAgent = .all,
+                                  resets: [CompanionReset] = [], now: Double, isStale: ((WindowItem) -> Bool)? = nil) -> CompanionState? {
+        let own = state(items: items, ticked: ticked, current: current, mode: mode, resets: resets, now: now, isStale: isStale)
+        guard own.mood != .unknown else { return nil }
+        if let id = own.windowID, AgentRouter.decidesHeadroom(windowID: id) { return own }
+        let main = state(items: items.filter { AgentRouter.decidesHeadroom(windowID: $0.id) }, ticked: ticked, current: current, mode: mode,
+                         resets: resets, now: now, isStale: isStale)
+        return main.mood == .unknown ? nil : main
+    }
+}
+
+#if !os(Windows)
+/// Writes the share image file safely (the CLI's `--share`). The bytes go to a new temporary file in the same folder, opened with
+/// `O_CREAT | O_EXCL | O_NOFOLLOW` and mode 0644 (less the umask), and are put in place only after the target is checked, right before the
+/// move: a file that appeared meanwhile is never replaced without `force`, a symbolic link is never followed or replaced, and no mode is set
+/// on the target afterwards.
+public enum CompanionShareFile {
+    public enum Failure: Error, Equatable { case isSymlink, notRegular, exists, io(String) }
+
+    /// `beforePlacing` runs after the temporary file is written and before the target is checked (a test seam for a file that appears late).
+    public static func write(_ data: Data, to path: String, force: Bool, beforePlacing: (() -> Void)? = nil) throws {
+        let url = URL(fileURLWithPath: path)
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".quotapilot-share-\(UUID().uuidString).tmp").path
+        let fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o644)
+        guard fd >= 0 else { throw Failure.io(String(cString: strerror(errno))) }
+        var placed = false
+        defer { if !placed { unlink(temporary) } }
+        var written = 0
+        let ok: Bool = data.withUnsafeBytes { buffer in
+            while written < buffer.count {
+                let n = rawWrite(fd, buffer.baseAddress! + written, buffer.count - written)
+                if n <= 0 { return false }
+                written += n
+            }
+            return true
+        }
+        let failure = ok ? nil : String(cString: strerror(errno))
+        close(fd)
+        if let failure { throw Failure.io(failure) }
+        beforePlacing?()
+        var info = stat()
+        if lstat(path, &info) == 0 {
+            if (info.st_mode & S_IFMT) == S_IFLNK { throw Failure.isSymlink }
+            if (info.st_mode & S_IFMT) != S_IFREG { throw Failure.notRegular }
+            if !force { throw Failure.exists }
+        }
+        if force {
+            guard rename(temporary, path) == 0 else { throw Failure.io(String(cString: strerror(errno))) }
+            placed = true
+        } else {
+            // link() never replaces an existing name (EEXIST), so a file created after the check above still survives.
+            guard link(temporary, path) == 0 else { throw errno == EEXIST ? Failure.exists : Failure.io(String(cString: strerror(errno))) }
+        }
+    }
+
+    private static func rawWrite(_ fd: Int32, _ pointer: UnsafeRawPointer, _ count: Int) -> Int {
+        #if canImport(Darwin)
+        return Darwin.write(fd, pointer, count)
+        #else
+        return Glibc.write(fd, pointer, count)
+        #endif
+    }
+}
+#endif

@@ -45,6 +45,26 @@ final class CompanionShareTests: XCTestCase {
         XCTAssertEqual(CompanionShareContent.make(state([item("codex:primary", used: 28)]), language: english())?.pill, "", "no pill on the status card: the headline has the window")
     }
 
+    func testAModelBucketFallsBackToTheMainWindow() throws {
+        func share(_ items: [WindowItem], resets: [CompanionReset] = []) -> CompanionState? {
+            Companion.shareState(items: items, resets: resets, now: now)
+        }
+        // A Spark bucket is the tightest, the main Codex window is cruising: the card is made from the main window.
+        let both = [item("codex_spark:primary", used: 95), item("codex:primary", used: 30, mins: 10080)]
+        XCTAssertEqual(state(both).windowID, "codex_spark:primary")
+        let fallback = try XCTUnwrap(share(both))
+        XCTAssertEqual(fallback.windowID, "codex:primary"); XCTAssertEqual(fallback.mood, .cruising)
+        XCTAssertEqual(CompanionShareContent.make(fallback, language: english())?.headline, "Codex wk: 70% left")
+        // A reset of the bucket is not a reset of the main limit.
+        let reset = share(both, resets: [CompanionReset(windowID: "codex_spark:primary", at: now - 10)])
+        XCTAssertEqual(reset?.mood, .cruising)
+        // Nothing but model buckets (or no reading): nothing to share.
+        XCTAssertNil(share([item("codex_spark:primary", used: 50)]))
+        XCTAssertNil(share([]))
+        // The main window decides when it is the tightest.
+        XCTAssertEqual(share([item("codex:primary", used: 90), item("codex_spark:primary", used: 10)])?.windowID, "codex:primary")
+    }
+
     func testChineseHourTagIsTheFullWord() {
         XCTAssertEqual(L10n(.zhHant).companionWindowTag(300), "5小時")
         XCTAssertEqual(L10n(.zhHans).companionWindowTag(300), "5小时")
@@ -211,6 +231,59 @@ final class CompanionShareTests: XCTestCase {
         XCTAssertNotEqual(try picture(status, .light), try picture(worried, .light))
     }
 
+    /// Every headline of every language, agent and format breaks only at word boundaries: no Latin word is split, and none of the CJK or
+    /// Korean words below is cut in two. (CoreText's own breaking is used; only a one-word last line is moved, at a space.)
+    func testHeadlinesBreakOnlyAtWordBoundaries() throws {
+        let agents = ["codex:primary", "claude:five_hour:primary", "antigravity:main", "cursor:monthly"]
+        let cjkWords = ["時間", "小時", "小时", "시간", "使用", "週間", "使用枠", "한도", "上限"]
+        var checked = 0
+        for language in WidgetLanguage.allCases where language != .system {
+            let l = L10n(language)
+            let spaced = ![WidgetLanguage.japanese, .zhHant, .zhHans].contains(language)
+            for id in agents {
+                for (mins, used, reached, resetNow) in [(10080, 1.0, false, true), (300, 1.0, false, true), (nil as Int?, 1.0, false, true), (300, 28.0, false, false), (300, 40.0, true, false)] {
+                    let resets = resetNow ? [CompanionReset(windowID: id, at: now - 10)] : []
+                    let headline = try XCTUnwrap(CompanionShareContent.make(state([item(id, used: used, mins: mins, reached: reached)], resets: resets), language: l)).headline
+                    for format in CompanionShareFormat.allCases {
+                        let block = CompanionShareRenderer.headlineBlock(headline, format: format)
+                        let lines = block.lineStrings
+                        XCTAssertEqual(lines.joined().replacingOccurrences(of: " ", with: ""), headline.replacingOccurrences(of: " ", with: ""), "\(language) \(format) \(headline): the lines are the headline")
+                        XCTAssertLessThanOrEqual(lines.count, 3, "\(language) \(format) \(headline)")
+                        let ns = headline as NSString
+                        var boundary = 0
+                        for line in lines.dropLast() {
+                            boundary += (line as NSString).length
+                            guard boundary > 0, boundary < ns.length else { continue }
+                            let before = ns.substring(with: NSRange(location: boundary - 1, length: 1)), after = ns.substring(with: NSRange(location: boundary, length: 1))
+                            if spaced {
+                                let atBoundary = before == " " || before == "-" || after == " "
+                                XCTAssertTrue(atBoundary, "\(language) \(format): a word is split in \(lines)")
+                            }
+                            for word in cjkWords {
+                                var from = 0
+                                while from < ns.length {
+                                    let r = ns.range(of: word, options: .literal, range: NSRange(location: from, length: ns.length - from))
+                                    if r.location == NSNotFound { break }
+                                    XCTAssertFalse(boundary > r.location && boundary < r.location + r.length, "\(language) \(format): \(word) is split in \(lines)")
+                                    from = r.location + 1
+                                }
+                            }
+                        }
+                        // An orphan: a last line of one word under a headline of three or more words, when the line above could give one up.
+                        if spaced, lines.count > 1, headline.split(separator: " ").count >= 3, let last = lines.last, let above = lines.dropLast().last,
+                           !last.trimmingCharacters(in: .whitespaces).contains(" "), above.trimmingCharacters(in: .whitespaces).contains(" ") {
+                            let tail = (above.trimmingCharacters(in: .whitespaces).split(separator: " ").last.map(String.init) ?? "") + " " + last.trimmingCharacters(in: .whitespaces)
+                            let fits = CompanionShareRenderer.lineWidth(tail, size: block.fontSize) <= block.width
+                            XCTAssertFalse(fits, "\(language) \(format): an orphan last word in \(lines)")
+                        }
+                        checked += 1
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(checked, 10 * 4 * 5 * 2)
+    }
+
     func testLongAndCJKHeadlinesStayInsideTheCard() throws {
         // A headline far longer than any real one still draws (smaller, then an ellipsis) without leaving the picture.
         var long = try resetContent
@@ -336,6 +409,46 @@ final class CompanionShareTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(left.minX, 4, "never off the left edge")
         for frame in [normal, top, left] { XCTAssertTrue(screen.contains(frame)) }
     }
+
+    #if !os(Windows)
+    func testTheShareFileIsWrittenSafely() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("share-file-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let target = dir.appendingPathComponent("a.png").path
+        let image = Data([0x89, 0x50, 0x4E, 0x47])
+        try CompanionShareFile.write(image, to: target, force: false)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: target)), image)
+        let mode = (try FileManager.default.attributesOfItem(atPath: target)[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        XCTAssertEqual(mode, 0o644 & ~Int(currentUmask()), "mode is 0644 less the umask, set on the temporary file")
+        XCTAssertThrowsError(try CompanionShareFile.write(Data("new".utf8), to: target, force: false)) { XCTAssertEqual($0 as? CompanionShareFile.Failure, .exists) }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: target)), image)
+        try CompanionShareFile.write(Data("forced".utf8), to: target, force: true)
+        XCTAssertEqual(try String(contentsOfFile: target, encoding: .utf8), "forced")
+        // A file that appears after the check was planned (here: after the bytes are written) is not replaced without force.
+        let late = dir.appendingPathComponent("late.png").path
+        XCTAssertThrowsError(try CompanionShareFile.write(image, to: late, force: false, beforePlacing: { try? Data("planted".utf8).write(to: URL(fileURLWithPath: late)) })) {
+            XCTAssertEqual($0 as? CompanionShareFile.Failure, .exists)
+        }
+        XCTAssertEqual(try String(contentsOfFile: late, encoding: .utf8), "planted")
+        // A symlink planted at the last moment is neither followed nor replaced, with or without force.
+        let secret = dir.appendingPathComponent("secret.txt"); try Data("secret".utf8).write(to: secret)
+        let link = dir.appendingPathComponent("link.png").path
+        for force in [false, true] {
+            XCTAssertThrowsError(try CompanionShareFile.write(image, to: link, force: force, beforePlacing: {
+                try? FileManager.default.removeItem(atPath: link); try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: secret.path)
+            })) { XCTAssertEqual($0 as? CompanionShareFile.Failure, .isSymlink, "force \(force)") }
+            XCTAssertEqual(try String(contentsOf: secret, encoding: .utf8), "secret")
+        }
+        XCTAssertThrowsError(try CompanionShareFile.write(image, to: dir.path, force: true)) { _ in }
+        XCTAssertThrowsError(try CompanionShareFile.write(image, to: dir.appendingPathComponent("no/such/x.png").path, force: false)) {
+            if case .io = $0 as? CompanionShareFile.Failure ?? .exists {} else { XCTFail("a missing folder is an I/O error") }
+        }
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix(".quotapilot-share-") }
+        XCTAssertEqual(leftovers, [], "no temporary file is left behind")
+    }
+    private func currentUmask() -> mode_t { let old = umask(0o022); umask(old); return old }
+    #endif
 
     func testShareSettingDefaultsAndConfig() throws {
         var settings = WidgetSettings()

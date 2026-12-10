@@ -76,7 +76,7 @@ public enum CompanionShareRenderer {
         // Tag pill and headline.
         let textLeft = wide ? plateCenter.x + plateRadius + 64 : pad
         let textWidth = w - pad - textLeft
-        let headline = Block(content.headline, maxSize: wide ? 64 : 76, minSize: wide ? 34 : 40, maxLines: wide ? 3 : 3, bold: true,
+        let headline = Block(content.headline, maxSize: wide ? 64 : 76, minSize: wide ? 34 : 40, maxLines: 3, bold: true,
                              color: theme.primary, width: textWidth)
         let pillHeight: CGFloat = wide ? 44 : 52, gap: CGFloat = wide ? 30 : 36
         let hasPill = !content.pill.isEmpty
@@ -97,6 +97,18 @@ public enum CompanionShareRenderer {
             cursor -= pillHeight + gap
         }
         headline.draw(in: context, x: textLeft, top: cursor, align: align)
+    }
+
+    /// The headline block exactly as `draw` lays it out (for the layout test).
+    static func headlineBlock(_ text: String, format: CompanionShareFormat) -> Block {
+        let wide = format == .wide
+        return Block(text, maxSize: wide ? 64 : 76, minSize: wide ? 34 : 40, maxLines: 3, bold: true, color: Theme(.light).primary,
+                     width: CGFloat(format.width) - (wide ? 72 + 480 : 160))
+    }
+
+    /// Width of `text` on one line at `size` (bold system font), for the layout test.
+    static func lineWidth(_ text: String, size: CGFloat) -> CGFloat {
+        Line(text, size: size, bold: true, color: Theme(.light).primary, width: 0).measuredWidth()
     }
 
     // MARK: Text
@@ -128,14 +140,15 @@ public enum CompanionShareRenderer {
     }
 
     /// Wrapped text that shrinks (down to `minSize`) until it fits `maxLines`; a longer text ends in an ellipsis at the smallest size.
-    private struct Block {
+    struct Block {
+        let text: String
         var lines: [CTLine] = []
         var offsets: [CGFloat] = []
-        var ascent: CGFloat = 0, pitch: CGFloat = 0, height: CGFloat = 0
+        var ascent: CGFloat = 0, pitch: CGFloat = 0, height: CGFloat = 0, fontSize: CGFloat = 0
         let width: CGFloat
 
         init(_ text: String, maxSize: CGFloat, minSize: CGFloat, maxLines: Int, bold: Bool, color: CGColor, width: CGFloat) {
-            self.width = width
+            self.width = width; self.text = text
             var size = maxSize
             while true {
                 let string = CompanionShareRenderer.attributed(text, size: size, bold: bold, color: color)
@@ -152,13 +165,15 @@ public enum CompanionShareRenderer {
                     return out
                 }
                 var built = breakLines(width)
-                // Balance: the narrowest width that keeps the same number of lines, so the last line is never a single orphan word.
+                // Only orphan fix: a headline of three or more space-separated words whose last line is one word moves one word down,
+                // at a word boundary taken from the text itself (never by narrowing the width). CoreText's own breaking stays in charge
+                // everywhere else (word boundaries for Latin text, the standard rules for CJK).
                 if built.count > 1, built.count <= maxLines {
-                    var narrow = width
-                    while narrow > width * 0.4, breakLines(narrow - 8).count == built.count { narrow -= 8 }
-                    built = breakLines(narrow)
+                    for _ in 0..<3 { guard let next = Self.withoutOrphan(built, text: text, typesetter: typesetter, width: width) else { break }; built = next }
                 }
-                if built.count <= maxLines || size <= minSize {
+                // A headline with few spaces (Chinese, Japanese) is shrunk to a single line when it can be, rather than wrapped inside a word.
+                let spaced = text.split(separator: " ").count >= 3
+                if (built.count <= maxLines && (built.count == 1 || spaced)) || size <= minSize {
                     if built.count > maxLines {
                         // Still too long at the smallest size: keep what fits and end the last line with an ellipsis.
                         let from = built.prefix(maxLines - 1).reduce(0) { $0 + CTLineGetStringRange($1).length }
@@ -166,7 +181,7 @@ public enum CompanionShareRenderer {
                         let token = CTLineCreateWithAttributedString(CompanionShareRenderer.attributed("…", size: size, bold: bold, color: color))
                         built = Array(built.prefix(maxLines - 1)) + [CTLineCreateTruncatedLine(tail, Double(width), .end, token) ?? tail]
                     }
-                    lines = built
+                    lines = built; fontSize = size
                     var a: CGFloat = 0, d: CGFloat = 0, l: CGFloat = 0
                     _ = CTLineGetTypographicBounds(built.first ?? CTLineCreateWithAttributedString(string), &a, &d, &l)
                     ascent = a; pitch = (a + d + l) * 1.08
@@ -176,6 +191,31 @@ public enum CompanionShareRenderer {
                 size -= 2
             }
         }
+        /// The text of each line as laid out (for the layout test).
+        var lineStrings: [String] {
+            let ns = text as NSString
+            return lines.map { line in
+                let r = CTLineGetStringRange(line)
+                return ns.substring(with: NSRange(location: r.location, length: r.length))
+            }
+        }
+
+        private static func withoutOrphan(_ lines: [CTLine], text: String, typesetter: CTTypesetter, width: CGFloat) -> [CTLine]? {
+            let ns = text as NSString
+            func range(_ line: CTLine) -> NSRange { let r = CTLineGetStringRange(line); return NSRange(location: r.location, length: r.length) }
+            let lastRange = range(lines[lines.count - 1]), prevRange = range(lines[lines.count - 2])
+            let last = ns.substring(with: lastRange).trimmingCharacters(in: .whitespaces)
+            guard !last.isEmpty, !last.contains(" "), text.split(separator: " ").count >= 3 else { return nil }
+            let previous = (ns.substring(with: prevRange) as NSString).trimmingCharacters(in: .whitespaces) as NSString
+            let space = previous.range(of: " ", options: .backwards)
+            guard space.location != NSNotFound, space.location > 0 else { return nil }   // the line above holds a single word
+            let wordStart = prevRange.location + space.location + 1
+            let head = CTTypesetterCreateLine(typesetter, CFRange(location: prevRange.location, length: space.location))
+            let tail = CTTypesetterCreateLine(typesetter, CFRange(location: wordStart, length: lastRange.location + lastRange.length - wordStart))
+            guard CTLineGetTypographicBounds(tail, nil, nil, nil) <= Double(width) else { return nil }
+            return Array(lines.dropLast(2)) + [head, tail]
+        }
+
         func draw(in context: CGContext, x: CGFloat, top: CGFloat, align: CTTextAlignment) {
             for (i, line) in lines.enumerated() {
                 let flush: CGFloat = align == .center ? 0.5 : 0

@@ -1156,6 +1156,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                         resets: companionResetLog.resets, now: now, isStale: { [unowned self] in self.isStale($0, now: now) })
     }
 
+    /// What the share image is made from (a model-only bucket falls back to the agent's main window); nil when there is nothing to share.
+    private func companionShareState(now: Double) -> CompanionState? {
+        Companion.shareState(items: items, ticked: settings.options.windowIDs, current: current?.id, mode: settings.windowsPerAgentMode,
+                             resets: companionResetLog.resets, now: now, isStale: { [unowned self] in self.isStale($0, now: now) })
+    }
+
     private func companionLine(now: Double) -> String { l.companionLine(companionState(now: now), now: now) }
 
     private func updateCompanion(now: Double, animated: Bool = true) {
@@ -1164,8 +1170,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         // A celebrated reset offers the share image once, small and dismissible, only while Pilot is shown and only when the setting is on.
         // No notification, no sound, nothing copied or saved by itself.
         if CompanionShareOffer.shouldHide(state: state) { companion.hideOffer() }
-        else if CompanionShareOffer.shouldShow(pending: shareOfferPending, enabled: settings.companionShareOnResetEnabled, pilotShown: companion.isShown,
-                                               sleeping: sleeping, state: state, language: l) {
+        else if let shareState = companionShareState(now: now),
+                CompanionShareOffer.shouldShow(pending: shareOfferPending, enabled: settings.companionShareOnResetEnabled, pilotShown: companion.isShown,
+                                               sleeping: sleeping, state: shareState, language: l) {
             companion.showOffer(title: l.text("share.offer"), dismissLabel: l.text("share.offerDismiss")) { [weak self] in self?.shareCompanionImage() }
         }
         shareOfferPending = false
@@ -1236,7 +1243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// "Share image…": the preview of what Pilot shows now (a reset while it celebrates, else the tightest quota). Nothing to share without a
     /// fresh reading, and then the menu item is disabled (`validateMenuItem`).
     @objc private func shareCompanionImage() {
-        guard let content = CompanionShareContent.make(companionState(now: Date().timeIntervalSince1970), language: l) else { NSSound.beep(); return }
+        guard let shared = companionShareState(now: Date().timeIntervalSince1970), let content = CompanionShareContent.make(shared, language: l) else { NSSound.beep(); return }
         companion.hideOffer()
         shareWindow?.close()
         let controller = ShareImageWindowController(content: content, language: l)
@@ -1245,7 +1252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         controller.present()
     }
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(shareCompanionImage) { return CompanionShareContent.make(companionState(now: Date().timeIntervalSince1970), language: l) != nil }
+        if item.action == #selector(shareCompanionImage) { return companionShareState(now: Date().timeIntervalSince1970) != nil }
         return true
     }
     @objc private func toggleCompanion() { changeCompanion { $0.companionEnabled.toggle() } }

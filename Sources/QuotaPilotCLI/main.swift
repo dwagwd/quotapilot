@@ -1003,7 +1003,7 @@ USAGE
   quotapilot companion [--json]              The quota companion's mood (cruising, alert, worried, grounded, celebrating, unknown)
   quotapilot companion --share FILE.png [--square] [--light|--dark] [--force]
                                              Write the share image of the tightest quota (macOS only; nothing is uploaded; refuses an
-                                             existing file without --force and never writes through a symlink; exit 3: nothing to share)
+                                             existing file without --force and a symlinked file name; exit 3: nothing to share)
   quotapilot watch [--interval SECONDS]      Refresh status in the terminal (default 60 s)
   quotapilot route <web|review|plan|implement> [--json]
                                              Print the agent for a kind of task (exit 3 if none)
@@ -1139,12 +1139,6 @@ case "companion":
         if arguments.contains("--light") && arguments.contains("--dark") { fail("Choose either --light or --dark, not both.", code: 2) }
         let resolved = (out as NSString).expandingTildeInPath
         guard (resolved as NSString).pathExtension.lowercased() == "png" else { fail("The file name must end in .png: " + resolved, code: 2) }
-        var info = stat()
-        if lstat(resolved, &info) == 0 {
-            if (info.st_mode & S_IFMT) == S_IFLNK { fail("Refusing to write through a symbolic link: " + resolved, code: 2) }
-            if (info.st_mode & S_IFMT) != S_IFREG { fail("Not a regular file: " + resolved, code: 2) }
-            if !arguments.contains("--force") { fail(resolved + " already exists. Use --force to replace it.", code: 2) }
-        }
         sharePath = resolved
         #else
         fail("--share draws the image with macOS graphics and is available on macOS only.", code: 2)
@@ -1158,15 +1152,22 @@ case "companion":
     if let resolved = sharePath {
         // The share image of what the companion shows now: a PNG file, nothing uploaded (macOS only).
         #if canImport(CoreGraphics) && canImport(CoreText) && canImport(ImageIO)
-        guard let content = CompanionShareContent.make(state, language: language) else { fail("No fresh quota reading, so there is nothing to share.", code: 3) }
+        guard let shared = Companion.shareState(items: snapshot.windows, ticked: snapshot.settings.options.windowIDs, mode: snapshot.settings.windowsPerAgentMode, now: snapshot.now),
+              let content = CompanionShareContent.make(shared, language: language) else {
+            // A fresh reading exists but it is only a model-only limit: say so, instead of claiming there is no reading.
+            if state.mood != .unknown { fail(language.text("share.nothingModel"), code: 3) }
+            fail("No fresh quota reading, so there is nothing to share.", code: 3)
+        }
         let dark = arguments.contains("--dark") || (!arguments.contains("--light") && UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
         guard let png = CompanionShareRenderer.pngData(content, appearance: dark ? .dark : .light, format: arguments.contains("--square") ? .square : .wide) else {
             fail("The image could not be drawn.")
         }
-        do {
-            try png.write(to: URL(fileURLWithPath: resolved), options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: resolved)
-        } catch { fail("Could not write \(resolved): \(error.localizedDescription)") }
+        // The target is checked only now, right before the file is put in place (collecting the quota can take seconds).
+        do { try CompanionShareFile.write(png, to: resolved, force: arguments.contains("--force")) }
+        catch CompanionShareFile.Failure.isSymlink { fail("Refusing to replace a symbolic link: " + resolved, code: 2) }
+        catch CompanionShareFile.Failure.notRegular { fail("Not a regular file: " + resolved, code: 2) }
+        catch CompanionShareFile.Failure.exists { fail(resolved + " already exists. Use --force to replace it.", code: 2) }
+        catch { fail("Could not write \(resolved): \(error)") }
         print(content.headline)
         print("Wrote " + resolved)
         #endif

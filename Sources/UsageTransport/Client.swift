@@ -145,6 +145,8 @@ public final class UsageClient {
         let fnm = [home + "/.fnm/node-versions", home + "/Library/Application Support/fnm/node-versions"].flatMap { root in
             newestFirst(listDirectory(root)).map { root + "/" + $0 + "/installation/bin/codex" }
         }
+        // An explicit program (QUOTAPILOT_CODEX_PATH) is the only candidate: when it is missing, Codex is missing, with no fallback to the apps.
+        if !overrides.isEmpty { return overrides }
         return overrides + bundles + pathEntries + common + managers + nvm + fnm
         #endif
     }
@@ -233,6 +235,12 @@ public final class UsageClient {
         executable = path
         log.info("codex.program.chosen", ["path": path, "source": located.searched.first { $0.path == path }?.source ?? "given"])
         let p = Process(), stdin = Pipe(), stdout = Pipe()
+        // A Codex program that exits at once must make the write below throw (EPIPE, a normal failed start), not kill this process with SIGPIPE.
+        #if canImport(Darwin)
+        _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        #elseif !os(Windows)
+        signal(SIGPIPE, SIG_IGN)
+        #endif
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = ["app-server", "--stdio"]
         p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())

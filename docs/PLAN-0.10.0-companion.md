@@ -32,7 +32,7 @@ Out: points, leaderboards, betting, uploads, any character or art from other pro
 
 | ID | Work | Depends on | Done when |
 |---|---|---|---|
-| C1 | Mood model in UsageCore: pure `CompanionMood.from(windows, resets, now)`; `status --json` gains `companion.mood`; CLI `quotapilot companion` prints the mood | 0.9.22 selection rule | Unit tests for every mood boundary, stale/estimate, limit reached, reset window; check.sh green |
+| C1 | Mood model in UsageCore: pure `Companion.state(items:ticked:current:mode:resets:now:isStale:)` returning the `CompanionMood` and its deciding window; `status --json` gains `companion.mood`; CLI `quotapilot companion` prints the mood | 0.9.22 selection rule | Unit tests for every mood boundary, stale/estimate, limit reached, reset window; check.sh green |
 | C2 | macOS companion window: vector drawing for each mood, gentle animation (off with Reduce Motion), drag, sizes, position memory, hover/click, settings, strings | C1 | Builds; snapshot tests render each mood to PNG offscreen (these PNGs are the screenshots for review); HIG/accessibility checked |
 | C3 | Share image: offscreen renderer, copy/save, offered on reset and from the menu; privacy test that the PNG text contains no account data | C2 | PNG snapshot test; privacy test; manual check on the Mac mini |
 | C4 | Windows tray parity (Avalonia): same moods and drawing, window, settings, share image | C1–C3 | CI Desktop job green (no dotnet locally) |

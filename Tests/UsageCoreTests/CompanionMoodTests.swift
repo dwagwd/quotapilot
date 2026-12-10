@@ -1,7 +1,8 @@
 import XCTest
 @testable import UsageCore
+@testable import UsageTransport
 
-/// The quota companion's mood (0.10.0 C1). Boundaries: more than 50% left cruises, 20...50 alert, under 20 worried, 0 or a reached limit grounded.
+/// The quota companion's mood (0.10.0 C1). Boundaries: more than 50% left cruises, 20...50 alert, under 20 worried, a reached limit or exactly 100% used grounded.
 final class CompanionMoodTests: XCTestCase {
     private let now = 1_000_000.0
     private func item(_ id: String, used: Double?, mins: Int? = 300, reached: Bool = false, estimate: Bool = false,
@@ -21,7 +22,7 @@ final class CompanionMoodTests: XCTestCase {
             (0, .cruising), (49.4, .cruising), (49.5, .cruising), (49.6, .alert), (50, .alert),   // 50.5% left is 51 (cruising); 50.4 is 50 (alert)
             (79.5, .alert), (80, .alert), (80.5, .alert), (80.6, .worried),                       // 19.5% left is 20 (alert); 19.4 is 19 (worried)
             (99, .worried), (99.4, .worried),
-            (99.5, .worried), (99.6, .grounded), (100, .grounded)]                                 // 0.5% left is 1 (worried); 0.4 is 0 (grounded)
+            (99.5, .worried), (99.6, .worried), (99.99, .worried), (100, .grounded)]                          // below 100% used it prints at least 1% left; only 100 grounds
         for (used, expected) in cases {
             XCTAssertEqual(mood([item("codex:primary", used: used)]).mood, expected, "used \(used)")
         }
@@ -160,9 +161,12 @@ final class CompanionMoodTests: XCTestCase {
             XCTAssertEqual(s.mood, expected, "used \(used)")
             XCTAssertTrue(L10n(.english).companionLine(s).contains(text), "used \(used): \(L10n(.english).companionLine(s))")
         }
-        let grounded = mood([item("codex:primary", used: 99.6)])
-        XCTAssertEqual(grounded.mood, .grounded)
-        XCTAssertEqual(grounded.leftPercent, 0)
+        for used in [99.6, 99.99] {
+            let near = mood([item("codex:primary", used: used)])
+            XCTAssertEqual(near.mood, .worried, "\(used)")
+            XCTAssertEqual(near.leftPercent, 1, "never 0% below 100% used")
+        }
+        XCTAssertEqual(mood([item("codex:primary", used: 100)]).leftPercent, 0)
     }
 
     func testLocalizedWindowTagAndGroundedCountdown() {
@@ -214,19 +218,28 @@ final class CompanionMoodTests: XCTestCase {
         XCTAssertEqual(Companion.state(items: items, ticked: decoded.options.windowIDs, now: now).mood, .cruising)
     }
 
-    /// Runs the real command in a closed environment: a temporary state folder, a dead Codex path, a minimal PATH, agent logs and the Claude
-    /// desktop estimate off in the settings, and a deadline so a hang fails the test. Foundation ignores $HOME for the real home on macOS,
-    /// so the command itself must not walk the agent folders (`companion` skips the estimate).
-    private func runCLI(_ arguments: [String], timeout: TimeInterval = 40) throws -> (out: Data, seconds: TimeInterval) {
+    /// Runs the real command in a closed environment: a temporary state folder (the settings file sits where the CLI reads it), an explicit
+    /// Codex path (a missing one means no Codex: there is no fallback to the apps), a minimal PATH, agent logs and the Claude desktop
+    /// estimate off, and a deadline so a hang fails the test. Foundation ignores $HOME for the real home on macOS, so the command itself
+    /// must not walk the agent folders (`companion` skips the estimate).
+    private func runCLI(_ arguments: [String], timeout: TimeInterval = 40, codexScript: String? = nil) throws -> (out: Data, status: Int32, seconds: TimeInterval) {
         let cli = Bundle(for: CompanionMoodTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
         guard FileManager.default.isExecutableFile(atPath: cli.path) else { throw XCTSkip("quotapilot binary not built next to the tests") }
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("companion-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
-        try Data(#"{"agentLogs":false,"claudeDesktop":false}"#.utf8).write(to: home.appendingPathComponent("cli-config.json"))
+        let state = Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": home.path])
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        try Data(#"{"agentLogs":false,"claudeDesktop":false}"#.utf8).write(to: state.appendingPathComponent("cli-config.json"))
+        var codex = home.path + "/no-such-codex"
+        if let codexScript {
+            codex = home.path + "/fake-codex"
+            try Data(codexScript.utf8).write(to: URL(fileURLWithPath: codex))
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex)
+        }
         let process = Process(); process.executableURL = cli; process.arguments = arguments
         process.environment = ["QUOTAPILOT_HOME": home.path, "HOME": home.path, "CODEX_HOME": home.path + "/.codex", "CLAUDE_CONFIG_DIR": home.path + "/.claude",
-                               "QUOTAPILOT_CODEX_PATH": home.path + "/no-such-codex", "PATH": "/usr/bin:/bin"]
+                               "QUOTAPILOT_CODEX_PATH": codex, "PATH": "/usr/bin:/bin"]
         let pipe = Pipe(); process.standardOutput = pipe; process.standardError = Pipe()
         let started = Date()
         try process.run()
@@ -235,16 +248,39 @@ final class CompanionMoodTests: XCTestCase {
         reader.async { data = pipe.fileHandleForReading.readDataToEndOfFile(); done.signal() }
         if done.wait(timeout: .now() + timeout) == .timedOut { process.terminate(); XCTFail("quotapilot \(arguments.joined(separator: " ")) did not finish in \(timeout) s") }
         process.waitUntilExit()
-        return (data, Date().timeIntervalSince(started))
+        return (data, process.terminationStatus, Date().timeIntervalSince(started))
+    }
+
+    /// A Codex program that exits at once must give a clean failure, not kill the command with SIGPIPE (exit 141, no output) when it
+    /// writes its first request to the dead child. Repeated, because the race only loses some of the time.
+    func testCodexThatExitsAtOnceIsACleanFailureNotSIGPIPE() throws {
+        for run in 1...20 {
+            let (out, status, _) = try runCLI(["companion", "--json"], codexScript: "#!/bin/sh\nexit 0\n")
+            XCTAssertEqual(status, 0, "run \(run): exit status (141 means SIGPIPE)")
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: out) as? [String: Any], "run \(run)")
+            XCTAssertEqual(object["mood"] as? String, "unknown", "run \(run)")
+            XCTAssertNotNil((object["errors"] as? [String: Any])?["codex"], "run \(run): the Codex failure is reported")
+        }
+    }
+
+    func testAnExplicitMissingCodexPathMeansNoCodexAndNoFallbackToTheApps() {
+        let env = ["QUOTAPILOT_CODEX_PATH": "/nonexistent/codex", "PATH": "/usr/bin"]
+        #if !os(Windows)
+        XCTAssertEqual(UsageClient.executableCandidates(environment: env, home: "/h"), ["/nonexistent/codex"])
+        // Without the variable the discovery is unchanged: PATH entries and the app bundles are listed.
+        let normal = UsageClient.executableCandidates(environment: ["PATH": "/usr/bin"], home: "/h")
+        XCTAssertTrue(normal.contains("/usr/bin/codex"))
+        XCTAssertTrue(normal.contains("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"))
+        #endif
     }
 
     func testCLICompanionCommand() throws {
-        let (out, seconds) = try runCLI(["companion", "--json"])
+        let (out, _, seconds) = try runCLI(["companion", "--json"])
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: out) as? [String: Any])
         XCTAssertEqual(object["mood"] as? String, "unknown", "no Codex, no Claude reading in the closed environment")
         XCTAssertTrue(Set(object.keys).isSuperset(of: ["mood", "window", "resetsAt"]))
         XCTAssertLessThan(seconds, 30)
-        let (line, _) = try runCLI(["companion"])
+        let (line, _, _) = try runCLI(["companion"])
         XCTAssertTrue(String(decoding: line, as: UTF8.self).hasPrefix("Pilot "))
     }
 }

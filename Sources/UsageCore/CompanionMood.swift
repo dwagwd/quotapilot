@@ -5,7 +5,7 @@ import Foundation
 ///
 /// Rule (the 0.9.22 rule, reused through `QuotaWindowSelection.tightest`): windows are never added together; an exact, fresh reading
 /// decides, an estimate (Claude desktop app) never does; the window with the highest used share wins (a reached limit counts as 100).
-///  - grounded: the deciding window has its limit reached, or shows 0% left (the share left is rounded to a whole percent first)
+///  - grounded: the deciding window has its limit reached, or is exactly 100% used (the share left is rounded to a whole percent first, and never printed as 0 below 100% used)
 ///  - worried: under 20% left
 ///  - alert: 20% to 50% left (both ends included)
 ///  - cruising: more than 50% left (all on the rounded share)
@@ -44,8 +44,9 @@ public struct CompanionState: Equatable {
 
 public enum Companion {
     /// The share left as the line prints it: whole percent, half away from zero. The mood is decided on this same number, so what is printed
-    /// never disagrees with the mood (99.5% used is "1% left", worried; 99.4% used is "0% left", grounded; 49.6% used is "50% left", alert).
-    static func leftRounded(_ used: Double) -> Double { max(0, (100 - used).rounded(.toNearestOrAwayFromZero)) }
+    /// never disagrees with the mood (99.5% used is "1% left", worried; 49.6% used is "50% left", alert).
+    /// 0 only at exactly 100% used; anything below that prints at least 1, so "0% left" always means grounded.
+    static func leftRounded(_ used: Double) -> Double { used >= 100 ? 0 : max(1, (100 - used).rounded(.toNearestOrAwayFromZero)) }
 
     /// The tracker keys a window as `id|account`; resets are matched on the plain window id.
     static func plainID(_ id: String) -> String { String(id.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first ?? "") }

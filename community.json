@@ -1,10 +1,10 @@
 {
-  "generated": "2026-12-10T03:12:40.046Z",
+  "generated": "2026-12-10T22:55:47.971Z",
   "windowDays": 7,
   "eventWindowDays": 30,
   "minSamples": 3,
   "totals": {
-    "reports": 34,
+    "reports": 31,
     "reporters": 1,
     "established": 1,
     "rejected": 0
@@ -39,7 +39,7 @@
       {
         "model": "gpt-6-2-astra",
         "n": 1,
-        "median": 30
+        "median": 25
       }
     ],
     "quota": [

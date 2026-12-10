@@ -15,5 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="../QuotaPilotTray/QuotaPilotTray.csproj" />
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The drawing numbers the Swift side generates (UsageCore CompanionDrawing.goldenText); the golden test compares the C# drawing with it. -->
+    <None Include="../../Tests/Fixtures/companion-drawing.txt" Link="Fixtures/companion-drawing.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

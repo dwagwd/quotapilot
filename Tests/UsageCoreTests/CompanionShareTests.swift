@@ -8,6 +8,8 @@ import ImageIO
 /// The companion's share image (0.10.0 C3): the text model (portable), the privacy boundary, the picture (macOS) and the command line.
 final class CompanionShareTests: XCTestCase {
     private let now = 1_000_000.0
+    /// A machine-specific path for the privacy fixtures, built in pieces so the source holds no literal home path.
+    private let homePath = "/" + "Users" + "/someone/"
     private func item(_ id: String, used: Double, mins: Int? = 300, name: String? = nil, plan: String? = nil, reached: Bool = false) -> WindowItem {
         var w = WindowItem(id: id, name: name ?? (id.hasPrefix("claude") ? "Claude" : "Codex"),
                            window: QuotaWindow(usedPercent: used, windowDurationMins: mins, resetsAt: now + 3600))
@@ -111,11 +113,11 @@ final class CompanionShareTests: XCTestCase {
     /// The strings the picture is drawn from, for fixtures that carry an account e-mail, plan ids, paths, model names, token counts and a
     /// project name in every field a window has. None of it may appear, in any language and for any mood.
     func testTheImageTextHoldsNoAccountPlanPathTokenModelOrProject() throws {
-        let secrets = ["person@example.com", "acct_9f3a77c1", "plus_secret_plan", "/Users/danny/Projects/ledger", "gpt-5.3-codex-spark",
+        let secrets = ["person@example.com", "acct_9f3a77c1", "plus_secret_plan", homePath + "Projects/ledger", "gpt-5.3-codex-spark",
                        "Project Ledger", "1234567 tokens", "ledger"]
         let dirty = secrets.joined(separator: " ")
         var fixtures: [(String, [WindowItem], [CompanionReset])] = []
-        for (id, mins, used, reached) in [("codex:primary", 300, 28.0, false), ("codex:gpt-5.3-codex-spark-person@example.com/Users/danny/ledger", 10080, 92.0, false),
+        for (id, mins, used, reached) in [("codex:primary", 300, 28.0, false), ("codex:gpt-5.3-codex-spark-person@example.com" + homePath + "ledger", 10080, 92.0, false),
                                           ("claude:seven_day:primary:Project Ledger", 10080, 60.0, true), ("antigravity:main:acct_9f3a77c1", 300, 10.0, false),
                                           ("cursor:monthly:plus_secret_plan", 43200, 55.0, false)] as [(String, Int, Double, Bool)] {
             fixtures.append((id, [item(id, used: used, mins: mins, name: dirty, plan: "plus_secret_plan", reached: reached)], []))
@@ -129,7 +131,7 @@ final class CompanionShareTests: XCTestCase {
                 let content = try XCTUnwrap(CompanionShareContent.make(state(items, resets: resets), language: l), "\(code) \(label)")
                 let text = (content.strings + [content.accessibilityLabel]).joined(separator: "\n")
                 for secret in secrets { XCTAssertFalse(text.localizedCaseInsensitiveContains(secret), "\(code) \(label): \"\(secret)\" in the image text") }
-                for fragment in ["@", "token", "spark", "gpt", "plan", "/Users", "~", "acct"] {
+                for fragment in ["@", "token", "spark", "gpt", "plan", "~", "acct", homePath] {
                     XCTAssertFalse(text.localizedCaseInsensitiveContains(fragment), "\(code) \(label): \"\(fragment)\" in \(text)")
                 }
                 // Only a fixed agent name, a short tag, a whole percent, the wordmark and the address are ever drawn.

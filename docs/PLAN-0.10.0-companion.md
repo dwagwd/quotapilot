@@ -1,0 +1,47 @@
+# 0.10.0 plan: the quota companion
+
+Written 2026-12-10 after 0.9.22. Source: item 2 of `PLAN-NEXT-2026-12-06-codexradar.md`.
+
+## Why this, and how we judge it
+
+Downloads per release stay flat at 26–45 (0.9.17–0.9.22), with 1 star, even after the one-line install, README translations and reset notifications shipped in 0.9.20. The competitor's growth comes from a desktop object people keep on screen and screenshot. QuotaPilot's natural screenshot moment is a quota reset.
+
+Goal: a small floating companion that shows the tightest quota at a glance, reacts to it, and turns a reset into a shareable image.
+
+Measure: downloads of 0.10.0 and 0.10.x against the 26–45 baseline, plus stars. If 0.10.x does not beat the baseline, stop adding features and switch to distribution (posts from @aiquotawatch, HN/Reddit) — that needs Danny's yes.
+
+## Scope
+
+In:
+- An original character drawn in code (vector paths, no bitmap art, nothing borrowed): a small paper plane with eyes, "Pilot". It needs no asset pipeline and looks the same on macOS and Windows.
+- Moods from the tightest remaining share among the agents shown on the card (the same `QuotaWindowSelection` rule as 0.9.22: exact readings first, never summed):
+  - cruising: more than 50% left
+  - alert: 20–50% left
+  - worried: under 20% left
+  - grounded: a limit reached (sleeping, with the reset countdown)
+  - celebrating: a reset seen within the last few minutes (reuses the 0.9.20 reset detection)
+  - unknown: no fresh reading (greyed, still)
+- A floating, transparent, draggable window, sizes S/M/L, remembers its position, stays above other windows (an option), never takes focus. Hover shows the agent, window and reset time. A click opens the card.
+- A share image: at a reset, or on demand from the companion's menu, render a PNG (character + "Codex weekly quota reset" + the app name and site). Copy it or save it. Nothing is uploaded. No account e-mail, plan IDs, paths or token counts.
+- Settings: Show companion (off by default for existing users; new installs are offered it once), size, always on top, share image on reset.
+- All ten languages, Apple HIG for menus and settings, Reduce Motion (static poses, no loops), VoiceOver labels, dark/light.
+
+Out: points, leaderboards, betting, uploads, any character or art from other products, sound.
+
+## Milestones
+
+| ID | Work | Depends on | Done when |
+|---|---|---|---|
+| C1 | Mood model in UsageCore: pure `CompanionMood.from(windows, resets, now)`; `status --json` gains `companion.mood`; CLI `quotapilot companion` prints the mood | 0.9.22 selection rule | Unit tests for every mood boundary, stale/estimate, limit reached, reset window; check.sh green |
+| C2 | macOS companion window: vector drawing for each mood, gentle animation (off with Reduce Motion), drag, sizes, position memory, hover/click, settings, strings | C1 | Builds; snapshot tests render each mood to PNG offscreen (these PNGs are the screenshots for review); HIG/accessibility checked |
+| C3 | Share image: offscreen renderer, copy/save, offered on reset and from the menu; privacy test that the PNG text contains no account data | C2 | PNG snapshot test; privacy test; manual check on the Mac mini |
+| C4 | Windows tray parity (Avalonia): same moods and drawing, window, settings, share image | C1–C3 | CI Desktop job green (no dotnet locally) |
+| C5 | Major review (Codex Astra, `--major`) of 0.10.0, fixes, recheck, release | C1–C4 | PASS or CONDITIONAL PASS with fixes rechecked; check.sh and CI green; released |
+
+Each milestone gets its own review (independent Opus) before the next starts, compared with 0.9.22 for regressions (tests, card behaviour). A task that fails review twice goes back to planning.
+
+## Risks
+
+- A cute character can look cheap. Keep it minimal: a few strokes, system colours, soft motion. Review the snapshot PNGs before C3.
+- A second floating window costs CPU. Animate only on mood change and briefly; idle at 0% CPU (check with Activity Monitor numbers in the review).
+- Windows drawing is only verified in CI. Keep the C# drawing a direct port of the Swift paths, with a render test.

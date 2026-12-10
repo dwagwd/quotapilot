@@ -507,6 +507,10 @@ func estimateObject(_ estimate: ClaudeDesktopUsage.Result?) -> Any {
             }] as [String: Any]
 }
 
+func companionState(_ snapshot: Snapshot) -> CompanionState {
+    Companion.state(items: snapshot.windows, mode: snapshot.settings.windowsPerAgentMode, now: snapshot.now)
+}
+
 func statusObject(_ snapshot: Snapshot) -> [String: Any] {
     let total = snapshot.tokens.values.reduce(into: TokenBreakdown()) { $0.add($1) }
     return [
@@ -515,6 +519,8 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "quotaDisplay": snapshot.settings.quotaDisplayMode.rawValue,
         // "Windows per agent" (all or tightest): which of an agent's windows the card shows. `windows` always lists every window.
         "windowsPerAgent": snapshot.settings.windowsPerAgentMode.rawValue,
+        // The quota companion's mood (additive). A one-shot command has not watched a reset happen, so it passes none; the app does.
+        "companion": Companion.jsonObject(companionState(snapshot)),
         // A hash of the Codex account (never the id): lets the tray tell an account switch from a quota reset. Null when unknown.
         "codexAccount": snapshot.codexAccount ?? NSNull(),
         "windows": snapshot.windows.map { item -> [String: Any] in
@@ -991,6 +997,7 @@ quotapilot \(version) — plan quota, token usage and agent routing for Codex an
 
 USAGE
   quotapilot [status] [--json] [--hours N]   Quota, tokens (default last 24 h) and routing
+  quotapilot companion [--json]              The quota companion's mood (cruising, alert, worried, grounded, celebrating, unknown)
   quotapilot watch [--interval SECONDS]      Refresh status in the terminal (default 60 s)
   quotapilot route <web|review|plan|implement> [--json]
                                              Print the agent for a kind of task (exit 3 if none)
@@ -1112,6 +1119,11 @@ case "open":
 case "status":
     let snapshot = collect(tokenHours: hours)
     if wantsJSON { printJSON(statusObject(snapshot)) } else { print(renderText(snapshot)) }
+case "companion":
+    let snapshot = collect(tokenHours: hours, includeTokens: false)
+    let state = companionState(snapshot)
+    let language = L10n(snapshot.settings.language)
+    if wantsJSON { printJSON(Companion.jsonObject(state)) } else { print(language.companionLine(state, windowLabel: shortWindow(state.windowDurationMins))) }
 case "watch":
     let interval = max(15, Double(option("--interval") ?? "") ?? 60)
     let session = CodexSession(keepAlive: true)

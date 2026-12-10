@@ -93,7 +93,8 @@ public class CompanionShareTests
             {
                 var text = loc[key];
                 Assert.False(string.IsNullOrWhiteSpace(text) || text == key, $"{language} {key}");
-                if (language != "en") Assert.NotEqual(new Loc("en")[key], text);
+                // A few words are the same in a language as in English ("Format" in French and German).
+                if (language != "en" && !SameAsEnglishOk.Contains(key)) Assert.NotEqual(new Loc("en")[key], text);
             }
         }
     }
@@ -153,6 +154,18 @@ public class CompanionShareTests
     }
 
     // MARK: First-run offer
+
+    static readonly HashSet<string> SameAsEnglishOk = ["share.format"];
+
+    [Fact]
+    public void TheFirstRunDecisionReadsTheSettingsFileBeforeItIsLoaded()
+    {
+        // No settings file and no stored version: offered. A saved file, a stored version or a start that opens the card: not.
+        Assert.True(TrayController.ShouldOfferCompanion(false, false, null));
+        Assert.False(TrayController.ShouldOfferCompanion(true, false, null));
+        Assert.False(TrayController.ShouldOfferCompanion(false, false, "0.9.22"));
+        Assert.False(TrayController.ShouldOfferCompanion(false, true, null));
+    }
 
     [Fact]
     public void TheCompanionIsOfferedOnlyToANewInstallOnce()

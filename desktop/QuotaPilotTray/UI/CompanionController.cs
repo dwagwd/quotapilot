@@ -74,13 +74,15 @@ public sealed class CompanionController : IDisposable
         return w => w.Stale || w.IsBridgeStale(now) || now > deadline;
     }
 
+    IReadOnlyList<string> Ticked(StatusSnapshot from) => Companion.EffectiveTicked(CompanionWindows.From(from), Prefs.WindowIds);
+
     CompanionState CurrentState(double now) =>
         snapshot is null ? new CompanionState(CompanionMood.Unknown)
-                         : Companion.State(CompanionWindows.From(snapshot), now, Prefs.WindowIds, null, WindowsPerAgentMode.Normalize(Prefs.WindowsPerAgent), log.Resets, StaleRule(now));
+                         : Companion.State(CompanionWindows.From(snapshot), now, Ticked(snapshot), null, WindowsPerAgentMode.Normalize(Prefs.WindowsPerAgent), log.Resets, StaleRule(now));
 
     CompanionState? ShareStateNow(double now) =>
         snapshot is null ? null
-                         : Companion.ShareState(CompanionWindows.From(snapshot), now, Prefs.WindowIds, null, WindowsPerAgentMode.Normalize(Prefs.WindowsPerAgent), log.Resets, StaleRule(now));
+                         : Companion.ShareState(CompanionWindows.From(snapshot), now, Ticked(snapshot), null, WindowsPerAgentMode.Normalize(Prefs.WindowsPerAgent), log.Resets, StaleRule(now));
 
     // MARK: Refresh
 
@@ -229,8 +231,10 @@ public sealed class CompanionController : IDisposable
         offer = window;
         window.Accepted += () => { if (ReferenceEquals(offer, window)) offer = null; ShareNow(); };
         window.Dismissed += () => { if (ReferenceEquals(offer, window)) offer = null; };
-        window.Opened += (_, _) => MoveOffer();
-        window.SizeChanged += (_, _) => MoveOffer();
+        // Hidden (fully transparent) until it has been moved next to Pilot, so it never flashes in the top-left corner.
+        window.Opacity = 0;
+        window.Opened += (_, _) => { MoveOffer(); window.Opacity = 1; };
+        window.SizeChanged += (_, _) => { MoveOffer(); window.Opacity = 1; };
         window.Show();
     }
 
@@ -264,7 +268,9 @@ public sealed class CompanionController : IDisposable
         var content = state is null ? null : CompanionShareContent.Make(state, loc);
         if (content is null)
         {
-            new TextWindow(loc, loc["share.title"], loc["share.nothingModel"], "").Show();
+            // No fresh reading at all is not the same as a limit with no headroom to show (a model-only window).
+            var key = CurrentState(now).Mood == CompanionMood.Unknown ? "companion.unknown" : "share.nothingModel";
+            new TextWindow(loc, loc["share.title"], loc[key], "").Show();
             return;
         }
         if (share is { } open) { open.Close(); }

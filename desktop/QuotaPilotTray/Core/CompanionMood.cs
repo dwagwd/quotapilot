@@ -99,6 +99,15 @@ public static class Companion
         return candidates.OrderByDescending(w => w.EffectiveUsed ?? -1).ThenBy(w => w.DurationMins ?? int.MaxValue).First();
     }
 
+    /// <summary>The ticked ids the tray card really uses: when none of the ticked ids belongs to an agent in this reading, the card falls back to every window (see CardModel), so Pilot does too.
+    /// <see cref="Groups"/> itself stays identical to the Swift rule.</summary>
+    public static IReadOnlyList<string> EffectiveTicked(IReadOnlyList<CompanionWindow> items, IReadOnlyList<string> ticked)
+    {
+        if (ticked.Count == 0) return ticked;
+        var present = items.Select(i => Provider(i.Id)).ToHashSet();
+        return ticked.Any(id => present.Contains(Provider(id))) ? ticked : [];
+    }
+
     /// <summary>The agents the card shows, each with the windows it shows (the Swift <c>QuotaWindowSelection.groups</c>): ticking a window chooses its agent, nothing ticked shows every agent,
     /// <c>all</c> keeps every window of an agent and <c>tightest</c> one per agent.</summary>
     public static IReadOnlyList<IReadOnlyList<CompanionWindow>> Groups(IReadOnlyList<CompanionWindow> items, IReadOnlyList<string> ticked, string? current, string mode,

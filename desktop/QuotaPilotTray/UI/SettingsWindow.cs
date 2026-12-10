@@ -400,7 +400,12 @@ public sealed class SettingsWindow : Window
             if (!building && windowsPerAgentBox.SelectedIndex >= 0) model.SetWindowsPerAgent(WindowsPerAgentMode.Modes[windowsPerAgentBox.SelectedIndex]);
         };
         companionBox = Check(loc["companion.show"], false);
-        companionBox.IsCheckedChanged += (_, _) => { if (!building) model.SetCompanionEnabled(companionBox.IsChecked == true); };
+        companionBox.IsCheckedChanged += (_, _) =>
+        {
+            if (building) return;
+            companionSizeBox.IsEnabled = companionOnTopBox.IsEnabled = companionShareBox.IsEnabled = companionBox.IsChecked == true;
+            model.SetCompanionEnabled(companionBox.IsChecked == true);
+        };
         companionSizeBox = Combo(CompanionSizes.Names.Select(x => loc["companion.size." + x]), 1, 150);
         companionSizeBox.SelectionChanged += (_, _) => { if (!building && companionSizeBox.SelectedIndex >= 0) model.SetCompanionSize(CompanionSizes.Names[companionSizeBox.SelectedIndex]); };
         companionOnTopBox = Check(loc["companion.onTop"], true);
@@ -485,6 +490,7 @@ public sealed class SettingsWindow : Window
             Row(loc["companion.size"], companionSizeBox),
             companionOnTopBox, companionShareBox,
             Note(loc["companion.help"]),
+            Note(loc["companion.motion"]),
         ]);
     }
 
@@ -503,6 +509,8 @@ public sealed class SettingsWindow : Window
         companionSizeBox.SelectedIndex = Math.Max(0, Array.IndexOf(CompanionSizes.Names, CompanionSizes.Normalize(t.CompanionSize)));
         companionOnTopBox.IsChecked = t.CompanionOnTop;
         companionShareBox.IsChecked = t.CompanionShareOnReset;
+        // Options that only matter while Pilot is shown are greyed out otherwise.
+        companionSizeBox.IsEnabled = companionOnTopBox.IsEnabled = companionShareBox.IsEnabled = t.CompanionEnabled;
         quotaDisplayBox.IsEnabled = model.Cli is not null;
         quotaDisplayBox.SelectedIndex = model.Cli?.QuotaDisplay == QuotaDisplay.Remaining ? 1 : 0;
         colorModeBox.SelectedIndex = t.CustomColors ? 1 : 0;

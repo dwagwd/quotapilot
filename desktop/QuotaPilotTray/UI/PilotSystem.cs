@@ -15,7 +15,10 @@ internal static class NoActivate
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
-    public static void Apply(Window window)
+    public static void Apply(Window window) => Set(window, true);
+
+    /// <summary>Turns the "never activate" style on or off (off while a context menu is open, so the menu can close when another window is clicked).</summary>
+    public static void Set(Window window, bool noActivate)
     {
         if (!OperatingSystem.IsWindows()) return;
         try
@@ -23,7 +26,7 @@ internal static class NoActivate
             if (window.TryGetPlatformHandle()?.Handle is { } handle && handle != IntPtr.Zero)
             {
                 var style = GetWindowLong(handle, GwlExStyle);
-                SetWindowLong(handle, GwlExStyle, style | WsExNoActivate | WsExToolWindow);
+                SetWindowLong(handle, GwlExStyle, noActivate ? style | WsExNoActivate | WsExToolWindow : (style & ~WsExNoActivate) | WsExToolWindow);
             }
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException) { }

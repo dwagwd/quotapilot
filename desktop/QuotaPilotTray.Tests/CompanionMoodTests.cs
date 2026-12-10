@@ -17,6 +17,19 @@ public class CompanionMoodTests
 
     static CompanionReset Reset(string id, double at) => new(id, at);
 
+    [Fact]
+    public void TickedIdsOfAnAgentThatIsGoneFallBackToEveryWindow()
+    {
+        var items = new[] { W("codex:primary", 10) };
+        // The card shows every window when no ticked id matches; Pilot follows (the core rule itself stays the Swift one: nothing shown).
+        Assert.Equal(CompanionMood.Unknown, Mood(items, ticked: ["claude:five_hour"]).Mood);
+        var ticked = Companion.EffectiveTicked(items, ["claude:five_hour"]);
+        Assert.Empty(ticked);
+        Assert.Equal(CompanionMood.Cruising, Mood(items, ticked: ticked.ToArray()).Mood);
+        Assert.Equal(["codex:primary", "claude:five_hour"], Companion.EffectiveTicked(items, ["codex:primary", "claude:five_hour"]));
+        Assert.Empty(Companion.EffectiveTicked(items, []));
+    }
+
     [Theory]
     [InlineData(0.0, CompanionMood.Cruising)]
     [InlineData(49.4, CompanionMood.Cruising)]
@@ -254,7 +267,7 @@ public class CompanionMoodTests
         var german = new Loc("de");
         Assert.Equal("5" + german["companion.tag.hour"], Companion.WindowTag(300, german));
         Assert.Equal("5小時", Companion.WindowTag(300, TestSupport.Zh));
-        Assert.Equal("2d 3h 4m", Companion.Countdown(T + 2 * 86400 + 3 * 3600 + 4 * 60, T, TestSupport.En));
+        Assert.Equal("2d 3h 4min", Companion.Countdown(T + 2 * 86400 + 3 * 3600 + 4 * 60, T, TestSupport.En));
     }
 
     [Fact]

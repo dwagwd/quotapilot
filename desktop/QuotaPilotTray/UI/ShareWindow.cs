@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -14,7 +15,7 @@ public sealed class ShareWindow : Window
 {
     readonly Loc loc;
     readonly CompanionShareContent content;
-    readonly CompanionAppearance appearance;
+    CompanionAppearance appearance;
     readonly Viewbox preview = new() { Width = 520 };
     readonly TextBlock status;
     CompanionShareFormat format = CompanionShareFormat.Wide;
@@ -23,6 +24,13 @@ public sealed class ShareWindow : Window
     {
         this.loc = loc; this.content = content;
         appearance = Application.Current?.ActualThemeVariant == ThemeVariant.Dark ? CompanionAppearance.Dark : CompanionAppearance.Light;
+        AutomationProperties.SetName(preview, content.AccessibilityLabel);
+        // The preview follows a change of the desktop theme while the window is open.
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            appearance = ActualThemeVariant == ThemeVariant.Dark ? CompanionAppearance.Dark : CompanionAppearance.Light;
+            ShowPreview();
+        };
         Title = loc["share.title"];
         Width = 560; SizeToContent = SizeToContent.Height; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -88,8 +96,9 @@ public sealed class ShareWindow : Window
             await stream.WriteAsync(png);
             status.Text = loc["share.saved"];
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
+            TrayLog.Warn("share.save.failed", ("error", e.GetType().Name));
             status.Text = loc["share.failed"];
         }
     }

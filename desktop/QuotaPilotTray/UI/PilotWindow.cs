@@ -27,7 +27,7 @@ public sealed class PilotWindow : Window
     bool onTop = true, canShare;
     CompanionMood mood = CompanionMood.Unknown;
     bool moodKnown;
-    bool pressed, dragging;
+    bool pressed, dragging, menuOpen, menuStale;
     PixelPoint pressScreen, pressPosition;
 
     public event Action? OpenCardRequested;
@@ -105,7 +105,8 @@ public sealed class PilotWindow : Window
         canShare = shareAvailable;
         Topmost = onTop;
         SetPoints(CompanionSizes.Points(sizeName));
-        BuildMenu();
+        // A menu that is open is left alone (a new reading must not swap it away while it is used); it is rebuilt when it closes.
+        if (menuOpen) menuStale = true; else BuildMenu();
     }
 
     /// <summary>The mood and its tooltip line. A change of mood (not the first one shown) plays the short animation.</summary>
@@ -170,6 +171,14 @@ public sealed class PilotWindow : Window
         menu.Items.Add(Item("share.menu", () => ShareRequested?.Invoke(), canShare));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("companion.hide", () => HideRequested?.Invoke()));
+        // While the menu is open the window may take focus: a window that never activates would not see a click elsewhere or Esc, and the menu would stay.
+        menu.Opened += (_, _) => { menuOpen = true; NoActivate.Set(this, false); Activate(); };
+        menu.Closed += (_, _) =>
+        {
+            menuOpen = false;
+            NoActivate.Set(this, true);
+            if (menuStale) { menuStale = false; Dispatcher.UIThread.Post(BuildMenu); }
+        };
         surface.ContextMenu = menu;
     }
 }

@@ -53,6 +53,7 @@
  "companion.grounded": "companion.grounded",
  "companion.help": "companion.help",
  "companion.hide": "companion.hide",
+ "companion.motion": "tray.companion.motion",
  "companion.menu": "companion.menu",
  "companion.offer": "companion.offer",
  "companion.offerNote": "companion.offerNote",

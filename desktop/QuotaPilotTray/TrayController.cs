@@ -26,6 +26,7 @@ public sealed class TrayController : IDisposable
     NativeMenuItem autostartItem = null!;
     NativeMenuItem onTopItem = null!;
     NativeMenuItem companionItem = null!;
+    NativeMenuItem shareItem = null!;
     readonly CompanionController companion;
     readonly string statePath;
     readonly AlertState alertState;
@@ -45,8 +46,12 @@ public sealed class TrayController : IDisposable
     bool fetching;
     readonly DispatcherTimer autoConnectTimer = new() { Interval = TimeSpan.FromMinutes(30) };
 
+    /// <summary>The first-run "Show Pilot?" decision: only an install with no saved settings and no stored earlier version, and not a start that opens the card itself.</summary>
+    internal static bool ShouldOfferCompanion(bool hadSettingsFile, bool showCardAfterFirstRead, string? lastRunVersion) =>
+        !showCardAfterFirstRead && CompanionOffer.IsNewInstall(hadSettingsFile, false, lastRunVersion);
+
     public TrayController(IStatusSource source, IAutostart autostart, Loc loc, bool showCardAfterFirstRead = false,
-                          ICliConfig? cliConfig = null, TraySettings? traySettings = null, string? settingsPath = null)
+                          ICliConfig? cliConfig = null, TraySettings? traySettings = null, string? settingsPath = null, bool hadSettingsFile = true)
     {
         this.source = source; this.autostart = autostart; this.loc = loc;
         this.cliConfig = cliConfig ?? new CliConfigClient();
@@ -58,8 +63,7 @@ public sealed class TrayController : IDisposable
         notifier = NotifierFactory.Create(a => Dispatcher.UIThread.Post(a));
         UpdateService.SweepTemp(Path.GetTempPath(), TimeSpan.FromMinutes(10));
         // The companion is offered once, to an install with nothing stored from an earlier run. This must be read before the settings model starts the update service, which records this run's version.
-        var offerCompanion = traySettings is null && !showCardAfterFirstRead
-                             && CompanionOffer.IsNewInstall(File.Exists(settingsPath ?? TraySettings.DefaultPath), false, alertState.LastRunVersion);
+        var offerCompanion = ShouldOfferCompanion(traySettings is null ? File.Exists(settingsPath ?? TraySettings.DefaultPath) : hadSettingsFile, showCardAfterFirstRead, alertState.LastRunVersion);
         settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
         // Started again by the installer into a newer version: say so once (the version is remembered, so the next start is silent).
         if (settingsModel.Updates.UpdatedTo is { } updatedTo) { TrayLog.Info("update.done", ("version", updatedTo)); notifier.Show(loc.Format("upd.updatedTo", updatedTo), loc["upd.updatedBody"], () => Dispatcher.UIThread.Post(() => OpenSettings(0))); }
@@ -149,6 +153,9 @@ public sealed class TrayController : IDisposable
         settings.Click += (_, _) => OpenSettings();
         companionItem = new NativeMenuItem(loc["companion.show"]) { ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = prefs.CompanionEnabled };
         companionItem.Click += (_, _) => settingsModel.SetCompanionEnabled(!settingsModel.Tray.CompanionEnabled);
+        // The keyboard route to the share image (Pilot's own window is mouse-only).
+        shareItem = new NativeMenuItem(loc["share.menu"]) { IsEnabled = prefs.CompanionEnabled };
+        shareItem.Click += (_, _) => { try { companion.ShareNow(); } catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.share.failed", ("error", e.GetType().Name)); } };
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
         var connectClaude = new NativeMenuItem(loc["menu.connectClaude"]);
@@ -157,7 +164,7 @@ public sealed class TrayController : IDisposable
         uninstall.Click += (_, _) => AskUninstall();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, companionItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, companionItem, shareItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
         return menu;
     }
 
@@ -195,6 +202,7 @@ public sealed class TrayController : IDisposable
             timer.Interval = model.Tray.EffectiveInterval;
             onTopItem.IsChecked = model.Tray.AlwaysOnTop;
             companionItem.IsChecked = model.Tray.CompanionEnabled;
+            shareItem.IsEnabled = model.Tray.CompanionEnabled;
             try { companion.SettingsChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
             var wasOverlay = card.Overlay;
             ApplyOverlay();
@@ -337,7 +345,8 @@ public sealed class TrayController : IDisposable
         var found = resets.Evaluate(snapshot, now, loc);
         if (found.Count == 0) return;
         // Pilot celebrates every reset found, whatever the notification switch says.
-        companion.NoteResets(found.Select(n => n.WindowId), now);
+        try { companion.NoteResets(found.Select(n => n.WindowId), now); }
+        catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.resets.failed", ("error", e.GetType().Name)); }
         // The switch lives in the CLI's settings (also changed by `quotapilot config reset-notify`): read it only when there is something to say.
         var read = await cliConfig.ReadAsync();
         if ((read ?? settingsModel.Cli)?.ResetNotify == false) return;

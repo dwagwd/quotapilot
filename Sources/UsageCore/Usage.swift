@@ -291,6 +291,11 @@ public struct WidgetSettings: Codable, Equatable {
     public var quotaSort: QuotaSort? = nil
     /// "Windows per agent" (`all` or `tightest`, see `WindowsPerAgent`); nil means all. Read through `windowsPerAgentMode`.
     public var windowsPerAgent: String? = nil
+    /// The floating companion "Pilot" (0.10.0): shown (nil = off), size (`small`/`medium`/`large`, nil = medium) and always on top
+    /// (nil = on). Read through `companionEnabled`, `companionSizeValue` and `companionOnTopEnabled` (CompanionArt.swift).
+    public var companion: Bool? = nil
+    public var companionSize: String? = nil
+    public var companionOnTop: Bool? = nil
     /// System readings shown on the card (none by default) and the temperature unit ("c" or "f").
     public var systemFields: [String]? = nil
     public var temperatureUnit: String? = nil

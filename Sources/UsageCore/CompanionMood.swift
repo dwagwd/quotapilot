@@ -40,6 +40,11 @@ public struct CompanionState: Equatable {
     public var windowDurationMins: Int?
     /// Share left (0...100) of the deciding window; nil for `unknown`.
     public var leftPercent: Double?
+    public init(mood: CompanionMood, windowID: String? = nil, resetsAt: Double? = nil, agentName: String? = nil,
+                windowDurationMins: Int? = nil, leftPercent: Double? = nil) {
+        self.mood = mood; self.windowID = windowID; self.resetsAt = resetsAt; self.agentName = agentName
+        self.windowDurationMins = windowDurationMins; self.leftPercent = leftPercent
+    }
 }
 
 public enum Companion {

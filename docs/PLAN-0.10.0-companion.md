@@ -45,3 +45,10 @@ Each milestone gets its own review (independent Opus) before the next starts, co
 - A cute character can look cheap. Keep it minimal: a few strokes, system colours, soft motion. Review the snapshot PNGs before C3.
 - A second floating window costs CPU. Animate only on mood change and briefly; idle at 0% CPU (check with Activity Monitor numbers in the review).
 - Windows drawing is only verified in CI. Keep the C# drawing a direct port of the Swift paths, with a render test.
+
+## C2 as built (for C3 and C4)
+
+- Drawing: `CompanionDrawing.make(mood)` (UsageCore/CompanionArt.swift) returns plain shapes on a 100 x 100 canvas, y down: path commands (move, line, quad, cubic, close, ellipse), a fill and/or stroke ink and a line width. `CompanionPalette.color(ink, mood, appearance)` gives the sRGB values (Apple system colours, light and dark). The C# port copies these two functions and draws the same shapes; `CompanionRenderer` (CoreGraphics, macOS only) is the reference renderer and `CompanionRenderer.pngData(mood:points:appearance:scale:)` the starting point for the C3 share image.
+- Window: `CompanionController` (UsageWidget/CompanionWindow.swift). Sizes 40/64/96 pt (`CompanionSize`); one spot per screen keyed by display UUID (`CompanionPlacement`), stored in the app's defaults (`companionPositions`, `companionLastScreen`), not in the shared settings.
+- Settings: `companion`, `companionSize`, `companionOnTop` in the shared settings (`quotapilot config companion|companion-size|companion-on-top`). First run: `CompanionOffer.isNewInstall` = no saved settings, first-run dialog never answered, no `lastRunVersion`; checked at launch before anything is stored, offered once (ticked) in the first-run dialog, then `companionOffered` is set.
+- Resets: the app now always takes the resets `QuotaResetTracker.observe` finds (notification setting or not) and keeps them five minutes for `celebrating`.

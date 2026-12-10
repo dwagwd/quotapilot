@@ -1022,6 +1022,9 @@ USAGE
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
   quotapilot config quota-display <remaining|used>  Show each quota as what is left or what is used (default used)
   quotapilot config reset-notify <on|off>   Notify when a quota window resets (app and tray; on by default)
+  quotapilot config companion <on|off>      macOS app: show Pilot, the floating quota companion (off by default)
+  quotapilot config companion-size <small|medium|large>   ... its size (default medium)
+  quotapilot config companion-on-top <on|off>             ... keep it above other windows (on by default)
   quotapilot config update-channel <stable|latest>
                                              Which releases count as an update: stable (default) or latest (also pre-releases)
   quotapilot config auto-update <on|off>    The command line and the macOS app: notify only (off by default). The Windows tray
@@ -1349,6 +1352,14 @@ case "config":
     case "windows-per-agent":
         guard rest.count == 2, let mode = WindowsPerAgent.parse(rest[1]) else { fail("usage: quotapilot config windows-per-agent <all|tightest>", code: 2) }
         settings.windowsPerAgentMode = mode; saveCLISettings(settings); print("windows-per-agent = \(mode.rawValue)")
+    case "companion", "companion-on-top":
+        // The macOS app's floating companion (Pilot): shown (off by default), always on top (on by default).
+        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config <companion|companion-on-top> <on|off>", code: 2) }
+        if rest[0] == "companion" { settings.companionEnabled = rest[1] == "on" } else { settings.companionOnTopEnabled = rest[1] == "on" }
+        saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "companion-size":
+        guard rest.count == 2, let size = CompanionSize.parse(rest[1]) else { fail("usage: quotapilot config companion-size <small|medium|large>", code: 2) }
+        settings.companionSizeValue = size; saveCLISettings(settings); print("companion-size = \(size.rawValue)")
     case "reset-notify":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config reset-notify <on|off>", code: 2) }
         settings.quotaResetNotifyEnabled = rest[1] == "on"
@@ -1418,6 +1429,8 @@ case "config":
         print("reset-notify: " + (settings.quotaResetNotifyEnabled ? "on" : "off"))
         print("quota-display: " + settings.quotaDisplayMode.rawValue)
         print("windows-per-agent: " + settings.windowsPerAgentMode.rawValue)
+        print("companion: " + (settings.companionEnabled ? "on" : "off") + " (size " + settings.companionSizeValue.rawValue
+              + ", on top " + (settings.companionOnTopEnabled ? "on" : "off") + ")")
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
         print("auto-update: " + (settings.autoUpdateEnabled ? "on" : "off"))

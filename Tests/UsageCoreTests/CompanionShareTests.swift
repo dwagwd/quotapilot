@@ -33,6 +33,40 @@ final class CompanionShareTests: XCTestCase {
         XCTAssertEqual(weekly.address, (ProjectLinks.repository.host ?? "") + ProjectLinks.repository.path)
     }
 
+    func testModelOnlyBucketsAreNotShared() {
+        let reset = [CompanionReset(windowID: "codex_spark:primary", at: now - 10)]
+        XCTAssertNil(CompanionShareContent.make(state([item("codex_spark:primary", used: 28)]), language: english()), "a model bucket (Spark) is not 'Codex 5h'")
+        XCTAssertNil(CompanionShareContent.make(state([item("codex_spark:primary", used: 1)], resets: reset), language: english()))
+        XCTAssertNil(CompanionShareContent.make(state([item("grok:session", used: 28)]), language: english()), "Grok's session usage is display-only")
+        XCTAssertNotNil(CompanionShareContent.make(state([item("codex:primary", used: 28)]), language: english()))
+        XCTAssertEqual(try? XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 1)], resets: [CompanionReset(windowID: "codex:primary", at: now - 10)]), language: english())).pill, "Reset")
+        XCTAssertEqual(CompanionShareContent.make(state([item("codex:primary", used: 28)]), language: english())?.pill, "", "no pill on the status card: the headline has the window")
+    }
+
+    func testChineseHourTagIsTheFullWord() {
+        XCTAssertEqual(L10n(.zhHant).companionWindowTag(300), "5小時")
+        XCTAssertEqual(L10n(.zhHans).companionWindowTag(300), "5小时")
+        XCTAssertEqual(L10n(.english).companionWindowTag(300), "5h")
+        XCTAssertEqual(L10n(.japanese).companionWindowTag(300), "5" + L10n(.japanese).text("hourShort"))
+    }
+
+    func testTheOfferRule() throws {
+        let celebrating = state([item("codex:primary", used: 1)], resets: [CompanionReset(windowID: "codex:primary", at: now - 10)])
+        let cruising = state([item("codex:primary", used: 28)])
+        let spark = state([item("codex_spark:primary", used: 1)], resets: [CompanionReset(windowID: "codex_spark:primary", at: now - 10)])
+        func show(_ s: CompanionState, pending: Bool = true, enabled: Bool = true, shown: Bool = true, sleeping: Bool = false) -> Bool {
+            CompanionShareOffer.shouldShow(pending: pending, enabled: enabled, pilotShown: shown, sleeping: sleeping, state: s, language: english())
+        }
+        XCTAssertTrue(show(celebrating))
+        XCTAssertFalse(show(celebrating, pending: false), "once per reset: nothing pending")
+        XCTAssertFalse(show(celebrating, enabled: false), "the setting is off")
+        XCTAssertFalse(show(celebrating, shown: false), "Pilot is hidden")
+        XCTAssertFalse(show(celebrating, sleeping: true))
+        XCTAssertFalse(show(cruising), "only while celebrating")
+        XCTAssertFalse(show(spark), "nothing to share for a model bucket")
+        XCTAssertFalse(CompanionShareOffer.shouldHide(state: celebrating)); XCTAssertTrue(CompanionShareOffer.shouldHide(state: cruising))
+    }
+
     func testOnDemandHeadlineIsTheShareLeft() throws {
         let cruising = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 28)]), language: english()))
         XCTAssertEqual(cruising.kind, .status); XCTAssertEqual(cruising.headline, "Codex 5h: 72% left")
@@ -81,8 +115,9 @@ final class CompanionShareTests: XCTestCase {
                        "Project Ledger", "1234567 tokens", "ledger"]
         let dirty = secrets.joined(separator: " ")
         var fixtures: [(String, [WindowItem], [CompanionReset])] = []
-        for (id, mins, used, reached) in [("codex_spark:primary", 300, 28.0, false), ("codex:primary", 10080, 92.0, false), ("claude:seven_day:primary", 10080, 60.0, true),
-                                          ("antigravity:main", 300, 10.0, false), ("cursor:monthly", 43200, 55.0, false)] as [(String, Int, Double, Bool)] {
+        for (id, mins, used, reached) in [("codex:primary", 300, 28.0, false), ("codex:gpt-5.3-codex-spark-person@example.com/Users/danny/ledger", 10080, 92.0, false),
+                                          ("claude:seven_day:primary:Project Ledger", 10080, 60.0, true), ("antigravity:main:acct_9f3a77c1", 300, 10.0, false),
+                                          ("cursor:monthly:plus_secret_plan", 43200, 55.0, false)] as [(String, Int, Double, Bool)] {
             fixtures.append((id, [item(id, used: used, mins: mins, name: dirty, plan: "plus_secret_plan", reached: reached)], []))
             fixtures.append((id + " reset", [item(id, used: 1, mins: mins, name: dirty, plan: "plus_secret_plan")],
                              [CompanionReset(windowID: id + "|acct_9f3a77c1", at: now - 10)]))
@@ -263,6 +298,25 @@ final class CompanionShareTests: XCTestCase {
         let empty = try runCLI(["companion", "--share", none.path], withClaudeReading: false, in: home)
         XCTAssertEqual(empty.status, 3); XCTAssertFalse(FileManager.default.fileExists(atPath: none.path))
         XCTAssertEqual(try runCLI(["companion", "--share", home.appendingPathComponent("no/such/folder/x.png").path], withClaudeReading: true, in: home).status, 1)
+        // Existing files are never replaced without --force; only a regular .png; a symlink never, even with --force; mode 0644.
+        let before = try Data(contentsOf: file)
+        XCTAssertEqual(try runCLI(["companion", "--share", file.path], withClaudeReading: true, in: home).status, 2, "an existing file needs --force")
+        XCTAssertEqual(try Data(contentsOf: file), before)
+        XCTAssertEqual(try runCLI(["companion", "--share", file.path, "--force", "--dark"], withClaudeReading: true, in: home).status, 0)
+        XCTAssertNotEqual(try Data(contentsOf: file), before, "--force replaced it")
+        XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)?.intValue, 0o644)
+        let notes = home.appendingPathComponent("notes.txt"); try Data("keep me".utf8).write(to: notes)
+        XCTAssertEqual(try runCLI(["companion", "--share", notes.path, "--force"], withClaudeReading: true, in: home).status, 2, "not a .png")
+        XCTAssertEqual(try String(contentsOf: notes, encoding: .utf8), "keep me")
+        let link = home.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: notes)
+        XCTAssertEqual(try runCLI(["companion", "--share", link.path, "--force"], withClaudeReading: true, in: home).status, 2, "never through a symlink")
+        XCTAssertEqual(try String(contentsOf: notes, encoding: .utf8), "keep me")
+        XCTAssertEqual((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)), notes.path)
+        // Conflicting flags are usage errors.
+        XCTAssertEqual(try runCLI(["companion", "--share", home.appendingPathComponent("c.png").path, "--json"], withClaudeReading: true, in: home).status, 2)
+        XCTAssertEqual(try runCLI(["companion", "--share", home.appendingPathComponent("c.png").path, "--light", "--dark"], withClaudeReading: true, in: home).status, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent("c.png").path))
         #else
         let result = try runCLI(["companion", "--share", file.path], withClaudeReading: true, in: home)
         XCTAssertEqual(result.status, 2); XCTAssertTrue(result.err.contains("macOS"))

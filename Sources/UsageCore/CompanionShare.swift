@@ -16,15 +16,17 @@ public struct CompanionShareContent: Equatable {
     public var kind: Kind
     /// The one headline: "Codex weekly quota reset", or "Codex 5h: 72% left".
     public var headline: String
-    /// The window length tag ("5h", "wk"); empty when the length is unknown.
+    /// The window length tag ("5h", "wk"); empty when the length is unknown. Part of the headline; not drawn on its own.
     public var windowTag: String
+    /// The small label above the headline: "Reset" for a reset; empty for the on-demand status (the headline already has the window).
+    public var pill: String
     public var wordmark: String
     public var address: String
     /// What VoiceOver reads for the picture.
     public var accessibilityLabel: String
 
     /// Every string the renderer draws (the privacy test checks these).
-    public var strings: [String] { [headline, windowTag, wordmark, address].filter { !$0.isEmpty } }
+    public var strings: [String] { [headline, pill, wordmark, address].filter { !$0.isEmpty } }
 
     public static let wordmark = "QuotaPilot"
     /// The public repository, without the scheme: the address the app's own menu already opens (`ProjectLinks.repository`).
@@ -43,6 +45,9 @@ public struct CompanionShareContent: Equatable {
     /// other mood is the on-demand status.
     public static func make(_ state: CompanionState, language l: L10n) -> CompanionShareContent? {
         guard state.mood != .unknown else { return nil }
+        // Model-only Codex buckets (Spark and the like) and Grok's session usage are not the agent's main limit: a card that says "Codex"
+        // would overstate them, and their own names are never used. Nothing is offered for them.
+        if let id = state.windowID, !AgentRouter.decidesHeadroom(windowID: id) { return nil }
         let agent = agentName(windowID: state.windowID)
         let tag = l.companionWindowTag(state.windowDurationMins)
         var headline: String
@@ -64,9 +69,19 @@ public struct CompanionShareContent: Equatable {
             .replacingOccurrences(of: "{window}", with: tag)
             .replacingOccurrences(of: "  ", with: " ")
             .trimmingCharacters(in: .whitespaces)
-        return CompanionShareContent(mood: state.mood, kind: kind, headline: headline, windowTag: tag, wordmark: wordmark, address: address,
+        return CompanionShareContent(mood: state.mood, kind: kind, headline: headline, windowTag: tag, pill: kind == .reset ? l.text("share.pill.reset") : "", wordmark: wordmark, address: address,
                                      accessibilityLabel: l.text("share.alt").replacingOccurrences(of: "{headline}", with: headline))
     }
+}
+
+/// When the small share offer is shown next to Pilot (C3). Pure, so the rule is tested: once per reset seen, only while Pilot is shown, only
+/// when the setting is on, not while asleep, only while the mood is celebrating and there is something to share.
+public enum CompanionShareOffer {
+    public static func shouldShow(pending: Bool, enabled: Bool, pilotShown: Bool, sleeping: Bool, state: CompanionState, language: L10n) -> Bool {
+        pending && enabled && pilotShown && !sleeping && state.mood == .celebrating && CompanionShareContent.make(state, language: language) != nil
+    }
+    /// The offer goes away when the celebration is over.
+    public static func shouldHide(state: CompanionState) -> Bool { state.mood != .celebrating }
 }
 
 let companionShareTranslations: [String: [String: String]] = [
@@ -75,6 +90,7 @@ let companionShareTranslations: [String: [String: String]] = [
     "share.reset.generic": ["en": "{agent} quota reset", "zh-Hant": "{agent} 額度已重置", "zh-Hans": "{agent} 额度已重置", "ja": "{agent} の使用枠がリセット", "ko": "{agent} 한도 재설정", "es": "Cuota de {agent} reiniciada", "fr": "Quota {agent} réinitialisé", "de": "{agent}: Kontingent zurückgesetzt", "pt-BR": "Cota do {agent} redefinida", "it": "Quota di {agent} ripristinata"],
     "share.left": ["en": "{agent} {window}: {left}% left", "zh-Hant": "{agent} {window}：剩 {left}%", "zh-Hans": "{agent} {window}：剩 {left}%", "ja": "{agent} {window}: 残り {left}%", "ko": "{agent} {window}: {left}% 남음", "es": "{agent} {window}: queda el {left}%", "fr": "{agent} {window} : {left} % restant", "de": "{agent} {window}: noch {left} %", "pt-BR": "{agent} {window}: restam {left}%", "it": "{agent} {window}: resta il {left}%"],
     "share.limit": ["en": "{agent} {window}: limit reached", "zh-Hant": "{agent} {window}：已達上限", "zh-Hans": "{agent} {window}：已达上限", "ja": "{agent} {window}: 上限に達しました", "ko": "{agent} {window}: 한도 도달", "es": "{agent} {window}: límite alcanzado", "fr": "{agent} {window} : limite atteinte", "de": "{agent} {window}: Limit erreicht", "pt-BR": "{agent} {window}: limite atingido", "it": "{agent} {window}: limite raggiunto"],
+    "share.pill.reset": ["en": "Reset", "zh-Hant": "已重置", "zh-Hans": "已重置", "ja": "リセット", "ko": "재설정", "es": "Reinicio", "fr": "Réinitialisation", "de": "Zurückgesetzt", "pt-BR": "Redefinição", "it": "Ripristino"],
     "share.alt": ["en": "Share image: {headline}", "zh-Hant": "分享圖片：{headline}", "zh-Hans": "分享图片：{headline}", "ja": "共有画像: {headline}", "ko": "공유 이미지: {headline}", "es": "Imagen para compartir: {headline}", "fr": "Image à partager : {headline}", "de": "Bild zum Teilen: {headline}", "pt-BR": "Imagem para compartilhar: {headline}", "it": "Immagine da condividere: {headline}"],
     "share.menu": ["en": "Share image…", "zh-Hant": "分享圖片…", "zh-Hans": "分享图片…", "ja": "共有画像…", "ko": "공유 이미지…", "es": "Imagen para compartir…", "fr": "Image à partager…", "de": "Bild zum Teilen …", "pt-BR": "Imagem para compartilhar…", "it": "Immagine da condividere…"],
     "share.title": ["en": "Share image", "zh-Hant": "分享圖片", "zh-Hans": "分享图片", "ja": "共有画像", "ko": "공유 이미지", "es": "Imagen para compartir", "fr": "Image à partager", "de": "Bild zum Teilen", "pt-BR": "Imagem para compartilhar", "it": "Immagine da condividere"],

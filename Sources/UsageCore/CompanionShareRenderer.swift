@@ -64,7 +64,7 @@ public enum CompanionShareRenderer {
         context.fillEllipse(in: CGRect(x: plateCenter.x - plateRadius, y: plateCenter.y - plateRadius, width: plateRadius * 2, height: plateRadius * 2))
         let pilotSide = plateRadius * 1.9
         CompanionRenderer.draw(mood: content.mood, appearance: appearance,
-                               in: context, rect: CGRect(x: plateCenter.x - pilotSide / 2, y: plateCenter.y - pilotSide / 2, width: pilotSide, height: pilotSide))
+                               in: context, rect: CGRect(x: plateCenter.x - pilotSide / 2, y: plateCenter.y - pilotSide / 2, width: pilotSide, height: pilotSide), halo: false)
 
         // Footer: the wordmark on the left, the address on the right.
         let footerBase = pad - 8
@@ -79,14 +79,14 @@ public enum CompanionShareRenderer {
         let headline = Block(content.headline, maxSize: wide ? 64 : 76, minSize: wide ? 34 : 40, maxLines: wide ? 3 : 3, bold: true,
                              color: theme.primary, width: textWidth)
         let pillHeight: CGFloat = wide ? 44 : 52, gap: CGFloat = wide ? 30 : 36
-        let hasPill = !content.windowTag.isEmpty
+        let hasPill = !content.pill.isEmpty
         let blockHeight = (hasPill ? pillHeight + gap : 0) + headline.height
         let top: CGFloat
         if wide { top = h / 2 + 10 + blockHeight / 2 } else { top = plateCenter.y - plateRadius - 70 }
         var cursor = top
         let align: CTTextAlignment = wide ? .left : .center
         if hasPill {
-            let tagLine = Line(content.windowTag, size: wide ? 26 : 30, bold: true, color: theme.primary, width: textWidth)
+            let tagLine = Line(content.pill, size: wide ? 26 : 30, bold: true, color: theme.primary, width: textWidth)
             let pillWidth = tagLine.measuredWidth() + (wide ? 40 : 48)
             let pillX = wide ? textLeft : (w - pillWidth) / 2
             let rect = CGRect(x: pillX, y: cursor - pillHeight, width: pillWidth, height: pillHeight)
@@ -140,13 +140,23 @@ public enum CompanionShareRenderer {
             while true {
                 let string = CompanionShareRenderer.attributed(text, size: size, bold: bold, color: color)
                 let typesetter = CTTypesetterCreateWithAttributedString(string)
-                var built: [CTLine] = [], start = 0
                 let total = CFAttributedStringGetLength(string)
-                while start < total {
-                    let count = CTTypesetterSuggestLineBreak(typesetter, start, Double(width))
-                    guard count > 0 else { break }
-                    built.append(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count)))
-                    start += count
+                func breakLines(_ lineWidth: CGFloat) -> [CTLine] {
+                    var out: [CTLine] = [], start = 0
+                    while start < total {
+                        let count = CTTypesetterSuggestLineBreak(typesetter, start, Double(lineWidth))
+                        guard count > 0 else { break }
+                        out.append(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count)))
+                        start += count
+                    }
+                    return out
+                }
+                var built = breakLines(width)
+                // Balance: the narrowest width that keeps the same number of lines, so the last line is never a single orphan word.
+                if built.count > 1, built.count <= maxLines {
+                    var narrow = width
+                    while narrow > width * 0.4, breakLines(narrow - 8).count == built.count { narrow -= 8 }
+                    built = breakLines(narrow)
                 }
                 if built.count <= maxLines || size <= minSize {
                     if built.count > maxLines {

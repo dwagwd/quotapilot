@@ -107,7 +107,14 @@ extension L10n {
         guard let m = minutes, m > 0 else { return "" }
         if m == 10080 { return text("weekTag") }
         if m % 1440 == 0 { return "\(m / 1440)" + text("dayShort") }
-        if m % 60 == 0 { return "\(m / 60)" + text("hourShort") }
+        if m % 60 == 0 {
+            // Chinese writes the full word (5小時), as the reset headline does; the one-character 時 reads as "o'clock" on its own.
+            switch code {
+            case "zh-Hant": return "\(m / 60)小時"
+            case "zh-Hans": return "\(m / 60)小时"
+            default: return "\(m / 60)" + text("hourShort")
+            }
+        }
         return "\(m)" + text("minuteShort")
     }
 

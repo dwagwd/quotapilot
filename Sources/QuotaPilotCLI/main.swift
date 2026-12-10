@@ -1001,8 +1001,9 @@ quotapilot \(version) — plan quota, token usage and agent routing for Codex an
 USAGE
   quotapilot [status] [--json] [--hours N]   Quota, tokens (default last 24 h) and routing
   quotapilot companion [--json]              The quota companion's mood (cruising, alert, worried, grounded, celebrating, unknown)
-  quotapilot companion --share FILE.png [--square] [--light|--dark]
-                                             Write the share image of the tightest quota (macOS only; nothing is uploaded)
+  quotapilot companion --share FILE.png [--square] [--light|--dark] [--force]
+                                             Write the share image of the tightest quota (macOS only; nothing is uploaded; refuses an
+                                             existing file without --force and never writes through a symlink; exit 3: nothing to share)
   quotapilot watch [--interval SECONDS]      Refresh status in the terminal (default 60 s)
   quotapilot route <web|review|plan|implement> [--json]
                                              Print the agent for a kind of task (exit 3 if none)
@@ -1129,25 +1130,45 @@ case "status":
     let snapshot = collect(tokenHours: hours)
     if wantsJSON { printJSON(statusObject(snapshot)) } else { print(renderText(snapshot)) }
 case "companion":
+    // --share is checked before anything is read or drawn: conflicting flags and an unsafe target are usage errors.
+    var sharePath: String?
+    if arguments.contains("--share") {
+        #if canImport(CoreGraphics) && canImport(CoreText) && canImport(ImageIO)
+        guard let out = option("--share"), !out.hasPrefix("-"), !out.isEmpty else { fail("usage: quotapilot companion --share FILE.png [--square] [--light|--dark] [--force]", code: 2) }
+        if wantsJSON { fail("--share writes an image; it cannot be combined with --json.", code: 2) }
+        if arguments.contains("--light") && arguments.contains("--dark") { fail("Choose either --light or --dark, not both.", code: 2) }
+        let resolved = (out as NSString).expandingTildeInPath
+        guard (resolved as NSString).pathExtension.lowercased() == "png" else { fail("The file name must end in .png: " + resolved, code: 2) }
+        var info = stat()
+        if lstat(resolved, &info) == 0 {
+            if (info.st_mode & S_IFMT) == S_IFLNK { fail("Refusing to write through a symbolic link: " + resolved, code: 2) }
+            if (info.st_mode & S_IFMT) != S_IFREG { fail("Not a regular file: " + resolved, code: 2) }
+            if !arguments.contains("--force") { fail(resolved + " already exists. Use --force to replace it.", code: 2) }
+        }
+        sharePath = resolved
+        #else
+        fail("--share draws the image with macOS graphics and is available on macOS only.", code: 2)
+        #endif
+    }
     let snapshot = collect(tokenHours: hours, includeTokens: false, moodOnly: true)
     let state = companionState(snapshot)
     let language = L10n(snapshot.settings.language)
     // Why there is no reading (a failed Codex poll) goes to standard error, as `status` shows it, so the output stays one line / clean JSON.
     if state.mood == .unknown, let error = snapshot.errors["codex"] { FileHandle.standardError.write(Data((providerName("codex") + ": " + cliText(error) + "\n").utf8)) }
-    if arguments.contains("--share") {
+    if let resolved = sharePath {
         // The share image of what the companion shows now: a PNG file, nothing uploaded (macOS only).
         #if canImport(CoreGraphics) && canImport(CoreText) && canImport(ImageIO)
-        guard let out = option("--share"), !out.hasPrefix("-"), !out.isEmpty else { fail("usage: quotapilot companion --share FILE.png [--square] [--light|--dark]", code: 2) }
         guard let content = CompanionShareContent.make(state, language: language) else { fail("No fresh quota reading, so there is nothing to share.", code: 3) }
         let dark = arguments.contains("--dark") || (!arguments.contains("--light") && UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
         guard let png = CompanionShareRenderer.pngData(content, appearance: dark ? .dark : .light, format: arguments.contains("--square") ? .square : .wide) else {
             fail("The image could not be drawn.")
         }
-        do { try png.write(to: URL(fileURLWithPath: (out as NSString).expandingTildeInPath), options: .atomic) } catch { fail("Could not write \(out): \(error.localizedDescription)") }
+        do {
+            try png.write(to: URL(fileURLWithPath: resolved), options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: resolved)
+        } catch { fail("Could not write \(resolved): \(error.localizedDescription)") }
         print(content.headline)
-        print("Wrote " + out)
-        #else
-        fail("--share draws the image with macOS graphics and is available on macOS only.", code: 2)
+        print("Wrote " + resolved)
         #endif
     } else if wantsJSON {
         var object = Companion.jsonObject(state)

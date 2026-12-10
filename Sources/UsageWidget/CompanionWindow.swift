@@ -159,6 +159,7 @@ final class CompanionController: NSObject {
             self.size = size
             panel.setFrame(frame, display: true)
             if panel.isVisible { savePosition() }
+            offer.reposition(beside: panel)
         }
         self.onTop = onTop
         panel.level = onTop ? .floating : .normal

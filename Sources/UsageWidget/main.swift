@@ -1163,9 +1163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         companionMoodItem?.title = l.companionLine(state, now: now)
         // A celebrated reset offers the share image once, small and dismissible, only while Pilot is shown and only when the setting is on.
         // No notification, no sound, nothing copied or saved by itself.
-        if state.mood != .celebrating { companion.hideOffer() }
-        else if shareOfferPending, settings.companionShareOnResetEnabled, companion.isShown, !sleeping,
-                CompanionShareContent.make(state, language: l) != nil {
+        if CompanionShareOffer.shouldHide(state: state) { companion.hideOffer() }
+        else if CompanionShareOffer.shouldShow(pending: shareOfferPending, enabled: settings.companionShareOnResetEnabled, pilotShown: companion.isShown,
+                                               sleeping: sleeping, state: state, language: l) {
             companion.showOffer(title: l.text("share.offer"), dismissLabel: l.text("share.offerDismiss")) { [weak self] in self?.shareCompanionImage() }
         }
         shareOfferPending = false

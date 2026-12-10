@@ -9,7 +9,8 @@ import ImageIO
 /// (C3) and the snapshot tests use the same code. Linux and Windows builds leave this file out; the drawing data itself is portable.
 public enum CompanionRenderer {
     /// Draws `mood` into `rect` of `context` (CoreGraphics coordinates, y up). The 100-unit canvas is scaled to fit the rect.
-    public static func draw(mood: CompanionMood, appearance: CompanionAppearance, in context: CGContext, rect: CGRect) {
+    /// `halo: false` leaves out the rim under the coloured marks, for a picture with a known, opaque background (the share card).
+    public static func draw(mood: CompanionMood, appearance: CompanionAppearance, in context: CGContext, rect: CGRect, halo: Bool = true) {
         let drawing = CompanionDrawing.make(mood)
         let side = min(rect.width, rect.height)
         guard side > 0 else { return }
@@ -21,6 +22,7 @@ public enum CompanionRenderer {
         context.scaleBy(x: scale, y: -scale)
         context.setLineJoin(.round); context.setLineCap(.round)
         for shape in drawing.shapes {
+            if !halo, let rim = shape.stroke, rim == .haloLight || rim == .haloDark { continue }
             let path = CGMutablePath()
             for op in shape.ops {
                 switch op {

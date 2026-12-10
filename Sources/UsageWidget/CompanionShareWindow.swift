@@ -13,6 +13,7 @@ final class ShareImageWindowController: NSObject, NSWindowDelegate {
     private let imageView = NSImageView()
     private let status = NSTextField(labelWithString: "")
     private var imageWidth: NSLayoutConstraint?, imageHeight: NSLayoutConstraint?
+    private var appearanceObservation: NSKeyValueObservation?
     var onClose: (() -> Void)?
 
     init(content: CompanionShareContent, language: L10n) {
@@ -56,6 +57,8 @@ final class ShareImageWindowController: NSObject, NSWindowDelegate {
         window.title = l.text("share.title")
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // The picture follows a system appearance change while the window is open.
+        appearanceObservation = window.observe(\.effectiveAppearance) { [weak self] _, _ in self?.refresh() }
 
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.imageFrameStyle = .none
@@ -101,7 +104,7 @@ final class ShareImageWindowController: NSObject, NSWindowDelegate {
         self.window = window
     }
 
-    func windowWillClose(_ notification: Notification) { onClose?() }
+    func windowWillClose(_ notification: Notification) { appearanceObservation = nil; onClose?() }
 
     // MARK: Actions
 
@@ -148,6 +151,11 @@ final class ShareImageWindowController: NSObject, NSWindowDelegate {
 /// The small offer that appears next to Pilot after a celebrated reset: one button that opens the preview, and a dismiss button. It is a
 /// child of Pilot's window (it moves with it), never takes focus, hides itself after `lifetime` seconds, needs no motion, and uses no sound
 /// or notification. The same action is always in the menus, so a keyboard user never depends on it.
+/// A button that takes the click that also brings its app forward: the bubble sits in a non-activating panel while another app is in front.
+private final class FirstMouseButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class CompanionOfferBubble: NSObject {
     private final class Panel: NSPanel {
         override var canBecomeKey: Bool { false }
@@ -163,9 +171,9 @@ final class CompanionOfferBubble: NSObject {
     func show(title: String, dismissLabel: String, parent: NSWindow, onShare: @escaping () -> Void) {
         hide()
         self.onShare = onShare
-        let share = NSButton(title: title, target: self, action: #selector(sharePressed))
+        let share = FirstMouseButton(title: title, target: self, action: #selector(sharePressed))
         share.bezelStyle = .recessed; share.controlSize = .small; share.font = .systemFont(ofSize: 12, weight: .medium)
-        let dismiss = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: dismissLabel) ?? NSImage(), target: self, action: #selector(dismissPressed))
+        let dismiss = FirstMouseButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: dismissLabel) ?? NSImage(), target: self, action: #selector(dismissPressed))
         dismiss.isBordered = false; dismiss.imagePosition = .imageOnly; dismiss.contentTintColor = .secondaryLabelColor
         dismiss.setAccessibilityLabel(dismissLabel); dismiss.toolTip = dismissLabel
         let row = NSStackView(views: [share, dismiss])
@@ -186,10 +194,18 @@ final class CompanionOfferBubble: NSObject {
         let area = parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
         panel.setFrame(CompanionPlacement.offerFrame(size: size, beside: parent.frame, in: area), display: true)
         panel.level = parent.level
+        panel.collectionBehavior = parent.collectionBehavior   // the same Spaces behaviour as Pilot
         parent.addChildWindow(panel, ordered: .above)
         panel.orderFront(nil)
         self.panel = panel
         timer = Timer.scheduledTimer(withTimeInterval: Self.lifetime, repeats: false) { [weak self] _ in self?.hide() }
+    }
+
+    /// Keeps the bubble beside Pilot after Pilot's size changed.
+    func reposition(beside parent: NSWindow) {
+        guard let panel else { return }
+        let area = parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
+        panel.setFrame(CompanionPlacement.offerFrame(size: panel.frame.size, beside: parent.frame, in: area), display: true)
     }
 
     func hide() {
@@ -198,6 +214,10 @@ final class CompanionOfferBubble: NSObject {
         panel = nil; onShare = nil
     }
 
-    @objc private func sharePressed() { let action = onShare; hide(); action?() }
-    @objc private func dismissPressed() { hide() }
+    // The panel is torn down on the next run-loop turn, never inside the button's own action.
+    @objc private func sharePressed() {
+        let action = onShare
+        DispatchQueue.main.async { [weak self] in self?.hide(); action?() }
+    }
+    @objc private func dismissPressed() { DispatchQueue.main.async { [weak self] in self?.hide() } }
 }

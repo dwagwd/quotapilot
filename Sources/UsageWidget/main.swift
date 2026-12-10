@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var quotaResetTracker = QuotaResetTracker()
     /// The floating companion "Pilot" (0.10.0) and the resets it celebrates (kept for `CompanionMood.celebrationWindow`).
     private let companion = CompanionController()
-    private var companionResets: [CompanionReset] = []
+    private var companionResetLog = CompanionResetLog()
     private var companionMood: CompanionMood?
     private var companionExpiry: Timer?
     private var companionMoodItem: NSMenuItem?
@@ -476,11 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         // Decided before anything below stores settings or the version of this run.
-        companionOfferPending = CompanionOffer.shouldOffer(
-            isNewInstall: CompanionOffer.isNewInstall(hasSavedSettings: defaults.object(forKey: "settings") != nil,
-                                                      consentAsked: defaults.bool(forKey: "connectionConsentAsked"),
-                                                      lastRunVersion: defaults.string(forKey: "lastRunVersion")),
-            alreadyOffered: defaults.bool(forKey: "companionOffered"))
+        companionOfferPending = CompanionOffer.pending(in: defaults)
         // Versions before 0.6.8 sent the Claude and DeepSeek requests through URLSession.shared, which stored them
         // (Authorization header included) in Cache.db. Clear that once per launch; nothing else uses the shared cache.
         SecretSession.purgeSharedCache()
@@ -1154,22 +1150,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// and the resets the reset tracker saw. Redraws only when the mood changes.
     private func companionState(now: Double) -> CompanionState {
         Companion.state(items: items, ticked: settings.options.windowIDs, current: current?.id, mode: settings.windowsPerAgentMode,
-                        resets: companionResets, now: now, isStale: { [unowned self] in self.isStale($0, now: now) })
+                        resets: companionResetLog.resets, now: now, isStale: { [unowned self] in self.isStale($0, now: now) })
     }
 
     private func companionLine(now: Double) -> String { l.companionLine(companionState(now: now), now: now) }
 
     private func updateCompanion(now: Double, animated: Bool = true) {
         let state = companionState(now: now)
-        let line = l.companionLine(state, now: now)
-        companionMoodItem?.title = line
-        companion.update(mood: state.mood, label: line, animated: animated && companionMood != nil)
+        companionMoodItem?.title = l.companionLine(state, now: now)
+        // The spoken label leaves the countdown out, so VoiceOver is not re-read every minute.
+        companion.update(mood: state.mood, label: l.companionLine(state), animated: animated && companionMood != nil)
         companionMood = state.mood
-        // Celebrating ends five minutes after the reset: one timer for that moment, nothing in between.
+        // One one-shot timer for the next moment the mood can change by time alone (a reading turns stale, a reset time passes, a
+        // celebration ends), so Pilot stays right while the card is hidden and nothing runs in between.
         companionExpiry?.invalidate(); companionExpiry = nil
-        if state.mood == .celebrating, let newest = companionResets.map(\.at).max() {
-            let delay = max(1, newest + CompanionMood.celebrationWindow + 1 - now)
-            let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.updateCompanion(now: Date().timeIntervalSince1970) }
+        guard companion.isShown, !sleeping else { return }
+        let codexDeadline = lastUpdate.map { $0.timeIntervalSince1970 + client.pollInterval + 30 }
+        if let next = Companion.nextChange(items: items, resets: companionResetLog.resets, now: now, deadlines: codexDeadline.map { [$0] } ?? []) {
+            let timer = Timer(timeInterval: max(1, next + 1 - now), repeats: false) { [weak self] _ in self?.updateCompanion(now: Date().timeIntervalSince1970) }
             timer.tolerance = 5
             RunLoop.main.add(timer, forMode: .common); companionExpiry = timer
         }
@@ -1208,7 +1206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         let sizeItem = NSMenuItem(title: l.text("companion.size"), action: nil, keyEquivalent: ""); sizeItem.submenu = sizes
         items.append(sizeItem)
-        items.append(item(l.text("pin"), #selector(toggleCompanionOnTop), state: settings.companionOnTopEnabled))
+        items.append(item(l.text("companion.onTop"), #selector(toggleCompanionOnTop), state: settings.companionOnTopEnabled))
+        items.append(item(l.text("companion.resetPosition"), #selector(resetCompanionPosition), state: false))
         return items
     }
 
@@ -1223,6 +1222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         applyCompanion()
     }
     @objc private func toggleCompanion() { changeCompanion { $0.companionEnabled.toggle() } }
+    @objc private func resetCompanionPosition() { companion.resetPosition() }
     @objc private func toggleCompanionOnTop() { changeCompanion { $0.companionOnTopEnabled.toggle() } }
     @objc private func chooseCompanionSize(_ sender: NSMenuItem) {
         guard let size = CompanionSize.parse(sender.representedObject as? String) else { return }
@@ -1241,9 +1241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             }
         let notify = settings.quotaResetNotifyEnabled && notificationsAvailable
         // Every reset found is kept for the companion; the notification setting only decides whether one is posted.
-        let found = quotaResetTracker.observe(readings, now: now, notify: true)
-        companionResets = (companionResets + found.map { CompanionReset(windowID: $0.id, at: now) })
-            .filter { now - $0.at <= CompanionMood.celebrationWindow }
+        let found = companionResetLog.observe(readings, tracker: &quotaResetTracker, now: now, notify: notify)
         guard notify else { return }
         for reading in found {
             guard let item = items.first(where: { $0.id == reading.id }) else { continue }
@@ -3332,7 +3330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             }
         }
     }
-    @objc private func willSleep() { sleeping = true; tick?.invalidate(); client.suspend(); errorMessage = "asleep"; writeStatus() }
+    @objc private func willSleep() { sleeping = true; tick?.invalidate(); companionExpiry?.invalidate(); client.suspend(); errorMessage = "asleep"; writeStatus() }
     @objc private func didWake() { sleeping = false; client.resume(); startUITimer(); reloadBridges(); render() }
     @objc private func screensChanged() {
         guard let panel, !NSScreen.screens.isEmpty else { return }

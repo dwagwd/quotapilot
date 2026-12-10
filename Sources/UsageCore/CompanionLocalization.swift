@@ -11,7 +11,7 @@ let companionWindowTranslations: [String: [String: String]] = [
     "companion.show": [
         "en": "Show Pilot on the desktop", "zh-Hant": "在桌面顯示 Pilot", "zh-Hans": "在桌面显示 Pilot", "ja": "デスクトップに Pilot を表示", "ko": "데스크톱에 Pilot 표시",
         "es": "Mostrar a Pilot en el escritorio", "fr": "Afficher Pilot sur le bureau", "de": "Pilot auf dem Schreibtisch zeigen",
-        "pt-BR": "Mostrar o Pilot na área de trabalho", "it": "Mostra Pilot sulla scrivania"],
+        "pt-BR": "Mostrar o Pilot na Mesa", "it": "Mostra Pilot sulla scrivania"],
     "companion.help": [
         "en": "Pilot is a small paper plane that shows the tightest quota of the agents on your card: cruising, alert, worried, grounded at a limit, celebrating right after a reset, and grey without a fresh reading. Click it to open the card, drag it anywhere, right-click for options. It moves only when its mood changes, and stays still with Reduce Motion.",
         "zh-Hant": "Pilot 是一架小紙飛機，顯示小卡上各 agent 最緊的額度：巡航、警覺、擔心、達上限時停飛、剛重置時慶祝，沒有最新讀數時變灰。點一下打開小卡，可拖到任何位置，按右鍵查看選項。只在心情改變時才會動；開啟「減少動態效果」時保持靜止。",
@@ -30,11 +30,18 @@ let companionWindowTranslations: [String: [String: String]] = [
         "en": "Small", "zh-Hant": "小", "zh-Hans": "小", "ja": "小", "ko": "작게",
         "es": "Pequeño", "fr": "Petit", "de": "Klein", "pt-BR": "Pequeno", "it": "Piccolo"],
     "companion.size.medium": [
-        "en": "Medium", "zh-Hant": "中", "zh-Hans": "中", "ja": "中", "ko": "보통",
+        "en": "Medium", "zh-Hant": "中", "zh-Hans": "中", "ja": "中", "ko": "중간",
         "es": "Mediano", "fr": "Moyen", "de": "Mittel", "pt-BR": "Médio", "it": "Medio"],
     "companion.size.large": [
         "en": "Large", "zh-Hant": "大", "zh-Hans": "大", "ja": "大", "ko": "크게",
         "es": "Grande", "fr": "Grand", "de": "Groß", "pt-BR": "Grande", "it": "Grande"],
+    "companion.onTop": [
+        "en": "Keep Pilot on top", "zh-Hant": "Pilot 保持置頂", "zh-Hans": "Pilot 保持置顶", "ja": "Pilot を常に手前に表示", "ko": "Pilot 항상 위에 표시",
+        "es": "Mantener a Pilot encima", "fr": "Garder Pilot au premier plan", "de": "Pilot im Vordergrund halten", "pt-BR": "Manter o Pilot na frente",
+        "it": "Tieni Pilot in primo piano"],
+    "companion.resetPosition": [
+        "en": "Reset position", "zh-Hant": "重設位置", "zh-Hans": "重置位置", "ja": "位置をリセット", "ko": "위치 초기화",
+        "es": "Restablecer posición", "fr": "Réinitialiser la position", "de": "Position zurücksetzen", "pt-BR": "Redefinir posição", "it": "Ripristina posizione"],
     "companion.open": [
         "en": "Open card", "zh-Hant": "打開小卡", "zh-Hans": "打开小卡", "ja": "カードを開く", "ko": "카드 열기",
         "es": "Abrir la tarjeta", "fr": "Ouvrir la carte", "de": "Karte öffnen", "pt-BR": "Abrir o cartão", "it": "Apri la scheda"],
@@ -42,13 +49,13 @@ let companionWindowTranslations: [String: [String: String]] = [
         "en": "Hide Pilot", "zh-Hant": "隱藏 Pilot", "zh-Hans": "隐藏 Pilot", "ja": "Pilot を隠す", "ko": "Pilot 숨기기",
         "es": "Ocultar a Pilot", "fr": "Masquer Pilot", "de": "Pilot ausblenden", "pt-BR": "Ocultar o Pilot", "it": "Nascondi Pilot"],
     "companion.offer": [
-        "en": "Show Pilot, a small paper plane that shows your quota on the desktop",
+        "en": "Show Pilot, a small paper plane that tracks your quota on the desktop",
         "zh-Hant": "在桌面顯示 Pilot：一架顯示額度的小紙飛機", "zh-Hans": "在桌面显示 Pilot：一架显示额度的小纸飞机",
         "ja": "デスクトップに Pilot を表示（使用枠を知らせる小さな紙飛行機）", "ko": "데스크톱에 Pilot 표시 (한도를 알려 주는 작은 종이비행기)",
         "es": "Mostrar a Pilot, un pequeño avión de papel que muestra tu cuota en el escritorio",
         "fr": "Afficher Pilot, un petit avion en papier qui montre votre quota sur le bureau",
         "de": "Pilot zeigen, einen kleinen Papierflieger, der dein Kontingent auf dem Schreibtisch anzeigt",
-        "pt-BR": "Mostrar o Pilot, um pequeno avião de papel que mostra sua cota na área de trabalho",
+        "pt-BR": "Mostrar o Pilot, um pequeno avião de papel que indica sua cota na Mesa",
         "it": "Mostra Pilot, un piccolo aeroplano di carta che indica la tua quota sulla scrivania"],
     "companion.offerNote": [
         "en": "You can change this any time in Settings or from Pilot’s right-click menu.",

@@ -25,12 +25,13 @@ final class CompanionView: NSView, NSViewToolTipOwner {
     var onMoved: (() -> Void)?
     var makeMenu: (() -> NSMenu?)?
     var tooltip: (() -> String)?
-    /// The mood line, for VoiceOver.
-    var label = "" { didSet { if label != oldValue { NSAccessibility.post(element: self, notification: .valueChanged) } } }
+    /// The mood line without the countdown, for VoiceOver (a mood change is announced separately, see `CompanionController.update`).
+    var label = ""
     var help = ""
     private var dragStart: NSPoint?
     private var originStart: NSPoint = .zero
     private var dragged = false
+    var isDragging: Bool { dragStart != nil && dragged }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -105,7 +106,7 @@ final class CompanionView: NSView, NSViewToolTipOwner {
         window.setFrameOrigin(NSPoint(x: originStart.x + dx, y: originStart.y + dy))
     }
     override func mouseUp(with event: NSEvent) {
-        defer { dragStart = nil }
+        defer { dragStart = nil; dragged = false }
         if dragged { onMoved?() } else if event.clickCount <= 1 { onClick?() }
     }
     override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
@@ -163,14 +164,35 @@ final class CompanionController: NSObject {
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
+    /// `label` is the mood line without a countdown, so it changes only with the mood or the share left. VoiceOver announces the line
+    /// once when the mood really changes, never for a ticking countdown.
     func update(mood: CompanionMood, label: String, animated: Bool) {
-        view?.label = label
-        view?.show(mood, animated: animated && isShown)
+        guard let view else { return }
+        let changed = mood != view.pilot.mood
+        view.label = label
+        view.show(mood, animated: animated && isShown)
+        if changed && animated && isShown {
+            NSAccessibility.post(element: view, notification: .announcementRequested,
+                                 userInfo: [.announcement: label, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+    }
+
+    /// Forgets the spot on the current screen and goes back to the lower-right corner of that screen.
+    func resetPosition() {
+        guard let panel else { return }
+        let screens = Self.screens()
+        let current = CompanionPlacement.record(frame: panel.frame, screens: screens)?.key
+        var stored = storedSpots(); if let current { stored[current] = nil }
+        defaults.set(stored, forKey: "companionPositions")
+        let screen = screens.first { $0.key == current } ?? screens.first
+        guard let screen else { return }
+        panel.setFrame(CompanionPlacement.defaultFrame(size: panel.frame.size, on: screen.frame), display: true)
+        if panel.isVisible { savePosition() }
     }
 
     /// A screen was added, removed or rearranged: back to the remembered spot of a connected screen, fully visible.
     func screensChanged() {
-        guard let panel, panel.isVisible else { return }
+        guard let panel, panel.isVisible, view?.isDragging != true else { return }
         let frame = CompanionPlacement.frame(size: panel.frame.size, saved: savedSpots(), lastScreen: defaults.string(forKey: "companionLastScreen"), screens: Self.screens())
         if frame != panel.frame { panel.setFrame(frame, display: true) }
     }
@@ -182,11 +204,17 @@ final class CompanionController: NSObject {
         panel.isFloatingPanel = true; panel.hidesOnDeactivate = false; panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
         panel.isMovable = false   // moved by the view's own drag, so a click is told apart from a drag
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle]   // not over full-screen apps
         let view = CompanionView(frame: NSRect(x: 0, y: 0, width: side, height: side))
         view.autoresizingMask = [.width, .height]
         view.onClick = { [weak self] in self?.onClick?() }
-        view.onMoved = { [weak self] in self?.savePosition() }
+        view.onMoved = { [weak self] in
+            // Settle fully on a visible screen (not over the menu bar or the Dock) before the spot is remembered.
+            guard let self, let panel = self.panel else { return }
+            let settled = CompanionPlacement.dropped(panel.frame, screens: Self.screens())
+            if settled != panel.frame { panel.setFrame(settled, display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+            self.savePosition()
+        }
         view.makeMenu = { [weak self] in self?.makeMenu?() }
         view.tooltip = { [weak self] in self?.tooltip?() ?? "" }
         panel.contentView = view
@@ -194,18 +222,14 @@ final class CompanionController: NSObject {
         return panel
     }
 
-    private func savedSpots() -> [String: CGPoint] {
-        guard let raw = defaults.dictionary(forKey: "companionPositions") as? [String: [Double]] else { return [:] }
-        return raw.compactMapValues { $0.count == 2 && $0.allSatisfy(\.isFinite) ? CGPoint(x: $0[0], y: $0[1]) : nil }
-    }
+    private func storedSpots() -> [String: [Double]] { (defaults.dictionary(forKey: "companionPositions") as? [String: [Double]]) ?? [:] }
+    private func savedSpots() -> [String: CGPoint] { CompanionPlacement.spots(storedSpots()) }
 
     private func savePosition() {
         guard let panel, let record = CompanionPlacement.record(frame: panel.frame, screens: Self.screens()) else { return }
-        var raw = (defaults.dictionary(forKey: "companionPositions") as? [String: [Double]]) ?? [:]
-        raw[record.key] = [Double(record.offset.x), Double(record.offset.y)]
-        // A handful of screens is plenty; an endless list of one-off projectors is not kept.
-        if raw.count > 8, let drop = raw.keys.first(where: { $0 != record.key }) { raw[drop] = nil }
-        defaults.set(raw, forKey: "companionPositions")
+        // A handful of screens is plenty: beyond eight, the least recently used one is forgotten.
+        let stored = CompanionPlacement.remember(storedSpots(), key: record.key, offset: record.offset, now: Date().timeIntervalSince1970)
+        defaults.set(stored, forKey: "companionPositions")
         defaults.set(record.key, forKey: "companionLastScreen")
     }
 

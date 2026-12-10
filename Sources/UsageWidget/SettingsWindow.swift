@@ -479,7 +479,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let size = popup(companionSizeMenu, sizes, selected: CompanionSize.allCases.firstIndex(of: settings.companionSizeValue) ?? 1,
                          width: max(120, sizes.map { ($0 as NSString).size(withAttributes: [.font: NSFont.menuFont(ofSize: 0)]).width }.max()! + 44))
         size.setAccessibilityLabel(l.text("companion.size"))
-        let onTop = check(companionOnTop, "pin", on: settings.companionOnTopEnabled)
+        let onTop = check(companionOnTop, "companion.onTop", on: settings.companionOnTopEnabled)
         companionSizeMenu.isEnabled = settings.companionEnabled; companionOnTop.isEnabled = settings.companionEnabled
         let poses = CompanionMood.allCases.map { mood -> NSView in
             let image = NSImageView(image: CompanionController.image(mood, points: 56))
@@ -493,7 +493,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         }
         let gallery = NSStackView(views: poses)
         gallery.orientation = .horizontal; gallery.spacing = 12; gallery.alignment = .centerY
-        return page([gallery, show, row("companion.size", [size]), onTop, note(l.text("companion.help"))])
+        return page([show, row("companion.size", [size]), onTop, gallery, note(l.text("companion.help"))])
     }
 
     private func labelled(_ key: String, _ control: NSView) -> NSView {

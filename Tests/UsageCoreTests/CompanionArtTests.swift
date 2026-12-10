@@ -80,6 +80,74 @@ final class CompanionArtTests: XCTestCase {
         XCTAssertEqual(middle.midX, 520); XCTAssertEqual(middle.midY, 520)
     }
 
+    func testADroppedWindowSettlesFullyOnAVisibleScreen() {
+        // Left screen's visible frame stops below the menu bar (y 0...875 here); a drop over it moves down.
+        let overMenuBar = CompanionPlacement.dropped(CGRect(x: 300, y: 850, width: 64, height: 64), screens: [left, right])
+        XCTAssertEqual(overMenuBar, CGRect(x: 300, y: 875 - 64, width: 64, height: 64))
+        // Straddling two displays: it settles on the one holding most of it.
+        let straddling = CompanionPlacement.dropped(CGRect(x: 1420, y: 100, width: 64, height: 64), screens: [left, right])
+        XCTAssertTrue(right.frame.contains(straddling), "\(straddling)")
+        let inside = CGRect(x: 500, y: 500, width: 64, height: 64)
+        XCTAssertEqual(CompanionPlacement.dropped(inside, screens: [left, right]), inside)
+    }
+
+    func testSpotsForgetTheLeastRecentlyUsedScreen() {
+        var stored: [String: [Double]] = ["old": [1, 2]]   // written before the last-used time existed
+        XCTAssertEqual(CompanionPlacement.spots(stored), ["old": CGPoint(x: 1, y: 2)])
+        for i in 0..<8 { stored = CompanionPlacement.remember(stored, key: "s\(i)", offset: CGPoint(x: i, y: i), now: 100 + Double(i), limit: 8) }
+        XCTAssertNil(stored["old"], "the never-used legacy entry goes first")
+        XCTAssertEqual(stored.count, 8)
+        stored = CompanionPlacement.remember(stored, key: "s0", offset: CGPoint(x: 9, y: 9), now: 200, limit: 8)   // s0 used again
+        stored = CompanionPlacement.remember(stored, key: "new", offset: .zero, now: 201, limit: 8)
+        XCTAssertNil(stored["s1"], "s1 is now the least recently used")
+        XCTAssertEqual(stored["s0"], [9, 9, 200])
+        XCTAssertNotNil(stored["new"])
+        XCTAssertEqual(CompanionPlacement.spots(["bad": [.nan, 1], "short": [1]]), [:])
+    }
+
+    // MARK: Time-based changes and the reset log
+
+    func testNextChangeIsTheEarliestTimeBasedEvent() {
+        let now = 1_000.0
+        var bridge = WindowItem(id: "claude:five_hour", name: "Claude", window: QuotaWindow(usedPercent: 30, windowDurationMins: 300, resetsAt: 9_000))
+        bridge.observedAt = 900   // turns stale at 900 + 300 = 1200
+        let codex = WindowItem(id: "codex:primary", name: "Codex", window: QuotaWindow(usedPercent: 100, windowDurationMins: 300, resetsAt: 1_100))
+        XCTAssertEqual(Companion.nextChange(items: [bridge, codex], resets: [], now: now), 1_100)                   // the grounded window resets first
+        XCTAssertEqual(Companion.nextChange(items: [bridge], resets: [], now: now), 1_200)                          // the reading ages out
+        XCTAssertEqual(Companion.nextChange(items: [bridge], resets: [CompanionReset(windowID: "x", at: 850)], now: now), 1_150)   // celebration ends
+        XCTAssertEqual(Companion.nextChange(items: [bridge], resets: [], now: now, deadlines: [1_050]), 1_050)       // the Codex poll deadline
+        XCTAssertNil(Companion.nextChange(items: [], resets: [CompanionReset(windowID: "x", at: 500)], now: now))   // nothing left to wait for
+    }
+
+    /// The companion celebrates a reset whether or not reset notifications are on; only `toNotify` depends on the setting.
+    func testResetLogKeepsResetsWithNotificationsOff() {
+        for notify in [false, true] {
+            var tracker = QuotaResetTracker(), log = CompanionResetLog()
+            let start = 1_000_000.0
+            XCTAssertEqual(log.observe([QuotaResetReading(id: "codex:primary", used: 80, resetsAt: start + 100, observedAt: start)],
+                                       tracker: &tracker, now: start, notify: notify), [])
+            let after = start + 200
+            let posted = log.observe([QuotaResetReading(id: "codex:primary", used: 2, resetsAt: after + 18_000, observedAt: after)],
+                                     tracker: &tracker, now: after, notify: notify)
+            XCTAssertEqual(log.resets, [CompanionReset(windowID: "codex:primary", at: after)], "notify \(notify)")
+            XCTAssertEqual(posted.count, notify ? 1 : 0)
+            _ = log.observe([], tracker: &tracker, now: after + CompanionMood.celebrationWindow + 1, notify: notify)
+            XCTAssertEqual(log.resets, [], "a reset is kept only for the celebration window")
+        }
+    }
+
+    // MARK: Golden drawing data (C4 ports these numbers)
+
+    func testDrawingMatchesTheGoldenFixture() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/companion-drawing.txt")
+        let current = CompanionDrawing.goldenText()
+        if ProcessInfo.processInfo.environment["QUOTAPILOT_UPDATE_FIXTURES"] == "1" { try current.write(to: url, atomically: true, encoding: .utf8) }
+        let golden = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertEqual(current, golden, "Pilot's drawing changed. If on purpose, regenerate with QUOTAPILOT_UPDATE_FIXTURES=1 and update the C# port.")
+        for mood in CompanionMood.allCases { XCTAssertTrue(golden.contains("mood \(mood.rawValue) pose"), "\(mood)") }
+    }
+
     // MARK: Settings and the first-run offer
 
     func testSettingsDefaultsAndEncoding() throws {
@@ -121,6 +189,22 @@ final class CompanionArtTests: XCTestCase {
         XCTAssertTrue(try run(["config"]).1.contains("companion: on (size large, on top off)"))
         XCTAssertEqual(try run(["config", "companion-size", "huge"]).0, 2)
         XCTAssertEqual(try run(["config", "companion", "maybe"]).0, 2)
+    }
+
+    /// The launch check reads the preferences before launch writes `settings` and `lastRunVersion`; once they exist it never offers.
+    func testOfferIsReadFromThePreferencesBeforeLaunchWritesThem() throws {
+        let name = "qp-companion-offer-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertTrue(CompanionOffer.pending(in: defaults), "a fresh install")
+        defaults.set("0.10.0", forKey: "lastRunVersion")   // what launch writes right after the check
+        XCTAssertFalse(CompanionOffer.pending(in: defaults), "checked after launch wrote the version, it would never offer")
+        defaults.removeObject(forKey: "lastRunVersion")
+        defaults.set(true, forKey: "companionOffered")
+        XCTAssertFalse(CompanionOffer.pending(in: defaults), "offered once")
+        defaults.removeObject(forKey: "companionOffered")
+        defaults.set(Data("{}".utf8), forKey: "settings")
+        XCTAssertFalse(CompanionOffer.pending(in: defaults), "an existing install")
     }
 
     func testOnlyANewInstallIsOfferedTheCompanionOnce() {

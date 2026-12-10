@@ -42,6 +42,8 @@ public enum CompanionPathOp: Equatable {
 /// Named inks; `CompanionPalette` turns them into colours for a mood and an appearance.
 public enum CompanionInk: String, CaseIterable, Equatable {
     case outline, body, keel, eye, pupil, highlight, accent, sweat, ground, sparkleA, sparkleB, sparkleC
+    /// A soft rim under the thin coloured marks, so they stay visible on any wallpaper (the window is transparent).
+    case halo
 }
 
 public struct CompanionShape: Equatable {
@@ -71,6 +73,7 @@ public enum CompanionPalette {
     public static func color(_ ink: CompanionInk, mood: CompanionMood, appearance: CompanionAppearance) -> CompanionRGBA {
         let dark = appearance == .dark
         let gray = CompanionRGBA(hex: 0x8E8E93)
+        if ink == .halo { return CompanionRGBA(hex: dark ? 0x1C1C1E : 0xFFFFFF, alpha: 0.7) }
         if mood == .unknown {
             switch ink {
             case .outline, .eye, .accent, .ground: return gray
@@ -90,6 +93,7 @@ public enum CompanionPalette {
         case .sparkleA: return CompanionRGBA(hex: dark ? 0xFFD60A : 0xFFCC00)
         case .sparkleB: return CompanionRGBA(hex: dark ? 0xFF375F : 0xFF2D55)
         case .sparkleC: return CompanionRGBA(hex: dark ? 0x40C8E0 : 0x30B0C7)
+        case .halo: return CompanionRGBA(hex: dark ? 0x1C1C1E : 0xFFFFFF, alpha: 0.7)
         case .accent:
             switch mood {
             case .cruising, .celebrating: return CompanionRGBA(hex: dark ? 0x30D158 : 0x34C759)
@@ -210,13 +214,30 @@ public struct CompanionDrawing: Equatable {
             front.append(CompanionShape(star(58, 7, 4), fill: .sparkleC))
         case .unknown:
             for e in [eyes.left, eyes.right] { front.append(CompanionShape(posed(line(Q(e.x - 2.6, e.y), Q(e.x + 2.6, e.y))), stroke: .eye, lineWidth: 1.8)) }
-            front.append(CompanionShape([.move(Q(75, 22)), .quad(Q(80, 17), Q(85, 22)),
-                                         .move(Q(71, 17)), .quad(Q(80, 9), Q(89, 17)),
-                                         .move(Q(67, 12)), .quad(Q(80, 1), Q(93, 12))], stroke: .accent, lineWidth: 2))
-            front.append(CompanionShape([.ellipse(Q(80, 26), 1.8, 1.8)], fill: .accent))
-            front.append(CompanionShape(line(Q(68, 4), Q(92, 28)), stroke: .accent, lineWidth: 2.2))
+            // "No reading": a question mark in a dashed ring (eight dashes, each a short arc).
+            let ring = Q(80, 16), radius = 11.0
+            var dashes: [CompanionPathOp] = []
+            for i in 0..<8 {
+                let a0 = (Double(i) * 45 + 8) * .pi / 180, a1 = (Double(i) * 45 + 37) * .pi / 180, mid = (a0 + a1) / 2
+                let k = radius / cos((a1 - a0) / 2)   // the control point that makes the quad hug the circle
+                dashes += [.move(Q(ring.x + radius * cos(a0), ring.y + radius * sin(a0))),
+                           .quad(Q(ring.x + k * cos(mid), ring.y + k * sin(mid)), Q(ring.x + radius * cos(a1), ring.y + radius * sin(a1)))]
+            }
+            front.append(CompanionShape(dashes, stroke: .accent, lineWidth: 2))
+            front.append(CompanionShape([.move(Q(76.5, 12.5)), .quad(Q(76.5, 8.5), Q(80, 8.5)), .quad(Q(83.5, 8.5), Q(83.5, 12)),
+                                         .quad(Q(83.5, 14.5), Q(80, 16)), .line(Q(80, 18.5))], stroke: .accent, lineWidth: 2.2))
+            front.append(CompanionShape([.ellipse(Q(80, 22.5), 1.5, 1.5)], fill: .accent))
         }
 
+        // Every coloured mark gets a halo drawn just under it: the same path, stroked wider in the halo ink.
+        func withHalo(_ list: [CompanionShape]) -> [CompanionShape] {
+            list.flatMap { shape -> [CompanionShape] in
+                let coloured: Set<CompanionInk> = [.accent, .ground, .sweat, .sparkleA, .sparkleB, .sparkleC]
+                guard [shape.fill, shape.stroke].contains(where: { $0.map(coloured.contains) ?? false }) else { return [shape] }
+                return [CompanionShape(shape.ops, stroke: .halo, lineWidth: (shape.stroke == nil ? 0 : shape.lineWidth) + 2.4), shape]
+            }
+        }
+        back = withHalo(back); front = withHalo(front)
         shapes += back
         shapes.append(CompanionShape(posed([.move(nose), .line(fold), .line(keelBottom), .close]), fill: .keel, stroke: .outline, lineWidth: 3))
         shapes.append(CompanionShape(posed([.move(nose), .line(tail), .line(fold), .close]), fill: .body, stroke: .outline, lineWidth: 3))
@@ -264,6 +285,31 @@ public enum CompanionPlacement {
         return frame
     }
 
+    /// Where a dragged window settles when it is let go: fully on the visible screen it is mostly on (never over the menu bar or the Dock).
+    public static func dropped(_ frame: CGRect, screens: [Screen]) -> CGRect {
+        guard !screens.isEmpty else { return frame }
+        return CGRect(origin: visibleOrigin(for: frame, screens: screens.map(\.frame)), size: frame.size)
+    }
+
+    /// Remembered spots as stored in the preferences: screen key -> [x, y, last used]. Entries written before the last-used time (two
+    /// numbers) read as never used.
+    public static func spots(_ stored: [String: [Double]]) -> [String: CGPoint] {
+        stored.compactMapValues { $0.count >= 2 && $0.allSatisfy(\.isFinite) ? CGPoint(x: $0[0], y: $0[1]) : nil }
+    }
+
+    /// Stores the spot for `key` with its last-used time; beyond `limit` screens the least recently used other screen is forgotten.
+    public static func remember(_ stored: [String: [Double]], key: String, offset: CGPoint, now: Double, limit: Int = 8) -> [String: [Double]] {
+        var next = stored
+        next[key] = [Double(offset.x), Double(offset.y), now]
+        while next.count > max(1, limit) {
+            func used(_ v: [Double]) -> Double { v.count > 2 ? v[2] : 0 }
+            guard let oldest = next.filter({ $0.key != key })
+                .min(by: { used($0.value) != used($1.value) ? used($0.value) < used($1.value) : $0.key < $1.key })?.key else { break }
+            next[oldest] = nil
+        }
+        return next
+    }
+
     /// A size change keeps the window's centre, then keeps it on screen.
     public static func resized(_ old: CGRect, to size: CGSize, screens: [Screen]) -> CGRect {
         var frame = CGRect(x: old.midX - size.width / 2, y: old.midY - size.height / 2, width: size.width, height: size.height)
@@ -279,6 +325,14 @@ public enum CompanionOffer {
         !hasSavedSettings && !consentAsked && (lastRunVersion ?? "").isEmpty
     }
     public static func shouldOffer(isNewInstall: Bool, alreadyOffered: Bool) -> Bool { isNewInstall && !alreadyOffered }
+
+    /// The app's launch check, read from its preferences. It must run before launch stores `settings` or `lastRunVersion`.
+    public static func pending(in defaults: UserDefaults) -> Bool {
+        shouldOffer(isNewInstall: isNewInstall(hasSavedSettings: defaults.object(forKey: "settings") != nil,
+                                               consentAsked: defaults.bool(forKey: "connectionConsentAsked"),
+                                               lastRunVersion: defaults.string(forKey: "lastRunVersion")),
+                    alreadyOffered: defaults.bool(forKey: "companionOffered"))
+    }
 }
 
 public extension WidgetSettings {
@@ -295,5 +349,75 @@ public extension WidgetSettings {
     var companionOnTopEnabled: Bool {
         get { companionOnTop ?? true }
         set { companionOnTop = newValue ? nil : false }
+    }
+}
+
+// MARK: - Golden dump (the numbers the C# port must match)
+
+extension CompanionDrawing {
+    /// A stable text form of the drawing and its colours, four decimals, one shape per line. `Tests/Fixtures/companion-drawing.txt` holds
+    /// it for every mood; the C# tray (C4) compares its own port with the same file.
+    public static func goldenText() -> String {
+        func n(_ v: Double) -> String {
+            let text = String(format: "%.4f", v)
+            return text == "-0.0000" ? "0.0000" : text
+        }
+        func p(_ point: CompanionPoint) -> String { n(point.x) + "," + n(point.y) }
+        func rgba(_ c: CompanionRGBA) -> String { [c.red, c.green, c.blue, c.alpha].map(n).joined(separator: ",") }
+        var lines: [String] = ["# Pilot drawing data: canvas 100x100, y down. Generated by CompanionDrawing.goldenText(); do not edit by hand."]
+        for mood in CompanionMood.allCases {
+            let pose = CompanionDrawing.pose(mood)
+            lines.append("mood \(mood.rawValue) pose \(n(pose.degrees)) \(n(pose.dx)) \(n(pose.dy))")
+            for shape in make(mood).shapes {
+                let ops = shape.ops.map { op -> String in
+                    switch op {
+                    case .move(let a): return "M " + p(a)
+                    case .line(let a): return "L " + p(a)
+                    case .quad(let c, let a): return "Q " + p(c) + " " + p(a)
+                    case .cubic(let c1, let c2, let a): return "C " + p(c1) + " " + p(c2) + " " + p(a)
+                    case .close: return "Z"
+                    case .ellipse(let c, let rx, let ry): return "E " + p(c) + " " + n(rx) + "," + n(ry)
+                    }
+                }.joined(separator: " ")
+                lines.append("  shape fill=\(shape.fill?.rawValue ?? "-") stroke=\(shape.stroke?.rawValue ?? "-") width=\(n(shape.lineWidth)) : \(ops)")
+            }
+            for appearance in CompanionAppearance.allCases {
+                let colours = CompanionInk.allCases.map { "\($0.rawValue)=" + rgba(CompanionPalette.color($0, mood: mood, appearance: appearance)) }
+                lines.append("  palette \(appearance.rawValue) " + colours.joined(separator: " "))
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+// MARK: - Time-based mood changes and the resets the companion keeps
+
+extension Companion {
+    /// The next moment the mood can change with no new reading: a reading turns stale (`BridgeSnapshots.freshFor` after it was observed),
+    /// a window's reset time passes, a celebration ends, or a deadline the caller adds (the app's Codex poll deadline). Nil when nothing is
+    /// due. The app sets one one-shot timer for this moment and recomputes it on every update, so nothing runs in between.
+    public static func nextChange(items: [WindowItem], resets: [CompanionReset], now: Double, deadlines: [Double] = []) -> Double? {
+        var candidates = deadlines
+        for item in items {
+            if let observed = item.observedAt { candidates.append(observed + BridgeSnapshots.freshFor) }
+            if let reset = item.window.resetsAt { candidates.append(reset) }
+        }
+        candidates += resets.map { $0.at + CompanionMood.celebrationWindow }
+        return candidates.filter { $0.isFinite && $0 > now }.min()
+    }
+}
+
+/// The resets the companion celebrates. The app feeds every reset the tracker finds, whatever the notification setting
+/// (`QuotaResetTracker.observe(_:now:notify: true)`), and posts notifications only for `toNotify`.
+public struct CompanionResetLog: Equatable {
+    public private(set) var resets: [CompanionReset] = []
+    public init() {}
+
+    /// Runs the tracker on `readings`; returns the readings to notify about (none when notifications are off). Every reset found is kept
+    /// for the celebration window either way.
+    public mutating func observe(_ readings: [QuotaResetReading], tracker: inout QuotaResetTracker, now: Double, notify: Bool) -> [QuotaResetReading] {
+        let found = tracker.observe(readings, now: now, notify: true)
+        resets = (resets + found.map { CompanionReset(windowID: $0.id, at: now) }).filter { now - $0.at <= CompanionMood.celebrationWindow }
+        return notify ? found : []
     }
 }

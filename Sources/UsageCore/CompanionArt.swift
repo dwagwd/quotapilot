@@ -325,6 +325,16 @@ public enum CompanionPlacement {
         return next
     }
 
+    /// Where the small share offer goes: above Pilot with the right edges aligned, below it when there is no room above, always inside the
+    /// visible screen.
+    public static func offerFrame(size: CGSize, beside pilot: CGRect, in screen: CGRect) -> CGRect {
+        var y = pilot.maxY + 6
+        if y + size.height > screen.maxY { y = pilot.minY - size.height - 6 }
+        let x = min(max(pilot.maxX - size.width, screen.minX + 4), screen.maxX - size.width - 4)
+        y = min(max(y, screen.minY + 4), screen.maxY - size.height - 4)
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
     /// A size change keeps the window's centre, then keeps it on screen.
     public static func resized(_ old: CGRect, to size: CGSize, screens: [Screen]) -> CGRect {
         var frame = CGRect(x: old.midX - size.width / 2, y: old.midY - size.height / 2, width: size.width, height: size.height)

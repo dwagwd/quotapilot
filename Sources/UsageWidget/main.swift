@@ -96,6 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var companionMoodItem: NSMenuItem?
     /// A new install is offered the companion once, in the first-run dialog (`CompanionOffer`).
     private var companionOfferPending = false
+    /// The share image preview (C3) and whether a reset was seen since the last companion update (the offer is shown once per reset).
+    private var shareWindow: ShareImageWindowController?
+    private var shareOfferPending = false
     private var autoContinuePlanner = AutoContinuePlanner()
     private var autoContinueRunning = false
     private var autoContinueCapture: CodexSessionLocator.Attribution?
@@ -1158,6 +1161,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private func updateCompanion(now: Double, animated: Bool = true) {
         let state = companionState(now: now)
         companionMoodItem?.title = l.companionLine(state, now: now)
+        // A celebrated reset offers the share image once, small and dismissible, only while Pilot is shown and only when the setting is on.
+        // No notification, no sound, nothing copied or saved by itself.
+        if state.mood != .celebrating { companion.hideOffer() }
+        else if shareOfferPending, settings.companionShareOnResetEnabled, companion.isShown, !sleeping,
+                CompanionShareContent.make(state, language: l) != nil {
+            companion.showOffer(title: l.text("share.offer"), dismissLabel: l.text("share.offerDismiss")) { [weak self] in self?.shareCompanionImage() }
+        }
+        shareOfferPending = false
         // The spoken label leaves the countdown out, so VoiceOver is not re-read every minute.
         companion.update(mood: state.mood, label: l.companionLine(state), animated: animated && companionMood != nil)
         companionMood = state.mood
@@ -1200,6 +1211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         var items: [NSMenuItem] = []
         if inCompanion { items.append(item(l.text("companion.hide"), #selector(toggleCompanion), state: false)) }
         else { items.append(item(l.text("companion.show"), #selector(toggleCompanion), state: settings.companionEnabled)) }
+        items.append(item(l.text("share.menu"), #selector(shareCompanionImage), state: false))
         let sizes = NSMenu()
         for size in CompanionSize.allCases {
             sizes.addItem(item(l.text("companion.size." + size.rawValue), #selector(chooseCompanionSize(_:)), state: settings.companionSizeValue == size, object: size.rawValue))
@@ -1221,6 +1233,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         saveSettings()   // also rebuilds the menu bar menu and syncs an open Settings window
         applyCompanion()
     }
+    /// "Share image…": the preview of what Pilot shows now (a reset while it celebrates, else the tightest quota). Nothing to share without a
+    /// fresh reading, and then the menu item is disabled (`validateMenuItem`).
+    @objc private func shareCompanionImage() {
+        guard let content = CompanionShareContent.make(companionState(now: Date().timeIntervalSince1970), language: l) else { NSSound.beep(); return }
+        companion.hideOffer()
+        shareWindow?.close()
+        let controller = ShareImageWindowController(content: content, language: l)
+        controller.onClose = { [weak self] in self?.shareWindow = nil }
+        shareWindow = controller
+        controller.present()
+    }
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(shareCompanionImage) { return CompanionShareContent.make(companionState(now: Date().timeIntervalSince1970), language: l) != nil }
+        return true
+    }
     @objc private func toggleCompanion() { changeCompanion { $0.companionEnabled.toggle() } }
     @objc private func resetCompanionPosition() { companion.resetPosition() }
     @objc private func toggleCompanionOnTop() { changeCompanion { $0.companionOnTopEnabled.toggle() } }
@@ -1241,7 +1268,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             }
         let notify = settings.quotaResetNotifyEnabled && notificationsAvailable
         // Every reset found is kept for the companion; the notification setting only decides whether one is posted.
+        let seenBefore = companionResetLog.resets
         let found = companionResetLog.observe(readings, tracker: &quotaResetTracker, now: now, notify: notify)
+        if companionResetLog.resets.contains(where: { !seenBefore.contains($0) }) { shareOfferPending = true }
         guard notify else { return }
         for reading in found {
             guard let item = items.first(where: { $0.id == reading.id }) else { continue }

@@ -270,6 +270,17 @@ final class CompanionShareTests: XCTestCase {
         #endif
     }
 
+    func testTheOfferSitsAbovePilotBelowItAtTheTopAndStaysOnScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 875), bubble = CGSize(width: 180, height: 30)
+        let normal = CompanionPlacement.offerFrame(size: bubble, beside: CGRect(x: 1300, y: 24, width: 64, height: 64), in: screen)
+        XCTAssertEqual(normal.minY, 94); XCTAssertEqual(normal.maxX, 1364, "right edges line up")
+        let top = CompanionPlacement.offerFrame(size: bubble, beside: CGRect(x: 600, y: 840, width: 64, height: 64 - 30), in: screen)
+        XCTAssertLessThan(top.maxY, 840, "no room above: below Pilot")
+        let left = CompanionPlacement.offerFrame(size: bubble, beside: CGRect(x: 0, y: 400, width: 40, height: 40), in: screen)
+        XCTAssertGreaterThanOrEqual(left.minX, 4, "never off the left edge")
+        for frame in [normal, top, left] { XCTAssertTrue(screen.contains(frame)) }
+    }
+
     func testShareSettingDefaultsAndConfig() throws {
         var settings = WidgetSettings()
         XCTAssertTrue(settings.companionShareOnResetEnabled, "on by default")

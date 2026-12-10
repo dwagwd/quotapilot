@@ -90,6 +90,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private let companionShow = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let companionSizeMenu = NSPopUpButton(frame: .zero, pullsDown: false)
     private let companionOnTop = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let companionShare = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     // Agents
     private let autoConnect = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let autoContinue = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -185,7 +186,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         companionShow.state = on(app.companionEnabled)
         companionSizeMenu.selectItem(at: CompanionSize.allCases.firstIndex(of: app.companionSizeValue) ?? 1)
         companionOnTop.state = on(app.companionOnTopEnabled)
-        companionSizeMenu.isEnabled = app.companionEnabled; companionOnTop.isEnabled = app.companionEnabled
+        companionShare.state = on(app.companionShareOnResetEnabled)
+        companionSizeMenu.isEnabled = app.companionEnabled; companionOnTop.isEnabled = app.companionEnabled; companionShare.isEnabled = app.companionEnabled
         autoConnect.state = on(app.autoConnectEnabled)
         autoContinue.state = on(app.autoContinueEnabled)
         bridges.state = on(app.options.bridges)
@@ -480,7 +482,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
                          width: max(120, sizes.map { ($0 as NSString).size(withAttributes: [.font: NSFont.menuFont(ofSize: 0)]).width }.max()! + 44))
         size.setAccessibilityLabel(l.text("companion.size"))
         let onTop = check(companionOnTop, "companion.onTop", on: settings.companionOnTopEnabled)
-        companionSizeMenu.isEnabled = settings.companionEnabled; companionOnTop.isEnabled = settings.companionEnabled
+        let share = check(companionShare, "share.offerSetting", on: settings.companionShareOnResetEnabled)
+        companionSizeMenu.isEnabled = settings.companionEnabled; companionOnTop.isEnabled = settings.companionEnabled; companionShare.isEnabled = settings.companionEnabled
         let poses = CompanionMood.allCases.map { mood -> NSView in
             let image = NSImageView(image: CompanionController.image(mood, points: 56))
             image.imageScaling = .scaleNone
@@ -493,7 +496,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         }
         let gallery = NSStackView(views: poses)
         gallery.orientation = .horizontal; gallery.spacing = 12; gallery.alignment = .centerY
-        return page([show, row("companion.size", [size]), onTop, gallery, note(l.text("companion.help"))])
+        return page([show, row("companion.size", [size]), onTop, share, gallery, note(l.text("companion.help"))])
     }
 
     private func labelled(_ key: String, _ control: NSView) -> NSView {
@@ -929,7 +932,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         next.companionEnabled = companionShow.state == .on
         next.companionSizeValue = CompanionSize.allCases[max(0, min(companionSizeMenu.indexOfSelectedItem, CompanionSize.allCases.count - 1))]
         next.companionOnTopEnabled = companionOnTop.state == .on
-        companionSizeMenu.isEnabled = next.companionEnabled; companionOnTop.isEnabled = next.companionEnabled
+        next.companionShareOnResetEnabled = companionShare.state == .on
+        companionSizeMenu.isEnabled = next.companionEnabled; companionOnTop.isEnabled = next.companionEnabled; companionShare.isEnabled = next.companionEnabled
         next.cardStyle = CardStyle.allCases[max(0, styleMenu.indexOfSelectedItem)]
         next.quotaSort = QuotaSort.allCases[max(0, sortMenu.indexOfSelectedItem)]
         next.quotaDisplayMode = QuotaDisplay.allCases[max(0, quotaDisplayMenu.indexOfSelectedItem)]

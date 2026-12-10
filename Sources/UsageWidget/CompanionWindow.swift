@@ -133,6 +133,7 @@ final class CompanionController: NSObject {
     private(set) var panel: CompanionPanel?
     private var view: CompanionView?
     private let defaults: UserDefaults
+    private let offer = CompanionOfferBubble()
     private var size: CompanionSize = .default
     private var onTop = true
     /// Asked for the menu each time it opens, so it always shows the current settings.
@@ -146,7 +147,7 @@ final class CompanionController: NSObject {
 
     /// Shows, hides, resizes and re-levels the window to match the settings.
     func apply(enabled: Bool, size: CompanionSize, onTop: Bool, help: String) {
-        guard enabled else { panel?.orderOut(nil); return }
+        guard enabled else { offer.hide(); panel?.orderOut(nil); return }
         let panel = self.panel ?? makePanel()
         view?.help = help
         if size != self.size || !panel.isVisible {
@@ -176,6 +177,15 @@ final class CompanionController: NSObject {
                                  userInfo: [.announcement: label, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }
     }
+
+    /// The small "Share this reset…" offer next to Pilot (C3); only while Pilot is shown. Hidden again by `hideOffer`, by its dismiss button,
+    /// after `CompanionOfferBubble.lifetime` seconds, or when it is used.
+    func showOffer(title: String, dismissLabel: String, onShare: @escaping () -> Void) {
+        guard let panel, panel.isVisible else { return }
+        offer.show(title: title, dismissLabel: dismissLabel, parent: panel, onShare: onShare)
+    }
+    func hideOffer() { offer.hide() }
+    var isOfferShown: Bool { offer.isShown }
 
     /// Forgets the spot on the current screen and goes back to the lower-right corner of that screen.
     func resetPosition() {

@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-08",
+  "lastReviewed": "2026-12-10",
   "sources": {
     "anthropic": {
       "name": "Claude API pricing",
@@ -15,8 +15,8 @@
     },
     "xai": {
       "name": "xAI models & pricing",
-      "url": "https://docs.x.ai/docs/models",
-      "checked": "2026-12-08",
+      "url": "https://docs.x.ai/docs/pricing",
+      "checked": "2026-12-10",
       "covers": "Grok API prices (<200k prompt bracket), including cached input"
     },
     "openai": {

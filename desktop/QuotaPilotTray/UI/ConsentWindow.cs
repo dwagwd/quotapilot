@@ -11,7 +11,7 @@ namespace QuotaPilotTray.UI;
 public sealed class ConsentWindow : Window
 {
     /// <summary>The same dialog for any question that needs a yes before something is switched on (Settings uses Continue and Cancel, as macOS does).</summary>
-    public ConsentWindow(Loc loc, string titleKey, string noteKey, string yesKey, string noKey, Action<bool> answer)
+    public ConsentWindow(Loc loc, string titleKey, string noteKey, string yesKey, string noKey, Action<bool> answer, string? extraNoteKey = null)
     {
         Title = loc["app.name"];
         Width = 400; SizeToContent = SizeToContent.Height; CanResize = false;
@@ -42,6 +42,7 @@ public sealed class ConsentWindow : Window
         stack.Children.Add(Text(loc["app.name"], "QpMuted", 12));
         stack.Children.Add(Text(loc[titleKey], "QpText", 15, FontWeight.SemiBold));
         stack.Children.Add(Text(loc[noteKey], "QpMuted", 12));
+        if (extraNoteKey is not null) stack.Children.Add(Text(loc[extraNoteKey], "QpMuted", 12));
         stack.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0),

@@ -25,6 +25,8 @@ public sealed class TrayController : IDisposable
     readonly CardWindow card;
     NativeMenuItem autostartItem = null!;
     NativeMenuItem onTopItem = null!;
+    NativeMenuItem companionItem = null!;
+    readonly CompanionController companion;
     readonly string statePath;
     readonly AlertState alertState;
     readonly QuotaAlertService alerts;
@@ -55,6 +57,9 @@ public sealed class TrayController : IDisposable
         alerts = new QuotaAlertService(alertState, pace);
         notifier = NotifierFactory.Create(a => Dispatcher.UIThread.Post(a));
         UpdateService.SweepTemp(Path.GetTempPath(), TimeSpan.FromMinutes(10));
+        // The companion is offered once, to an install with nothing stored from an earlier run. This must be read before the settings model starts the update service, which records this run's version.
+        var offerCompanion = traySettings is null && !showCardAfterFirstRead
+                             && CompanionOffer.IsNewInstall(File.Exists(settingsPath ?? TraySettings.DefaultPath), false, alertState.LastRunVersion);
         settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
         // Started again by the installer into a newer version: say so once (the version is remembered, so the next start is silent).
         if (settingsModel.Updates.UpdatedTo is { } updatedTo) { TrayLog.Info("update.done", ("version", updatedTo)); notifier.Show(loc.Format("upd.updatedTo", updatedTo), loc["upd.updatedBody"], () => Dispatcher.UIThread.Post(() => OpenSettings(0))); }
@@ -62,6 +67,7 @@ public sealed class TrayController : IDisposable
         card.RefreshRequested += () => _ = RefreshAsync();
         card.CollapseRequested += () => settingsModel.SetCollapsed(!settingsModel.Tray.Collapsed);
         card.Moved += p => settingsModel.SetCardPosition(p.X, p.Y);
+        companion = new CompanionController(settingsModel, () => loc, () => card.Present());
         ApplyOverlay();
         card.SetModel(CardModel.Loading(loc).WithOptions(CardOptions.From(prefs)));
 
@@ -88,6 +94,12 @@ public sealed class TrayController : IDisposable
         systemWasOn = ActiveFields.Length > 0;
         _ = FirstRefreshAsync(showCardAfterFirstRead);
         _ = AutoConnectAsync();
+        // Pilot appears once the tray is up (when it is on); a new install is asked once whether to show it.
+        Dispatcher.UIThread.Post(() =>
+        {
+            try { companion.SettingsChanged(); if (offerCompanion) companion.OfferFirstRun(); }
+            catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.start.failed", ("error", e.GetType().Name)); }
+        });
     }
 
     TraySettings prefs => settingsModel.Tray;
@@ -135,6 +147,8 @@ public sealed class TrayController : IDisposable
         onTopItem.Click += (_, _) => settingsModel.SetAlwaysOnTop(!settingsModel.Tray.AlwaysOnTop);
         var settings = new NativeMenuItem(loc["menu.settings"]);
         settings.Click += (_, _) => OpenSettings();
+        companionItem = new NativeMenuItem(loc["companion.show"]) { ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = prefs.CompanionEnabled };
+        companionItem.Click += (_, _) => settingsModel.SetCompanionEnabled(!settingsModel.Tray.CompanionEnabled);
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
         var connectClaude = new NativeMenuItem(loc["menu.connectClaude"]);
@@ -143,7 +157,7 @@ public sealed class TrayController : IDisposable
         uninstall.Click += (_, _) => AskUninstall();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, companionItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
         return menu;
     }
 
@@ -180,6 +194,8 @@ public sealed class TrayController : IDisposable
         {
             timer.Interval = model.Tray.EffectiveInterval;
             onTopItem.IsChecked = model.Tray.AlwaysOnTop;
+            companionItem.IsChecked = model.Tray.CompanionEnabled;
+            try { companion.SettingsChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
             var wasOverlay = card.Overlay;
             ApplyOverlay();
             // Readings switched on again must not show what was read long ago: start clean and sample at once.
@@ -205,6 +221,7 @@ public sealed class TrayController : IDisposable
         loc = next;
         tray.Menu = BuildMenu();
         card.SetLoc(next);
+        try { companion.LanguageChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
         // Show the new language at once from the last reading; a fetch may be in flight or far away.
         if (last is { } snapshot)
         {
@@ -273,6 +290,8 @@ public sealed class TrayController : IDisposable
                     snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"), BridgeState.ChosenClaudeFolder(settingsModel.Cli?.ClaudeHome));
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
                     last = snapshot;
+                    // Pilot must never turn a good reading into a read error.
+                    try { companion.Update(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.update.failed", ("error", e.GetType().Name)); }
                     card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));
                     // An alert or notifier problem must never turn a good reading into a read error.
                     try { CheckQuotaAlerts(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
@@ -317,6 +336,8 @@ public sealed class TrayController : IDisposable
         // The readings are compared all the time, so turning the switch on never reports an old reset.
         var found = resets.Evaluate(snapshot, now, loc);
         if (found.Count == 0) return;
+        // Pilot celebrates every reset found, whatever the notification switch says.
+        companion.NoteResets(found.Select(n => n.WindowId), now);
         // The switch lives in the CLI's settings (also changed by `quotapilot config reset-notify`): read it only when there is something to say.
         var read = await cliConfig.ReadAsync();
         if ((read ?? settingsModel.Cli)?.ResetNotify == false) return;
@@ -398,6 +419,7 @@ public sealed class TrayController : IDisposable
         timer.Stop();
         systemTimer.Stop();
         autoConnectTimer.Stop();
+        companion.Dispose();
         (probe as IDisposable)?.Dispose();
         (notifier as IDisposable)?.Dispose();
         tray.IsVisible = false;

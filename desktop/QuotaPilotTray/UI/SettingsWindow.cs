@@ -367,8 +367,8 @@ public sealed class SettingsWindow : Window
         finally { refreshCommitting = false; }
     }
 
-    ComboBox styleBox = new(), sortBox = new(), pinBox = new(), colorModeBox = new(), quotaDisplayBox = new(), windowsPerAgentBox = new();
-    CheckBox multipleBox = new();
+    ComboBox styleBox = new(), sortBox = new(), pinBox = new(), colorModeBox = new(), quotaDisplayBox = new(), windowsPerAgentBox = new(), companionSizeBox = new();
+    CheckBox multipleBox = new(), companionBox = new(), companionOnTopBox = new(), companionShareBox = new();
     StackPanel windowList = new() { Spacing = 2, Margin = new Thickness(6) };
     readonly ContentControl previewHost = new();
     TextBox textHex = new(), backgroundHex = new();
@@ -399,6 +399,14 @@ public sealed class SettingsWindow : Window
         {
             if (!building && windowsPerAgentBox.SelectedIndex >= 0) model.SetWindowsPerAgent(WindowsPerAgentMode.Modes[windowsPerAgentBox.SelectedIndex]);
         };
+        companionBox = Check(loc["companion.show"], false);
+        companionBox.IsCheckedChanged += (_, _) => { if (!building) model.SetCompanionEnabled(companionBox.IsChecked == true); };
+        companionSizeBox = Combo(CompanionSizes.Names.Select(x => loc["companion.size." + x]), 1, 150);
+        companionSizeBox.SelectionChanged += (_, _) => { if (!building && companionSizeBox.SelectedIndex >= 0) model.SetCompanionSize(CompanionSizes.Names[companionSizeBox.SelectedIndex]); };
+        companionOnTopBox = Check(loc["companion.onTop"], true);
+        companionOnTopBox.IsCheckedChanged += (_, _) => { if (!building) model.SetCompanionOnTop(companionOnTopBox.IsChecked == true); };
+        companionShareBox = Check(loc["share.offerSetting"], true);
+        companionShareBox.IsCheckedChanged += (_, _) => { if (!building) model.SetCompanionShareOnReset(companionShareBox.IsChecked == true); };
         quotaDisplayBox = Combo([loc["set.quotaDisplayUsed"], loc["set.quotaDisplayRemaining"]], 0, 150);
         quotaDisplayBox.SelectionChanged += (_, _) =>
         {
@@ -473,6 +481,10 @@ public sealed class SettingsWindow : Window
             model.TemperatureSupported ? new StackPanel() : Note(loc["set.system.noTemperature"]),
             Row(loc["set.colorMode"], colorModeBox),
             colorRow,
+            Heading(loc["companion.menu"]), companionBox,
+            Row(loc["companion.size"], companionSizeBox),
+            companionOnTopBox, companionShareBox,
+            Note(loc["companion.help"]),
         ]);
     }
 
@@ -487,6 +499,10 @@ public sealed class SettingsWindow : Window
         sortBox.SelectedIndex = Math.Max(0, Array.IndexOf(CardOptions.Sorts, t.QuotaSort));
         pinBox.SelectedIndex = Math.Max(0, Array.IndexOf(PinOptions, t.PinnedProvider));
         windowsPerAgentBox.SelectedIndex = Math.Max(0, Array.IndexOf(WindowsPerAgentMode.Modes, WindowsPerAgentMode.Normalize(t.WindowsPerAgent)));
+        companionBox.IsChecked = t.CompanionEnabled;
+        companionSizeBox.SelectedIndex = Math.Max(0, Array.IndexOf(CompanionSizes.Names, CompanionSizes.Normalize(t.CompanionSize)));
+        companionOnTopBox.IsChecked = t.CompanionOnTop;
+        companionShareBox.IsChecked = t.CompanionShareOnReset;
         quotaDisplayBox.IsEnabled = model.Cli is not null;
         quotaDisplayBox.SelectedIndex = model.Cli?.QuotaDisplay == QuotaDisplay.Remaining ? 1 : 0;
         colorModeBox.SelectedIndex = t.CustomColors ? 1 : 0;

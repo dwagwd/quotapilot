@@ -1,6 +1,18 @@
 {
-  "lastReviewed": "2026-12-02",
+  "lastReviewed": "2026-12-12",
   "changes": [
+    {
+      "date": "2026-12-03",
+      "provider": "chatgpt",
+      "kind": "quota",
+      "direction": "neutral",
+      "text": {
+        "en": "OpenAI's help page says Plus, Pro and Business move to one usage allowance shared by ChatGPT and Codex during December, counted in tokens; instant chat does not count. No exact rollout date.",
+        "zh": "OpenAI 說明頁指出 Plus、Pro 與 Business 於 12 月起改為 ChatGPT 與 Codex 共用一份額度，以 tokens 計算；即時聊天不計入。未給確切上線日期。"
+      },
+      "confidence": "official",
+      "source": "https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-usage-limits"
+    },
     {
       "date": "2026-12-01",
       "provider": "gemini",

@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-10",
+  "lastReviewed": "2026-12-12",
   "sources": {
     "anthropic": {
       "name": "Claude API pricing",
@@ -22,7 +22,7 @@
     "openai": {
       "name": "OpenAI API pricing",
       "url": "https://developers.openai.com/api/docs/pricing",
-      "checked": "2026-12-07",
+      "checked": "2026-12-12",
       "covers": "GPT API prices (Standard tier, up to 272K input tokens), including cached input"
     }
   },
@@ -60,6 +60,16 @@
       "output": 50,
       "cacheRead": 1.0,
       "context": "1M",
+      "priceSrc": "openai"
+    },
+    {
+      "id": "gpt-6-3-astra",
+      "name": "GPT-6.3 Astra",
+      "provider": "chatgpt",
+      "input": 8,
+      "output": 40,
+      "cacheRead": 0.4,
+      "context": "—",
       "priceSrc": "openai"
     },
     {

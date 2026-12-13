@@ -47,6 +47,12 @@ VersionInfoProductName=QuotaPilot
 VersionInfoDescription=QuotaPilot installer
 CloseApplications=yes
 RestartApplications=no
+#ifdef QPSign
+; Only in signed release builds: release.yml passes /DQPSign and /Sqpsign=<signing command> when the Certum certificate is
+; set up (docs/code-signing-policy.md). Inno Setup then signs the setup program and the uninstaller it writes.
+SignTool=qpsign
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

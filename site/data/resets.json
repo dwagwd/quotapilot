@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-12",
+  "lastReviewed": "2026-12-13",
   "note": "Usage-limit resets announced by vendors. 'at' is the UTC time of the announcing or confirming post, decoded from the X post ID; the moment each account was reset can differ. official = the vendor's own post, cross-checked; tracker = only third-party trackers report it.",
   "trackers": [
     {
@@ -16,6 +16,19 @@
     }
   ],
   "resets": [
+    {
+      "at": "2026-12-11T21:00:00Z",
+      "provider": "chatgpt",
+      "product": "Codex",
+      "kind": "full",
+      "confidence": "tracker",
+      "text": {
+        "en": "Reset tied to the GPT-6.3 Astra launch for all paid plans; Codex Reset Observatory saw weekly allowances return around 04:00 UTC on 12 Dec. Not yet officially confirmed.",
+        "zh": "配合 GPT-6.3 Astra 上線，所有付費方案重置；Codex Reset Observatory 觀測到每週額度約於 UTC 12/12 04:00 恢復。尚未獲官方確認。"
+      },
+      "source": "https://x.com/thsottiaux/status/2131494304573215049",
+      "timeKnown": true
+    },
     {
       "at": "2026-12-03T07:47:00Z",
       "provider": "chatgpt",

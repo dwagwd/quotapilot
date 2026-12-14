@@ -69,7 +69,21 @@ public final class AppLog {
         return directory(environment: environment)
     }
     static var runningUnderTests: Bool {
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil
+        detectTestRunner(environment: ProcessInfo.processInfo.environment, arguments: CommandLine.arguments, processName: ProcessInfo.processInfo.processName,
+                         bundlePath: Bundle.main.bundlePath, xctestClassLoaded: NSClassFromString("XCTestCase") != nil)
+    }
+    /// Whether this process is a test runner. `QUOTAPILOT_UNDER_TESTS` is the explicit switch (set it for any other runner). The rest are
+    /// signals of the process itself: `XCTestConfigurationFilePath` and the XCTest class being loaded (macOS), and, because
+    /// swift-corelibs-xctest on Linux and Windows sets neither, the name of the process, its bundle or its first argument: `swift test` runs
+    /// `<Package>PackageTests.xctest` there and `xcrun xctest` runs `xctest`.
+    static func detectTestRunner(environment: [String: String], arguments: [String], processName: String, bundlePath: String, xctestClassLoaded: Bool) -> Bool {
+        if let flag = environment["QUOTAPILOT_UNDER_TESTS"]?.lowercased(), !flag.isEmpty, !["0", "false", "no", "off"].contains(flag) { return true }
+        if environment["XCTestConfigurationFilePath"] != nil || xctestClassLoaded { return true }
+        func isRunner(_ path: String) -> Bool {
+            let name = (path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? "").lowercased()
+            return name.hasSuffix(".xctest") || name.hasSuffix(".xctest.exe") || name == "xctest" || name == "xctest.exe"
+        }
+        return isRunner(processName) || isRunner(bundlePath) || (arguments.first.map(isRunner) ?? false)
     }
     /// The stored level (`quotapilot config log-level`), supplied by the program that knows where settings live.
     public static var storedLevel: () -> LogLevel? = { nil }

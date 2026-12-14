@@ -37,3 +37,11 @@ Done: (1) Linux/Windows Swift compile errors: the seed helpers (`q`, `tok`, `see
 Tests run: see the final report of this task; Linux and Windows jobs cannot be run locally.
 
 Next: push and re-run CI; re-dispatch the formula workflow.
+
+## 2026-12-15 · CI-0.10.0-b builder (Sonnet thread)
+
+Done (CI run 49352677180 failures): (1) `AppLog.runningUnderTests` did not see swift-corelibs-xctest (Linux/Windows set no XCTestConfigurationFilePath and `XCTestCase` is not found by name), so tests logged into the real state folder; new `AppLog.detectTestRunner` adds an explicit `QUOTAPILOT_UNDER_TESTS` switch and recognises the runner by process name, bundle path or argv[0] (`*.xctest`, `*.xctest.exe`, `xctest`); InstallSalt uses the same property. (2) The budget cache stored `at` as JSON; Linux returns the last bit of a Double differently, so `generatedAt` differed by 3e-7 after a round trip. Product code compared `at` only with `<=`/`>` against `now`, so the cache clock comparisons now allow 1 ms (`cacheClockSlack`); the test compares with accuracy 1e-3. Reset comparisons already use `sameReset` (60 s tolerance). (3) `testExecutableStatusWithRecordingOffAndTwoStatusRunsAtOnce`: `run` threw under concurrency (swallowed by `try?`); the most likely cause is concurrent `createDirectory(withIntermediateDirectories:)` and `Process.run` on Linux/Windows, so fixture creation and launch are now serialised by a lock and the test reports the thrown error. Not reproducible locally. (4) Docs example test: CRLF normalised.
+
+Tests run: see the final report; Linux and Windows jobs cannot be run locally.
+
+Next: push, re-run CI, check the concurrency test's message if it still fails.

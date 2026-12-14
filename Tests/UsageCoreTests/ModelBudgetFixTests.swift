@@ -588,4 +588,25 @@ final class ModelBudgetFixTests: XCTestCase {
         XCTAssertTrue(AppLog.shared.directoryPath.contains("quotapilot-test-logs"), AppLog.shared.directoryPath)
         XCTAssertEqual(AppLog.processDirectory(environment: [:], underTests: false).path, AppLog.directory(environment: [:]).path)
     }
+
+    /// swift-corelibs-xctest (Linux, Windows) sets no XCTestConfigurationFilePath and the XCTestCase class is not found by name: the runner is
+    /// recognised by its process, bundle or first argument. The inputs are injected so every platform's shape is exercised on any machine.
+    func testTestRunnerIsRecognisedOnEveryPlatformsShape() {
+        func detect(env: [String: String] = [:], args: [String] = [], name: String = "", bundle: String = "", loaded: Bool = false) -> Bool {
+            AppLog.detectTestRunner(environment: env, arguments: args, processName: name, bundlePath: bundle, xctestClassLoaded: loaded)
+        }
+        XCTAssertTrue(detect(args: ["/work/.build/x86_64-unknown-linux-gnu/debug/QuotaPilotPackageTests.xctest"]), "Linux swift test")
+        XCTAssertTrue(detect(name: "QuotaPilotPackageTests.xctest"), "Linux process name")
+        XCTAssertTrue(detect(args: ["D:\\a\\q\\.build\\x86_64-unknown-windows-msvc\\debug\\QuotaPilotPackageTests.xctest"]), "Windows swift test")
+        XCTAssertTrue(detect(args: ["C:\\x\\QuotaPilotPackageTests.xctest.exe"]), "Windows exe form")
+        XCTAssertTrue(detect(bundle: "/Users/x/.build/debug/QuotaPilotPackageTests.xctest"), "macOS bundle")
+        XCTAssertTrue(detect(name: "xctest"), "xcrun xctest")
+        XCTAssertTrue(detect(env: ["XCTestConfigurationFilePath": "/tmp/c"]), "Xcode")
+        XCTAssertTrue(detect(loaded: true), "XCTest loaded")
+        XCTAssertTrue(detect(env: ["QUOTAPILOT_UNDER_TESTS": "1"]), "explicit switch")
+        XCTAssertFalse(detect(env: ["QUOTAPILOT_UNDER_TESTS": "0"]))
+        XCTAssertFalse(detect(args: ["/usr/local/bin/quotapilot", "status"], name: "quotapilot", bundle: "/usr/local/bin"), "the real program")
+        XCTAssertFalse(detect(args: ["/Applications/QuotaPilot.app/Contents/MacOS/QuotaPilot"], name: "QuotaPilot", bundle: "/Applications/QuotaPilot.app"))
+        XCTAssertTrue(AppLog.runningUnderTests, "this very process")
+    }
 }

@@ -350,6 +350,9 @@ public enum BudgetReport {
     static let cacheSeconds: Double = 120
     /// 2: windows carry `limitReached` (0.10.0); a version 1 entry is a miss.
     static let cacheVersion = 2
+    /// JSON text does not give a Double back bit for bit on every platform (the last digit can differ on Linux), so two instants closer than
+    /// this are the same instant when the cache compares them.
+    static let cacheClockSlack: Double = 0.001
     /// A cache file larger than this is not read (a real entry is a few KiB).
     static let cacheMaxBytes = 1 << 20
 
@@ -409,7 +412,7 @@ public enum BudgetReport {
         guard let data = readCacheFile(cacheFile(files)),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["v"] as? Int == cacheVersion, object["key"] as? String == key, let at = object["at"] as? Double,
-              at <= now, now - at < cacheSeconds, let stored = object["block"] as? [String: Any], var block = checkedStatusBlock(stored, now: now),
+              at <= now + cacheClockSlack, now - at < cacheSeconds, let stored = object["block"] as? [String: Any], var block = checkedStatusBlock(stored, now: now),
               liveAgrees(block, live) else { return nil }
         // Whether recording is on is read again: it is not part of what was computed.
         block["recording"] = ["enabled": files.isEnabled()] as [String: Any]
@@ -467,7 +470,7 @@ public enum BudgetReport {
         try? FileManager.default.createDirectory(at: files.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         _ = HistoryLock.with(cacheLock(files), timeout: 5, legacyDirectory: false) {
             if let old = readCacheFile(cacheFile(files)), let existing = (try? JSONSerialization.jsonObject(with: old)) as? [String: Any],
-               existing["key"] as? String == key, let at = existing["at"] as? Double, at > now { return }
+               existing["key"] as? String == key, let at = existing["at"] as? Double, at > now + cacheClockSlack { return }
             beforePublish?()
             _ = Portable.writePrivate(data, to: cacheFile(files))
         }

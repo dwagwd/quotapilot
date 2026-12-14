@@ -109,7 +109,8 @@ final class EndToEndBudgetTests: XCTestCase {
         // 1) Not reached: a converted estimate, and the warm cache serves the same block.
         let open = budget(first, now: t - 100)
         XCTAssertEqual(window(open)?["converted"] as? Bool, true, "\(open)")
-        XCTAssertEqual(budget(first, now: t - 90)["generatedAt"] as? Double, open["generatedAt"] as? Double, "warm")
+        let warm = try XCTUnwrap(budget(first, now: t - 90)["generatedAt"] as? Double), computed = try XCTUnwrap(open["generatedAt"] as? Double)
+        XCTAssertEqual(warm, computed, accuracy: 1e-3, "warm")   // JSON text may lose the last bit of a Double on Linux
         // 2) The poll says the limit is reached at 80%. Recording FAILS (nothing is written), yet the live reading wins, cache included.
         try scenario(account: "acct-one", used: 80, reset: t + 3000, reached: true)
         let reached = try poll()

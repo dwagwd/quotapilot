@@ -483,12 +483,19 @@ final class BudgetCommandTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
         return url
     }
+    /// Fixture creation and process launch are serialised: two `run` calls at once (the concurrent-status test) raced on Linux, where
+    /// `createDirectory(withIntermediateDirectories:)` can throw when another thread makes the same folder first, and `Process.run` is not
+    /// meant to be entered by several threads at once. The programs themselves still run (and are waited for) concurrently.
+    private static let launchLock = NSLock()
     private func run(_ arguments: [String], environment extra: [String: String] = [:]) throws -> (code: Int32, out: String, err: String) {
         let process = Process(); process.executableURL = try executable(); process.arguments = arguments
         // A fixture home with every agent folder it can name already created (a missing CODEX_HOME would let discovery fall back to the real
         // one), and no other variable that could point out of it (QP-A-21).
         let home = directory.appendingPathComponent("fixture-home", isDirectory: true)
         let agentFolders = [".codex", ".claude", ".gemini", ".grok", ".antigravity", ".cursor"].map { home.appendingPathComponent($0, isDirectory: true) }
+        Self.launchLock.lock()
+        var launchLocked = true
+        defer { if launchLocked { Self.launchLock.unlock() } }
         for folder in agentFolders { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         var env: [String: String] = ["PATH": "/usr/bin:/bin", "QUOTAPILOT_HOME": directory.path, "HOME": home.path, "USERPROFILE": home.path,
                                      "CODEX_HOME": agentFolders[0].path, "CLAUDE_CONFIG_DIR": agentFolders[1].path, "XDG_STATE_HOME": directory.appendingPathComponent("xdg").path]
@@ -500,6 +507,7 @@ final class BudgetCommandTests: XCTestCase {
         process.environment = env
         let stdout = Pipe(), stderr = Pipe(); process.standardOutput = stdout; process.standardError = stderr
         try process.run()
+        launchLocked = false; Self.launchLock.unlock()
         let out = stdout.fileHandleForReading.readDataToEndOfFile(), err = stderr.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return (process.terminationStatus, String(decoding: out, as: UTF8.self), String(decoding: err, as: UTF8.self))
@@ -540,7 +548,7 @@ final class BudgetCommandTests: XCTestCase {
 
     func testDocumentedExampleHasTheKeysOfTheEmittedReport() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let doc = try String(contentsOf: root.appendingPathComponent("docs/usage-history.md"), encoding: .utf8)
+        let doc = try String(contentsOf: root.appendingPathComponent("docs/usage-history.md"), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")   // a Windows checkout may use CRLF
         let section = try XCTUnwrap(doc.range(of: "(schema `quotapilot.budget/1`)"))
         let rest = doc[section.upperBound...]
         let open = try XCTUnwrap(rest.range(of: "```json\n")), close = try XCTUnwrap(rest.range(of: "\n```", range: open.upperBound..<rest.endIndex))
@@ -828,13 +836,17 @@ final class BudgetCommandTests: XCTestCase {
     func testExecutableStatusWithRecordingOffAndTwoStatusRunsAtOnce() throws {
         let environment = ["QUOTAPILOT_HISTORY": "0", "QUOTAPILOT_CODEX_PATH": try unusableCodex().path]
         let queue = DispatchQueue(label: "status", attributes: .concurrent), group = DispatchGroup(), lock = NSLock()
-        var outputs: [String] = []
+        var outputs: [String] = [], failures: [String] = []
         for _ in 0..<2 {
             group.enter()
-            queue.async { if let r = try? self.run(["status", "--json"], environment: environment) { lock.lock(); outputs.append(r.out); lock.unlock() }; group.leave() }
+            queue.async {
+                do { let r = try self.run(["status", "--json"], environment: environment); lock.lock(); outputs.append(r.out); lock.unlock() }
+                catch { lock.lock(); failures.append("\(error)"); lock.unlock() }
+                group.leave()
+            }
         }
         group.wait()
-        XCTAssertEqual(outputs.count, 2)
+        XCTAssertEqual(outputs.count, 2, "run threw: \(failures)")
         for out in outputs {
             let budget = try XCTUnwrap((JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any])?["budget"] as? [String: Any])
             XCTAssertEqual((budget["recording"] as? [String: Any])?["enabled"] as? Bool, false)

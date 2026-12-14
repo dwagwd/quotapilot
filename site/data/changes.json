@@ -1,6 +1,19 @@
 {
-  "lastReviewed": "2026-12-13",
+  "lastReviewed": "2026-12-14",
   "changes": [
+    {
+      "date": "2026-12-15",
+      "provider": "gemini",
+      "kind": "price",
+      "direction": "neutral",
+      "upcoming": true,
+      "text": {
+        "en": "Gemini 4 Argon is deprecated: from 15 Dec its API calls are routed to Gemini 4 Carbon and billed at Carbon rates (same $4 in / $20 out list price).",
+        "zh": "Gemini 4 Argon 已棄用：12/15 起其 API 呼叫將轉至 Gemini 4 Carbon，並以 Carbon 價格計費（定價同為輸入 $4 / 輸出 $20）。"
+      },
+      "confidence": "official",
+      "source": "https://ai.google.dev/gemini-api/docs/pricing"
+    },
     {
       "date": "2026-12-03",
       "provider": "chatgpt",
@@ -178,6 +191,19 @@
       "text": {
         "en": "Gemini 3.8 Flash and 3.6 Flash API prices double to $1.50 in / $7.50 out per 1M tokens.",
         "zh": "Gemini 3.8 Flash 與 3.6 Flash 的 API 價格加倍為每百萬 tokens 輸入 $1.50 / 輸出 $7.50。"
+      },
+      "confidence": "official",
+      "source": "https://ai.google.dev/gemini-api/docs/pricing"
+    },
+    {
+      "date": "2027-01-12",
+      "provider": "gemini",
+      "kind": "price",
+      "direction": "down",
+      "upcoming": true,
+      "text": {
+        "en": "Cache writes on all Gemini 4 API models start costing 1.25x the base input rate; cache reads stay at 0.05x with a default 5-minute minimum lifetime. Cache writes can be turned off beforehand.",
+        "zh": "所有 Gemini 4 API 模型的快取寫入開始以基本輸入價的 1.25 倍計費；快取讀取維持 0.05 倍，預設最短保留 5 分鐘。可事先關閉快取寫入。"
       },
       "confidence": "official",
       "source": "https://ai.google.dev/gemini-api/docs/pricing"

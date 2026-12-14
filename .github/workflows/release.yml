@@ -110,6 +110,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ASSET: quotapilot-${{ matrix.name }}.${{ matrix.ext }}
+      # Windows code signing (docs/code-signing-policy.md) runs only when the repository has the CERTUM_EMAIL and CERTUM_OTP_SEED
+      # secrets. Without them every build stays unsigned, exactly as before. Only this flag is set for the whole job; the secrets
+      # themselves reach the Windows build step alone and are handed to the signing tool only while it signs.
+      QP_SIGN: ${{ (matrix.name == 'windows-x64' && secrets.CERTUM_EMAIL != '' && secrets.CERTUM_OTP_SEED != '') && '1' || '0' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -121,6 +125,15 @@ jobs:
         with:
           branch: swift-6.2-release
           tag: 6.2-RELEASE
+      - name: Install the signing tool (Windows, only when signing is set up)
+        # ssign: an independent Authenticode client for Certum SimplySign cloud certificates (https://docs.rs/ssign), built from
+        # crates.io at a pinned version with its lock file. Installed before the secrets are in any process environment.
+        if: runner.os == 'Windows' && env.QP_SIGN == '1'
+        shell: pwsh
+        run: |
+          cargo install ssign --version 0.1.12 --locked --root "$env:RUNNER_TEMP\ssign"
+          if ($LASTEXITCODE -ne 0) { throw "cargo install ssign failed ($LASTEXITCODE)" }
+          & "$env:RUNNER_TEMP\ssign\bin\ssign.exe" --version
       - name: Build and package (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -133,7 +146,58 @@ jobs:
       - name: Build and package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          QP_CERTUM_EMAIL: ${{ env.QP_SIGN == '1' && secrets.CERTUM_EMAIL || '' }}
+          QP_CERTUM_OTP: ${{ env.QP_SIGN == '1' && secrets.CERTUM_OTP_SEED || '' }}
         run: |
+          # Signing secrets: taken out of the environment variables before anything is built, so the Swift, .NET and Inno Setup
+          # builds do not inherit them; they are put back only around the signing tool (Invoke-QpSign and the installer's SignTool).
+          $signing = $env:QP_SIGN -eq '1'
+          $certumEmail = $env:QP_CERTUM_EMAIL
+          $certumOtp = $env:QP_CERTUM_OTP
+          Remove-Item Env:QP_CERTUM_EMAIL, Env:QP_CERTUM_OTP -ErrorAction SilentlyContinue
+          if ($signing -and (!$certumEmail -or !$certumOtp)) { throw 'Signing is set up but a Certum secret is empty' }
+          $ssign = Join-Path $env:RUNNER_TEMP 'ssign\bin\ssign.exe'
+          if ($signing -and !(Test-Path -LiteralPath $ssign -PathType Leaf)) { throw "The signing tool is missing: $ssign" }
+          # ssign caches its Certum login for 20 minutes under XDG_RUNTIME_DIR, so the programs, the uninstaller and the
+          # installer are signed with one login (a one-time code cannot be used twice). The cache lives in a folder of its
+          # own, set only while ssign runs, and is deleted once the installer is signed.
+          $ssignSession = Join-Path $env:RUNNER_TEMP 'ssign-session'
+          function Use-SigningSecrets([bool]$on) {
+            if ($on) { $env:CERTUM_EMAIL = $certumEmail; $env:CERTUM_OTP = $certumOtp; $env:XDG_RUNTIME_DIR = $ssignSession }
+            else { Remove-Item Env:CERTUM_EMAIL, Env:CERTUM_OTP, Env:XDG_RUNTIME_DIR -ErrorAction SilentlyContinue }
+          }
+          function Find-SignTool {
+            $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+            Get-ChildItem -LiteralPath $kits -Directory |
+              Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+              Sort-Object -Property { [version]$_.Name } -Descending |
+              ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
+              Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+              Select-Object -First 1
+          }
+          # Every signed file must carry a valid Authenticode signature with a timestamp, or the release stays a draft.
+          function Confirm-Signed([string[]]$files) {
+            $signtool = Find-SignTool
+            if (!$signtool) { throw 'Could not find signtool.exe to verify the signatures' }
+            foreach ($file in $files) {
+              & $signtool verify /pa /tw /v $file
+              if ($LASTEXITCODE -ne 0) { throw "Signature check failed for $file ($LASTEXITCODE)" }
+              $status = (Get-AuthenticodeSignature -LiteralPath $file).Status
+              if ($status -ne 'Valid') { throw "Authenticode status of $file is $status" }
+            }
+          }
+          function Invoke-QpSign([string[]]$files) {
+            Use-SigningSecrets $true
+            try {
+              & $ssign @files
+              if ($LASTEXITCODE -ne 0) { throw "ssign failed ($LASTEXITCODE)" }
+            } finally {
+              Use-SigningSecrets $false
+            }
+            Confirm-Signed $files
+          }
+
           $swiftExe = (Get-Command swift.exe -CommandType Application).Source
           $swiftBin = Split-Path $swiftExe
           # Swift installs Toolchains\<version>+<variant> beside Runtimes\<version>.
@@ -353,6 +417,14 @@ jobs:
             $prefix = (Resolve-Path -LiteralPath $root).Path.TrimEnd('\')
             Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $_.FullName.Substring($prefix.Length + 1) } | Sort-Object
           }
+          # Sign QuotaPilot's own programs (the tray and quotapilot.exe) before they go into the ZIP and the installer. The bundled
+          # Swift, ICU and Visual C++ runtime DLLs are other projects' files and are left as their publishers shipped them.
+          if ($signing) {
+            $ownPrograms = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Filter '*.exe' | Select-Object -ExpandProperty FullName)
+            if (!$ownPrograms.Count) { throw "No programs to sign in $sourceRoot" }
+            Invoke-QpSign $ownPrograms
+            Write-Host "Signed: $($ownPrograms -join ', ')"
+          }
           # Archive the top-level items (files, and the cli folder with its contents) so Expand-Archive puts them directly in its destination.
           Compress-Archive -LiteralPath (Get-ChildItem -LiteralPath $sourceRoot).FullName -DestinationPath $env:ASSET
           $smokeRoot = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
@@ -448,9 +520,22 @@ jobs:
             if (!$iscc) { throw 'Inno Setup (ISCC.exe) was not found' }
             $setup = 'QuotaPilot-Setup-x64.exe'
             $numericFixed = $fixedVersion -replace ',', '.'
-            & $iscc /Qp "/DAppVersion=$version" "/DNumericVersion=$numericFixed" "/DSourceDir=$layout" "/DOutputDir=$($PWD.Path)" $iss
-            if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+            # With signing set up, Inno Setup signs the setup program and the uninstaller it writes through the "qpsign" tool
+            # ($q and $f are Inno Setup's own placeholders for a quote and the quoted file name, so they stay literal here).
+            $isccSign = @()
+            if ($signing) { $isccSign = @('/DQPSign', ('/Sqpsign=$q' + $ssign + '$q $f')) }
+            Use-SigningSecrets $signing
+            try {
+              & $iscc /Qp "/DAppVersion=$version" "/DNumericVersion=$numericFixed" "/DSourceDir=$layout" "/DOutputDir=$($PWD.Path)" @isccSign $iss
+              if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+            } finally {
+              Use-SigningSecrets $false
+            }
             if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "ISCC did not produce $setup" }
+            if ($signing) {
+              Remove-Item -LiteralPath $ssignSession -Recurse -Force -ErrorAction SilentlyContinue
+              Confirm-Signed @((Resolve-Path -LiteralPath $setup).Path)
+            }
             $setupInfo = (Get-Item -LiteralPath $setup).VersionInfo
             Write-Host "Built $setup ($((Get-Item -LiteralPath $setup).Length) bytes, version $($setupInfo.FileVersion))"
             $sh = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()

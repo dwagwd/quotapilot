@@ -57,6 +57,21 @@ QUOTAPILOT_NOTARY_PROFILE=codex-widget \
 
 The script stops if notarization fails and checks the result with `spctl`. It prints the ZIP's SHA-256 for the release notes and a future Homebrew cask (the repo currently ships a build-from-source formula instead). The app bundle includes the `quotapilot` CLI at `Contents/Helpers/quotapilot`; after installing with Homebrew on a clean Mac, run `quotapilot share --json` to confirm the website's install steps work. Download the uploaded ZIP on a second Mac and open it once before announcing the release.
 
+## Windows code signing (Certum)
+
+The `Release` workflow signs the Windows programs and installer when the repository has two secrets; without them it builds unsigned, as before. See the [code signing policy](code-signing-policy.md) for what is signed.
+
+One-time setup:
+
+1. Get a Certum **Open Source Code Signing** certificate, cloud version (SimplySign), and finish Certum's identity check. The certificate is issued to your legal name.
+2. Activate SimplySign as Certum describes. The one-time-password seed is the secret behind the codes the SimplySign mobile app shows; [`ssign`'s documentation](https://docs.rs/ssign) explains how to obtain it. Treat it like a private key: with the e-mail it can sign as you.
+3. Before adding it to CI, sign one test file on your own computer with the same pinned version (`cargo install ssign --version 0.1.12 --locked`, then `ssign -e <e-mail> -T <code from the app> test.exe`) and check it on Windows with `signtool verify /pa /tw /v test.exe`, which must report a valid signature and a timestamp. This is the same check the release job runs. (ssign 0.1.1 to 0.1.11 wrote timestamps Windows does not read and broke the signature of files whose size is not a multiple of 8, so do not pin an older version.)
+4. Add the repository secrets (Settings → Secrets and variables → Actions): `CERTUM_EMAIL` (the SimplySign account e-mail) and `CERTUM_OTP_SEED` (the seed from step 2).
+
+From the next tag on, the Windows job installs `ssign`, signs `quotapilot.exe` and the tray app before they are zipped, has Inno Setup sign the installer and its uninstaller, and checks every signature with `signtool verify`. A failed signature keeps the release a draft. Windows SmartScreen builds reputation for a new certificate over downloads, so the first signed releases may still show a warning for a while.
+
+When the certificate is renewed nothing changes in the workflow; when the account or seed changes, update the two secrets. To stop signing, delete either secret.
+
 ## Publication
 
 The `Package artifacts` workflow is manual and only uploads build artifacts. It does not publish a GitHub release, create tags, or push source. Create version tags/releases only when the maintainer explicitly chooses to publish. Do not embed local marketplace paths in public instructions.

@@ -836,16 +836,18 @@ final class BudgetCommandTests: XCTestCase {
     func testExecutableStatusWithRecordingOffAndTwoStatusRunsAtOnce() throws {
         let environment = ["QUOTAPILOT_HISTORY": "0", "QUOTAPILOT_CODEX_PATH": try unusableCodex().path]
         let queue = DispatchQueue(label: "status", attributes: .concurrent), group = DispatchGroup(), lock = NSLock()
-        var outputs: [String] = [], failures: [String] = []
+        var outputs: [String] = [], failures: [String] = [], skips: [XCTSkip] = []
         for _ in 0..<2 {
             group.enter()
             queue.async {
                 do { let r = try self.run(["status", "--json"], environment: environment); lock.lock(); outputs.append(r.out); lock.unlock() }
+                catch let skip as XCTSkip { lock.lock(); skips.append(skip); lock.unlock() }   // the CLI is not built next to the tests here
                 catch { lock.lock(); failures.append("\(error)"); lock.unlock() }
                 group.leave()
             }
         }
         group.wait()
+        if let skip = skips.first, failures.isEmpty { throw skip }
         XCTAssertEqual(outputs.count, 2, "run threw: \(failures)")
         for out in outputs {
             let budget = try XCTUnwrap((JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any])?["budget"] as? [String: Any])

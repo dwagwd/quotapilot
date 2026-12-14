@@ -45,3 +45,11 @@ Done (CI run 49352677180 failures): (1) `AppLog.runningUnderTests` did not see s
 Tests run: see the final report; Linux and Windows jobs cannot be run locally.
 
 Next: push, re-run CI, check the concurrency test's message if it still fails.
+
+## 2026-12-15 · CI-0.10.0-c builder (Sonnet thread)
+
+Done (CI run 49358368060 failures): (1) `testExecutableStatusWithRecordingOffAndTwoStatusRunsAtOnce` now rethrows the XCTSkip that `run` throws when the CLI is not built next to the tests (Linux/Windows CI), like its single-run sibling; other errors still fail with their message. (2) Windows `testConcurrentWritersNeverLoseOrTearRecords` (39 of 40): the lock/append code is unchanged since v0.9.22 (LockFileEx exclusive, same append path; the test is unchanged too). Evidence: the failing run took 10.7 s for 40 calls, longer than the 5 s `HistoryLock` wait, while the Windows run of the previous push passed the whole UsageHistoryTests suite (53 tests) in 4.8 s, i.e. under 5 s, where no recorder can time out. The lock is polled (50 ms sleeps, no queue) and every hold ends in `MOVEFILE_WRITE_THROUGH` writes, so one of four back-to-back recorders can lose the race past 5 s and returns without recording. Fix: `UsageHistoryRecorder.lockTimeout` = 30 s for the recorder's lock wait (a holder only works for a moment and its death frees the lock). Not reproducible locally (macOS).
+
+Tests run: see the final report of this task.
+
+Next: push, re-run CI; if the Windows test still fails, collect per-call `skipped` reasons.

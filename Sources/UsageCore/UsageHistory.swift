@@ -545,6 +545,12 @@ public enum UsageHistoryRecorder {
         return UsageHistoryStore.append(pending.records.filter { UsageHistoryStore.encode($0).map { !present.contains($0) } ?? false }, to: files)
     }
 
+    /// How long a recorder waits for the history lock before it gives up (its samples are then not recorded). The lock is polled, not queued,
+    /// and every hold ends in durable writes (on Windows `MOVEFILE_WRITE_THROUGH`, hundreds of milliseconds on a busy runner), so with several
+    /// recorders at once one can lose the race for longer than the 5 seconds `HistoryLock` waits by default (CI saw 39 of 40 records, the run
+    /// taking 10.7 s). Waiting is cheap: a holder only ever works for a moment, and its death releases the lock.
+    static let lockTimeout: Double = 30
+
     @discardableResult
     public static func record(quota: [HistoryQuotaObservation], tokenEvents: [AgentTokenEvent], tokenAccount: String? = nil,
                               now: Double = Date().timeIntervalSince1970, files: UsageHistoryFiles = UsageHistoryFiles(), retention: HistoryRetention = HistoryRetention(),
@@ -560,7 +566,7 @@ public enum UsageHistoryRecorder {
             if saves == failStateSaveNumber { return false }
             return state.save(files)
         }
-        let outcome: HistoryRecordResult? = HistoryLock.with(files.lock) {
+        let outcome: HistoryRecordResult? = HistoryLock.with(files.lock, timeout: lockTimeout) {
             // `history off` takes this lock after it writes its marker, so a recorder that is past this check is finished before `off` returns.
             guard files.isEnabled(environment: environment) else { result.skipped = "disabled"; return result }
             guard var state = UsageHistoryState.load(files) else { result.skipped = "state-unreadable"; return result }

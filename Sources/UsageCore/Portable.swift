@@ -138,9 +138,16 @@ public enum Portable {
         return URL(fileURLWithPath: other, isDirectory: true)
     }
 
+    /// The home folder whose files are read (agent logs, the Claude desktop file, the app log): `QUOTAPILOT_HOME` when set, so a test or a
+    /// trial on an empty home never reads the real user's logs (on macOS `homeDirectoryForCurrentUser` ignores `$HOME` and returns the
+    /// account's real folder), otherwise the person's own home.
+    public static func userHome(environment env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        isolatedHome(environment: env) ?? FileManager.default.homeDirectoryForCurrentUser
+    }
+
     /// Per-user state folder: Application Support on macOS, XDG state on Linux, LocalAppData on Windows.
     public static func stateDirectory(environment env: [String: String] = ProcessInfo.processInfo.environment,
-                                      home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+                                      home: URL = Portable.userHome()) -> URL {
         // QUOTAPILOT_HOME (tests, trials) moves every per-user file under another home folder, with no inherited XDG/LOCALAPPDATA,
         // so a test or a trial can never touch the real settings of the person running it.
         let isolated = isolatedHome(environment: env)

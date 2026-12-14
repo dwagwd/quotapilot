@@ -53,3 +53,11 @@ Done (CI run 49358368060 failures): (1) `testExecutableStatusWithRecordingOffAnd
 Tests run: see the final report of this task.
 
 Next: push, re-run CI; if the Windows test still fails, collect per-call `skipped` reasons.
+
+## 2026-12-15 · PERF-0.10.0 builder (Sonnet thread)
+
+Done: `quotapilot status --json` in an "empty" `QUOTAPILOT_HOME` took 12 to 117 s wall (24 s CPU) on a machine with real Claude and Codex logs. Cause (sampled): the isolated home covered the state folder only. The agent log scanners (`tokenSummary`, `ClaudeDesktopEstimator.ensureTokens`), the Claude desktop anchors file and the app log used `FileManager.homeDirectoryForCurrentUser`, which on macOS ignores `$HOME` and returns the account's real folder, so the run read 8 days of the real `~/.claude/projects` and `~/.codex/sessions` (cold disk reads plus JSON parsing; the calibration cache lands in the isolated folder, so it never helps). No lock wait was involved (empty home, no contention) and the same code is in v0.9.22, so this is not a 0.10.0 regression; CI has no logs, which is why it passed there. Fix: `Portable.userHome()` returns `QUOTAPILOT_HOME` when set, else the real home; the CLI, `ClaudeDesktopUsage` defaults and `AppLog` use it. Regression test `testStatusBudgetAndDoctorInAnEmptyHomeFinishQuicklyWithoutReadingTheRealHome`.
+
+Tests run: see the final report of this task.
+
+Next: push with the rest of the release branch when the maintainer says so.

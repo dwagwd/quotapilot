@@ -53,7 +53,7 @@ public final class AppLog {
     /// `logs` inside the per-user state folder: `%LOCALAPPDATA%\QuotaPilot\logs`, `$XDG_STATE_HOME/quotapilot/logs`, or
     /// `~/Library/Application Support/QuotaPilot/logs`.
     public static func directory(environment: [String: String] = ProcessInfo.processInfo.environment,
-                                 home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+                                 home: URL = Portable.userHome()) -> URL {
         Portable.stateDirectory(environment: environment, home: home).appendingPathComponent("logs", isDirectory: true)
     }
 
@@ -104,7 +104,7 @@ public final class AppLog {
     private let now: () -> Date
 
     public init(component: String, directory: URL = AppLog.directory(), maxBytes: Int = 1_000_000, keep: Int = 4,
-                home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+                home: String = Portable.userHome().path,
                 level: (() -> LogLevel)? = nil, now: @escaping () -> Date = Date.init) {
         self.component = component; directoryURL = directory; self.maxBytes = maxBytes; self.keep = max(1, keep); self.home = home; self.now = now
         levelProvider = level ?? { AppLog.level(stored: AppLog.storedLevel()) }
@@ -189,7 +189,7 @@ public final class AppLog {
     }
 
     /// The newest `count` lines of every process's log together (`cli`, `app`, `tray`), oldest first, redacted again on the way out.
-    public static func tail(_ count: Int, directory: URL = AppLog.directory(), home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> [String] {
+    public static func tail(_ count: Int, directory: URL = AppLog.directory(), home: String = Portable.userHome().path) -> [String] {
         var lines: [String] = []
         for name in logFileNames(in: directory) {
             guard let text = boundedRead(directory.appendingPathComponent(name)) else { continue }

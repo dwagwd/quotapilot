@@ -142,7 +142,7 @@ let desktopEstimator = ClaudeDesktopEstimator(configuration: .init(logSources: n
 func desktopConfiguration() -> ClaudeDesktopEstimator.Configuration {
     let settings = loadSettings()
     let sources = settings.agentLogsEnabled
-        ? AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: settings.agentOverrides).filter { $0.provider == "claude" } : nil
+        ? AgentLogScanner.defaultSources(home: Portable.userHome(), overrides: settings.agentOverrides).filter { $0.provider == "claude" } : nil
     return .init(enabled: settings.claudeDesktopEnabled, logSources: sources)
 }
 func fetchClaudeEstimate() -> ClaudeDesktopUsage.Result? {
@@ -164,7 +164,7 @@ func speedText() -> [String] {
 /// Log reading state kept across refreshes. A one-shot command reads once; `watch` keeps the scanner and ledger, so
 /// every refresh after the first reads only the bytes appended since the last one.
 final class TokenState {
-    lazy var scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: loadSettings().agentOverrides))
+    lazy var scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: Portable.userHome(), overrides: loadSettings().agentOverrides))
     var ledger = AgentTokenLedger()
     var samples: [OutputSpeedSample] = []
     /// Events the scanner returned since the usage history last took them (see `recordHistory`).
@@ -327,7 +327,7 @@ func recordHistory(codexWindows: [WindowItem], now: Double) -> HistoryRecordResu
 
 enum AgentDetectionCLI {
     static var claudeInstalled: Bool {
-        FileManager.default.fileExists(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude").path)
+        FileManager.default.fileExists(atPath: Portable.userHome().appendingPathComponent(".claude").path)
     }
 
     private static var recentSessionsCache: (at: Double, recent: Bool)?
@@ -335,7 +335,7 @@ enum AgentDetectionCLI {
     /// The state of Claude Code's status line on this computer. Reads file times of the session folder (kept for five minutes) and the
     /// `statusLine` field of Claude Code's settings file, nothing else.
     static func claudeState(hasReading: Bool, settings: WidgetSettings, now: Double) -> ClaudeStatusAdvice.State {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let home = Portable.userHome().path
         let data = AgentLocator.claudeData(environment: ProcessInfo.processInfo.environment, home: home, overrides: settings.agentOverrides, countLimit: 1)
         guard let folder = data.chosen, folder.exists else { return .notInstalled }
         if hasReading { return .connected }
@@ -371,7 +371,7 @@ func groups(_ windows: [WindowItem], settings: WidgetSettings, now: Double) -> [
 /// Such agents are routable only when named by a rule or "first". Same rule as the macOS app.
 func routerKnown(_ snapshot: Snapshot) -> Set<String> {
     Set(snapshot.tokens.keys).union(snapshot.windows.map { AgentRouter.agentID(windowID: $0.id) })
-        .union(AgentCatalog.installedAgents(home: FileManager.default.homeDirectoryForCurrentUser.path))
+        .union(AgentCatalog.installedAgents(home: Portable.userHome().path))
 }
 
 func routerObject(_ snapshot: Snapshot) -> [String: Any] {
@@ -635,7 +635,7 @@ func shareReports(hours: Double) -> (reports: [[String: Any]], errors: [String: 
         return reset - Double(mins) * 60
     }
     let earliest = min(now - hours * 3600, starts.min() ?? now)
-    let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: FileManager.default.homeDirectoryForCurrentUser, overrides: loadSettings().agentOverrides))
+    let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: Portable.userHome(), overrides: loadSettings().agentOverrides))
     let events = settings.agentLogsEnabled ? scanner.scan(windowStart: max(earliest, now - 8 * 86400), now: now) : []
     for model in scanner.lastModelEvents { modelTracker.observe(model) }
     let speed = scanner.lastSpeedSamples.filter { $0.timestamp >= now - hours * 3600 }
@@ -1110,7 +1110,7 @@ case "open":
         fail("This quotapilot is not inside QuotaPilot.app. Install the app with Homebrew, or open it from where you built it.")
     }
     if arguments.contains("--link") {
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        let folder = Portable.userHome().appendingPathComponent("Applications", isDirectory: true)
         let link = folder.appendingPathComponent("QuotaPilot.app")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // `brew upgrade` removes the versioned Cellar folder, so link the stable opt path when there is one.
@@ -1550,7 +1550,7 @@ case "logs":
     if lines.isEmpty { print("No log lines yet. The log folder is " + AppLog.directory().path) } else { print(lines.joined(separator: "\n")) }
 case "doctor":
     let settings = loadSettings()
-    let report = DoctorReport.complete(version: version, home: FileManager.default.homeDirectoryForCurrentUser.path, overrides: settings.agentOverrides,
+    let report = DoctorReport.complete(version: version, home: Portable.userHome().path, overrides: settings.agentOverrides,
                                        settings: settings, stateDirectory: stateDirectory)
     // --diagnostics: the whole report redacted (e-mail addresses or ids inside paths), as "Report a problem" and Copy diagnostics use it.
     if wantsJSON { printJSON(report.json()) } else if arguments.contains("--diagnostics") { print(report.diagnosticsText()) } else { print(report.text()) }

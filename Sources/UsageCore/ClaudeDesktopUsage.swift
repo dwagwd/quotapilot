@@ -57,7 +57,7 @@ public enum ClaudeDesktopUsage {
     /// On Windows the app may be installed as an MSIX or Squirrel package, which keeps its data elsewhere, so the other known homes
     /// are tried too (see `candidates`). The first that holds the file wins; none of them is ever searched for any other file.
     public static func pathString(environment: [String: String] = ProcessInfo.processInfo.environment,
-                                  home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+                                  home: String = Portable.userHome().path,
                                   platform: Platform = .current,
                                   exists: (String) -> Bool = { Portable.status($0)?.isRegular ?? false },
                                   listDirectory: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> String {
@@ -68,7 +68,7 @@ public enum ClaudeDesktopUsage {
 
     /// Every place the file is looked for, the expected one first. Only the exact file name `plan-usage-history.json` is ever used.
     public static func candidates(environment: [String: String] = ProcessInfo.processInfo.environment,
-                                  home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+                                  home: String = Portable.userHome().path,
                                   platform: Platform = .current,
                                   listDirectory: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> [String] {
         func join(_ base: String, _ parts: [String], _ separator: String) -> String {
@@ -126,7 +126,7 @@ public enum ClaudeDesktopUsage {
     }
 
     public static func path(environment: [String: String] = ProcessInfo.processInfo.environment,
-                            home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+                            home: String = Portable.userHome().path,
                             platform: Platform = .current) -> URL {
         URL(fileURLWithPath: pathString(environment: environment, home: home, platform: platform))
     }
@@ -362,7 +362,7 @@ public enum ClaudeDesktopUsage {
     /// What `doctor` reports: the resolved path, whether it exists, how many usable anchors it holds, how old the newest is and the saved
     /// calibration. Never the organization id.
     public static func diagnostics(enabled: Bool, environment: [String: String] = ProcessInfo.processInfo.environment,
-                                   home: String = FileManager.default.homeDirectoryForCurrentUser.path, platform: Platform = .current,
+                                   home: String = Portable.userHome().path, platform: Platform = .current,
                                    stateDirectory: URL = Portable.stateDirectory(), now: Double = Date().timeIntervalSince1970,
                                    exists existsAt: (String) -> Bool = { Portable.status($0)?.isRegular ?? false },
                                    listDirectory: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> Diagnostics {

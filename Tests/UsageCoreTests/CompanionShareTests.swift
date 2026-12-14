@@ -318,12 +318,13 @@ final class CompanionShareTests: XCTestCase {
 
     /// `quotapilot companion --share` in a closed environment: a temporary state folder holding a fresh Claude status-line reading that
     /// carries an account e-mail, no Codex (an explicit dead path, so there is no fallback to the apps), a minimal PATH and a deadline.
-    private func runCLI(_ arguments: [String], withClaudeReading: Bool, timeout: TimeInterval = 40, in home: URL) throws -> (out: String, err: String, status: Int32) {
+    private func runCLI(_ arguments: [String], withClaudeReading: Bool, timeout: TimeInterval = 40, emptyHome: Bool = false, in home: URL) throws -> (out: String, err: String, status: Int32) {
         let cli = Bundle(for: CompanionShareTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
         guard FileManager.default.isExecutableFile(atPath: cli.path) else { throw XCTSkip("quotapilot binary not built next to the tests") }
         let state = Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": home.path])
         try FileManager.default.createDirectory(at: state.appendingPathComponent("providers", isDirectory: true), withIntermediateDirectories: true)
-        try Data(#"{"agentLogs":false,"claudeDesktop":false}"#.utf8).write(to: state.appendingPathComponent("cli-config.json"))
+        // emptyHome: nothing at all is written, not even settings, so the run is the first start on a new machine.
+        if !emptyHome { try Data(#"{"agentLogs":false,"claudeDesktop":false}"#.utf8).write(to: state.appendingPathComponent("cli-config.json")) }
         let claude = state.appendingPathComponent("providers/claude.json")
         if withClaudeReading {
             let t = Date().timeIntervalSince1970
@@ -333,6 +334,7 @@ final class CompanionShareTests: XCTestCase {
             """
             try Data(json.utf8).write(to: claude)
         } else { try? FileManager.default.removeItem(at: claude) }
+        if emptyHome { try? FileManager.default.removeItem(at: state) }
         let process = Process(); process.executableURL = cli; process.arguments = arguments
         process.environment = ["QUOTAPILOT_HOME": home.path, "HOME": home.path, "CODEX_HOME": home.path + "/.codex", "CLAUDE_CONFIG_DIR": home.path + "/.claude",
                                "QUOTAPILOT_CODEX_PATH": home.path + "/no-such-codex", "PATH": "/usr/bin:/bin"]
@@ -358,6 +360,24 @@ final class CompanionShareTests: XCTestCase {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.out.utf8)) as? [String: Any])
         let claude = try XCTUnwrap((object["windows"] as? [[String: Any]])?.first { ($0["id"] as? String)?.hasPrefix("claude:") == true })
         XCTAssertTrue(claude["planType"] is NSNull); XCTAssertTrue(claude["planName"] is NSNull)
+    }
+
+    /// An empty QUOTAPILOT_HOME is the whole world of the run: the agent logs, the Claude desktop file and the app log of the real account
+    /// are never read (on macOS the account's own folder is not `$HOME`), so `status`, `budget` and `doctor` end in seconds, not minutes.
+    func testStatusBudgetAndDoctorInAnEmptyHomeFinishQuicklyWithoutReadingTheRealHome() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("empty-home-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        XCTAssertEqual(Portable.userHome(environment: ["QUOTAPILOT_HOME": home.path]).path, home.path)
+        XCTAssertEqual(Portable.userHome(environment: [:]).path, FileManager.default.homeDirectoryForCurrentUser.path)
+        XCTAssertEqual(Portable.userHome(environment: ["QUOTAPILOT_HOME": ""]).path, FileManager.default.homeDirectoryForCurrentUser.path)
+        for command in [["status", "--json"], ["budget"], ["doctor"]] {
+            let started = Date()
+            let result = try runCLI(command, withClaudeReading: false, timeout: 20, emptyHome: true, in: home)
+            let elapsed = Date().timeIntervalSince(started)
+            XCTAssertLessThan(elapsed, 8, "quotapilot \(command.joined(separator: " ")) in an empty home took \(elapsed) s")
+            XCTAssertTrue([0, 1].contains(result.status), "\(command): \(result.err)")
+        }
     }
 
     func testCLIShareWritesTheImageOnMacAndFailsCleanlyOtherwise() throws {

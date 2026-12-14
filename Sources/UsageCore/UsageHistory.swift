@@ -549,12 +549,16 @@ public enum UsageHistoryRecorder {
     /// and every hold ends in durable writes (on Windows `MOVEFILE_WRITE_THROUGH`, hundreds of milliseconds on a busy runner), so with several
     /// recorders at once one can lose the race for longer than the 5 seconds `HistoryLock` waits by default (CI saw 39 of 40 records, the run
     /// taking 10.7 s). Waiting is cheap: a holder only ever works for a moment, and its death releases the lock.
-    static let lockTimeout: Double = 30
+    public static let lockTimeout: Double = 30
+    /// The wait for callers a person (or the tray, which gives `status` 60 s overall) is waiting on, such as the CLI's `status`/`record` path:
+    /// a stuck lock then skips this sample after the pre-0.10 5 seconds instead of stalling the command.
+    public static let interactiveLockTimeout: Double = 5
 
     @discardableResult
     public static func record(quota: [HistoryQuotaObservation], tokenEvents: [AgentTokenEvent], tokenAccount: String? = nil,
                               now: Double = Date().timeIntervalSince1970, files: UsageHistoryFiles = UsageHistoryFiles(), retention: HistoryRetention = HistoryRetention(),
-                              environment: [String: String] = ProcessInfo.processInfo.environment) -> HistoryRecordResult {
+                              environment: [String: String] = ProcessInfo.processInfo.environment,
+                              lockTimeout: Double = UsageHistoryRecorder.lockTimeout) -> HistoryRecordResult {
         var result = HistoryRecordResult()
         guard files.isEnabled(environment: environment) else { result.skipped = "disabled"; return result }
         guard now.isFinite else { return result }

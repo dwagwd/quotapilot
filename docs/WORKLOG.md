@@ -61,3 +61,11 @@ Done: `quotapilot status --json` in an "empty" `QUOTAPILOT_HOME` took 12 to 117 
 Tests run: see the final report of this task.
 
 Next: push with the rest of the release branch when the maintainer says so.
+
+## 2026-12-15 · ASTRA-01 builder (Sonnet thread)
+
+Done: `UsageHistoryRecorder.record` now takes a `lockTimeout` parameter (default `lockTimeout` = 30 s, for background recorders and the concurrent-writers test). New `interactiveLockTimeout` = 5 s (the pre-0.10 value); the CLI's `recordHistory` (status/watch/tray poll path) passes it, so a stuck lock cannot hold `status` past the tray's 60 s budget. Regression test `testInteractiveRecordingUnderAHeldLockSkipsQuicklyAndTheDefaultStaysLong` pins both constants and checks that recording under a held lock returns `skipped == "locked"` quickly.
+
+Tests run: `./scripts/check.sh` exit 0, "Executed 845 tests, with 1 test skipped and 0 failures". Tray tests and release check: see the final report.
+
+Next: orchestrator review, then push with the release branch.

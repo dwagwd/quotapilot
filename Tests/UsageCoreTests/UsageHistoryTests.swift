@@ -123,6 +123,21 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(result, true)
     }
 
+    func testInteractiveRecordingUnderAHeldLockSkipsQuicklyAndTheDefaultStaysLong() {
+        // The CLI's status path passes `interactiveLockTimeout`; the background default stays long for concurrent writers.
+        XCTAssertLessThanOrEqual(UsageHistoryRecorder.interactiveLockTimeout, 5, "tray waits 60 s for `status`; a stuck lock must not eat it")
+        XCTAssertGreaterThanOrEqual(UsageHistoryRecorder.lockTimeout, 30)
+        let started = Date()
+        let result = HistoryLock.with(files.lock, timeout: 5) { () -> HistoryRecordResult in
+            // Another process holds the lock while the interactive recorder tries (flock conflicts per open file description).
+            UsageHistoryRecorder.record(quota: [obs(t: now, used: 1)], tokenEvents: [], now: now, files: files, environment: noEnv,
+                                        lockTimeout: min(UsageHistoryRecorder.interactiveLockTimeout, 0.5))
+        }
+        XCTAssertEqual(result?.skipped, "locked")
+        XCTAssertEqual(result?.quotaRecords, 0)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 6)
+    }
+
     func testConcurrentWritersNeverLoseOrTearRecords() {
         let group = DispatchGroup()
         for writer in 0..<4 {

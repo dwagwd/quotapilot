@@ -321,7 +321,8 @@ func recordHistory(codexWindows: [WindowItem], now: Double) -> HistoryRecordResu
     quota += ClaudeDesktopUsage.historyObservations(desktopEstimator.lastAnchors.filter { $0.time >= now - historyRetentionSeconds }, now: now)
     // Codex token events are recorded under the account this poll confirmed (none when the poll read no Codex window).
     lastHistoryResult = UsageHistoryRecorder.record(quota: quota, tokenEvents: events, tokenAccount: codexWindows.isEmpty ? nil : lastCodexAccount,
-                                                    now: now, files: UsageHistoryFiles(directory: stateDirectory))
+                                                    now: now, files: UsageHistoryFiles(directory: stateDirectory),
+                                                    lockTimeout: UsageHistoryRecorder.interactiveLockTimeout)
     return lastHistoryResult
 }
 

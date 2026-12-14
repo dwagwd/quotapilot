@@ -5,7 +5,19 @@ import os
 import re
 import subprocess
 import sys
-from release_files import ROOT, FILES, public_files
+from release_files import ROOT, FILES, public_files, forbidden_files, tracked_files
+
+if "--commits" in sys.argv:
+    # Scan the lines that commits in a range add (`git log -p`): what would be published by pushing them. Never prints a matching value.
+    import privacy_patterns as _pp
+    _range = sys.argv[sys.argv.index("--commits") + 1:][:1]
+    if not _range:
+        sys.exit("usage: check-release.py --commits <revision-range>")
+    _found = _pp.scan_commits(ROOT, _range[0], _pp.compile_all(_pp.load_private()))
+    for _commit, _name, _count in _found:
+        print(f"{_commit} {_name}: {_count} added line(s) match a private pattern")
+    print(f"{len(_found)} finding(s) in {_range[0]}")
+    sys.exit(1 if _found else 0)
 
 required = list(FILES) + [".codex-plugin/plugin.json", ".github/workflows/ci.yml"]
 for name in required:
@@ -18,14 +30,24 @@ manifest = json.loads((ROOT / ".codex-plugin/plugin.json").read_text())
 assert manifest["name"] == "quotapilot"
 assert manifest["version"].split("+")[0] == version, "Plugin and app versions differ"
 assert "MIT License" in (ROOT / "LICENSE").read_text()
-# Match accidental machine-specific paths, real credentials, or private key material.
-patterns = [r"/Users/[^/\s]+/", r"/Volumes/[^\n]+/coding/", r"sk-[A-Za-z0-9_-]{20,}", r"gh[pousr]_[A-Za-z0-9]{20,}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"]
-for path in public_files():
-    if path.name == "check-release.py" or path.suffix in {".png", ".icns", ".ico"}:
-        continue  # binary artwork
-    text = path.read_text(encoding="utf-8")
-    for pattern in patterns:
-        assert not re.search(pattern, text), f"Potential private data in {path.relative_to(ROOT)}"
+# Machine-specific paths, real credentials, private key material and anything in the private pattern file (see privacy_patterns.py).
+import privacy_patterns
+private_patterns = privacy_patterns.load_private()
+compiled_patterns = privacy_patterns.compile_all(private_patterns)
+if not private_patterns:
+    print(f"Notice: no private patterns at {privacy_patterns.private_path()}; only the generic patterns were checked.")
+from datetime import date as _date
+from rate_age import check as check_rate_age, read_date as rate_read_date
+_rates_problem, _rates_warning = check_rate_age(rate_read_date((ROOT / "Sources/UsageCore/BudgetRates.swift").read_text()), _date.today())
+assert not _rates_problem, _rates_problem
+if _rates_warning:
+    print("WARNING:", _rates_warning)
+assert not forbidden_files(), "Review prompt files are tracked (never public): " + ", ".join(forbidden_files())
+# Every tracked file is scanned, with no exemption (the checker and its tests included); outside a git checkout, the export list is used.
+_tracked = tracked_files()
+_scanned = sorted(_tracked) if _tracked is not None else [p.relative_to(ROOT) for p in public_files()]
+_leaks = privacy_patterns.scan_files(ROOT, _scanned, compiled_patterns)
+assert not _leaks, "Potential private data in: " + ", ".join(_leaks)
 # A bad merge can leave a job or step key twice in a workflow; GitHub and PyYAML silently keep the last one.
 from check_workflows import check as check_workflows
 duplicate_keys = check_workflows(sorted((ROOT / ".github/workflows").glob("*.yml")))

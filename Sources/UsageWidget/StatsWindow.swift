@@ -19,6 +19,8 @@ final class StatsModel: ObservableObject {
     @Published var localReference: String?
     @Published var localEnabled = false
     @Published var localEnergy = EnergySettings()
+    /// Per-model budget of the live Codex account (an estimate, `BudgetReport.liveBlock`); nil until it has been computed.
+    @Published var budget: BudgetBlock?
 }
 
 enum StatsRange: String, CaseIterable, Identifiable {
@@ -41,6 +43,13 @@ struct StatsView: View {
     var body: some View {
         let now = Date().timeIntervalSince1970
         let since = now - range.seconds
+        VStack(spacing: 0) {
+        // Pinned above the scrolling sections, so the estimate qualification is in view wherever the budget is scrolled to.
+        if let line = BudgetPanel.make(model.budget, l: l, now: now)?.estimateLine {
+            HStack { EstimateBadge(label: line); Text(l.text("budgetTitle")).font(.caption).foregroundStyle(.secondary); Spacer() }
+                .padding(.horizontal, 14).padding(.vertical, 6)
+            Divider()
+        }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
@@ -48,8 +57,10 @@ struct StatsView: View {
                 speedSection(since: since, now: now)
                 localSection(since: since)
                 quotaSection(since: since)
+                budgetSection
                 communitySection
             }.padding(14)
+        }
         }
         .frame(minWidth: 560, minHeight: 620)
     }
@@ -63,6 +74,11 @@ struct StatsView: View {
                     .padding(4).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    @ViewBuilder
+    private var budgetSection: some View {
+        if let panel = BudgetPanel.make(model.budget, l: l, now: Date().timeIntervalSince1970) { BudgetSectionView(panel: panel) }
     }
 
     // Split into sections: one large body expression exceeds the type checker's time limit on older compilers.

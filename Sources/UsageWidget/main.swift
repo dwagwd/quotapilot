@@ -88,6 +88,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private let maxPendingUsageEventWrites = 1_000
     private var quotaAlertTracker = QuotaAlertTracker()
     private var quotaResetTracker = QuotaResetTracker()
+    /// The floating companion "Pilot" (0.10.0) and the resets it celebrates (kept for `CompanionMood.celebrationWindow`).
+    private let companion = CompanionController()
+    private var companionResetLog = CompanionResetLog()
+    private var companionMood: CompanionMood?
+    private var companionExpiry: Timer?
+    private var companionMoodItem: NSMenuItem?
+    /// A new install is offered the companion once, in the first-run dialog (`CompanionOffer`).
+    private var companionOfferPending = false
+    /// The share image preview (C3) and whether a reset was seen since the last companion update (the offer is shown once per reset).
+    private var shareWindow: ShareImageWindowController?
+    private var shareOfferPending = false
     private var autoContinuePlanner = AutoContinuePlanner()
     private var autoContinueRunning = false
     private var autoContinueCapture: CodexSessionLocator.Attribution?
@@ -127,6 +138,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var recentSpeed: [OutputSpeedSample] = []
     private var dailyTick: Timer?
     private let statsModel = StatsModel()
+    /// Per-model budget of the live Codex account (docs/PLAN-model-budget.md): computed off the main thread, at most once a minute.
+    private let budgetState = BudgetLiveState()
+    /// Tooltips that carry a budget estimate: their text without it and the windows it belongs to, so a new or cleared block can be applied
+    /// without a full render (render also does alerts and recording).
+    private final class BudgetTip { let base: String; let ids: [String]; init(_ base: String, _ ids: [String]) { self.base = base; self.ids = ids } }
+    private let budgetTips = NSMapTable<AnyObject, BudgetTip>(keyOptions: .weakMemory, valueOptions: .strongMemory)
     private var statsWindow: StatsWindowController?
     // Local model usage (docs/local-llm.md)
     private lazy var localLog = LocalLLMLog(url: LocalLLMLog.defaultURL(stateDirectory: support))
@@ -418,9 +435,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             }
             if field.stringValue != text { field.stringValue = text }
             field.textColor = group.contains { isWarning($0) } ? .systemOrange : foregroundColor
-            field.toolTip = (group.map { title(for: $0) + " · " + resetText($0, now: now) }
+            setTip(field, (group.map { title(for: $0) + " · " + resetText($0, now: now) }
                 + [modelLine(provider).map { l.text("currentModel") + ": " + $0 }, rerouteNote(provider, now: now)].compactMap { $0 })
-                .joined(separator: "\n")
+                .joined(separator: "\n"), group.map(\.id))
         }
         for row in styledBars where row.group < groups.count && row.window < groups[row.group].count {
             let item = groups[row.group][row.window]
@@ -430,7 +447,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             let text = (used.map { settings.quotaDisplayMode.percentText(used: $0, l, long: true) } ?? "—") + " " + (isStale(item, now: now) ? "⚠︎" : shortCountdown(item.window.resetsAt, now: now))
             if row.text.stringValue != text { row.text.stringValue = text }
             row.text.textColor = isWarning(item) ? .systemOrange : foregroundColor
-            row.text.toolTip = title(for: item) + " · " + resetText(item, now: now)
+            setTip(row.text, title(for: item) + " · " + resetText(item, now: now), [item.id])
         }
     }
     /// The other windows of every agent that has a window ticked in Settings (ticking a window chooses its agent).
@@ -467,6 +484,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // Decided before anything below stores settings or the version of this run.
+        companionOfferPending = CompanionOffer.pending(in: defaults)
         // Versions before 0.6.8 sent the Claude and DeepSeek requests through URLSession.shared, which stored them
         // (Authorization header included) in Cache.db. Clear that once per launch; nothing else uses the shared cache.
         SecretSession.purgeSharedCache()
@@ -486,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         loadUsageEventLedger()
         if let saved = loadPrivateLedger(UsageStatsStore.self, named: "usage-stats.json") { statsStore = saved }
         client.pollInterval = settings.options.energySaver ? 120 : 60
-        setupPanel(); setupStatus()
+        setupPanel(); setupStatus(); setupCompanion()
         updater.onChange = { [weak self] in self?.updaterChanged() }
         // Release testing: download, verify and install the latest release without prompts.
         if ProcessInfo.processInfo.environment["QUOTAPILOT_UPDATE_SELFTEST"] == "1" {
@@ -530,6 +549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         client.onFailure = { [weak self] message in
             guard let self else { return }
             self.errorMessage = message
+            self.setLiveAccount(nil)
             self.recordUsageFailure(sourceID: "codex.quota", errorCode: message,
                                     accountKey: self.history.account, now: Date().timeIntervalSince1970)
             self.render(); self.writeStatus()
@@ -821,6 +841,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         add(l.text("refresh"), #selector(refresh))
         add(l.text("toggleCollapsed"), #selector(toggleCollapsed))
         add(l.text("pin"), #selector(togglePinned)).state = pinned ? .on : .off
+        // The companion, reachable from the keyboard here as well as from its own right-click menu.
+        let pilot = submenu(l.text("companion.menu"))
+        let moodItem = NSMenuItem(title: companionLine(now: Date().timeIntervalSince1970), action: nil, keyEquivalent: ""); moodItem.isEnabled = false
+        pilot.addItem(moodItem); companionMoodItem = moodItem
+        pilot.addItem(.separator())
+        for item in companionMenuItems() { pilot.addItem(item) }
         menu.addItem(.separator())
         // 2. What people open most.
         let todayItem = NSMenuItem(title: "", action: nil, keyEquivalent: ""); todayItem.isEnabled = false; todayItem.isHidden = true
@@ -949,12 +975,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         foldButton.toolTip = l.text(collapsed ? "expand" : "collapse")
     }
     private func received(_ response: LimitsResponse, account: String) {
+        let previousReadings = LiveWindowReading.from(codexItems)
         codexItems = response.windows(); rebuildItems(); lastUpdate = Date()
         errorMessage = items.isEmpty ? "noQuota" : nil
         if !items.contains(where: { $0.id == selectedID }) { selectedID = items.first?.id }
         if tokenHistory.account != account { tokenAvailable = false }
         history.record(account: account, items: codexItems, now: Date().timeIntervalSince1970)
+        // The quota is queued for recording BEFORE any budget computation is scheduled (both run on the one serial queue), so the budget
+        // is always computed from a history that holds this very reading (QP-A-5).
         recordUsageHistory(quota: HistoryQuotaObservation.from(codexItems, time: Date().timeIntervalSince1970, account: account), events: [])
+        setLiveAccount(account)
+        // A window that ran out, left that state or was reset: what is shown stops at once and is computed again from the new reading.
+        if BudgetLiveState.changesAvailability(previous: previousReadings, current: LiveWindowReading.from(codexItems), displayed: budgetState.block) {
+            budgetState.invalidate(); statsModel.budget = nil; applyBudgetTips()
+            refreshBudget(now: Date().timeIntervalSince1970)
+        }
         checkAutoContinue(account: account, now: Date().timeIntervalSince1970)
         if let data = try? JSONEncoder().encode(history) { writePrivate(data, to: support.appendingPathComponent("history.json")) }
         ratesDirty = true; resize(); render(); writeStatus()
@@ -1034,25 +1069,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let sourceState = selectedSource.map { healthTitle($0.health) } ?? l.text("unavailable")
         let tokenFreshness = tokenSource.map { healthTitle($0.health) } ?? l.text("unavailable")
         let detail = "\(valueLabel.stringValue) · \(item.map { title(for: $0) } ?? "Codex")\n\(l.text("reset")): \(resetDate)\n\(rateLabel.stringValue)\n\(tokenLabel.stringValue)\n\(observationLabel.stringValue)\n\(l.text("updated")): \(updated) · \(sourceState) · \(diagnosticAge(selectedSource?.ageSeconds))\n\(l.text("sourceCodexTokens")): \(tokenFreshness) · \(diagnosticAge(tokenSource?.ageSeconds))" + (sourceError.map { "\n"+l.text($0) } ?? "")
-        panel.contentView?.toolTip = detail; valueLabel.toolTip = detail; resetLabel.toolTip = detail
-        rateLabel.toolTip = detail + forecastDetail(forecast, now: now) + "\n" + l.text("quotaHelp") + observedDetail(planRate)
-        tokenLabel.toolTip = codexTokens ? detail + "\n" + l.text("tokensHelp") + observedDetail(tokenRate) : detail
-        status?.button?.toolTip = detail
+        let detailIDs = item.map { [$0.id] } ?? []
+        if let content = panel.contentView { setTip(content, detail, detailIDs) }
+        setTip(valueLabel, detail, detailIDs); setTip(resetLabel, detail, detailIDs)
+        setTip(rateLabel, detail + forecastDetail(forecast, now: now) + "\n" + l.text("quotaHelp") + observedDetail(planRate), detailIDs)
+        setTip(tokenLabel, codexTokens ? detail + "\n" + l.text("tokensHelp") + observedDetail(tokenRate) : detail, detailIDs)
+        if let button = status?.button { setTip(button, detail, detailIDs) }
         if collapsed, let content = collapsedContent(now: now) {
-            valueLabel.stringValue = content.text; valueLabel.textColor = content.color; valueLabel.toolTip = content.tooltip
-            panel.contentView?.toolTip = content.tooltip
+            valueLabel.stringValue = content.text; valueLabel.textColor = content.color; setTip(valueLabel, content.tooltip, [])
+            if let view = panel.contentView { setTip(view, content.tooltip, []) }
             if abs(collapsedWidth(now: now) - panel.frame.width) > 0.5 { resize() }
         }
         if cardStyle == .detailed && !collapsed && extraGroups.count != extraLabels.count { resize() }
         for (index, group) in extraGroups.enumerated() where index < extraLabels.count {
             extraLabels[index].stringValue = compactLine(group, now: now)
             extraLabels[index].textColor = group.contains { isWarning($0) } ? .systemOrange : .labelColor
-            extraLabels[index].toolTip = group.map { extra -> String in
+            setTip(extraLabels[index], group.map { extra -> String in
                 let old = isStale(extra, now: now)
                 let percent = extra.window.validUsedPercent.map { settings.quotaDisplayMode.percentText(used: $0, l, long: true) } ?? "—"
                 let rate = rateText(cachedRates[extra.id], metric: "quota", unavailable: old || extra.window.validUsedPercent == nil || (extra.window.resetsAt.map { $0 <= now } ?? false))
                 return title(for: extra) + " · " + percent + "\n" + rate + "\n" + (old ? l.text("stale") + " · " + (sourceUpdate(for: extra).map { l.text("updated") + " " + shortTime($0) + " · " } ?? "") : "") + resetText(extra, now: now)
-            }.joined(separator: "\n\n") + "\n" + l.text("quotaHelp")
+            }.joined(separator: "\n\n") + "\n" + l.text("quotaHelp"), group.map(\.id))
         }
         if cardStyle != .detailed && !collapsed {
             let groups = providerGroups
@@ -1067,8 +1104,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             statsStore.recordQuota(windowID: window.id, title: title(for: window), used: window.window.validUsedPercent, resetsAt: window.window.resetsAt, now: now)
         }
         renderAgentTokens(now: now)
+        refreshBudget(now: now)
         lastFreshness = items.map { isStale($0, now: now) || ($0.window.resetsAt.map { $0 <= now } ?? false) } + [stale, tokenStale]
         applyColors()
+        updateCompanion(now: now)
     }
     /// Notification delivery needs an app bundle; a bare `swift run` executable has none.
     private var notificationsAvailable: Bool { Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app" }
@@ -1106,6 +1145,143 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
     }
 
+    // MARK: Companion ("Pilot", 0.10.0)
+
+    private func setupCompanion() {
+        companion.onClick = { [weak self] in self?.showPanel() }
+        companion.makeMenu = { [weak self] in
+            guard let self else { return nil }
+            let menu = NSMenu()
+            let open = NSMenuItem(title: self.l.text("companion.open"), action: #selector(self.showPanel), keyEquivalent: ""); open.target = self
+            menu.addItem(open); menu.addItem(.separator())
+            for item in self.companionMenuItems(inCompanion: true) { menu.addItem(item) }
+            return menu
+        }
+        companion.tooltip = { [weak self] in self?.companionTooltip() ?? "" }
+        applyCompanion()
+    }
+
+    /// Shows or hides the companion and applies its size and level from the settings.
+    private func applyCompanion() {
+        companion.apply(enabled: settings.companionEnabled, size: settings.companionSizeValue, onTop: settings.companionOnTopEnabled,
+                        help: l.text("companion.open"))
+        updateCompanion(now: Date().timeIntervalSince1970, animated: false)
+    }
+
+    /// The mood from the windows the card shows (ticked windows, the selected window, Windows per agent), the card's own staleness rule
+    /// and the resets the reset tracker saw. Redraws only when the mood changes.
+    private func companionState(now: Double) -> CompanionState {
+        Companion.state(items: items, ticked: settings.options.windowIDs, current: current?.id, mode: settings.windowsPerAgentMode,
+                        resets: companionResetLog.resets, now: now, isStale: { [unowned self] in self.isStale($0, now: now) })
+    }
+
+    /// What the share image is made from (a model-only bucket falls back to the agent's main window); nil when there is nothing to share.
+    private func companionShareState(now: Double) -> CompanionState? {
+        Companion.shareState(items: items, ticked: settings.options.windowIDs, current: current?.id, mode: settings.windowsPerAgentMode,
+                             resets: companionResetLog.resets, now: now, isStale: { [unowned self] in self.isStale($0, now: now) })
+    }
+
+    private func companionLine(now: Double) -> String { l.companionLine(companionState(now: now), now: now) }
+
+    private func updateCompanion(now: Double, animated: Bool = true) {
+        let state = companionState(now: now)
+        companionMoodItem?.title = l.companionLine(state, now: now)
+        // A celebrated reset offers the share image once, small and dismissible, only while Pilot is shown and only when the setting is on.
+        // No notification, no sound, nothing copied or saved by itself.
+        if CompanionShareOffer.shouldHide(state: state) { companion.hideOffer() }
+        else if let shareState = companionShareState(now: now),
+                CompanionShareOffer.shouldShow(pending: shareOfferPending, enabled: settings.companionShareOnResetEnabled, pilotShown: companion.isShown,
+                                               sleeping: sleeping, state: shareState, language: l) {
+            companion.showOffer(title: l.text("share.offer"), dismissLabel: l.text("share.offerDismiss")) { [weak self] in self?.shareCompanionImage() }
+        }
+        shareOfferPending = false
+        // The spoken label leaves the countdown out, so VoiceOver is not re-read every minute.
+        companion.update(mood: state.mood, label: l.companionLine(state), animated: animated && companionMood != nil)
+        companionMood = state.mood
+        // One one-shot timer for the next moment the mood can change by time alone (a reading turns stale, a reset time passes, a
+        // celebration ends), so Pilot stays right while the card is hidden and nothing runs in between.
+        companionExpiry?.invalidate(); companionExpiry = nil
+        guard companion.isShown, !sleeping else { return }
+        let codexDeadline = lastUpdate.map { $0.timeIntervalSince1970 + client.pollInterval + 30 }
+        if let next = Companion.nextChange(items: items, resets: companionResetLog.resets, now: now, deadlines: codexDeadline.map { [$0] } ?? []) {
+            let timer = Timer(timeInterval: max(1, next + 1 - now), repeats: false) { [weak self] _ in self?.updateCompanion(now: Date().timeIntervalSince1970) }
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common); companionExpiry = timer
+        }
+    }
+
+    /// Hover text, worked out when the tooltip opens: the mood line, then the deciding window with its share and reset time.
+    private func companionTooltip() -> String {
+        let now = Date().timeIntervalSince1970
+        let state = companionState(now: now)
+        var lines = [l.companionLine(state, now: now)]
+        if let id = state.windowID, let item = items.first(where: { $0.id == id }) {
+            var reset = title(for: item) + " · " + resetText(item, now: now)
+            if let at = item.window.resetsAt, at > now {
+                let formatter = DateFormatter(); formatter.locale = l.locale
+                formatter.dateStyle = at - now > 20 * 3600 ? .medium : .none; formatter.timeStyle = .short
+                reset += " (" + formatter.string(from: Date(timeIntervalSince1970: at)) + ")"
+            }
+            lines.append(reset)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Show, size and always-on-top, for the menu bar's Companion submenu and the companion's own menu.
+    private func companionMenuItems(inCompanion: Bool = false) -> [NSMenuItem] {
+        func item(_ title: String, _ action: Selector, state: Bool, object: Any? = nil) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self
+            item.state = state ? .on : .off; item.representedObject = object
+            return item
+        }
+        var items: [NSMenuItem] = []
+        if inCompanion { items.append(item(l.text("companion.hide"), #selector(toggleCompanion), state: false)) }
+        else { items.append(item(l.text("companion.show"), #selector(toggleCompanion), state: settings.companionEnabled)) }
+        items.append(item(l.text("share.menu"), #selector(shareCompanionImage), state: false))
+        let sizes = NSMenu()
+        for size in CompanionSize.allCases {
+            sizes.addItem(item(l.text("companion.size." + size.rawValue), #selector(chooseCompanionSize(_:)), state: settings.companionSizeValue == size, object: size.rawValue))
+        }
+        let sizeItem = NSMenuItem(title: l.text("companion.size"), action: nil, keyEquivalent: ""); sizeItem.submenu = sizes
+        items.append(sizeItem)
+        items.append(item(l.text("companion.onTop"), #selector(toggleCompanionOnTop), state: settings.companionOnTopEnabled))
+        items.append(item(l.text("companion.resetPosition"), #selector(resetCompanionPosition), state: false))
+        return items
+    }
+
+    private func changeCompanion(_ change: (inout WidgetSettings) -> Void) {
+        var next = settings
+        change(&next)
+        guard next != settings else { return }
+        let names = next.changedNames(from: settings)
+        if !names.isEmpty { AppLog.shared.info("setting.changed", ["names": names.joined(separator: ",")]) }
+        settings = next
+        saveSettings()   // also rebuilds the menu bar menu and syncs an open Settings window
+        applyCompanion()
+    }
+    /// "Share image…": the preview of what Pilot shows now (a reset while it celebrates, else the tightest quota). Nothing to share without a
+    /// fresh reading, and then the menu item is disabled (`validateMenuItem`).
+    @objc private func shareCompanionImage() {
+        guard let shared = companionShareState(now: Date().timeIntervalSince1970), let content = CompanionShareContent.make(shared, language: l) else { NSSound.beep(); return }
+        companion.hideOffer()
+        shareWindow?.close()
+        let controller = ShareImageWindowController(content: content, language: l)
+        controller.onClose = { [weak self] in self?.shareWindow = nil }
+        shareWindow = controller
+        controller.present()
+    }
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(shareCompanionImage) { return companionShareState(now: Date().timeIntervalSince1970) != nil }
+        return true
+    }
+    @objc private func toggleCompanion() { changeCompanion { $0.companionEnabled.toggle() } }
+    @objc private func resetCompanionPosition() { companion.resetPosition() }
+    @objc private func toggleCompanionOnTop() { changeCompanion { $0.companionOnTopEnabled.toggle() } }
+    @objc private func chooseCompanionSize(_ sender: NSMenuItem) {
+        guard let size = CompanionSize.parse(sender.representedObject as? String) else { return }
+        changeCompanion { $0.companionSizeValue = size }
+    }
+
     /// One local notification when a quota window resets, seen in the readings already on the card (no request is made). Estimates never count.
     /// Every window is compared on every refresh, whatever the setting and whatever the card shows (as in the Windows tray), so the tracker never
     /// holds an old reading; the setting only decides whether a notification is posted.
@@ -1117,7 +1293,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                                   used: item.window.validUsedPercent, resetsAt: item.window.resetsAt, observedAt: item.observedAt)
             }
         let notify = settings.quotaResetNotifyEnabled && notificationsAvailable
-        let found = quotaResetTracker.observe(readings, now: now, notify: notify)
+        // Every reset found is kept for the companion; the notification setting only decides whether one is posted.
+        let seenBefore = companionResetLog.resets
+        let found = companionResetLog.observe(readings, tracker: &quotaResetTracker, now: now, notify: notify)
+        if companionResetLog.resets.contains(where: { !seenBefore.contains($0) }) { shareOfferPending = true }
         guard notify else { return }
         for reading in found {
             guard let item = items.first(where: { $0.id == reading.id }) else { continue }
@@ -1173,12 +1352,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let scanner = agentScanner
         agentScanQueue.async { [weak self] in
             let events = scanner.scan(windowStart: windowStart, now: now)
+            let reports = scanner.lastSourceReports
             let models = scanner.lastModelEvents
             let speeds = scanner.lastSpeedSamples
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.agentScanning = false
                 guard self.settings.agentLogsEnabled else { return }
+                // On the scan queue, not the main thread: it reads and writes the status file and the history state.
+                self.agentScanQueue.async { AgentScanHealth.record(reports, by: "app", now: now, directory: support) }
                 for sample in speeds { self.statsStore.addSpeed(sample) }
                 self.recentSpeed = (self.recentSpeed + speeds).filter { $0.timestamp >= now - 86400 }.suffix(20_000).map { $0 }
                 // Notify each reroute once, across restarts: only events newer than the last one notified (or launch).
@@ -1208,7 +1390,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     /// Adds quota readings and token events to the local usage history (docs/usage-history.md) off the main thread.
     private func recordUsageHistory(quota: [HistoryQuotaObservation], events: [AgentTokenEvent]) {
         let now = Date().timeIntervalSince1970, files = UsageHistoryFiles(directory: support)
-        agentScanQueue.async { UsageHistoryRecorder.record(quota: quota, tokenEvents: events, now: now, files: files) }
+        // Codex token events are recorded under the account a live read confirmed (nil: none yet, so none is stamped).
+        let account = budgetState.account
+        agentScanQueue.async { UsageHistoryRecorder.record(quota: quota, tokenEvents: events, tokenAccount: account, now: now, files: files) }
     }
 
     private func providerName(_ id: String) -> String {
@@ -1565,9 +1749,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             field.widthAnchor.constraint(equalToConstant: 400).isActive = true
             return field
         }
-        let stack = NSStackView(views: [connect, note("consentAutoConnectNote"), share, note("consentShareNote")])
+        // A new install is offered the companion here, once (ticked: it only draws on this Mac; unticking keeps it off).
+        let offer = companionOfferPending && !force
+        let pilot = NSButton(checkboxWithTitle: l.text("companion.offer"), target: nil, action: nil)
+        pilot.state = .on
+        let stack = NSStackView(views: [connect, note("consentAutoConnectNote"), share, note("consentShareNote")] + (offer ? [pilot, note("companion.offerNote")] : []))
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
         stack.setCustomSpacing(14, after: stack.views[1])
+        if offer { stack.setCustomSpacing(14, after: stack.views[3]) }
         stack.layoutSubtreeIfNeeded()
         stack.setFrameSize(stack.fittingSize)
         let alert = NSAlert()
@@ -1580,10 +1769,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         next.autoConnectEnabled = connect.state == .on
         let startedSharing = share.state == .on && !settings.autoShareEnabled
         next.autoShareEnabled = share.state == .on
+        if offer {
+            next.companionEnabled = pilot.state == .on
+            companionOfferPending = false
+            defaults.set(true, forKey: "companionOffered")
+        }
         settings = next
         defaults.set(try? JSONEncoder().encode(next), forKey: "settings")
         defaults.set(true, forKey: "connectionConsentAsked")
-        setupStatus()
+        setupStatus(); applyCompanion()
         // The first share waits a couple of minutes so the first quota and speed readings are in.
         if startedSharing { DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in self?.autoShareIfDue() } }
     }
@@ -1915,6 +2109,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "autoContinue.\(Date().timeIntervalSince1970)", content: content, trigger: nil))
     }
 
+    /// The budget estimate of the given windows for a tooltip (empty for other windows or while there is none; an expired window is left out).
+    private func budgetTooltip(_ windowIDs: [String]) -> String {
+        guard let panel = BudgetPanel.make(budgetState.block, l: l, now: Date().timeIntervalSince1970) else { return "" }
+        var seen = Set<String>()
+        let texts = windowIDs.filter { seen.insert($0).inserted }.compactMap { panel.text(windowID: $0) }
+        return texts.isEmpty ? "" : "\n\n" + l.text("budgetTitle") + "\n" + texts.joined(separator: "\n\n")
+    }
+
+    /// Sets a tooltip that may carry a budget estimate and remembers how to rebuild it.
+    private func setTip(_ view: NSView, _ base: String, _ windowIDs: [String]) {
+        budgetTips.setObject(BudgetTip(base, windowIDs), forKey: view)
+        view.toolTip = base + budgetTooltip(windowIDs)
+    }
+
+    /// Rebuilds every budget-carrying tooltip from the current block (after a block arrives, expires or is cleared). No render, no side effects.
+    private var budgetExpiryTimer: Timer?
+
+    /// One timer at the earliest reset of the windows shown: when it fires the expired windows leave the tooltips and the Stats section,
+    /// whether or not the card is visible and without waiting for a successful read.
+    private func scheduleBudgetExpiry() {
+        budgetExpiryTimer?.invalidate(); budgetExpiryTimer = nil
+        let now = Date().timeIntervalSince1970
+        guard let next = BudgetPanel.nextReset(budgetState.block, after: now) else { return }
+        budgetExpiryTimer = Timer.scheduledTimer(withTimeInterval: max(1, next - now + 0.5), repeats: false) { [weak self] _ in
+            guard let self else { return }
+            let block = self.budgetState.block
+            self.statsModel.budget = nil; self.statsModel.budget = block   // publishes, so an open Stats window rebuilds without the expired window
+            self.applyBudgetTips()
+        }
+    }
+
+    private func applyBudgetTips() {
+        defer { scheduleBudgetExpiry() }
+        for view in budgetTips.keyEnumerator().allObjects.compactMap({ $0 as? NSView }) {
+            if let tip = budgetTips.object(forKey: view) { view.toolTip = tip.base + budgetTooltip(tip.ids) }
+        }
+    }
+
+    /// The account of a successful live read (nil: unknown). A change clears what is shown at once, so the old account's figures are never
+    /// displayed under the new one, and obsoletes a computation that is still running (`BudgetLiveState`).
+    private func setLiveAccount(_ account: String?) {
+        guard budgetState.setAccount(account) else { return }
+        statsModel.budget = nil
+        applyBudgetTips()
+        refreshBudget(now: Date().timeIntervalSince1970)
+    }
+
+    /// Reads the budget block off the main thread, at most once a minute (an identity change does not wait). Nothing is read without a
+    /// confirmed live account, and a result that arrives after the identity changed is dropped.
+    private func refreshBudget(now: Double) {
+        guard let job = budgetState.begin(now: now) else { return }
+        let files = UsageHistoryFiles(directory: support)
+        let readings = LiveWindowReading.from(codexItems)
+        // The serial history queue, so the computation always runs after the recording that was queued before it (QP-A-5): an account
+        // change's own first reading is in the history when its budget is computed.
+        agentScanQueue.async { [weak self] in
+            let block = BudgetReport.restrictedToLive(BudgetReport.liveBlock(files: files, account: job.account, now: now, live: readings), live: readings)
+            DispatchQueue.main.async {
+                guard let self, self.budgetState.finish(account: job.account, generation: job.generation, block: block) else { return }
+                self.statsModel.budget = block
+                self.applyBudgetTips()
+            }
+        }
+    }
+
     private func forecastDetail(_ forecast: QuotaForecast?, now: Double) -> String {
         guard let forecast else { return "" }
         let value = forecast.exhaustsAt.map { l.text("forecastFullIn") + " " + l.countdown($0 > now ? $0 : now + 1, now: now) }
@@ -2023,7 +2282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             self.foldButton.setAccessibilityLabel(self.l.text("toggleCollapsed"))
             self.settingsButton.setAccessibilityLabel(self.l.text("settings"))
             self.settingsButton.toolTip = self.l.text("settings")
-            self.resize(); self.setupStatus(); self.render(); self.writeStatus()
+            self.resize(); self.setupStatus(); self.render(); self.writeStatus(); self.applyCompanion()
         }
         settingsWindow?.perform = { [weak self] action in self?.performSettingsAction(action) }
         settingsWindow?.currentSettings = { [weak self] in self?.settings ?? WidgetSettings() }
@@ -2751,10 +3010,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                               "diskPercent": systemSnapshot.diskPercent ?? NSNull(), "line": systemText] as [String: Any]
         }
         data["models"] = Dictionary(uniqueKeysWithValues: modelTracker.current.map { provider, current -> (String, Any) in
-            (provider, ["model": current.model, "effort": current.effort ?? NSNull(), "at": current.at] as [String: Any])
+            (provider, ["model": ModelIdentity.outputName(current.model), "effort": ModelIdentity.outputEffort(current.effort) ?? NSNull(), "at": current.at] as [String: Any])
         })
         data["reroutes"] = modelTracker.reroutes.suffix(10).map { r -> [String: Any] in
-            ["provider": r.provider, "at": r.timestamp, "from": r.fromModel ?? NSNull(), "to": r.model, "reason": r.reason ?? NSNull()]
+            ["provider": Companion.agentName(windowID: r.provider + ":x").lowercased(), "at": r.timestamp, "from": r.fromModel.map { ModelIdentity.outputName($0) } ?? NSNull(), "to": ModelIdentity.outputName(r.model), "reason": ModelIdentity.outputReason(r.reason) ?? NSNull()]
         }
         let decision = AgentRouter.decide(preference: settings.routerPreference, items: items, now: now)
         let routerKnownNow = routerKnown(now: now)
@@ -3196,11 +3455,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             }
         }
     }
-    @objc private func willSleep() { sleeping = true; tick?.invalidate(); client.suspend(); errorMessage = "asleep"; writeStatus() }
+    @objc private func willSleep() { sleeping = true; tick?.invalidate(); companionExpiry?.invalidate(); client.suspend(); errorMessage = "asleep"; writeStatus() }
     @objc private func didWake() { sleeping = false; client.resume(); startUITimer(); reloadBridges(); render() }
     @objc private func screensChanged() {
         guard let panel, !NSScreen.screens.isEmpty else { return }
         panel.setFrameOrigin(visibleOrigin(for: panel.frame, screens: NSScreen.screens.map(\.visibleFrame)))
+        companion.screensChanged()
     }
     private func savePosition() {
         defaults.set(panel.frame.minX, forKey: "positionX"); defaults.set(panel.frame.minY, forKey: "positionY")
@@ -3208,7 +3468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     func windowDidMove(_ notification: Notification) { if !adjustingFrame { savePosition(); writeStatus() } }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showPanel(); return false }
     func applicationWillTerminate(_ notification: Notification) {
-        tick?.invalidate(); bridgeTick?.invalidate(); systemTick?.invalidate(); statsBackfill?.cancel()
+        tick?.invalidate(); bridgeTick?.invalidate(); systemTick?.invalidate(); companionExpiry?.invalidate(); statsBackfill?.cancel()
         localService.stop()
         saveStats(now: Date().timeIntervalSince1970)
         persistUsageEventChanges([], now: Date().timeIntervalSince1970)

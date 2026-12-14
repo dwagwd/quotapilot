@@ -51,6 +51,23 @@ public sealed record TraySettings
     public string TextColor { get; init; } = CardOptions.DefaultText;
     public string BackgroundColor { get; init; } = CardOptions.DefaultBackground;
 
+    // The quota companion "Pilot" (0.10.0). Off for everyone who had the tray before it (a missing value reads as off); a new install is offered it once.
+    /// <summary>"Show Pilot on the desktop".</summary>
+    public bool CompanionEnabled { get; init; }
+    /// <summary>"small", "medium" (default) or "large"; anything else reads as medium.</summary>
+    public string CompanionSize { get; init; } = CompanionSizes.Default;
+    /// <summary>"Keep Pilot on top": on unless turned off.</summary>
+    public bool CompanionOnTop { get; init; } = true;
+    /// <summary>"Offer a share image on reset": on unless turned off. Nothing is copied, saved or uploaded without a click.</summary>
+    public bool CompanionShareOnReset { get; init; } = true;
+    /// <summary>The first-run offer was made (once).</summary>
+    public bool CompanionOffered { get; init; }
+    /// <summary>One remembered spot per screen: key -> [x, y, last used] (pixels relative to the screen's working area).</summary>
+    public Dictionary<string, double[]> CompanionPositions { get; init; } = NoPositions;
+    /// <summary>The one empty table every default shares (records compare a dictionary by reference, so two default settings stay equal); nothing ever changes it.</summary>
+    static readonly Dictionary<string, double[]> NoPositions = new();
+    public string? CompanionLastScreen { get; init; }
+
     [JsonIgnore] public TimeSpan Interval => ToInterval(RefreshValue, RefreshUnit) ?? TimeSpan.FromSeconds(60);
     [JsonIgnore] public TimeSpan EffectiveInterval => EnergySaver && Interval < EnergySaverInterval ? EnergySaverInterval : Interval;
 
@@ -129,6 +146,9 @@ public sealed record TraySettings
             PinnedProvider = CardOptions.Pins.Contains(PinnedProvider) ? PinnedProvider : "",
             TextColor = CardOptions.TryParseColor(TextColor, out _) ? TextColor.ToUpperInvariant() : CardOptions.DefaultText,
             BackgroundColor = CardOptions.TryParseColor(BackgroundColor, out _) ? BackgroundColor.ToUpperInvariant() : CardOptions.DefaultBackground,
+            CompanionSize = CompanionSizes.Normalize(CompanionSize),
+            CompanionPositions = CompanionPlacement.Sanitize(CompanionPositions) is { Count: > 0 } spots ? spots : NoPositions,
+            CompanionLastScreen = string.IsNullOrEmpty(CompanionLastScreen) ? null : CompanionLastScreen,
         };
     }
 

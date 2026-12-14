@@ -189,6 +189,7 @@ func tokenSummary(hours: Double) -> [String: TokenBreakdown] {
     for event in tokenState.scanner.scan(windowStart: since, now: now) where !LocalLLMIntegration.skipsAgentEvent(event, settings: localRule) {
         tokenState.ledger.add(event); tokenState.pendingEvents.append(event)
     }
+    AgentScanHealth.record(tokenState.scanner.lastSourceReports, by: "cli", now: now, directory: stateDirectory)
     tokenState.ledger.prune(now: now)
     for model in tokenState.scanner.lastModelEvents { modelTracker.observe(model) }
     tokenState.samples = (tokenState.samples + tokenState.scanner.lastSpeedSamples).filter { $0.timestamp >= since }
@@ -285,7 +286,9 @@ struct Snapshot {
     var codexAccount: String? = nil
 }
 
-func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
+/// `moodOnly` skips what only the full status needs: the Claude desktop estimate (a walk of the agent folders, minutes on a big home), the
+/// Claude status-line advice and the tokens. History is still recorded.
+func collect(tokenHours: Double, includeTokens: Bool = true, moodOnly: Bool = false) -> Snapshot {
     let settings = loadSettings()
     var errors: [String: String] = [:]
     let codex = fetchCodexWindows()
@@ -294,8 +297,8 @@ func collect(tokenHours: Double, includeTokens: Bool = true) -> Snapshot {
     // Antigravity and Cursor windows come from their status-line bridges, and only while "Import other agents' usage" is on (as on macOS).
     let imported = settings.options.bridges ? BridgeSnapshots.windows(now: Date().timeIntervalSince1970).flatMap(\.windows) : []
     var snapshot = Snapshot(windows: codex.windows + claude.windows + imported, errors: errors, claudeUpdatedAt: claude.updatedAt,
-                            claudeState: AgentDetectionCLI.claudeState(hasReading: claude.updatedAt != nil, settings: settings, now: Date().timeIntervalSince1970),
-                            claudeEstimate: fetchClaudeEstimate(),
+                            claudeState: moodOnly ? .notInstalled : AgentDetectionCLI.claudeState(hasReading: claude.updatedAt != nil, settings: settings, now: Date().timeIntervalSince1970),
+                            claudeEstimate: moodOnly ? nil : fetchClaudeEstimate(),
                             tokens: includeTokens ? tokenSummary(hours: tokenHours) : [:], tokenHours: tokenHours,
                             settings: settings, now: Date().timeIntervalSince1970)
     // Only a short prefix of the hash leaves the process: enough to see that the account changed.
@@ -316,7 +319,9 @@ func recordHistory(codexWindows: [WindowItem], now: Double) -> HistoryRecordResu
     quota += HistoryQuotaObservation.fromBridges(directory: stateDirectory.appendingPathComponent("providers", isDirectory: true), now: now)
     // The Claude desktop app's anchors, tagged as estimates in the history (never mixed into the exact windows).
     quota += ClaudeDesktopUsage.historyObservations(desktopEstimator.lastAnchors.filter { $0.time >= now - historyRetentionSeconds }, now: now)
-    lastHistoryResult = UsageHistoryRecorder.record(quota: quota, tokenEvents: events, now: now, files: UsageHistoryFiles(directory: stateDirectory))
+    // Codex token events are recorded under the account this poll confirmed (none when the poll read no Codex window).
+    lastHistoryResult = UsageHistoryRecorder.record(quota: quota, tokenEvents: events, tokenAccount: codexWindows.isEmpty ? nil : lastCodexAccount,
+                                                    now: now, files: UsageHistoryFiles(directory: stateDirectory))
     return lastHistoryResult
 }
 
@@ -507,6 +512,11 @@ func estimateObject(_ estimate: ClaudeDesktopUsage.Result?) -> Any {
             }] as [String: Any]
 }
 
+func companionState(_ snapshot: Snapshot) -> CompanionState {
+    // The card's rule: ticked windows choose their agent, and the windows-per-agent mode applies. The CLI has no selected window.
+    Companion.state(items: snapshot.windows, ticked: snapshot.settings.options.windowIDs, mode: snapshot.settings.windowsPerAgentMode, now: snapshot.now)
+}
+
 func statusObject(_ snapshot: Snapshot) -> [String: Any] {
     let total = snapshot.tokens.values.reduce(into: TokenBreakdown()) { $0.add($1) }
     return [
@@ -515,10 +525,12 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "quotaDisplay": snapshot.settings.quotaDisplayMode.rawValue,
         // "Windows per agent" (all or tightest): which of an agent's windows the card shows. `windows` always lists every window.
         "windowsPerAgent": snapshot.settings.windowsPerAgentMode.rawValue,
+        // The quota companion's mood (additive). A one-shot command has not watched a reset happen, so it passes none; the app does.
+        "companion": Companion.jsonObject(companionState(snapshot)),
         // A hash of the Codex account (never the id): lets the tray tell an account switch from a quota reset. Null when unknown.
         "codexAccount": snapshot.codexAccount ?? NSNull(),
         "windows": snapshot.windows.map { item -> [String: Any] in
-            ["id": item.id, "name": item.name, "planType": item.planType ?? NSNull(), "planName": PlanCatalog.displayName(provider: item.id.split(separator: ":").first.map(String.init), raw: item.planType) ?? NSNull(), "usedPercent": item.window.validUsedPercent ?? NSNull(),
+            ["id": Companion.publicWindowID(item.id), "name": Companion.publicWindowName(item), "planType": PlanCatalog.recognizedID(provider: item.id.split(separator: ":").first.map(String.init), raw: item.planType) ?? NSNull(), "planName": PlanCatalog.displayName(provider: item.id.split(separator: ":").first.map(String.init), raw: item.planType) ?? NSNull(), "usedPercent": item.window.validUsedPercent ?? NSNull(),
              "windowDurationMins": item.window.windowDurationMins ?? NSNull(), "resetsAt": item.window.resetsAt ?? NSNull(),
              "limitReached": item.limitReached, "remainingAmount": item.window.validRemainingAmount ?? NSNull(),
              "observedAt": item.observedAt ?? NSNull(), "stale": item.isBridgeStale(now: snapshot.now) || !item.bridgeRoutingVerified]
@@ -530,10 +542,14 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
         "claudeEstimate": estimateObject(snapshot.claudeEstimate),
         "tokens": ["hours": snapshot.tokenHours, "total": breakdownJSON(total), "known": TokenTotalDisplay.isKnown(total.total), "providers": snapshot.tokens.mapValues(breakdownJSON)] as [String: Any],
         "router": routerObject(snapshot),
+        // Per-model budget of the Codex windows (`quotapilot budget --json`, schema quotapilot.budget/1): an estimate from the recorded history, additive.
+        // It must belong to the live account: windows recorded for another account are dropped, and an unknown live account gives none.
+        "budget": BudgetReport.statusBlock(files: UsageHistoryFiles(directory: stateDirectory), now: snapshot.now,
+                                           scope: .live(snapshot.codexAccount == nil ? nil : lastCodexAccount), live: LiveWindowReading.from(snapshot.windows)),
         "apiUsage": apiUsageObject(snapshot.settings) ?? NSNull(),
         "deepSeek": deepSeekService.hasKey ? DeepSeekService.jsonObject(deepSeekService.current(cacheDirectory: stateDirectory), store: deepSeekService.store) as Any : NSNull(),
-        "models": Dictionary(uniqueKeysWithValues: modelTracker.current.map { ($0.key, ["model": $0.value.model, "effort": $0.value.effort ?? NSNull(), "at": $0.value.at] as [String: Any]) }),
-        "reroutes": modelTracker.reroutes.map { ["provider": $0.provider, "at": $0.timestamp, "from": $0.fromModel ?? NSNull(), "to": $0.model, "reason": $0.reason ?? NSNull()] as [String: Any] }
+        "models": Dictionary(uniqueKeysWithValues: modelTracker.current.map { ($0.key, ["model": ModelIdentity.outputName($0.value.model), "effort": ModelIdentity.outputEffort($0.value.effort) ?? NSNull(), "at": $0.value.at] as [String: Any]) }),
+        "reroutes": modelTracker.reroutes.map { ["provider": Companion.agentName(windowID: $0.provider + ":x").lowercased(), "at": $0.timestamp, "from": $0.fromModel.map { ModelIdentity.outputName($0) } ?? NSNull(), "to": ModelIdentity.outputName($0.model), "reason": ModelIdentity.outputReason($0.reason) ?? NSNull()] as [String: Any] }
     ]
 }
 
@@ -573,12 +589,12 @@ func renderText(_ snapshot: Snapshot) -> String {
     if !speeds.isEmpty { lines.append("Output speed: " + speeds.joined(separator: " · ") + "  (output ÷ call time, decode lower bound)") }
     if !modelTracker.current.isEmpty {
         lines.append("Models: " + modelTracker.current.sorted { $0.key < $1.key }.map { provider, current in
-            providerName(provider) + " " + current.model + (current.effort.map { " (\($0))" } ?? "")
+            providerName(provider) + " " + ModelIdentity.outputName(current.model) + (ModelIdentity.outputEffort(current.effort).map { " (\($0))" } ?? "")
         }.joined(separator: " · "))
     }
     for reroute in modelTracker.reroutes.suffix(3) {
         let formatter = DateFormatter(); formatter.dateFormat = "MM-dd HH:mm"
-        lines.append("⚠ Rerouted \(formatter.string(from: Date(timeIntervalSince1970: reroute.timestamp))): \(reroute.fromModel ?? "?") → \(reroute.model)" + (reroute.reason.map { " (\($0))" } ?? ""))
+        lines.append("⚠ Rerouted \(formatter.string(from: Date(timeIntervalSince1970: reroute.timestamp))): \(reroute.fromModel.map { ModelIdentity.outputName($0) } ?? "?") → \(ModelIdentity.outputName(reroute.model))" + (ModelIdentity.outputReason(reroute.reason).map { " (\($0))" } ?? ""))
     }
     let preference = snapshot.settings.routerPreference
     let known = routerKnown(snapshot)
@@ -991,6 +1007,10 @@ quotapilot \(version) — plan quota, token usage and agent routing for Codex an
 
 USAGE
   quotapilot [status] [--json] [--hours N]   Quota, tokens (default last 24 h) and routing
+  quotapilot companion [--json]              The quota companion's mood (cruising, alert, worried, grounded, celebrating, unknown)
+  quotapilot companion --share FILE.png [--square] [--light|--dark] [--force]
+                                             Write the share image of the tightest quota (macOS only; nothing is uploaded; refuses an
+                                             existing file without --force and a symlinked file name; exit 3: nothing to share)
   quotapilot watch [--interval SECONDS]      Refresh status in the terminal (default 60 s)
   quotapilot route <web|review|plan|implement> [--json]
                                              Print the agent for a kind of task (exit 3 if none)
@@ -1000,6 +1020,9 @@ USAGE
   quotapilot history export --format csv|json [--out FILE]
                                              The full attributed history (schema in docs/usage-history.md)
   quotapilot history on|off|status           Turn recording on or off (default on; status, watch and the tray record)
+  quotapilot budget [--window 5h|weekly] [--json]
+                                             Codex budget by model: used % split by model, what is left, and about how many more
+                                             turns per model (estimates from the local history and OpenAI's rate card; docs/providers.md)
   quotapilot record [--hours N]              Record the current quota and recent token use now (also done by status and watch)
   quotapilot tag LABEL [--agent A] [--here]  Label the work that follows (QUOTAPILOT_TASK is the default label);
   quotapilot tag stop [LABEL] | list | run LABEL [--agent A] [--here] -- COMMAND...
@@ -1012,6 +1035,10 @@ USAGE
   quotapilot config rule <web|review|plan|implement> <auto|AGENT>
   quotapilot config quota-display <remaining|used>  Show each quota as what is left or what is used (default used)
   quotapilot config reset-notify <on|off>   Notify when a quota window resets (app and tray; on by default)
+  quotapilot config companion <on|off>      macOS app: show Pilot, the floating quota companion (off by default)
+  quotapilot config companion-size <small|medium|large>   ... its size (default medium)
+  quotapilot config companion-on-top <on|off>             ... keep it above other windows (on by default)
+  quotapilot config companion-share <on|off>              ... offer a share image after a reset (on by default)
   quotapilot config update-channel <stable|latest>
                                              Which releases count as an update: stable (default) or latest (also pre-releases)
   quotapilot config auto-update <on|off>    The command line and the macOS app: notify only (off by default). The Windows tray
@@ -1112,6 +1139,53 @@ case "open":
 case "status":
     let snapshot = collect(tokenHours: hours)
     if wantsJSON { printJSON(statusObject(snapshot)) } else { print(renderText(snapshot)) }
+case "companion":
+    // --share is checked before anything is read or drawn: conflicting flags and an unsafe target are usage errors.
+    var sharePath: String?
+    if arguments.contains("--share") {
+        #if canImport(CoreGraphics) && canImport(CoreText) && canImport(ImageIO)
+        guard let out = option("--share"), !out.hasPrefix("-"), !out.isEmpty else { fail("usage: quotapilot companion --share FILE.png [--square] [--light|--dark] [--force]", code: 2) }
+        if wantsJSON { fail("--share writes an image; it cannot be combined with --json.", code: 2) }
+        if arguments.contains("--light") && arguments.contains("--dark") { fail("Choose either --light or --dark, not both.", code: 2) }
+        let resolved = (out as NSString).expandingTildeInPath
+        guard (resolved as NSString).pathExtension.lowercased() == "png" else { fail("The file name must end in .png: " + resolved, code: 2) }
+        sharePath = resolved
+        #else
+        fail("--share draws the image with macOS graphics and is available on macOS only.", code: 2)
+        #endif
+    }
+    let snapshot = collect(tokenHours: hours, includeTokens: false, moodOnly: true)
+    let state = companionState(snapshot)
+    let language = L10n(snapshot.settings.language)
+    // Why there is no reading (a failed Codex poll) goes to standard error, as `status` shows it, so the output stays one line / clean JSON.
+    if state.mood == .unknown, let error = snapshot.errors["codex"] { FileHandle.standardError.write(Data((providerName("codex") + ": " + cliText(error) + "\n").utf8)) }
+    if let resolved = sharePath {
+        // The share image of what the companion shows now: a PNG file, nothing uploaded (macOS only).
+        #if canImport(CoreGraphics) && canImport(CoreText) && canImport(ImageIO)
+        guard let shared = Companion.shareState(items: snapshot.windows, ticked: snapshot.settings.options.windowIDs, mode: snapshot.settings.windowsPerAgentMode, now: snapshot.now),
+              let content = CompanionShareContent.make(shared, language: language) else {
+            // A fresh reading exists but it is only a model-only limit: say so, instead of claiming there is no reading.
+            if state.mood != .unknown { fail(language.text("share.nothingModel"), code: 3) }
+            fail("No fresh quota reading, so there is nothing to share.", code: 3)
+        }
+        let dark = arguments.contains("--dark") || (!arguments.contains("--light") && UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
+        guard let png = CompanionShareRenderer.pngData(content, appearance: dark ? .dark : .light, format: arguments.contains("--square") ? .square : .wide) else {
+            fail("The image could not be drawn.")
+        }
+        // The target is checked only now, right before the file is put in place (collecting the quota can take seconds).
+        do { try CompanionShareFile.write(png, to: resolved, force: arguments.contains("--force")) }
+        catch CompanionShareFile.Failure.isSymlink { fail("Refusing to replace a symbolic link: " + resolved, code: 2) }
+        catch CompanionShareFile.Failure.notRegular { fail("Not a regular file: " + resolved, code: 2) }
+        catch CompanionShareFile.Failure.exists { fail(resolved + " already exists. Use --force to replace it.", code: 2) }
+        catch { fail("Could not write \(resolved): \(error)") }
+        print(content.headline)
+        print("Wrote " + resolved)
+        #endif
+    } else if wantsJSON {
+        var object = Companion.jsonObject(state)
+        if !snapshot.errors.isEmpty { object["errors"] = snapshot.errors }
+        printJSON(object)
+    } else { print(language.companionLine(state, now: snapshot.now)) }
 case "watch":
     let interval = max(15, Double(option("--interval") ?? "") ?? 60)
     let session = CodexSession(keepAlive: true)
@@ -1161,6 +1235,13 @@ case "record":
 case "history":
     let rest = Array(arguments.drop { $0 != "history" }.dropFirst())
     let output = HistoryCommand.run(rest, files: UsageHistoryFiles(directory: stateDirectory))
+    FileHandle.standardOutput.write(Data(output.stdout.utf8)); FileHandle.standardError.write(Data(output.stderr.utf8))
+    exit(output.code)
+case "budget":
+    var rest = Array(arguments.drop { $0 != "budget" }.dropFirst())
+    // `quotapilot --json budget` means the same as `quotapilot budget --json`.
+    if wantsJSON && !rest.contains("--json") { rest.append("--json") }
+    let output = BudgetCommand.run(rest, files: UsageHistoryFiles(directory: stateDirectory))
     FileHandle.standardOutput.write(Data(output.stdout.utf8)); FileHandle.standardError.write(Data(output.stderr.utf8))
     exit(output.code)
 case "tag":
@@ -1328,6 +1409,18 @@ case "config":
     case "windows-per-agent":
         guard rest.count == 2, let mode = WindowsPerAgent.parse(rest[1]) else { fail("usage: quotapilot config windows-per-agent <all|tightest>", code: 2) }
         settings.windowsPerAgentMode = mode; saveCLISettings(settings); print("windows-per-agent = \(mode.rawValue)")
+    case "companion", "companion-on-top", "companion-share":
+        // The macOS app's floating companion (Pilot): shown (off by default), on top and the share-image offer (on by default).
+        guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config <companion|companion-on-top|companion-share> <on|off>", code: 2) }
+        switch rest[0] {
+        case "companion": settings.companionEnabled = rest[1] == "on"
+        case "companion-share": settings.companionShareOnResetEnabled = rest[1] == "on"
+        default: settings.companionOnTopEnabled = rest[1] == "on"
+        }
+        saveCLISettings(settings); print("\(rest[0]) = \(rest[1])")
+    case "companion-size":
+        guard rest.count == 2, let size = CompanionSize.parse(rest[1]) else { fail("usage: quotapilot config companion-size <small|medium|large>", code: 2) }
+        settings.companionSizeValue = size; saveCLISettings(settings); print("companion-size = \(size.rawValue)")
     case "reset-notify":
         guard rest.count == 2, ["on", "off"].contains(rest[1]) else { fail("usage: quotapilot config reset-notify <on|off>", code: 2) }
         settings.quotaResetNotifyEnabled = rest[1] == "on"
@@ -1397,6 +1490,8 @@ case "config":
         print("reset-notify: " + (settings.quotaResetNotifyEnabled ? "on" : "off"))
         print("quota-display: " + settings.quotaDisplayMode.rawValue)
         print("windows-per-agent: " + settings.windowsPerAgentMode.rawValue)
+        print("companion: " + (settings.companionEnabled ? "on" : "off") + " (size " + settings.companionSizeValue.rawValue
+              + ", on top " + (settings.companionOnTopEnabled ? "on" : "off") + ", share image on reset " + (settings.companionShareOnResetEnabled ? "on" : "off") + ")")
         print("api-usage: " + (settings.apiUsageEnabled ? "on" : "off"))
         print("update-channel: " + settings.updateChannelValue.rawValue)
         print("auto-update: " + (settings.autoUpdateEnabled ? "on" : "off"))

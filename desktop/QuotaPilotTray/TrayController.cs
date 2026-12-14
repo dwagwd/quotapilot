@@ -25,6 +25,10 @@ public sealed class TrayController : IDisposable
     readonly CardWindow card;
     NativeMenuItem autostartItem = null!;
     NativeMenuItem onTopItem = null!;
+    NativeMenuItem budgetItem = null!;
+    NativeMenuItem companionItem = null!;
+    NativeMenuItem shareItem = null!;
+    readonly CompanionController companion;
     readonly string statePath;
     readonly AlertState alertState;
     readonly QuotaAlertService alerts;
@@ -43,8 +47,12 @@ public sealed class TrayController : IDisposable
     bool fetching;
     readonly DispatcherTimer autoConnectTimer = new() { Interval = TimeSpan.FromMinutes(30) };
 
+    /// <summary>The first-run "Show Pilot?" decision: only an install with no saved settings and no stored earlier version, and not a start that opens the card itself.</summary>
+    internal static bool ShouldOfferCompanion(bool hadSettingsFile, bool showCardAfterFirstRead, string? lastRunVersion) =>
+        !showCardAfterFirstRead && CompanionOffer.IsNewInstall(hadSettingsFile, false, lastRunVersion);
+
     public TrayController(IStatusSource source, IAutostart autostart, Loc loc, bool showCardAfterFirstRead = false,
-                          ICliConfig? cliConfig = null, TraySettings? traySettings = null, string? settingsPath = null)
+                          ICliConfig? cliConfig = null, TraySettings? traySettings = null, string? settingsPath = null, bool hadSettingsFile = true)
     {
         this.source = source; this.autostart = autostart; this.loc = loc;
         this.cliConfig = cliConfig ?? new CliConfigClient();
@@ -55,6 +63,8 @@ public sealed class TrayController : IDisposable
         alerts = new QuotaAlertService(alertState, pace);
         notifier = NotifierFactory.Create(a => Dispatcher.UIThread.Post(a));
         UpdateService.SweepTemp(Path.GetTempPath(), TimeSpan.FromMinutes(10));
+        // The companion is offered once, to an install with nothing stored from an earlier run. This must be read before the settings model starts the update service, which records this run's version.
+        var offerCompanion = ShouldOfferCompanion(traySettings is null ? File.Exists(settingsPath ?? TraySettings.DefaultPath) : hadSettingsFile, showCardAfterFirstRead, alertState.LastRunVersion);
         settingsModel = CreateSettingsModel(traySettings ?? TraySettings.Load(settingsPath));
         // Started again by the installer into a newer version: say so once (the version is remembered, so the next start is silent).
         if (settingsModel.Updates.UpdatedTo is { } updatedTo) { TrayLog.Info("update.done", ("version", updatedTo)); notifier.Show(loc.Format("upd.updatedTo", updatedTo), loc["upd.updatedBody"], () => Dispatcher.UIThread.Post(() => OpenSettings(0))); }
@@ -62,6 +72,7 @@ public sealed class TrayController : IDisposable
         card.RefreshRequested += () => _ = RefreshAsync();
         card.CollapseRequested += () => settingsModel.SetCollapsed(!settingsModel.Tray.Collapsed);
         card.Moved += p => settingsModel.SetCardPosition(p.X, p.Y);
+        companion = new CompanionController(settingsModel, () => loc, () => card.Present());
         ApplyOverlay();
         card.SetModel(CardModel.Loading(loc).WithOptions(CardOptions.From(prefs)));
 
@@ -88,6 +99,12 @@ public sealed class TrayController : IDisposable
         systemWasOn = ActiveFields.Length > 0;
         _ = FirstRefreshAsync(showCardAfterFirstRead);
         _ = AutoConnectAsync();
+        // Pilot appears once the tray is up (when it is on); a new install is asked once whether to show it.
+        Dispatcher.UIThread.Post(() =>
+        {
+            try { companion.SettingsChanged(); if (offerCompanion) companion.OfferFirstRun(); }
+            catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.start.failed", ("error", e.GetType().Name)); }
+        });
     }
 
     TraySettings prefs => settingsModel.Tray;
@@ -126,6 +143,9 @@ public sealed class TrayController : IDisposable
         refresh.Click += (_, _) => _ = RefreshAsync();
         var stats = new NativeMenuItem(loc["menu.stats"]);
         stats.Click += (_, _) => OpenStats();
+        // The per-model budget estimate of the Codex windows; enabled while the last reading carries one.
+        budgetItem = new NativeMenuItem(loc["menu.budget"]) { IsEnabled = BudgetSection.Build(last?.Budget, loc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) is not null };
+        budgetItem.Click += (_, _) => OpenBudget();
         autostartItem = new NativeMenuItem(loc[OperatingSystem.IsWindows() ? "menu.autostart.win" : "menu.autostart.linux"])
         {
             ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = autostart.IsEnabled, IsEnabled = autostart.IsSupported,
@@ -135,6 +155,11 @@ public sealed class TrayController : IDisposable
         onTopItem.Click += (_, _) => settingsModel.SetAlwaysOnTop(!settingsModel.Tray.AlwaysOnTop);
         var settings = new NativeMenuItem(loc["menu.settings"]);
         settings.Click += (_, _) => OpenSettings();
+        companionItem = new NativeMenuItem(loc["companion.show"]) { ToggleType = NativeMenuItemToggleType.CheckBox, IsChecked = prefs.CompanionEnabled };
+        companionItem.Click += (_, _) => settingsModel.SetCompanionEnabled(!settingsModel.Tray.CompanionEnabled);
+        // The keyboard route to the share image (Pilot's own window is mouse-only).
+        shareItem = new NativeMenuItem(loc["share.menu"]) { IsEnabled = prefs.CompanionEnabled };
+        shareItem.Click += (_, _) => { try { companion.ShareNow(); } catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.share.failed", ("error", e.GetType().Name)); } };
         var about = new NativeMenuItem(loc["menu.about"]);
         about.Click += (_, _) => new AboutWindow(loc, TrayVersion, last?.Version).Show();
         var connectClaude = new NativeMenuItem(loc["menu.connectClaude"]);
@@ -143,7 +168,7 @@ public sealed class TrayController : IDisposable
         uninstall.Click += (_, _) => AskUninstall();
         var quit = new NativeMenuItem(loc["menu.quit"]);
         quit.Click += (_, _) => Quit();
-        foreach (var item in new NativeMenuItemBase[] { refresh, stats, onTopItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
+        foreach (var item in new NativeMenuItemBase[] { refresh, stats, budgetItem, onTopItem, companionItem, shareItem, autostartItem, new NativeMenuItemSeparator(), connectClaude, settings, about, uninstall, quit }) menu.Items.Add(item);
         return menu;
     }
 
@@ -180,6 +205,9 @@ public sealed class TrayController : IDisposable
         {
             timer.Interval = model.Tray.EffectiveInterval;
             onTopItem.IsChecked = model.Tray.AlwaysOnTop;
+            companionItem.IsChecked = model.Tray.CompanionEnabled;
+            shareItem.IsEnabled = model.Tray.CompanionEnabled;
+            try { companion.SettingsChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
             var wasOverlay = card.Overlay;
             ApplyOverlay();
             // Readings switched on again must not show what was read long ago: start clean and sample at once.
@@ -205,6 +233,9 @@ public sealed class TrayController : IDisposable
         loc = next;
         tray.Menu = BuildMenu();
         card.SetLoc(next);
+        // An open budget window is redrawn in the new language (and the menu item is rebuilt above).
+        BudgetHost.Sync(BudgetSection.Build(last?.Budget, loc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        try { companion.LanguageChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
         // Show the new language at once from the last reading; a fetch may be in flight or far away.
         if (last is { } snapshot)
         {
@@ -240,6 +271,55 @@ public sealed class TrayController : IDisposable
         if (card.IsVisible && DateTime.UtcNow - lastFetch > TimeSpan.FromSeconds(15)) _ = RefreshAsync();
     }
 
+    BudgetWindowHost? budgetHost;
+    BudgetWindowHost BudgetHost => budgetHost ??= new BudgetWindowHost(section => new BudgetWindow(loc, section));
+
+    DispatcherTimer? budgetExpiry;
+    /// <summary>The last read failed: the card shows the error, so the expiry timer must not draw the old reading over it.</summary>
+    bool lastReadFailed;
+
+    /// <summary>A failed read (an account that cannot be confirmed) drops the budget at once: the menu item, the open window and the expiry timer all stop showing the last account's figures.</summary>
+    void InvalidateBudget()
+    {
+        if (last is { Budget: not null } kept) last = kept with { Budget = null };
+        budgetItem.IsEnabled = false;
+        BudgetHost.Sync(null);
+        ScheduleBudgetExpiry();
+    }
+
+    /// <summary>One timer at the earliest reset of the last reading's budget windows: when it fires the expired windows leave the open window and the menu item,
+    /// without waiting for a successful read (reads can keep failing).</summary>
+    void ScheduleBudgetExpiry()
+    {
+        budgetExpiry?.Stop(); budgetExpiry = null;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (BudgetWindowHost.NextReset(last?.Budget, now) is not { } next) return;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(1, next - now + 0.5)) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            var at = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var section = BudgetSection.Build(last?.Budget, loc, at);
+            budgetItem.IsEnabled = section is not null;
+            BudgetHost.Sync(section);
+            // The card's tooltips carry the budget too: rebuild them from the same reading so an expired figure does not stay in a tooltip.
+            if (!lastReadFailed && last is { } snapshot)
+            {
+                try { card.SetModel(WithSystem(CardModel.From(snapshot, at, loc, null, CardOpts))); }
+                catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("budget.expiry.card.failed", ("error", e.GetType().Name)); }
+            }
+            ScheduleBudgetExpiry();
+        };
+        budgetExpiry = timer;
+        timer.Start();
+    }
+
+    /// <summary>One Budget by model window, owned by <see cref="BudgetWindowHost"/>: a second click brings it forward, every good refresh redraws it or closes it.</summary>
+    void OpenBudget()
+    {
+        if (BudgetSection.Build(last?.Budget, loc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) is { } section) BudgetHost.Open(section);
+    }
+
     void OpenStats()
     {
         var problem = Shell.OpenStats(CliRunner.Locate());
@@ -272,7 +352,12 @@ public sealed class TrayController : IDisposable
                 {
                     snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"), BridgeState.ChosenClaudeFolder(settingsModel.Cli?.ClaudeHome));
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
-                    last = snapshot;
+                    last = snapshot; lastReadFailed = false;
+                    budgetItem.IsEnabled = BudgetSection.Build(snapshot.Budget, loc, now) is not null;
+                    BudgetHost.Sync(BudgetSection.Build(snapshot.Budget, loc, now));
+                    ScheduleBudgetExpiry();
+                    // Pilot must never turn a good reading into a read error.
+                    try { companion.Update(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.update.failed", ("error", e.GetType().Name)); }
                     card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));
                     // An alert or notifier problem must never turn a good reading into a read error.
                     try { CheckQuotaAlerts(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
@@ -282,6 +367,9 @@ public sealed class TrayController : IDisposable
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     tray.ToolTipText = loc["tip.error"];
+                    lastReadFailed = true;
+                    InvalidateBudget();
+                    ForgetResetsAfterFailedRead(now);
                     card.SetModel(CardModel.Failed(loc.Format("err.cliFailed", e.Message), last, now, loc, CardOpts));
                 }
             }
@@ -291,11 +379,21 @@ public sealed class TrayController : IDisposable
                 var message = loc[result.ErrorKey ?? "err.cliBadOutput"];
                 if (result.ErrorKey == "err.cliFailed") message = loc.Format("err.cliFailed", result.ErrorDetail ?? "");
                 tray.ToolTipText = loc["tip.error"];
+                lastReadFailed = true;
+                InvalidateBudget();
+                ForgetResetsAfterFailedRead(now);
                 card.SetModel(CardModel.Failed(message, last, now, loc, CardOpts));
             }
         }
         finally { fetching = false; }
         _ = CheckForUpdateAsync();
+    }
+
+    /// <summary>A failed read has no fresh Codex account: Pilot's log forgets the Codex resets it holds (they cannot be tied to an account any more).</summary>
+    void ForgetResetsAfterFailedRead(double now)
+    {
+        try { companion.NoteResets([], null, now); }
+        catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.resets.failed", ("error", e.GetType().Name)); }
     }
 
     /// <summary>Quota alerts (same rules as macOS): one notification per window and reset cycle at 90% used or when the pace would use it up before the reset. A click shows the card.</summary>
@@ -316,6 +414,10 @@ public sealed class TrayController : IDisposable
     {
         // The readings are compared all the time, so turning the switch on never reports an old reset.
         var found = resets.Evaluate(snapshot, now, loc);
+        // Pilot celebrates every reset found, whatever the notification switch says; its log is reconciled against the account of the fresh readings on every refresh
+        // (a switch of account or a failed poll forgets the old account's resets).
+        try { companion.NoteResets(found.Select(n => (n.WindowId, n.Account)), QuotaResetService.FreshCodexAccount(snapshot, now), now); }
+        catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.resets.failed", ("error", e.GetType().Name)); }
         if (found.Count == 0) return;
         // The switch lives in the CLI's settings (also changed by `quotapilot config reset-notify`): read it only when there is something to say.
         var read = await cliConfig.ReadAsync();
@@ -398,6 +500,9 @@ public sealed class TrayController : IDisposable
         timer.Stop();
         systemTimer.Stop();
         autoConnectTimer.Stop();
+        budgetExpiry?.Stop(); budgetExpiry = null;
+        BudgetHost.Sync(null);   // closes an open budget window and drops the reference
+        companion.Dispose();
         (probe as IDisposable)?.Dispose();
         (notifier as IDisposable)?.Dispose();
         tray.IsVisible = false;

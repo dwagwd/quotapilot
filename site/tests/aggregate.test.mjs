@@ -372,7 +372,7 @@ test("local runs: implausible claims are rejected", () => {
   assert.equal(bad({ paramsB: 70, quant: "Q8_0", memGB: 16, genTps: 5 }), null, "70B at 8 bits does not fit in 16 GB");
   assert.equal(bad({ samples: 2 }), null, "fewer than 3 samples");
   assert.equal(bad({ localModel: "acme-secret" }), null);
-  assert.equal(bad({ chip: "Apple M4 Max of Danny" }), null);
+  assert.equal(bad({ chip: "Apple M4 Max of Alex" }), null);
   assert.equal(bad({ memGB: 36 }), null);
   assert.equal(bad({ genTps: undefined, promptTps: undefined }), null);
   assert.equal(bad({ date: day(-3) }), null, "future dates");

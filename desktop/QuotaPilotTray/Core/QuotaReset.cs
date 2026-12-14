@@ -117,6 +117,12 @@ public sealed class QuotaResetService
         return notices;
     }
 
+    /// <summary>The account of the fresh Codex readings of a snapshot, or null when there is none (every Codex window stale or old, or the account unknown): what Pilot's reset log
+    /// is reconciled against after every refresh.</summary>
+    public static string? FreshCodexAccount(StatusSnapshot snapshot, double now) =>
+        snapshot.Windows.Any(w => w.Id.StartsWith("codex", StringComparison.OrdinalIgnoreCase) && !w.Stale && !QuotaAlertService.IsOld(w, now)) && !string.IsNullOrWhiteSpace(snapshot.CodexAccount)
+            ? snapshot.CodexAccount : null;
+
     public void Unmark(Notice notice) => tracker.Unmark(QuotaResetTracker.TrackingId(notice.WindowId, notice.Account));
 
     public static string Body(string agent, int? durationMins, Loc loc)

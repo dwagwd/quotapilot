@@ -86,6 +86,64 @@ public enum ModelIdentity {
         return id.isEmpty ? nil : id
     }
 
+    /// The public form of a model id, the only one the budget stores, prints or caches (QP-A-4): the canonical id when it has the shape of an OpenAI
+    /// rate-card model (`gpt-<version>` or `gpt-<version>-<astra|sol|terra|luna|codex>` with at most two short word suffixes, so every rate-table id),
+    /// `"unknown"` when the log names none, else `"other"`. A deployment prefix, path or project name is therefore never shown.
+    public static func publicID(_ raw: String?) -> String {
+        guard let id = canonical(raw) else { return "unknown" }
+        return isPublic(id) ? id : "other"
+    }
+
+    /// The words that may follow a family in a public id (the rate card's own variants); any other suffix is not public.
+    public static let publicSuffixes = ["mini", "nano", "pro", "max", "spark", "preview", "turbo", "latest"]
+    private static let publicPattern = try! NSRegularExpression(
+        pattern: #"^gpt-\d{1,2}(-\d{1,2})?(-(astra|sol|terra|luna|codex)(-(\#(publicSuffixes.joined(separator: "|")))){0,1})?$"#)
+
+    /// A model name for any output (status JSON, reroutes, companion): a public OpenAI id in its display form, a Claude/Gemini/Grok id of the
+    /// published shape (the same suffix allowlist as OpenAI ids), else `other` (`unknown` when none). The raw string stays in the local private history only.
+    public static func outputName(_ raw: String?) -> String {
+        guard let id = canonical(raw) else { return "unknown" }
+        if isPublic(id) { return publicDisplay(id) ?? id }
+        return isPublicOtherFamily(id) ? id : "other"
+    }
+
+    /// The model words a Claude, Gemini or Grok id may carry after its family (the published names), besides the numbers of its version and the
+    /// `publicSuffixes` every family shares. Any other word makes the id `other`: a private deployment or project name never passes.
+    public static let publicFamilyWords = ["opus", "sonnet", "haiku", "instant", "flash", "lite", "ultra", "code", "fast", "heavy", "thinking", "exp"]
+    private static let familyPattern = try! NSRegularExpression(
+        pattern: #"^(claude|gemini|grok)(-(\d{1,3}|\#((publicFamilyWords + publicSuffixes).joined(separator: "|")))){1,6}$"#)
+    static func isPublicOtherFamily(_ id: String) -> Bool {
+        id.utf8.count <= 40 && familyPattern.firstMatch(in: id, range: NSRange(id.startIndex..., in: id)) != nil
+    }
+
+    /// A reasoning effort for output: one of the known words, else nil.
+    public static func outputEffort(_ raw: String?) -> String? {
+        guard let value = raw?.lowercased(), ["none", "minimal", "low", "medium", "high", "xhigh", "max"].contains(value) else { return nil }
+        return value
+    }
+
+    /// A short reason code for output (`reason` of a reroute): lowercase words and underscores only, else nil.
+    public static func outputReason(_ raw: String?) -> String? {
+        guard let value = raw, value.utf8.count <= 32, value.range(of: #"^[a-z_]{1,32}$"#, options: .regularExpression) != nil else { return nil }
+        return value
+    }
+
+    /// Whether a canonical id (or one read back from an old record or cache) has a public shape.
+    public static func isPublic(_ id: String) -> Bool {
+        id.utf8.count <= 40 && publicPattern.firstMatch(in: id, range: NSRange(id.startIndex..., in: id)) != nil
+    }
+
+    /// An id the budget may carry: `unknown`, `other` or a public model id.
+    public static func isPublicOrPlaceholder(_ id: String) -> Bool { id == "unknown" || id == "other" || isPublic(id) }
+
+    /// The name shown for a public id, dots restored in the version (`gpt-6-2-sol` is `gpt-6.2-sol`); nil for `unknown` and `other` (the interface says "Other model").
+    public static func publicDisplay(_ id: String) -> String? {
+        guard isPublic(id) else { return nil }
+        let parts = id.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 3, parts[0] == "gpt", Int(parts[1]) != nil, Int(parts[2]) != nil else { return id }
+        return ["gpt", parts[1] + "." + parts[2]].joined(separator: "-") + (parts.count > 3 ? "-" + parts[3...].joined(separator: "-") : "")
+    }
+
     /// Heuristic for models run on this computer (Ollama, LM Studio, llama.cpp): the id names such a runtime or a
     /// quantized file format, comes from Hugging Face, or carries a `:tag` such as `qwen3:8b` or `llama3.1:70b`.
     /// A purely numeric tag (Bedrock's `-v1:0`) and Claude ids do not count. Local models are not billed ($0).

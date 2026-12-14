@@ -131,7 +131,7 @@ final class AgentLocatorTests: XCTestCase {
         XCTAssertNil(ProgramLocator.codex(environment: env, home: home, fs: onlyGui, windows: true, isRunnable: { _ in false }).chosen)
     }
 
-    /// Danny's Windows doctor output (0.9.17): three programs in resources, and the picker took the first alphabetically.
+    /// A user's Windows doctor output (0.9.17): three programs in resources, and the picker took the first alphabetically.
     func testOnlyExactCodexExeIsTakenFromThePackageResources() {
         let pkg = "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1120.6357.0_x64__2p2nqsd0c76g0"
         let tree = [pkg: ["Codex.exe", "app/"], pkg + "\\app": ["resources/"],

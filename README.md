@@ -114,9 +114,11 @@ quotapilot watch             # refresh in the terminal every 60 s
 quotapilot route review      # prints codex or claude, or the agent a rule names (exit 3 if both are low)
 quotapilot stats --hours 168 # tokens by agent and purpose for 7 days
 quotapilot history --since 24h --by task   # quota burn, forecast and who used it (recorded locally, see docs/usage-history.md)
+quotapilot budget            # Codex budget by model: used % per model, what is left, about N more turns (estimates, see docs/providers.md)
 quotapilot config rule web codex           # or any detected agent: antigravity, gemini, ...
 quotapilot config mode prefer:antigravity  # "<agent> first" (agents with quota numbers); auto, preferCodex, preferClaude also work
 quotapilot status --json     # for scripts and skills
+quotapilot companion         # Pilot's mood (cruising, alert, worried, grounded, celebrating, unknown) from the quota left; --share FILE.png writes a share image
 quotapilot share             # opt-in: preview anonymous speed/quota numbers, then share them with AI Quota Watch
 quotapilot compare           # your speed and plan quota next to the community medians (sends nothing)
 quotapilot uninstall         # list, then remove everything QuotaPilot created (settings, autostart, changes to other tools)

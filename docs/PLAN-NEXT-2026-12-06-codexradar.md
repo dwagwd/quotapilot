@@ -21,7 +21,7 @@ The site does more than a dashboard: a news feed (Codex releases, reset posts), 
 
 1. **One-line install** (small). Put `curl -fsSL …/install.sh | sh` and `irm …/install.ps1 | iex` at the top of the README, verifying SHA-256 against the release's SHA256SUMS.txt. Today a new user has to pick between Homebrew, an installer and a zip. Done when a clean VM installs from the README line alone ([[verify-as-user-clean-env]]).
 2. **A visual people keep on screen and share** (medium). Our desktop-pet concept is already pending. A small floating companion shows the quota left and reacts to it: calm with plenty left, worried near the limit, celebrating at a reset. Use our own original characters, never theirs. Reset moments are QuotaPilot's natural "share" moment, the way a speed record is theirs.
-3. **Opt-in community board, built on what QuotaPilot already measures** (medium-large). Show remaining quota and reset timing per plan, plus "tokens a plan really gives per week" from opted-in users. It's off by default, with a preview before anything is sent and no prompts, files or project names. It needs the AI Quota Watch site to be public. GitHub Pages on the public quotapilot repo is free; deploying it needs Danny's yes.
+3. **Opt-in community board, built on what QuotaPilot already measures** (medium-large). Show remaining quota and reset timing per plan, plus "tokens a plan really gives per week" from opted-in users. It's off by default, with a preview before anything is sent and no prompts, files or project names. It needs the AI Quota Watch site to be public. GitHub Pages on the public quotapilot repo is free; deploying it needs the maintainer's yes.
 4. **Reset news in the app** (small-medium). Their top content is reset announcements and Codex release news. QuotaPilot already sees a reset happen on the user's own account, so it can notify "your weekly Codex quota just reset" and link the official post. That gives users a reason to keep the app installed.
 5. **More agents** (medium, one per release). Add Grok Build (local session logs from its open-source CLI), Gemini CLI, OpenCode, and Kimi Code. Read only token counts and limits that the tool writes locally.
 6. **Live speed as a secondary number** (small). We already parse token logs, so add a tok/s figure on the card and in the tray tooltip. Don't turn it into a speed contest; quota stays the headline.
@@ -33,10 +33,10 @@ Not planned: our own model IQ benchmark (it spends a lot of quota every few hour
 
 - **0.9.20:** items 1, 4 and 7, plus Grok Build from item 5. These are small, ship fast, and lower the install barrier.
 - **0.10.0:** item 2 (the companion), with original art made through the pet pipeline.
-- **After Danny approves deploying the site:** item 3, then item 6.
+- **After the maintainer approves deploying the site:** item 3, then item 6.
 
-Each step gets the usual review, and releases need Danny's push.
+Each step gets the usual review, and releases need the maintainer's push.
 
 ## How we measure it
 
-Track downloads per release (now 24–45), stars, and `quotapilot share` reports. Revisit after 0.9.20 and 0.10.0. If the one-line install and the companion do not move downloads, stop adding features and work on distribution (posts from @aiquotawatch once Danny says to post).
+Track downloads per release (now 24–45), stars, and `quotapilot share` reports. Revisit after 0.9.20 and 0.10.0. If the one-line install and the companion do not move downloads, stop adding features and work on distribution (posts from @aiquotawatch once the maintainer says to post).

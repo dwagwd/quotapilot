@@ -81,18 +81,25 @@ enum HistoryLock {
     static let isWindows = false
     #endif
 
-    static func with<T>(_ url: URL, timeout: Double = 5, _ body: () -> T) -> T? {
+    /// `legacyDirectory: false` is for a lock that no earlier build ever made as a directory (the budget cache lock): a directory at its
+    /// path is somebody's data, never removed, and the lock is simply not taken (nil).
+    static func with<T>(_ url: URL, timeout: Double = 5, legacyDirectory: Bool = true, beforeAcquire: (() -> Void)? = nil, _ body: () -> T) -> T? {
         let fm = FileManager.default
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let deadline = Date().addingTimeInterval(timeout)
         // Earlier builds used a lock directory here (0.9.15 on Windows, a dev build elsewhere). On Windows an old process may still hold
-        // it, so wait until its owner removes it, and take it over only when it is old enough to be a dead holder's.
-        var isDirectory: ObjCBool = false
-        while fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
-            if legacyLockMayBeRemoved(url, now: Date()) { try? fm.removeItem(at: url); break }
-            if Date() >= deadline { return nil }
-            Thread.sleep(forTimeInterval: 0.05)
+        // it, so wait until its owner removes it, and take it over only when it is old enough to be a dead holder's. A lock that was never
+        // a directory (`legacyDirectory: false`) has no cleanup code at all: whatever is at its path, a directory included, is left alone
+        // and opening it as a lock file simply fails (nil), however late it appears.
+        if legacyDirectory {
+            var isDirectory: ObjCBool = false
+            while fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                if legacyLockMayBeRemoved(url, now: Date()) { try? fm.removeItem(at: url); break }
+                if Date() >= deadline { return nil }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
         }
+        beforeAcquire?()
         #if os(Windows)
         let handle = url.path.withCString(encodedAs: UTF16.self) {
             // GENERIC_READ | GENERIC_WRITE, shared with every other opener, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL.

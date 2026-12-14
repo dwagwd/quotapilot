@@ -6,13 +6,20 @@ import Foundation
 /// Sources (checked 2026-11-15): learn.chatgpt.com/docs/pricing (Codex), support.claude.com (Claude plans),
 /// docs.cloud.google.com/gemini/docs/quotas + geminicli.com quota page (Gemini).
 public enum PlanCatalog {
-    /// Official display name for a raw plan id, or nil when the id is empty.
-    public static func displayName(provider: String?, raw: String?) -> String? {
+    /// The normalised id of a recognised plan, or nil for an empty or unknown one. Unknown text (a private plan or workspace name a provider
+    /// chose) is never formatted or passed on to a public output.
+    public static func recognizedID(provider: String?, raw: String?) -> String? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         let key = raw.lowercased().replacingOccurrences(of: "-", with: "_").replacingOccurrences(of: " ", with: "_")
+        if let provider, names[provider + ":" + key] != nil { return key }
+        return names[key] != nil ? key : nil
+    }
+
+    /// Official display name for a raw plan id, or nil when the id is empty or not in the catalog.
+    public static func displayName(provider: String?, raw: String?) -> String? {
+        guard let key = recognizedID(provider: provider, raw: raw) else { return nil }
         if let provider, let known = names[provider + ":" + key] { return known }
-        if let known = names[key] { return known }
-        return ContributionReport.planName(raw)
+        return names[key]
     }
 
     private static let names: [String: String] = [

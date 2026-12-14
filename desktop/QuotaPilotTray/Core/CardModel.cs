@@ -25,6 +25,8 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
     public IReadOnlyList<string> ApiLines { get; init; } = [];
     /// <summary>Claude's source and last update ("Claude Code status line · Updated 14:05"), or the hint to connect the status line; null when there is nothing to say.</summary>
     public string? ClaudeNote { get; init; }
+    /// <summary>The "Budget by model" estimate of the Codex windows (tooltips of their rows and the Budget by model window); null when there is none. Display only.</summary>
+    public BudgetSection? Budget { get; init; }
     public CardModel WithApi(IReadOnlyList<string> lines) => this with { ApiLines = lines };
     public CardModel WithSystem(string? text) => this with { SystemText = string.IsNullOrEmpty(text) ? null : text };
     /// <summary>Rows grouped by agent in display order (every row when the model was built without options).</summary>
@@ -146,6 +148,7 @@ public sealed record CardModel(IReadOnlyList<WindowRow> Rows, string? TokensLine
         return new CardModel(rows, tokens, router, errors, status, loc["app.name"], header, groups, options)
         {
             ClaudeNote = claudeNote,
+            Budget = BudgetSection.Build(s.Budget, loc, now),
             ApiLines = (s.Api ?? []).Select(a => ApiUsageFormat.Line(a, loc)).Concat(DeepSeekLines(s.DeepSeek, loc)).ToList(),
         };
     }

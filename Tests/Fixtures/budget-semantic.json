@@ -1,0 +1,4063 @@
+{
+  "now": 1800000000.0,
+  "cases": [
+    {
+      "name": "converted window",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "both windows",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          },
+          {
+            "id": "codex:secondary",
+            "window": "weekly",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "not enough data, no conversion",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "notEnoughData",
+              "samples": 3,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 3.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": null,
+              "spread": null,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": false,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": null,
+            "notFromThisComputerPercent": null,
+            "remainingCredits": null,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": null,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "limit reached, nothing left",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 80.0,
+            "remainingPercent": 0.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": true,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 78.0,
+            "remainingCredits": 0.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [],
+            "notes": [
+              "limitReached"
+            ]
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "no windows at all",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "history scope is not for live consumers",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "history",
+        "account": "latestRecorded",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "account not confirmed (notChecked)",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "notChecked",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "account mismatch",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "mismatch",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "account unknown",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "unknown",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "account missing",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "scope missing",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "unavailable set",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": "accountChanged",
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "other schema",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/2",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "conversion without samples",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "notEnoughData",
+              "samples": 0,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "conversion with too few samples",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 7,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "conversion with too little use",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 4.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "conversion with rate zero",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 0.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "conversion with rate missing",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": null,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "negative remaining credits",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": -1.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "converted without remaining credits",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": null,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "contradictory percentages",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 80.0,
+            "remainingPercent": 50.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "percent above 100",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 120.0,
+            "remainingPercent": 0.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "missing reset",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "reset not after the reading",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1799999940.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "reading time zero",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 0.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "id and kind disagree",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "weekly",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "unknown window id",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex_spark:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "conversion on an unconverted window",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "notEnoughData",
+              "samples": 3,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 3.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": null,
+              "spread": null,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": false,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": null,
+            "notFromThisComputerPercent": null,
+            "remainingCredits": 100.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": null,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model percent on an unconverted window",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "notEnoughData",
+              "samples": 3,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 3.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": null,
+              "spread": null,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": false,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": null,
+            "notFromThisComputerPercent": null,
+            "remainingCredits": null,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "outlook on an unconverted window",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "notEnoughData",
+              "samples": 3,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 3.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": null,
+              "spread": null,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": false,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": null,
+            "notFromThisComputerPercent": null,
+            "remainingCredits": null,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": null,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "limit reached with credits left",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 80.0,
+            "remainingPercent": 0.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": true,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 78.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "limit reached with remaining percent",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 80.0,
+            "remainingPercent": 20.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": true,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 78.0,
+            "remainingCredits": 0.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "limit reached with turns left",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 80.0,
+            "remainingPercent": 0.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": true,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 78.0,
+            "remainingCredits": 0.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "split does not add up",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 9.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "negative turns",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": -1,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "one bad window spoils the block",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          },
+          {
+            "id": "codex:secondary",
+            "window": "weekly",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": -5.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: other, no display name",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "other",
+                "displayName": null,
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: unknown, no display name",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "unknown",
+                "displayName": null,
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: private deployment prefix",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "acme-prod-gpt-6-2-sol",
+                "displayName": "acme-prod-gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: private name only as display name",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "acme-prod-gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: path in the id",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "/Users/someone/models/gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: control characters",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol\u001b[31m",
+                "displayName": "gpt-6.2-sol\u001b[31m",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: placeholder with a display name",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "other",
+                "displayName": "secret project",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: outlook with a private name",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "team-x-model",
+                "displayName": "team-x-model",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "credits disagree with the percent left and the rate",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 9000.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "credits within rounding of the rate",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4752.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "negative tokens left",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": -5,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: public family with a suffix outside the known list",
+      "valid": false,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol-secretproject",
+                "displayName": "gpt-6.2-sol-secretproject",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "name": "model: public family with a known suffix",
+      "valid": true,
+      "block": {
+        "schema": "quotapilot.budget/1",
+        "generatedAt": 1800000000.0,
+        "estimate": true,
+        "scope": "currentAccount",
+        "account": "match",
+        "unavailable": null,
+        "rateCard": {
+          "source": "https://example.invalid/rates",
+          "title": "Rate card",
+          "readAt": "2026-12-14",
+          "use": "credit ratios only"
+        },
+        "newestTokenAt": 1799998200.0,
+        "windows": [
+          {
+            "id": "codex:primary",
+            "window": "5h",
+            "estimate": true,
+            "usedPercent": 5.0,
+            "remainingPercent": 95.0,
+            "resetsAt": 1800003000.0,
+            "observedAt": 1799999940.0,
+            "readingAgeSeconds": 60.0,
+            "partialAccountWindow": false,
+            "limitReached": false,
+            "calibration": {
+              "state": "ready",
+              "samples": 8,
+              "samplesNeeded": 8,
+              "totalDeltaPercent": 8.0,
+              "minTotalDeltaPercent": 5.0,
+              "percentPer1000Credits": 20.0,
+              "spread": 0.0,
+              "rough": false,
+              "assumedSamples": 0,
+              "fastSamples": 0,
+              "calibratedAt": 1799990000.0,
+              "ageSeconds": 10000.0,
+              "lookbackDays": 14.0
+            },
+            "converted": true,
+            "weighting": "rateCard",
+            "scaledToUsed": false,
+            "explainedPercent": 2.0,
+            "notFromThisComputerPercent": 3.0,
+            "remainingCredits": 4750.0,
+            "unratedTokens": 0,
+            "byModel": [
+              {
+                "model": "gpt-6-2-sol-mini",
+                "displayName": "gpt-6.2-sol-mini",
+                "calls": 3,
+                "tokens": 2000000,
+                "credits": 100.0,
+                "percent": 2.0,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "outlook": [
+              {
+                "model": "gpt-6-2-sol",
+                "displayName": "gpt-6.2-sol",
+                "turnsLeft": 95,
+                "tokensLeft": 1000000,
+                "medianCreditsPerCall": 50.0,
+                "sampleCalls": 3,
+                "assumedRate": false,
+                "fast": false
+              }
+            ],
+            "notes": []
+          }
+        ],
+        "recording": {
+          "enabled": true
+        }
+      }
+    }
+  ]
+}

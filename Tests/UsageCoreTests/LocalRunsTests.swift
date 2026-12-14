@@ -22,7 +22,7 @@ final class LocalRunsTests: XCTestCase {
 
     func testPrivateOrUnknownNamesAreNeverShared() {
         for name in ["acme-assistant:7b", "my-project-finetune", "qwen3-acme:8b", "llama3.1-for-bob:8b", "ft:llama3:acme::123", "../etc/passwd",
-                     "company/internal-llama3:8b", "philip:7b", "", "x", "qwen3 secret", "llama3.1:8b-dannys-mac", "qwen3:8b-q4_k_xl"] {
+                     "company/internal-llama3:8b", "philip:7b", "", "x", "qwen3 secret", "llama3.1:8b-alexs-mac", "qwen3:8b-q4_k_xl"] {
             XCTAssertNil(parsed(name), name)
         }
         XCTAssertNil(parsed("sk" + "-1234567890abcdefghijklmnop"))

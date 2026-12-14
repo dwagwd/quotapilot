@@ -4,9 +4,9 @@ name: Desktop
 on:
   push:
     branches: ["**"]
-    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", "packaging/windows/**", ".github/workflows/desktop.yml", "VERSION"]
+    paths: ["desktop/**", "Sources/UsageCore/**", "Tests/Fixtures/companion-drawing.txt", "scripts/export-tray-strings.py", "packaging/windows/**", ".github/workflows/desktop.yml", "VERSION"]
   pull_request:
-    paths: ["desktop/**", "Sources/UsageCore/**", "scripts/export-tray-strings.py", "packaging/windows/**", ".github/workflows/desktop.yml", "VERSION"]
+    paths: ["desktop/**", "Sources/UsageCore/**", "Tests/Fixtures/companion-drawing.txt", "scripts/export-tray-strings.py", "packaging/windows/**", ".github/workflows/desktop.yml", "VERSION"]
   workflow_dispatch:
 permissions:
   contents: read

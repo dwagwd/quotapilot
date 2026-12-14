@@ -166,10 +166,10 @@ final class TrayParityTests: XCTestCase {
         XCTAssertTrue(d.exists); XCTAssertTrue(d.path.contains("\\AppData\\Local\\Claude\\"))
     }
 
-    /// Danny's Windows machine (0.9.18 doctor): Codex desktop package with helpers, no ~\\AppData\\Roaming\\Claude, ~\\AppData\\Local\\Claude present.
-    func testDannyWindowsLayoutPicksCodexExeAndFindsClaudeDesktopFile() {
-        let env = ["APPDATA": "C:\\Users\\danny\\AppData\\Roaming", "LOCALAPPDATA": "C:\\Users\\danny\\AppData\\Local", "PATH": ""]
-        let home = "C:\\Users\\danny"
+    /// a user's Windows machine (0.9.18 doctor): Codex desktop package with helpers, no ~\\AppData\\Roaming\\Claude, ~\\AppData\\Local\\Claude present.
+    func testUserWindowsLayoutPicksCodexExeAndFindsClaudeDesktopFile() {
+        let env = ["APPDATA": "C:\\Users\\alex\\AppData\\Roaming", "LOCALAPPDATA": "C:\\Users\\alex\\AppData\\Local", "PATH": ""]
+        let home = "C:\\Users\\alex"
         let pkg = "C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.13983.0_x64__2p2nqsd0c76g0"
         let programs = LocatorFileSystem(exists: { $0.hasPrefix(pkg) },
                                          entries: { dir in
@@ -183,7 +183,7 @@ final class TrayParityTests: XCTestCase {
         let codex = ProgramLocator.codex(environment: env, home: home, fs: programs, windows: true, isRunnable: { _ in false })
         XCTAssertEqual(codex.chosen?.path, pkg + "\\app\\resources\\codex.exe")
         // Claude desktop: nothing under Roaming\\Claude; the file sits one level inside a Local\\Claude subfolder.
-        let local = "C:\\Users\\danny\\AppData\\Local"
+        let local = "C:\\Users\\alex\\AppData\\Local"
         let hit = local + "\\Claude\\Storage\\" + ClaudeDesktopUsage.fileName
         func list(_ dir: String) -> [String] {
             switch dir {

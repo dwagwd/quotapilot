@@ -116,6 +116,7 @@ quotapilot watch             # ターミナルで 60 秒ごとに更新
 quotapilot route review      # codex、claude、またはルールで指定した agent を出力（両方ほぼ使い切りのときは終了コード 3）
 quotapilot stats --hours 168 # 7 日間の agent・用途別 token
 quotapilot history --since 24h --by task   # 枠の消費、予測、使用量の帰属（ローカルに記録。docs/usage-history.md を参照）
+quotapilot budget            # Codex の枠をモデル別に換算：モデルごとの使用量、残り、あと何ターンか（推定。docs/providers.md を参照）
 quotapilot config rule web codex           # 検出された任意の agent も指定可能：antigravity、gemini……
 quotapilot config mode prefer:antigravity  # 「特定の agent を優先」（枠の数値がある agent が必要）。auto、preferCodex、preferClaude も使えます
 quotapilot status --json     # スクリプトや skill 向け

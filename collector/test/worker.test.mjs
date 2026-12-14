@@ -724,7 +724,7 @@ const run = { type: "localrun", localModel: "qwen3-a3b-instruct", paramsB: 30, q
   memGB: 64, gpuCores: 40, os: "macos", osMajor: 26, genTps: 71.4, promptTps: 640, samples: 12, date: "2026-11-26T10:00:00Z", via: "quotapilot" };
 
 test("a local run keeps only coarse values from fixed lists", () => {
-  const r = sanitize({ ...run, hostname: "dannys-mac", serial: "C02X", ip: "1.2.3.4", prompt: "secret" });
+  const r = sanitize({ ...run, hostname: "alexs-mac", serial: "C02X", ip: "1.2.3.4", prompt: "secret" });
   assert.deepEqual({ ...r, date: undefined }, { ...run, date: undefined, via: "quotapilot" });
   assert.equal(r.hostname, undefined);
   assert.equal(r.serial, undefined);
@@ -740,7 +740,7 @@ test("a local run needs its identity and a speed, and refuses values outside the
   // private or made-up model names, other chips, exact memory and core counts, free-form engines and versions are dropped or refuse the report
   assert.equal(sanitize({ ...run, localModel: "acme-secret-finetune" }), null);
   assert.equal(sanitize({ ...run, localModel: "qwen3/../x" }), null);
-  assert.equal(sanitize({ ...run, chip: "Apple M4 Max (Danny's MacBook)" }), null);
+  assert.equal(sanitize({ ...run, chip: "Apple M4 Max (Alex's MacBook)" }), null);
   assert.equal(sanitize({ ...run, chip: "Intel(R) Core(TM) i9-9980HK" }), null);
   assert.equal(sanitize({ ...run, memGB: 36 }), null, "memory is a standard size");
   assert.equal(sanitize({ ...run, gpuCores: 38 }).gpuCores, undefined, "GPU cores are a bucket");

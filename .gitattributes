@@ -1,3 +1,4 @@
 /Sources/UsageCore/*.swift text eol=lf
 /desktop/QuotaPilotTray/Core/Strings.generated.cs text eol=lf
 /desktop/tray-strings.map.json text eol=lf
+/Tests/Fixtures/*.txt text eol=lf

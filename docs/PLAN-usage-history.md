@@ -1,6 +1,6 @@
 # Plan: usage history for quota balancing
 
-Danny: "quotapilot should be able to record, otherwise how do you balance usage". Today the app keeps `history.json`
+The maintainer: "quotapilot should be able to record, otherwise how do you balance usage". Today the app keeps `history.json`
 (quota percent per window, only enough for a pace on screen), `usage-stats.json` (hourly tokens) and `usage-events.jsonl`
 (Codex account observations). None of them answers the balancing question: **which work used how much of which quota window,
 and where is each window heading?** This milestone adds one bounded local time series and the maths on top of it.

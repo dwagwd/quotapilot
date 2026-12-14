@@ -78,11 +78,45 @@ The terminal asks for your exact team member email and **Team Admin API key**. T
 
 The calculation is `spendCents / (effectivePerUserLimitDollars × 100) × 100`. Included usage is excluded. A changed cap or billing-cycle start resets the baseline. No cap yields an unknown percentage. Values beyond the enforced cap are labeled “exceeded” with an unavailable percentage rather than clamped to a fictitious exact value. The endpoint does not provide a reset timestamp, so the card reports it as unknown. We do not infer a reset from calendar months.
 
-Cursor individual plan monitoring, per-model shared-plan quota attribution, and Antigravity IDE-only monitoring are **not supported** in this version. No browser-cookie extraction, credential scraping, or undocumented private endpoint is used.
+For Cursor, individual plan monitoring, per-model shared-plan quota attribution, and Antigravity IDE-only monitoring are **not supported** in this version. No browser-cookie extraction, credential scraping, or undocumented private endpoint is used.
+
+## Budget by model (Codex)
+
+On ChatGPT/Codex the models draw the shared 5-hour and weekly allowance at very different speeds. `quotapilot budget` converts what each model used into that allowance and shows what is left. Everything in it is an **estimate**; only the used percent of each window is a reading from OpenAI. It never changes routing and makes no network call (it reads the local usage history; `quotapilot record` refreshes it).
+
+**Sources** (read 2026-12-14):
+
+- OpenAI's ChatGPT rate card, [help.openai.com/en/articles/20001106](https://help.openai.com/en/articles/20001106): credits per 1M input, cached input and output tokens per model (Standard mode; Codex does not charge for cache writes; fast mode is usually 2x Standard; the reasoning effort does not change the rate).
+- Plan limits, [help.openai.com/articles/20001516](https://help.openai.com/articles/20001516): the 5-hour estimates differ by about two orders of magnitude between models, the allowance "does not correspond to a fixed number of messages", and a weekly limit applies as well.
+
+**Method.**
+
+1. Codex calls in the local logs normally name their model and, when it is not Standard, their service tier; a call that names no model is counted as `unknown` and is not rated. Its tokens are weighted by the rate card (credits). When a window grew between two readings, the growth is split between the sessions by those credits (an unknown model uses the newest rate of its family and is flagged *assumed rate*; if any model in the interval has no rate at all, the interval keeps the old token weights, so units never mix).
+2. **Calibration** learns, per account and window, how many percent of the window one credit costs: over the last 14 days, the growth of the reading divided by the credits used since the previous growth (a reading is rounded, so flat stretches before a tick count toward it). It needs at least 8 clean samples and 5 percentage points of total growth; below that `quotapilot budget` says "not enough data yet", shows the sample count and prints no conversion. The spread (median absolute deviation) is shown; a large one marks the figures *rough*.
+3. For the current window it shows the used percent split by model, the part **unexplained by local logs** (JSON key `notFromThisComputerPercent`: other devices or the web, tokens the logs do not show, models without a rate, or calibration error), the remaining percent, the remaining credits, and for each model used in the last 14 days *about N more turns* (remaining credits over that model's typical credits per call) and *about N tokens*.
+
+```sh
+quotapilot budget                 # both Codex windows
+quotapilot budget --window weekly # or 5h
+quotapilot budget --json          # schema quotapilot.budget/1 (docs/usage-history.md); also the `budget` block of `status --json`
+```
+
+`quotapilot doctor` prints one calibration line per window (ready or not enough data, samples, age of the newest sample).
+
+**Limits.**
+
+- The rate card is for Business and Enterprise/Edu credits. Plus and Pro may weigh models differently; QuotaPilot uses the card **only as ratios between models**, and the size of the allowance in credits is learned from this account's own readings (it is not published for Plus/Pro). OpenAI changes rates and model names often; the table carries its read date.
+- The calibration is per account and per window. After an account switch the new account needs its own samples, and a window that began under another account is flagged (*partial account window*): use before the switch is not counted.
+- Use from other devices or the web draws on the same allowance. When nothing local explains a growth, that interval is left out of the calibration and the share shows as *unexplained by local logs*; when local calls and remote use fall in the same interval QuotaPilot cannot tell them apart, so the extra growth is read as local and the learned rate comes out too high (the *rough* flag may or may not catch it).
+- Service tiers: `fast` and `priority` count 2x Standard; every other tier counts as Standard. The rate card also lists exceptions to the 2x rule and a separate Ultrafast price that QuotaPilot does not model. Projections that include fast calls are flagged as mixing tiers. Models are shown as the logs name them (`gpt-6.2-sol`); JSON `model` is the canonical grouping id (`gpt-6-2-sol`) and `displayName` the logged spelling.
+- Both windows apply: the plan-limits page says a call needs room in the 5-hour and the weekly window. Each window's *remaining credits* and *turns* are for that window alone; the real number is the smaller one.
+- "Turns" and "tokens" are projections from recent use of each model; real use varies with prompt size, caching and reasoning. They are not a promise.
+- Token history that stops (for example when macOS refuses the log folder) makes the split miss recent use; the output says so, and `quotapilot doctor` reports whether recent token use is missing from the history and how old the calibration is; it cannot tell why the logs stopped.
+- Not covered: **Grok Build** (the logs have tokens only and Grok writes no local allowance or reset; see above), **Claude Code** (Anthropic publishes no plan rate card; history attribution only weights models by API list-price ratios, labelled as such), and **Antigravity** (it already reports per-model buckets itself).
 
 ## Logs on an external disk
 
-If `~/.codex`, `~/.claude` or another agent's log folder lives on an external or removable disk (for example a symlink to `/Volumes/...`), macOS asks once whether QuotaPilot may "access files on a removable volume". Choose Allow. macOS ties that answer to the app's code signature. Homebrew builds are ad-hoc signed, so each new version is a new signature and macOS asks again after `brew upgrade`; the command-line tool asks separately. If you build QuotaPilot yourself, signing it with your own Developer ID (`QUOTAPILOT_SIGN_IDENTITY`, see docs/releasing.md) keeps the answer across updates.
+If `~/.codex`, `~/.claude` or another agent's log folder lives on an external or removable disk (for example a symlink to `/Volumes/...`), macOS asks once whether QuotaPilot may "access files on a removable volume". Choose Allow. macOS ties that answer to the app's code signature. Homebrew builds are ad-hoc signed, so each new version is a new signature and macOS asks again after `brew upgrade`; the command-line tool asks separately. If you build QuotaPilot yourself, an ad-hoc build asks again (the Files and Folders or Full Disk Access grant must be given again) after every reinstall; signing it with your own Developer ID (`QUOTAPILOT_SIGN_IDENTITY`, see docs/releasing.md) keeps the answer across updates.
 
 ## Data and freshness contract
 

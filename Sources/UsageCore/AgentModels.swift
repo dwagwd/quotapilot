@@ -33,12 +33,19 @@ extension AgentLogParser {
     /// Codex rollout lines: `turn_context` (requested model and reasoning effort) and the
     /// `model_reroute` event Codex emits when the server answers with a different model than requested.
     public static func codexModelEvent(_ line: String) -> AgentModelEvent? {
-        guard line.hasBytes("\"turn_context\"") || line.hasBytes("\"model_reroute\""),
+        guard line.hasBytes("\"turn_context\"") || line.hasBytes("\"model_reroute\"") || line.hasBytes("\"thread_settings_applied\""),
               let object = object(line), let time = timestamp(object["timestamp"]),
               let payload = object["payload"] as? [String: Any] else { return nil }
         if object["type"] as? String == "turn_context", let model = payload["model"] as? String, !model.isEmpty {
             return AgentModelEvent(provider: "codex", timestamp: time, kind: .requested, model: model, fromModel: nil,
                                    effort: payload["effort"] as? String, reason: nil)
+        }
+        // A settings change carries the model and the service tier together (`thread_settings`): both take effect from this line on, so the model is
+        // read here as well as the tier (`codexServiceTier`), and tokens that arrive before the next `turn_context` are not priced on the old model.
+        if payload["type"] as? String == "thread_settings_applied", let settings = payload["thread_settings"] as? [String: Any],
+           let model = settings["model"] as? String, !model.isEmpty {
+            return AgentModelEvent(provider: "codex", timestamp: time, kind: .requested, model: model, fromModel: nil,
+                                   effort: (settings["effort"] as? String) ?? (settings["reasoning_effort"] as? String), reason: nil)
         }
         if payload["type"] as? String == "model_reroute" {
             let to = (payload["to_model"] as? String) ?? (payload["model"] as? String) ?? "unknown"
@@ -46,6 +53,18 @@ extension AgentLogParser {
                                    fromModel: payload["from_model"] as? String, effort: nil, reason: describe(payload["reason"]))
         }
         return nil
+    }
+
+    /// Codex service tier from `turn_context` (`payload.service_tier`) and `thread_settings_applied`
+    /// (`payload.thread_settings.service_tier`) lines: lowercase as logged (`default`, `fast`, `priority`, …), nil when the line carries none.
+    public static func codexServiceTier(_ line: String) -> String? {
+        guard line.hasBytes("\"service_tier\""),
+              line.hasBytes("\"turn_context\"") || line.hasBytes("\"thread_settings_applied\""),
+              let object = object(line), let payload = object["payload"] as? [String: Any],
+              object["type"] as? String == "turn_context" || payload["type"] as? String == "thread_settings_applied" else { return nil }
+        let raw = (payload["service_tier"] as? String) ?? ((payload["thread_settings"] as? [String: Any])?["service_tier"] as? String)
+        guard let tier = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !tier.isEmpty else { return nil }
+        return String(tier.prefix(32))
     }
 
     /// Gemini CLI chat recordings: the model named on each `gemini` message.

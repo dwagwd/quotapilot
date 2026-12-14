@@ -36,6 +36,39 @@ public enum Portable {
         #endif
     }
 
+    /// Writes `data` to `destination` so that a reader sees the old file or the whole new one, and only its owner can read it: a new
+    /// temporary file in the same folder is created exclusively (`O_EXCL`, never through a symbolic link, mode 0600 whatever the umask allows)
+    /// and written through the handle that created it, then put in place with `atomicReplace` (so a symbolic link at the destination is
+    /// replaced, never written through). Windows creates the temporary file in the per-user state folder, which only the user (and administrators)
+    /// can read by default. False (and no temporary file left) when any step fails.
+    @discardableResult
+    public static func writePrivate(_ data: Data, to destination: URL) -> Bool {
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent("." + destination.lastPathComponent + "-" + UUID().uuidString + ".tmp")
+        #if canImport(WinSDK)
+        guard FileManager.default.createFile(atPath: temporary.path, contents: data) else { return false }
+        #else
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { return false }
+        var ok = data.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return true }
+            var offset = 0
+            while offset < raw.count {
+                let written = write(fd, base + offset, raw.count - offset)
+                if written < 0 { if errno == EINTR { continue }; return false }
+                offset += written
+            }
+            return true
+        }
+        // A private file is owner-only even under a permissive umask (the mode given to open is masked by it).
+        if ok { ok = fchmod(fd, 0o600) == 0 }
+        if close(fd) != 0 { ok = false }
+        guard ok else { unlink(temporary.path); return false }
+        #endif
+        if atomicReplace(destination, with: temporary) { return true }
+        try? FileManager.default.removeItem(at: temporary)
+        return false
+    }
+
     public struct FileStatus { public let isRegular: Bool; public let size: UInt64; public let modified: Double }
 
     /// File type, size and modification time. Uses POSIX `stat` where available, because

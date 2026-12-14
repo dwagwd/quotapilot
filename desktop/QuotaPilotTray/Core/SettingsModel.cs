@@ -368,6 +368,22 @@ public sealed class SettingsModel
     public void SetMultipleQuotas(bool on) => Update(t => t with { MultipleQuotas = on });
     public void SetQuotaSort(string sort) => Update(t => t with { QuotaSort = CardOptions.Sorts.Contains(sort) ? sort : t.QuotaSort });
     public void SetWindowsPerAgent(string mode) => Update(t => t with { WindowsPerAgent = WindowsPerAgentMode.Normalize(mode) });
+    public void SetCompanionEnabled(bool on) => Update(t => t with { CompanionEnabled = on });
+    public void SetCompanionSize(string size) => Update(t => t with { CompanionSize = CompanionSizes.Normalize(size) });
+    public void SetCompanionOnTop(bool on) => Update(t => t with { CompanionOnTop = on });
+    public void SetCompanionShareOnReset(bool on) => Update(t => t with { CompanionShareOnReset = on });
+    /// <summary>Marks the first-run offer as made; nothing needs a redraw.</summary>
+    public void SetCompanionOffered() => Update(t => t with { CompanionOffered = true }, quiet: true);
+    /// <summary>Remembers where Pilot is on <paramref name="screen"/> (pixels relative to its working area) and that it was the last screen used; no redraw is needed.</summary>
+    public void RememberCompanionSpot(string screen, double x, double y, double now) =>
+        Update(t => t with { CompanionPositions = CompanionPlacement.Remember(t.CompanionPositions, screen, x, y, now), CompanionLastScreen = screen }, quiet: true);
+    /// <summary>Forgets the spot on <paramref name="screen"/> (Reset position).</summary>
+    public void ForgetCompanionSpot(string screen) => Update(t =>
+    {
+        var next = new Dictionary<string, double[]>(t.CompanionPositions);
+        next.Remove(screen);
+        return t with { CompanionPositions = next };
+    }, quiet: true);
     public void SetPinnedProvider(string provider) => Update(t => t with { PinnedProvider = CardOptions.Pins.Contains(provider) ? provider : t.PinnedProvider });
     /// <summary>Whether this system has a temperature an ordinary user can read; when not, the option is hidden.</summary>
     bool? temperatureSupported;

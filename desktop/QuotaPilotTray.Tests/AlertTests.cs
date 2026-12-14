@@ -24,6 +24,16 @@ public class AlertTests : IDisposable
     }
 
     [Fact]
+    public void TwoUnknownWindowsOfOneAgentKeepSeparateAlertCycles()
+    {
+        // `status --json` gives windows of unknown shape a stable opaque id (`<agent>:x<8 hex>`), so one never shares a cycle with another.
+        var t = new QuotaAlertTracker(new AlertState());
+        Assert.Equal([AlertKind.HighUsage], t.Evaluate("antigravity:x1a2b3c4d", 95, Reset, null));
+        Assert.Equal([AlertKind.HighUsage], t.Evaluate("antigravity:x5e6f7a8b", 95, Reset, null));
+        Assert.Empty(t.Evaluate("antigravity:x1a2b3c4d", 96, Reset, null));
+    }
+
+    [Fact]
     public void ProjectedExhaustionFiresBelowNinetyAndNotAgainOnceHighUsageTakesOver()
     {
         var t = new QuotaAlertTracker(new AlertState());

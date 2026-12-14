@@ -1,0 +1,264 @@
+{
+ "errors": {},
+ "generatedAt": 1795854366.9,
+ "models": {
+  "claude": {
+   "at": 1795854362.7,
+   "effort": "medium",
+   "model": "example-model"
+  }
+ },
+ "reroutes": [],
+ "router": {
+  "agent": "claude",
+  "agents": [
+   {
+    "headroom": 49,
+    "limitingWindow": "codex:secondary",
+    "provider": "codex",
+    "resetsAt": 1796303691
+   },
+   {
+    "headroom": 54,
+    "limitingWindow": "claude:seven_day:primary",
+    "provider": "claude",
+    "resetsAt": 1796324400.28
+   }
+  ],
+  "byTask": {
+   "implement": {
+    "agent": "claude",
+    "reason": "quota",
+    "rule": "auto"
+   }
+  },
+  "minimumHeadroom": 10,
+  "mode": "auto",
+  "reason": "mostHeadroom"
+ },
+ "tokens": {
+  "hours": 24,
+  "providers": {
+   "claude": {
+    "total": 717407778
+   },
+   "codex": {
+    "total": 49215026
+   }
+  },
+  "total": {
+   "cacheRead": 746985266,
+   "cacheWrite": 15168846,
+   "input": 3021988,
+   "output": 1446704,
+   "reasoning": 45892,
+   "total": 766622804
+  }
+ },
+ "version": "0.9.7",
+ "windows": [
+  {
+   "id": "codex:primary",
+   "limitReached": false,
+   "name": "Codex",
+   "planName": "Plus",
+   "planType": "plus",
+   "resetsAt": 1795859166,
+   "usedPercent": 92,
+   "windowDurationMins": 300
+  },
+  {
+   "id": "codex:secondary",
+   "limitReached": false,
+   "name": "Codex",
+   "planName": "Plus",
+   "planType": "plus",
+   "resetsAt": 1796303691,
+   "usedPercent": 51,
+   "windowDurationMins": 10080
+  },
+  {
+   "id": "claude:five_hour:primary",
+   "limitReached": false,
+   "name": "Claude",
+   "planName": "Max 5x",
+   "planType": "max_5x",
+   "resetsAt": 1795857600.28,
+   "usedPercent": 45,
+   "windowDurationMins": 300
+  },
+  {
+   "id": "claude:seven_day:primary",
+   "limitReached": false,
+   "name": "Claude",
+   "planName": "Max 5x",
+   "planType": "max_5x",
+   "resetsAt": 1796324400.28,
+   "usedPercent": 78,
+   "windowDurationMins": 10080
+  }
+ ],
+ "budget": {
+  "schema": "quotapilot.budget/1",
+  "generatedAt": 1795854366,
+  "estimate": true,
+  "scope": "currentAccount",
+  "account": "match",
+  "unavailable": null,
+  "rateCard": {
+   "source": "https://help.openai.com",
+   "title": "rate card",
+   "readAt": "2026-12-14",
+   "use": "ratios"
+  },
+  "newestTokenAt": 1795824366,
+  "windows": [
+   {
+    "id": "codex:primary",
+    "window": "5h",
+    "estimate": true,
+    "usedPercent": 41.1,
+    "remainingPercent": 58.9,
+    "resetsAt": 1795859166,
+    "observedAt": 1795854266,
+    "readingAgeSeconds": 100,
+    "partialAccountWindow": false,
+   "limitReached": false,
+    "calibration": {
+     "state": "ready",
+     "samples": 86,
+     "samplesNeeded": 8,
+     "totalDeltaPercent": 258,
+     "minTotalDeltaPercent": 5,
+     "percentPer1000Credits": 32.01,
+     "spread": 4.1,
+     "rough": false,
+     "assumedSamples": 0,
+     "fastSamples": 0,
+     "calibratedAt": 1795845000,
+     "ageSeconds": 9000,
+     "lookbackDays": 14
+    },
+    "converted": true,
+    "weighting": "rateCard",
+    "scaledToUsed": false,
+    "explainedPercent": 35.1,
+    "notFromThisComputerPercent": 6,
+    "remainingCredits": 1840,
+    "unratedTokens": 0,
+    "byModel": [
+     {
+      "model": "gpt-6-2-astra",
+      "displayName": "gpt-6.2-astra",
+      "calls": 14,
+      "tokens": 2300000,
+      "credits": 1290,
+      "percent": 22.4,
+      "assumedRate": false,
+      "fast": false
+     },
+     {
+      "model": "gpt-6-2-sol",
+      "displayName": "gpt-6.2-sol",
+      "calls": 31,
+      "tokens": 5200000,
+      "credits": 560,
+      "percent": 9.7,
+      "assumedRate": false,
+      "fast": false
+     },
+     {
+      "model": "gpt-6-luna",
+      "displayName": "gpt-6-luna",
+      "calls": 40,
+      "tokens": 3100000,
+      "credits": 30,
+      "percent": 3.0,
+      "assumedRate": true,
+      "fast": false
+     }
+    ],
+    "outlook": [
+     {
+      "model": "gpt-6-2-astra",
+      "displayName": "gpt-6.2-astra",
+      "turnsLeft": 26,
+      "tokensLeft": 2900000,
+      "medianCreditsPerCall": 71,
+      "sampleCalls": 120,
+      "assumedRate": false,
+      "fast": false
+     },
+     {
+      "model": "gpt-6-2-sol",
+      "displayName": "gpt-6.2-sol",
+      "turnsLeft": 180,
+      "tokensLeft": 15400000,
+      "medianCreditsPerCall": 10.2,
+      "sampleCalls": 120,
+      "assumedRate": false,
+      "fast": false
+     }
+    ],
+    "notes": [
+     "tokenHistoryBehind",
+     "assumedRate",
+     "roughCalibration"
+    ]
+   },
+   {
+    "id": "codex:secondary",
+    "window": "weekly",
+    "estimate": true,
+    "usedPercent": 51,
+    "remainingPercent": 49,
+    "resetsAt": 1796303691,
+    "observedAt": 1795854266,
+    "readingAgeSeconds": 100,
+    "partialAccountWindow": false,
+   "limitReached": false,
+    "calibration": {
+     "state": "notEnoughData",
+     "samples": 3,
+     "samplesNeeded": 8,
+     "totalDeltaPercent": 9,
+     "minTotalDeltaPercent": 5,
+     "percentPer1000Credits": null,
+     "spread": null,
+     "rough": false,
+     "assumedSamples": 0,
+     "fastSamples": 0,
+     "calibratedAt": null,
+     "ageSeconds": null,
+     "lookbackDays": 14
+    },
+    "converted": false,
+    "weighting": "rateCard",
+    "scaledToUsed": false,
+    "explainedPercent": null,
+    "notFromThisComputerPercent": null,
+    "remainingCredits": null,
+    "unratedTokens": 0,
+    "byModel": [
+     {
+      "model": "gpt-6-2-astra",
+      "displayName": "gpt-6.2-astra",
+      "calls": 3,
+      "tokens": 100,
+      "credits": 60,
+      "percent": null,
+      "assumedRate": false,
+      "fast": false
+     }
+    ],
+    "outlook": [],
+    "notes": [
+     "tokenHistoryBehind"
+    ]
+   }
+  ],
+  "recording": {
+   "enabled": true
+  }
+ }
+}

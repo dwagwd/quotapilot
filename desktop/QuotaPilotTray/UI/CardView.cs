@@ -22,6 +22,7 @@ public sealed class CardView : UserControl
     public event Action? RefreshRequested;
     public event Action? CollapseRequested;
     readonly CardOptions options;
+    readonly BudgetSection? budget;
     /// <summary>The system readings line, when shown: updated in place so the rest of the card is not rebuilt every few seconds.</summary>
     public TextBlock? SystemBlock { get; private set; }
 
@@ -29,6 +30,7 @@ public sealed class CardView : UserControl
     {
         this.loc = loc;
         options = model.Options;
+        budget = model.Budget;
         // The collapsed card is as wide as its text needs (never narrower than the old 230); the others keep their fixed width.
         if (options.Collapsed) MinWidth = options.Width; else Width = options.Width;
         if (options.CustomColors) ApplyCustomColors();
@@ -52,6 +54,9 @@ public sealed class CardView : UserControl
     {
         target.Bind(property, this.GetResourceObservable(key));
     }
+
+    /// <summary>The tooltip of a window: its title and reset line, and for a Codex window the "Budget by model" estimate (as the macOS card's tooltip).</summary>
+    string Tip(WindowRow r) => r.Title + " · " + r.ResetLine + (budget?.Text(r.Id) is { } text ? "\n\n" + budget.Title + "\n" + text : "");
 
     TextBlock Text(string text, string colorKey, double size = 13, FontWeight weight = FontWeight.Normal, bool mono = false, bool wrap = true)
     {
@@ -200,7 +205,7 @@ public sealed class CardView : UserControl
             var worst = group.Rows.Max(r => r.Severity);
             var line = Text(group.Line, TextKey(worst), 12, mono: true, wrap: false);
             line.Height = 18;
-            ToolTip.SetTip(line, string.Join("\n", group.Rows.Select(r => r.Title + " · " + r.ResetLine)));
+            ToolTip.SetTip(line, string.Join("\n", group.Rows.Select(Tip)));
             stack.Children.Add(line);
         }
     }
@@ -252,7 +257,7 @@ public sealed class CardView : UserControl
     Control Row(WindowRow row)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,Auto"), Height = 20, Background = Brushes.Transparent };
-        ToolTip.SetTip(grid, row.Title + " · " + row.ResetLine);
+        ToolTip.SetTip(grid, Tip(row));
         grid.Children.Add(Text(row.Tag, "QpText", 12, mono: true, wrap: false));
 
         var bar = Bar(row, 5);

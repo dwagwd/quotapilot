@@ -58,7 +58,19 @@ public final class AppLog {
     }
 
     /// The process that writes (`cli` or `app`); the tray writes `tray.log` itself. One file name per process keeps rotation race free.
-    public static var shared = AppLog(component: "cli")
+    public static var shared = AppLog(component: "cli", directory: AppLog.processDirectory())
+
+    /// Where this process logs: the state folder's `logs`, except under a test runner (XCTest loaded, `QUOTAPILOT_HOME` unset), which
+    /// gets a throwaway folder so tests never write to the real log.
+    static func processDirectory(environment: [String: String] = ProcessInfo.processInfo.environment, underTests: Bool = AppLog.runningUnderTests) -> URL {
+        if underTests, (environment["QUOTAPILOT_HOME"] ?? "").isEmpty {
+            return FileManager.default.temporaryDirectory.appendingPathComponent("quotapilot-test-logs-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        }
+        return directory(environment: environment)
+    }
+    static var runningUnderTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil
+    }
     /// The stored level (`quotapilot config log-level`), supplied by the program that knows where settings live.
     public static var storedLevel: () -> LogLevel? = { nil }
 

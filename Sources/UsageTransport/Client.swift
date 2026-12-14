@@ -135,6 +135,9 @@ public final class UsageClient {
         return windowsCandidates(environment: env, home: home, listDirectory: listDirectory)
         #else
         let overrides = [env["QUOTAPILOT_CODEX_PATH"], env["CODEX_USAGE_CODEX_PATH"]].compactMap { $0 }
+        // An explicit program (QUOTAPILOT_CODEX_PATH) is the only candidate: when it is missing, Codex is missing, with no fallback to the apps.
+        // It returns before any discovery, so no folder of the machine is listed.
+        if !overrides.isEmpty { return overrides }
         let pathEntries = (env["PATH"] ?? "").split(separator: ":").map { String($0) + "/codex" }
         let common = ["/opt/homebrew/bin/codex", "/usr/local/bin/codex", home + "/.local/bin/codex", home + "/.npm-global/bin/codex"]
         // A menu bar app started by the system has a minimal PATH, so Node version managers are looked up by location.
@@ -145,7 +148,7 @@ public final class UsageClient {
         let fnm = [home + "/.fnm/node-versions", home + "/Library/Application Support/fnm/node-versions"].flatMap { root in
             newestFirst(listDirectory(root)).map { root + "/" + $0 + "/installation/bin/codex" }
         }
-        return overrides + bundles + pathEntries + common + managers + nvm + fnm
+        return bundles + pathEntries + common + managers + nvm + fnm
         #endif
     }
 
@@ -156,6 +159,7 @@ public final class UsageClient {
     public static func windowsCandidates(environment env: [String: String], home: String,
                                          listDirectory: (String) -> [String]) -> [String] {
         let overrides = [env["QUOTAPILOT_CODEX_PATH"], env["CODEX_USAGE_CODEX_PATH"]].compactMap { $0 }
+        if !overrides.isEmpty { return overrides }   // explicit program: the only candidate, returned before any folder is listed
         let pathDirs = (env["PATH"] ?? env["Path"] ?? "").split(separator: ";").map { String($0).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.map { $0.hasSuffix("\\") ? String($0.dropLast()) : $0 }
         let appData = env["APPDATA"] ?? home + "\\AppData\\Roaming"
@@ -177,7 +181,7 @@ public final class UsageClient {
         let managers = [localAppData + "\\Microsoft\\WinGet\\Links\\codex.exe", home + "\\scoop\\shims\\codex.exe",
                         localAppData + "\\Programs\\codex\\codex.exe", appData + "\\npm\\codex.exe"]
         var seen = Set<String>()
-        return (overrides + onPath + vendored + managers).filter { seen.insert($0.lowercased()).inserted }
+        return (onPath + vendored + managers).filter { seen.insert($0.lowercased()).inserted }
     }
 
     /// Windows vendor folder names, the machine's own architecture first (x64 before arm64 unless on ARM).
@@ -233,6 +237,12 @@ public final class UsageClient {
         executable = path
         log.info("codex.program.chosen", ["path": path, "source": located.searched.first { $0.path == path }?.source ?? "given"])
         let p = Process(), stdin = Pipe(), stdout = Pipe()
+        // A Codex program that exits at once must make the write below throw (EPIPE, a normal failed start), not kill this process with SIGPIPE.
+        #if canImport(Darwin)
+        _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        #elseif !os(Windows)
+        signal(SIGPIPE, SIG_IGN)
+        #endif
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = ["app-server", "--stdio"]
         p.currentDirectoryURL = URL(fileURLWithPath: NSHomeDirectory())
@@ -345,7 +355,7 @@ public final class UsageClient {
     static func shouldLogLimitsRead(alreadyLogged: Bool, afterFailure: Bool) -> Bool { !alreadyLogged || afterFailure }
 
     private func deliver(_ limits: LimitsResponse) {
-        guard let identity = limits.accountId.map({ Self.hash($0) }) ?? accountIdentity else {
+        guard let identity = Self.identity(limits.accountId).map({ Self.hash($0) }) ?? accountIdentity else {
             fail("loginRequired"); return
         }
         let afterFailure = failures > 0 || lastFailureCode != nil
@@ -400,7 +410,7 @@ public final class UsageClient {
                 send(["method": "initialized"]); refresh()
             case 2:
                 let account = result["account"] as? [String: Any]
-                let identity = (account?["id"] as? String) ?? (account?["email"] as? String)
+                let identity = Self.identity(account?["id"] as? String) ?? Self.identity(account?["email"] as? String)
                 accountIdentity = identity.map { Self.hash($0) }
                 accountReadDone = true
                 // Limits that arrived first without an account ID were held for this identity.
@@ -408,7 +418,7 @@ public final class UsageClient {
             case 3:
                 guard let bytes = try? JSONSerialization.data(withJSONObject: result),
                       let limits = try? JSONDecoder().decode(LimitsResponse.self, from: bytes) else { fail("invalidQuota"); return }
-                if limits.accountId == nil && !accountReadDone { heldLimits = limits; continue }
+                if Self.identity(limits.accountId) == nil && !accountReadDone { heldLimits = limits; continue }
                 deliver(limits)
             case 4:
                 let bytes = try? JSONSerialization.data(withJSONObject: result)
@@ -430,6 +440,12 @@ public final class UsageClient {
         }
         onTokens?(validTotal, account)
         schedule(after: pollInterval)
+    }
+    /// An account identity as the response gave it: trimmed, and absent when it is empty or only whitespace (a blank id must never become an
+    /// account of its own, nor take precedence over the email or the separately read account).
+    static func identity(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
     }
     private static func hash(_ value: String) -> String {
         Portable.sha256Hex(value)

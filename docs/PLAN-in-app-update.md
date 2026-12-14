@@ -1,6 +1,6 @@
 # Plan: in-app updates (macOS, Windows tray, Linux tray and CLI)
 
-Status: approved by Danny, implementation on branch `in-app-update` (from 0.9.14 + the Chinese "Refresh now" label fix).
+Status: approved by the maintainer, implementation on branch `in-app-update` (from 0.9.14 + the Chinese "Refresh now" label fix).
 
 ## Goals
 

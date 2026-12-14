@@ -45,6 +45,8 @@ public sealed record StatusSnapshot(string? Version, double GeneratedAt, IReadOn
     public QuotaDisplay Display { get; init; } = QuotaDisplayFormat.Default;
     /// <summary>A short hash of the Codex account (<c>codexAccount</c> of <c>status --json</c>), so a switch of account is not taken for a quota reset. Null from an older CLI or when unknown.</summary>
     public string? CodexAccount { get; init; }
+    /// <summary>The per-model budget of the Codex windows (<c>budget</c> of <c>status --json</c>, an estimate; see <see cref="BudgetParser"/>). Null when missing or unavailable. Display only.</summary>
+    public BudgetStatus? Budget { get; init; }
 }
 
 public static class StatusParser
@@ -111,6 +113,7 @@ public static class StatusParser
             {
                 Display = QuotaDisplayFormat.Parse(Str(root, "quotaDisplay")),
                 CodexAccount = Str(root, "codexAccount") is { Length: > 0 } account ? account : null,
+                Budget = BudgetParser.Parse(root),
             };
         }
     }

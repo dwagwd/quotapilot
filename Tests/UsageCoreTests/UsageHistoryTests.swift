@@ -529,9 +529,9 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(HistoryKeys.encodedDirectory("C:\\Work\\App"), "c--work-app")
         XCTAssertEqual(HistoryKeys.directory("C:\\Work\\App", salt: "s"), HistoryKeys.directory("c:\\work\\app", salt: "s"), "Windows paths ignore case")
         #else
-        XCTAssertEqual(HistoryKeys.encodedDirectory("/Volumes/5tb disk/coding"), "-Volumes-5tb-disk-coding")
+        XCTAssertEqual(HistoryKeys.encodedDirectory("/Volumes/External/coding"), "-Volumes-External-coding")
         #endif
-        XCTAssertEqual(HistoryKeys.directory("/Volumes/5tb disk/coding", salt: "s"), HistoryKeys.directory("-Volumes-5tb-disk-coding", salt: "s"))
+        XCTAssertEqual(HistoryKeys.directory("/Volumes/External/coding", salt: "s"), HistoryKeys.directory("-Volumes-External-coding", salt: "s"))
         XCTAssertEqual(HistoryKeys.directory("/work/a/", salt: "s"), HistoryKeys.directory("/work/a", salt: "s"))
         XCTAssertNil(HistoryKeys.directory("", salt: "s"))
         XCTAssertEqual(HistoryKeys.session(agent: "codex", raw: nil, salt: "s"), "-")
@@ -604,7 +604,7 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(out.code, 0, out.stderr)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(out.stdout.utf8)) as? [String: Any])
         XCTAssertEqual(object["schema"] as? String, "quotapilot.history/1")
-        XCTAssertEqual(Set(object.keys), ["schema", "generatedAt", "range", "filters", "by", "weights", "recording", "windows", "rows", "coverage", "openTags"])
+        XCTAssertEqual(Set(object.keys), ["schema", "generatedAt", "range", "filters", "by", "weights", "weightingUnits", "recording", "windows", "rows", "coverage", "openTags"])
         XCTAssertEqual(object["by"] as? String, "task")
         let windows = try XCTUnwrap(object["windows"] as? [[String: Any]])
         let codex = try XCTUnwrap(windows.first { $0["windowId"] as? String == "codex:primary" })
@@ -617,12 +617,12 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertEqual(Set(forecast.keys), ["projectedUsedAtReset", "leftAtReset", "exhaustsAt", "outlook", "elapsedShare", "evenBurnPercent", "aheadOfEvenBurn"])
         let rows = try XCTUnwrap(object["rows"] as? [[String: Any]])
         let row = try XCTUnwrap(rows.first { $0["windowId"] as? String == "codex:primary" })
-        XCTAssertEqual(Set(row.keys), ["agent", "windowId", "label", "group", "percent", "shareOfWindow", "weight", "tokens", "intervals"])
+        XCTAssertEqual(Set(row.keys), ["agent", "windowId", "label", "group", "percent", "shareOfWindow", "weight", "credits", "apiCostUSD", "weighting", "tokens", "intervals"])
         XCTAssertEqual(row["group"] as? String, "builder")
         XCTAssertEqual(row["percent"] as? Double, 24)
         XCTAssertEqual(row["shareOfWindow"] as? Double, 1)
         let coverage = try XCTUnwrap(object["coverage"] as? [String: Any])
-        XCTAssertEqual(Set(coverage.keys), ["intervals", "coarseIntervals", "resetIntervals", "skippedGapPercent", "discardedCorrections"])
+        XCTAssertEqual(Set(coverage.keys), ["intervals", "coarseIntervals", "resetIntervals", "weightings", "skippedGapPercent", "discardedCorrections"])
         XCTAssertEqual((object["openTags"] as? [[String: Any]])?.count, 1)
     }
 
@@ -646,7 +646,7 @@ final class UsageHistoryTests: XCTestCase {
         seedHistory()
         let out = HistoryCommand.run(["--csv", "--by", "task", "--agent", "codex"], files: files, now: now, environment: noEnv)
         let lines = out.stdout.split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines.first, "agent,window,window_label,by,group,percent,share_of_window,weight,input,cache_read,cache_write,output,reasoning,intervals")
+        XCTAssertEqual(lines.first, "agent,window,window_label,by,group,percent,share_of_window,weight,input,cache_read,cache_write,output,reasoning,intervals,credits,api_cost_usd,weighting")
         XCTAssertTrue(lines.dropFirst().contains { $0.hasPrefix("codex,codex:primary,5h,task,builder,24") }, out.stdout)
     }
 
@@ -660,10 +660,10 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertFalse((object["quotaSamples"] as? [[String: Any]] ?? []).isEmpty)
         XCTAssertFalse((object["tokenBuckets"] as? [[String: Any]] ?? []).isEmpty)
         let interval = try XCTUnwrap((object["intervals"] as? [[String: Any]])?.first)
-        XCTAssertEqual(Set(interval.keys), ["agent", "windowId", "label", "start", "end", "kind", "deltaPercent", "coarse", "resetEstimated", "modelScoped", "unattributedPercent", "pieces"])
+        XCTAssertEqual(Set(interval.keys), ["agent", "windowId", "label", "start", "end", "kind", "deltaPercent", "coarse", "resetEstimated", "modelScoped", "unattributedPercent", "weighting", "credits", "assumedRate", "fastTier", "pieces"])
         XCTAssertEqual(HistoryCommand.run(["export", "--format", "csv", "--out", csvFile], files: files, now: now, environment: noEnv).code, 0)
         let csv = try String(contentsOfFile: csvFile)
-        XCTAssertTrue(csv.hasPrefix("start,end,agent,window,window_label,kind,delta_percent,coarse,session,directory,task,percent,weight,input,cache_read,cache_write,output\n"))
+        XCTAssertTrue(csv.hasPrefix("start,end,agent,window,window_label,kind,delta_percent,coarse,session,directory,task,percent,weight,input,cache_read,cache_write,output,unit_weight,weighting\n"))
         XCTAssertGreaterThan(csv.split(separator: "\n").count, 2)
         let attrs = try FileManager.default.attributesOfItem(atPath: csvFile)
         XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)

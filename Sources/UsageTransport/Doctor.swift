@@ -14,6 +14,46 @@ public struct DoctorReport {
     /// The Claude desktop app usage source (`ClaudeDesktopUsage`): resolved path, whether it exists, anchors, age, calibration. Set by the CLI.
     public var claudeDesktop: ClaudeDesktopUsage.Diagnostics?
     public var usageSources: [UsageSourceCheck] = []
+    /// The last log scan's result per source, one entry for each program that has scanned (`app`, `cli`): they are kept apart because
+    /// macOS lets one read a folder the other may not.
+    public var scanStatuses: [AgentScanStatus] = []
+    /// Newest Codex token the history has booked, and the newest Codex log file now (nil when unknown).
+    public var codexRecordedAt: Double?
+    public var codexNewestLogAt: Double?
+    /// Whether reading the agent logs is on in the settings; with it off, a history that lags the logs is the person's choice, not a fault.
+    public var agentLogsEnabled = true
+    /// Whether the history is being recorded (`quotapilot history off` marker, QUOTAPILOT_HISTORY): with it off the history lags by choice.
+    public var recordingEnabled = true
+    /// Per-model budget calibration of each Codex window with a reading (`complete` fills it; nil elsewhere), and when it was checked.
+    public var budgetCalibration: [BudgetReport.CalibrationStatus]?
+    public var budgetCheckedAt: Double = Date().timeIntervalSince1970
+
+    /// Codex logs are newer than the recorded tokens by more than this: recording is not keeping up.
+    public static let tokenLagWarning: Double = 6 * 3600
+
+    /// A line for the doctor text: nil when recording looks healthy or there is nothing to compare.
+    public var tokenRecordingProblem: String? {
+        guard agentLogsEnabled, recordingEnabled, let log = codexNewestLogAt else { return nil }
+        let lag = log - (codexRecordedAt ?? 0)
+        guard lag > Self.tokenLagWarning else { return nil }
+        let days = lag / 86400
+        let age = codexRecordedAt == nil ? "never" : (days >= 1 ? String(format: "%.1f days older", days) : String(format: "%.0f h older", lag / 3600))
+        let denied = scanStatuses.contains { $0.sources.contains { $0.provider == "codex" && $0.state == "denied" } }
+        return "Codex token history is behind the logs (newest recorded token: \(age) than the newest Codex log file). " + Self.recoveryGuidance(denied: denied)
+    }
+
+    /// What to try next: a denied folder is a permission matter (on macOS, System Settings); otherwise the history is simply not recorded yet
+    /// (the app or `quotapilot status` records it as it scans), which no permission change fixes.
+    static func recoveryGuidance(denied: Bool) -> String {
+        if !denied { return "Run `quotapilot status` or open the app so it records the new logs; no permission change is needed unless the scan state above says denied." }
+        #if os(macOS)
+        return "The scan state above says denied: give QuotaPilot access to that folder in System Settings → Privacy & Security → Files and Folders (Removable Volumes) or Full Disk Access."
+        #elseif os(Windows)
+        return "The scan state above says denied: check that your Windows account can read the Codex sessions folder (right-click it → Properties → Security) and that no antivirus or sync tool is blocking it."
+        #else
+        return "The scan state above says denied: check that your user can read the Codex sessions folder (ls -ld on it and its parents) and that the process is not confined by a sandbox."
+        #endif
+    }
 
     public struct UsageSourceCheck: Equatable {
         public let id: String
@@ -101,6 +141,13 @@ public struct DoctorReport {
         var report = make(version: version, home: home, overrides: overrides)
         report.claudeDesktop = ClaudeDesktopUsage.diagnostics(enabled: settings.claudeDesktopEnabled)
         report.inspectUsageSources(settings: settings, stateDirectory: stateDirectory)
+        report.scanStatuses = AgentScanHealth.loadAll(stateDirectory)
+        report.agentLogsEnabled = settings.agentLogsEnabled
+        report.recordingEnabled = UsageHistoryFiles(directory: stateDirectory).isEnabled()
+        report.codexRecordedAt = AgentScanHealth.newestRecordedTokens(agent: "codex", directory: stateDirectory)
+        report.codexNewestLogAt = report.codexData.hasFiles ? AgentScanHealth.newestCodexLog(root: report.codexData.root) : nil
+        report.budgetCheckedAt = Date().timeIntervalSince1970
+        report.budgetCalibration = BudgetReport.calibrationStatuses(files: UsageHistoryFiles(directory: stateDirectory), now: report.budgetCheckedAt)
         return report
     }
 
@@ -201,6 +248,29 @@ public struct DoctorReport {
             lines.append("  Grok account allowance and resets: see /usage or the Grok dashboard.")
         }
         if !usageSources.isEmpty { lines.append("") }
+        for status in scanStatuses {
+            let when = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: status.at))
+            lines.append("Log scan (last by the \(status.by), \(when)):")
+            for source in status.sources {
+                var line = "  \(source.provider): \(source.state) · \(source.files) files"
+                if source.unreadableFiles > 0 { line += " · \(source.unreadableFiles) unreadable" }
+                if source.linked { line += " · folder is a link" + (source.external ? " to another volume" : "") }
+                else if source.external { line += " · on another volume" }
+                if let detail = source.detail { line += " · error \(detail)" }
+                lines.append(line)
+            }
+        }
+        if scanStatuses.isEmpty { lines.append("Log scan: no result yet (the app or `quotapilot status` writes it after a scan)") }
+        if let recorded = codexRecordedAt {
+            lines.append("Codex token history: newest recorded " + ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: recorded))
+                         + (codexNewestLogAt.map { " · newest Codex log file " + ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: $0)) } ?? ""))
+        }
+        if let problem = tokenRecordingProblem { lines.append("WARNING: " + problem) }
+        if let budget = budgetCalibration {
+            if budget.isEmpty { lines.append("Budget calibration (Codex): no Codex window reading in the usage history yet") }
+            for item in budget { lines.append(item.line(now: budgetCheckedAt)) }
+        }
+        lines.append("")
         lines.append("Log folder: \(shown(AppLog.directory().path))  (quotapilot logs --tail 50 · level: " + AppLog.level(stored: AppLog.storedLevel()).rawValue + ")")
         lines.append("")
         lines.append("Chosen by you: codex-home=\(overrides.codexHome.map(shown) ?? "auto") codex-path=\(overrides.codexPath.map(shown) ?? "auto") claude-home=\(overrides.claudeHome.map(shown) ?? "auto")")
@@ -232,7 +302,17 @@ public struct DoctorReport {
                                                       "searched": $0.searched.map { ["path": shown($0.path), "exists": $0.exists] as [String: Any] },
                                                        "newestAgeSeconds": $0.newestAgeSeconds ?? NSNull(), "calibration": $0.calibration,
                                                       "codeAccountMatch": claudeAccountMatchUnknown ? "unknown" : NSNull()] as [String: Any] } ?? NSNull(),
-                "usageSources": Dictionary(uniqueKeysWithValues: usageSources.map { ($0.id, $0.json()) }),
+                "logScan": Dictionary(scanStatuses.map { status in
+                    (status.by, ["at": status.at,
+                                 "sources": status.sources.map { ["provider": $0.provider, "state": $0.state, "files": $0.files, "unreadableFiles": $0.unreadableFiles,
+                                                                  "linked": $0.linked, "external": $0.external, "error": $0.detail ?? NSNull()] as [String: Any] }] as [String: Any])
+                }, uniquingKeysWith: { first, _ in first }),
+                "codexTokenRecording": ["newestRecordedAt": codexRecordedAt ?? NSNull(), "newestLogAt": codexNewestLogAt ?? NSNull(),
+                                        "behind": tokenRecordingProblem != nil] as [String: Any],
+                "budgetCalibration": budgetCalibration.map { list in
+                    Dictionary(list.map { ($0.windowID, $0.json(now: budgetCheckedAt)) }, uniquingKeysWith: { first, _ in first }) as [String: Any]
+                } ?? NSNull(),
+                "usageSources": Dictionary(usageSources.map { ($0.id, $0.json()) }, uniquingKeysWith: { first, _ in first }),
                 "warnings": warnings,
                 "overrides": ["codexHome": overrides.codexHome ?? NSNull(), "codexPath": overrides.codexPath ?? NSNull(), "claudeHome": overrides.claudeHome ?? NSNull()] as [String: Any]]
     }

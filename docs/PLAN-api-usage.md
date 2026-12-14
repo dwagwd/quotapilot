@@ -1,6 +1,6 @@
 # Plan: API usage and cost from the official OpenAI and Anthropic usage APIs
 
-Danny approved the design. This reads usage and cost for an organization's API traffic with an **admin key** and shows it next to the plan
+The maintainer approved the design. This reads usage and cost for an organization's API traffic with an **admin key** and shows it next to the plan
 quotas. It is separate from plan quota (Codex / Claude subscriptions), which needs no key.
 
 ## Rules (non-negotiable; Sol review focus)

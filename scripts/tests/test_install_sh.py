@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tarfile
 import tempfile
@@ -61,7 +62,11 @@ class InstallShTests(unittest.TestCase):
             "QUOTAPILOT_INSTALL_TEST_ARCH": arch, "QUOTAPILOT_INSTALL_DIR": str(self.bin), "QUOTAPILOT_INSTALL_NO_TTY": "1",
         }
         env.update(extra_env or {})
-        return subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        # A job started in the background (`cmd &` from a non-interactive shell, as a CI wrapper or check.sh run in the background does) starts
+        # with SIGINT ignored, and an ignored signal stays ignored in the script, so the Ctrl-C test never saw its signal. The script gets the
+        # default action back, as it has when a person runs it.
+        return subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
 
     def test_good_release_installs_the_cli(self):
         name = self.archive()

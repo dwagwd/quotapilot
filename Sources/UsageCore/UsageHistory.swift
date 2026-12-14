@@ -28,13 +28,20 @@ public struct HistoryRecord: Codable, Equatable {
     public var out: Double? = nil
     public var reason: Double? = nil
     public var calls: Int? = nil
+    /// Codex service tier of the calls in this bucket when it is not the standard one (`fast`, `priority`, …); nil means standard or
+    /// unknown (`BudgetRates.normalizedTier`). Older versions ignore the field.
+    public var tier: String? = nil
     /// The write that appended this record (see `UsageHistoryRecorder.record`): lets an interrupted write be told from an earlier one
     /// that happens to have identical numbers. Dropped when the history is compacted.
     public var bid: String? = nil
     /// Where a quota sample came from when it is not an exact reading: `claude-desktop-anchor` (the Claude desktop app's own file, an
     /// estimate). nil for exact readings. Older versions ignore the field.
     public var src: String? = nil
+    /// Quota samples: the backend reported the window's limit as reached when it was read (independent of `used`). nil: not reported
+    /// (older versions, other providers) and false are the same. Older versions ignore the field.
+    public var lim: Bool? = nil
 
+    public var limitReached: Bool { lim == true }
     public var isQuota: Bool { k == "q" }
     public var isTokens: Bool { k == "t" }
     public var tokens: TokenBreakdown {
@@ -44,14 +51,15 @@ public struct HistoryRecord: Codable, Equatable {
     public var isEstimate: Bool { src == ClaudeDesktopUsage.sourceTag }
 
     public static func quota(t: Double, agent: String, account: String?, window: String, name: String?, durationMins: Int?,
-                             used: Double, resetsAt: Double?, source: String? = nil) -> HistoryRecord {
-        HistoryRecord(k: "q", t: t, agent: agent, acct: account, win: window, name: name, dur: durationMins, used: used, reset: resetsAt, src: source)
+                             used: Double, resetsAt: Double?, source: String? = nil, limitReached: Bool = false) -> HistoryRecord {
+        HistoryRecord(k: "q", t: t, agent: agent, acct: account, win: window, name: name, dur: durationMins, used: used, reset: resetsAt, src: source,
+                      lim: limitReached ? true : nil)
     }
     public static func tokenBucket(t: Double, agent: String, session: String, directory: String?, model: String?,
-                                   usage: TokenBreakdown, calls: Int) -> HistoryRecord {
-        HistoryRecord(k: "t", t: t, agent: agent, sess: session, cwd: directory, model: model,
+                                   usage: TokenBreakdown, calls: Int, tier: String? = nil, account: String? = nil) -> HistoryRecord {
+        HistoryRecord(k: "t", t: t, agent: agent, acct: account, sess: session, cwd: directory, model: model,
                       inp: usage.input, cr: usage.cacheRead, cw: usage.cacheWrite, out: usage.output,
-                      reason: usage.reasoning > 0 ? usage.reasoning : nil, calls: calls)
+                      reason: usage.reasoning > 0 ? usage.reasoning : nil, calls: calls, tier: tier)
     }
 }
 
@@ -300,7 +308,7 @@ public enum UsageHistoryStore {
             let hour = (record.t / 3600).rounded(.down) * 3600
             let mid = record.t + half
             let label = task(record, mid)
-            let key = [String(Int64(hour)), record.agent, record.sess ?? "", record.cwd ?? "", record.model ?? "",
+            let key = [String(Int64(hour)), record.agent, record.sess ?? "", record.cwd ?? "", record.model ?? "", record.tier ?? "", record.acct ?? "",
                        label, String(slot(record.agent, mid))].joined(separator: "|")
             if var (group, _) = merged[key] {
                 var sum = group.tokens; sum.add(record.tokens)
@@ -360,19 +368,21 @@ public struct HistoryQuotaObservation: Equatable {
     public let account: String?
     /// Set for an estimate (`claude-desktop-anchor`), nil for an exact reading.
     public let source: String?
+    /// The backend reported the limit of this window as reached (`WindowItem.limitReached`).
+    public let limitReached: Bool
     public var agent: String { AgentRouter.agentID(windowID: windowID) }
 
     public init(time: Double, windowID: String, name: String?, durationMins: Int?, usedPercent: Double, resetsAt: Double?, account: String?,
-                source: String? = nil) {
+                source: String? = nil, limitReached: Bool = false) {
         self.time = time; self.windowID = windowID; self.name = name; self.durationMins = durationMins
-        self.usedPercent = usedPercent; self.resetsAt = resetsAt; self.account = account; self.source = source
+        self.usedPercent = usedPercent; self.resetsAt = resetsAt; self.account = account; self.source = source; self.limitReached = limitReached
     }
 
     public static func from(_ items: [WindowItem], time: Double, account: String?) -> [HistoryQuotaObservation] {
         items.compactMap { item in
             guard let used = item.window.validUsedPercent else { return nil }
             return HistoryQuotaObservation(time: time, windowID: item.id, name: item.name, durationMins: item.window.windowDurationMins,
-                                           usedPercent: used, resetsAt: item.window.resetsAt, account: account)
+                                           usedPercent: used, resetsAt: item.window.resetsAt, account: account, limitReached: item.limitReached)
         }
     }
 
@@ -391,7 +401,7 @@ public struct HistoryQuotaObservation: Equatable {
 }
 
 struct UsageHistoryState: Codable {
-    struct Last: Codable { var t: Double; var used: Double; var reset: Double?; var dur: Int?; var acct: String? }
+    struct Last: Codable { var t: Double; var used: Double; var reset: Double?; var dur: Int?; var acct: String?; var lim: Bool? }
     /// Records saved in the state before they are appended, so a failure between the two writes can be completed later (see `record`).
     struct Pending: Codable { var records: [HistoryRecord] }
     /// 2: dedupe keys are salted hashes (`HistoryKeys.call`); 1 (0.9.15 and older) kept the provider's raw keys.
@@ -407,6 +417,17 @@ struct UsageHistoryState: Codable {
     var lastCompactAt: Double?
     /// Last compaction attempt, successful or not, so a failing one is not retried on every call.
     var lastCompactAttemptAt: Double?
+    /// The Codex account (salted hash) of the newest Codex quota reading and when its unbroken run of readings began. Token events at or after
+    /// that time are recorded under the account (`acct`); earlier ones carry none and are placed by `CodexAccountTimeline`. nil: unknown.
+    var codexAccount: String?
+    var codexAccountSince: Double?
+    var codexAccountAt: Double?
+    /// The newest provider-wide Codex reading that confirmed its account but was not appended (unchanged inside the heartbeat). When the
+    /// account changes it is appended first, so the persisted timeline still shows the previous account at that time (R2-3).
+    struct HeldConfirmation: Codable {
+        var t: Double; var agent: String; var window: String; var name: String?; var dur: Int?; var used: Double; var reset: Double?; var lim: Bool?; var acct: String
+    }
+    var heldConfirmation: HeldConfirmation?
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -419,6 +440,10 @@ struct UsageHistoryState: Codable {
         pending = try c.decodeIfPresent(Pending.self, forKey: .pending)
         lastCompactAt = try c.decodeIfPresent(Double.self, forKey: .lastCompactAt)
         lastCompactAttemptAt = try c.decodeIfPresent(Double.self, forKey: .lastCompactAttemptAt)
+        codexAccount = try c.decodeIfPresent(String.self, forKey: .codexAccount)
+        codexAccountSince = try c.decodeIfPresent(Double.self, forKey: .codexAccountSince)
+        codexAccountAt = try c.decodeIfPresent(Double.self, forKey: .codexAccountAt)
+        heldConfirmation = try c.decodeIfPresent(HeldConfirmation.self, forKey: .heldConfirmation)
     }
 
     /// Replaces 0.9.15's raw dedupe keys with hashes. The owner is the provider the raw key starts with.
@@ -445,13 +470,22 @@ struct UsageHistoryState: Codable {
         var state = UsageHistoryState()
         for record in records.sorted(by: { $0.t < $1.t }) {
             if record.isQuota, let window = record.win, let used = record.used {
-                state.lastQuota[window] = .init(t: record.t, used: used, reset: record.reset, dur: record.dur, acct: record.acct)
+                state.lastQuota[window] = .init(t: record.t, used: used, reset: record.reset, dur: record.dur, acct: record.acct, lim: record.lim)
+                if record.agent == "codex" && !record.isEstimate { state.noteCodexAccount(record.acct, at: record.t) }
             } else if record.isTokens {
                 state.tokenWatermarks[record.agent] = max(state.tokenWatermarks[record.agent] ?? 0,
                                                           record.t + UsageHistoryRecorder.tokenBucket + UsageHistoryRecorder.overlap)
             }
         }
         return state
+    }
+
+    /// Remembers which Codex account the newest Codex quota reading named (nil: it named none). A change starts a new run at `time`.
+    mutating func noteCodexAccount(_ account: String?, at time: Double) {
+        if let at = codexAccountAt, time < at { return }
+        let clean = CodexAccountTimeline.clean(account)
+        if codexAccountAt == nil || clean != codexAccount { codexAccount = clean; codexAccountSince = time }
+        codexAccountAt = time
     }
 
     /// Writes the state through a temporary file, so a failed or interrupted write leaves the previous state in place.
@@ -481,7 +515,7 @@ extension AgentTokenEvent {
     /// The same event under another dedupe key (the history stores hashes of the keys, not the keys).
     func rekeyed(_ key: String) -> AgentTokenEvent {
         var copy = AgentTokenEvent(provider: provider, timestamp: timestamp, usage: usage, dedupeKey: key, model: model, calls: calls)
-        copy.session = session; copy.project = project
+        copy.session = session; copy.project = project; copy.serviceTier = serviceTier
         return copy
     }
 }
@@ -512,8 +546,8 @@ public enum UsageHistoryRecorder {
     }
 
     @discardableResult
-    public static func record(quota: [HistoryQuotaObservation], tokenEvents: [AgentTokenEvent], now: Double = Date().timeIntervalSince1970,
-                              files: UsageHistoryFiles = UsageHistoryFiles(), retention: HistoryRetention = HistoryRetention(),
+    public static func record(quota: [HistoryQuotaObservation], tokenEvents: [AgentTokenEvent], tokenAccount: String? = nil,
+                              now: Double = Date().timeIntervalSince1970, files: UsageHistoryFiles = UsageHistoryFiles(), retention: HistoryRetention = HistoryRetention(),
                               environment: [String: String] = ProcessInfo.processInfo.environment) -> HistoryRecordResult {
         var result = HistoryRecordResult()
         guard files.isEnabled(environment: environment) else { result.skipped = "disabled"; return result }
@@ -543,19 +577,53 @@ public enum UsageHistoryRecorder {
             for obs in quota.sorted(by: { $0.time < $1.time }) {
                 let account = HistoryKeys.account(obs.account, salt: salt)
                 guard obs.time.isFinite, obs.time <= now + 5, obs.usedPercent.isFinite, (0...100).contains(obs.usedPercent) else { continue }
-                if let last = state.lastQuota[obs.windowID] {
+                var transitioned = false
+                let providerWide = obs.agent == "codex" && obs.source == nil
+                if providerWide {
+                    let before = state.codexAccount
+                    state.noteCodexAccount(obs.account == nil ? nil : account, at: obs.time)
+                    transitioned = state.codexAccount != before
+                    // The previous account's last confirmation was never appended (unchanged inside the heartbeat): persist it before the
+                    // switch is recorded, or the history would show the new account alone at that time and the old one would be forgotten.
+                    if transitioned, let held = state.heldConfirmation, held.acct == before, held.t <= obs.time, held.t > (state.lastQuota[held.window]?.t ?? -Double.infinity) {
+                        out.append(.quota(t: held.t, agent: held.agent, account: held.acct, window: held.window, name: held.name, durationMins: held.dur,
+                                          used: held.used, resetsAt: held.reset, source: nil, limitReached: held.lim ?? false))
+                        state.lastQuota[held.window] = .init(t: held.t, used: held.used, reset: held.reset, dur: held.dur, acct: held.acct, lim: held.lim)
+                        result.quotaRecords += 1
+                    }
+                    if transitioned { state.heldConfirmation = nil }
+                }
+                // A change of the provider-wide Codex account is always recorded, even if this window's own reading is unchanged (a returning
+                // account within the heartbeat): the timeline needs the sample that shows the switch.
+                let accountSwitch = obs.agent == "codex" && obs.source == nil && transitioned
+                if let last = state.lastQuota[obs.windowID], !accountSwitch {
                     if obs.time < last.t { continue }
                     // An estimate (a desktop anchor) keeps its own time: the same anchor read again is never a new sample.
                     if obs.source != nil && obs.time <= last.t { continue }
                     let same = last.used == obs.usedPercent && sameReset(last.reset, obs.resetsAt) && last.dur == obs.durationMins && last.acct == account
-                    if same && obs.time - last.t < heartbeat { continue }
+                        && (last.lim ?? false) == obs.limitReached
+                    if same && obs.time - last.t < heartbeat {
+                        // Only a reading of the current provider-wide account that is not older than the newest confirmation may replace the held one.
+                        if providerWide, obs.account != nil, !(obs.time < last.t), state.codexAccount == account,
+                           obs.time >= (state.codexAccountAt ?? obs.time), obs.time >= (state.heldConfirmation?.t ?? -Double.infinity) {
+                            state.heldConfirmation = .init(t: obs.time, agent: obs.agent, window: obs.windowID, name: obs.name, dur: obs.durationMins,
+                                                           used: obs.usedPercent, reset: obs.resetsAt, lim: obs.limitReached ? true : nil, acct: account ?? "")
+                        }
+                        continue
+                    }
                 }
+                if providerWide, let held = state.heldConfirmation, obs.time >= held.t { state.heldConfirmation = nil }
                 out.append(.quota(t: obs.time, agent: obs.agent, account: account, window: obs.windowID, name: obs.name,
-                                  durationMins: obs.durationMins, used: obs.usedPercent, resetsAt: obs.resetsAt, source: obs.source))
-                state.lastQuota[obs.windowID] = .init(t: obs.time, used: obs.usedPercent, reset: obs.resetsAt, dur: obs.durationMins, acct: account)
+                                  durationMins: obs.durationMins, used: obs.usedPercent, resetsAt: obs.resetsAt, source: obs.source,
+                                  limitReached: obs.limitReached))
+                state.lastQuota[obs.windowID] = .init(t: obs.time, used: obs.usedPercent, reset: obs.resetsAt, dur: obs.durationMins, acct: account,
+                                                      lim: obs.limitReached ? true : nil)
                 result.quotaRecords += 1
             }
 
+            // The confirmed account of this call (a blank identity is none). Codex token events at or after the start of its unbroken run of
+            // quota readings are recorded under it; anything earlier, and every other agent's, carries none.
+            let confirmed = HistoryKeys.account(tokenAccount, salt: salt)
             var buckets: [String: HistoryRecord] = [:]
             var newest: [String: Double] = [:]
             for raw in tokenEvents.sorted(by: { $0.timestamp < $1.timestamp }) {
@@ -567,9 +635,16 @@ public enum UsageHistoryRecorder {
                 let start = (booked.timestamp / tokenBucket).rounded(.down) * tokenBucket
                 let session = HistoryKeys.session(agent: event.provider, raw: event.session, salt: salt)
                 let directory = HistoryKeys.directory(event.project, salt: salt)
-                let key = [String(Int64(start)), event.provider, session, directory ?? "", event.model ?? ""].joined(separator: "|")
+                let tier = BudgetRates.normalizedTier(event.serviceTier)
+                var owner: String?
+                // Stamped only when a reading of this account was recorded at or after the event: an account switched to between two polls
+                // must not inherit the stamp of the one before it. An event newer than the last confirming reading stays unstamped, and the
+                // account timeline decides it from the readings around it.
+                if event.provider == "codex", let confirmed, state.codexAccount == confirmed, let since = state.codexAccountSince,
+                   let confirmedAt = state.codexAccountAt, event.timestamp >= since, event.timestamp <= confirmedAt { owner = confirmed }
+                let key = [String(Int64(start)), event.provider, session, directory ?? "", event.model ?? "", tier ?? "", owner ?? ""].joined(separator: "|")
                 var record = buckets[key] ?? .tokenBucket(t: start, agent: event.provider, session: session, directory: directory,
-                                                          model: event.model, usage: TokenBreakdown(), calls: 0)
+                                                          model: event.model, usage: TokenBreakdown(), calls: 0, tier: tier, account: owner)
                 var sum = record.tokens; sum.add(booked.usage)
                 record.inp = sum.input; record.cr = sum.cacheRead; record.cw = sum.cacheWrite; record.out = sum.output
                 record.reason = sum.reasoning > 0 ? sum.reasoning : nil

@@ -116,6 +116,7 @@ quotapilot watch             # 在終端機中每 60 秒更新一次
 quotapilot route review      # 印出 codex 或 claude，或規則指定的 agent（兩者都快用完時結束碼為 3）
 quotapilot stats --hours 168 # 7 天內各 agent 與用途的 token
 quotapilot history --since 24h --by task   # 額度消耗、預測與用量歸屬（記錄在本機，見 docs/usage-history.md）
+quotapilot budget            # 依模型換算 Codex 額度：各模型已用、剩餘、約還能跑幾個回合（估計，見 docs/providers.md）
 quotapilot config rule web codex           # 也可指定任何偵測到的 agent：antigravity、gemini……
 quotapilot config mode prefer:antigravity  # 「優先使用某 agent」（需有額度數字的 agent）；也可用 auto、preferCodex、preferClaude
 quotapilot status --json     # 給腳本與 skill 使用

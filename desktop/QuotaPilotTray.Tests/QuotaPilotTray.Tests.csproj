@@ -15,5 +15,10 @@
   <ItemGroup>
     <ProjectReference Include="../QuotaPilotTray/QuotaPilotTray.csproj" />
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The drawing numbers the Swift side generates (UsageCore CompanionDrawing.goldenText); the golden test compares the C# drawing with it. -->
+    <None Include="../../Tests/Fixtures/companion-drawing.txt" Link="Fixtures/companion-drawing.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Shared semantic fixtures: the Swift tests read the same files (BudgetSemanticTests.swift, CompanionAccountTests.swift). -->
+    <None Include="../../Tests/Fixtures/budget-semantic.json" Link="Fixtures/budget-semantic.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Tests/Fixtures/companion-account.json" Link="Fixtures/companion-account.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

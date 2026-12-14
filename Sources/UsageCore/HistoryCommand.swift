@@ -188,7 +188,7 @@ public enum HistoryCommand {
             estimates = all.filter { $0.isQuota && $0.isEstimate && keep($0) }
             tokens = all.filter { $0.isTokens && keep($0) && $0.t >= floor }
             tags = HistoryTags.load(files)
-            var settings = attribution; settings.weights = options.weights
+            var settings = options.weights == .raw ? AttributionOptions.rawTokens : attribution; settings.weights = options.weights
             var computed = UsageAttribution.attribute(quota: quota.filter { $0.t >= floor }, tokens: tokens, tags: tags, options: settings)
             computed.intervals = computed.intervals.filter { $0.end > options.since }
             result = computed
@@ -248,7 +248,8 @@ public enum HistoryCommand {
             let total = report.consumed[row.windowID]?.total ?? 0
             return ["agent": row.agent, "windowId": row.windowID, "label": HistoryWindows.label(row.durationMins) ?? null,
                     "group": groupName(row, by: o.by), "percent": round(row.percent), "shareOfWindow": total > 0 ? round(row.percent / total, 1000) : 0,
-                    "weight": round(row.weight), "tokens": tokensJSON(row.tokens), "intervals": row.intervals]
+                    "weight": round(row.weight), "credits": round(row.credits, 1_000_000), "apiCostUSD": round(row.apiCostUSD, 1_000_000),
+                    "weighting": row.weighting, "tokens": tokensJSON(row.tokens), "intervals": row.intervals]
         }
     }
 
@@ -267,9 +268,12 @@ public enum HistoryCommand {
                 "range": ["since": o.since, "until": data.now, "hours": round((data.now - o.since) / 3600)],
                 "filters": ["agent": (o.agent as Any?) ?? null, "window": (o.window.flatMap(HistoryWindows.label) as Any?) ?? null] as [String: Any],
                 "by": o.by.rawValue, "weights": o.weights == .raw ? "tokens" : "priced", "recording": recording,
+                "weightingUnits": ["weight": "token-weighted tokens (--weights)", "credits": "OpenAI rate-card credits (rateCard intervals)",
+                                   "apiCostUSD": "API list-price dollars (apiPrice intervals)"],
                 "windows": windows, "rows": rows,
                 "coverage": ["intervals": r.intervals.count, "coarseIntervals": r.intervals.filter(\.coarse).count,
                              "resetIntervals": r.intervals.filter { $0.kind == .reset }.count,
+                             "weightings": Dictionary(grouping: r.intervals, by: { $0.weighting.rawValue }).mapValues(\.count),
                              "skippedGapPercent": round(r.skippedGapPercent), "discardedCorrections": r.discardedCorrections],
                 "openTags": data.tags.filter { $0.end == nil }.map { ["label": $0.label, "since": $0.start, "agent": $0.agent ?? null, "directoryScoped": $0.dir != nil] as [String: Any] }]
     }
@@ -282,13 +286,13 @@ public enum HistoryCommand {
     }
 
     static func csv(rows: [[String: Any]], by: HistoryGrouping) -> String {
-        csvTable(header: ["agent", "window", "window_label", "by", "group", "percent", "share_of_window", "weight", "input", "cache_read", "cache_write", "output", "reasoning", "intervals"],
+        csvTable(header: ["agent", "window", "window_label", "by", "group", "percent", "share_of_window", "weight", "input", "cache_read", "cache_write", "output", "reasoning", "intervals", "credits", "api_cost_usd", "weighting"],
                  rows: rows.map { row in
                     let t = row["tokens"] as? [String: Any] ?? [:]
                     func n(_ v: Any?) -> String { (v as? Double).map { String($0) } ?? (v as? Int).map(String.init) ?? "" }
                     return [row["agent"] as? String ?? "", row["windowId"] as? String ?? "", row["label"] as? String ?? "", by.rawValue,
                             row["group"] as? String ?? "", n(row["percent"]), n(row["shareOfWindow"]), n(row["weight"]), n(t["input"]), n(t["cacheRead"]),
-                            n(t["cacheWrite"]), n(t["output"]), n(t["reasoning"]), n(row["intervals"])]
+                            n(t["cacheWrite"]), n(t["output"]), n(t["reasoning"]), n(row["intervals"]), n(row["credits"]), n(row["apiCostUSD"]), row["weighting"] as? String ?? ""]
                  })
     }
     private static func csvTable(header: [String], rows: [[String]]) -> String {
@@ -339,6 +343,18 @@ public enum HistoryCommand {
             }
         }
         let r = data.result
+        if !report.rows.isEmpty {
+            // How the percentages were worked out: they are estimates, and the weighting decides the split between models.
+            lines.append("")
+            if o.weights == .raw {
+                lines.append("Weighting: raw tokens (--weights tokens). Every token counts the same, whatever the model; the split is an estimate from local logs.")
+            } else {
+                let kinds = Set(r.intervals.map(\.weighting.rawValue))
+                let how = kinds.contains("rateCard") ? "OpenAI rate-card credits per token (where a model's rate is known)"
+                    : kinds.contains("apiPrice") ? "API prices per token" : "raw tokens (no model rates known for these windows)"
+                lines.append("Weighting: \(how); the split between models and sessions is an estimate from local logs. `--weights tokens` counts raw tokens instead.")
+            }
+        }
         if r.intervals.contains(where: \.coarse) || r.skippedGapPercent > 0 {
             lines.append("")
             lines.append("Coverage: \(r.intervals.filter(\.coarse).count) of \(r.intervals.count) intervals are coarse (samples far apart)"
@@ -391,14 +407,15 @@ public enum HistoryCommand {
                             interval.kind.rawValue, String(round(interval.deltaPercent, 1000)), interval.coarse ? "1" : "0"]
                 for piece in interval.pieces {
                     rows.append(base + [piece.session ?? "", piece.directory ?? "", piece.task, String(round(piece.percent, 1000)), String(round(piece.weight)),
-                                        String(Int(piece.tokens.input)), String(Int(piece.tokens.cacheRead)), String(Int(piece.tokens.cacheWrite)), String(Int(piece.tokens.output))])
+                                        String(Int(piece.tokens.input)), String(Int(piece.tokens.cacheRead)), String(Int(piece.tokens.cacheWrite)), String(Int(piece.tokens.output)),
+                                        String(round(piece.unitWeight, 1_000_000)), interval.weighting.rawValue])
                 }
                 if interval.unattributedPercent > 0 {
-                    rows.append(base + ["", "", UsageSummary.unattributedGroup, String(round(interval.unattributedPercent, 1000)), "0", "0", "0", "0", "0"])
+                    rows.append(base + ["", "", UsageSummary.unattributedGroup, String(round(interval.unattributedPercent, 1000)), "0", "0", "0", "0", "0", "0", interval.weighting.rawValue])
                 }
             }
             body = csvTable(header: ["start", "end", "agent", "window", "window_label", "kind", "delta_percent", "coarse", "session", "directory", "task",
-                                     "percent", "weight", "input", "cache_read", "cache_write", "output"], rows: rows)
+                                     "percent", "weight", "input", "cache_read", "cache_write", "output", "unit_weight", "weighting"], rows: rows)
         }
         if let path = o.out, path != "-" {
             let url = URL(fileURLWithPath: path)
@@ -413,9 +430,11 @@ public enum HistoryCommand {
     private static func intervalJSON(_ i: QuotaInterval) -> [String: Any] {
         ["agent": i.agent, "windowId": i.windowID, "label": HistoryWindows.label(i.durationMins) ?? NSNull(), "start": i.start, "end": i.end,
          "kind": i.kind.rawValue, "deltaPercent": round(i.deltaPercent, 1000), "coarse": i.coarse, "resetEstimated": i.resetEstimated, "modelScoped": i.modelScoped,
-         "unattributedPercent": round(i.unattributedPercent, 1000),
+         "unattributedPercent": round(i.unattributedPercent, 1000), "weighting": i.weighting.rawValue, "credits": round(i.credits, 1_000_000),
+         "assumedRate": i.assumedRate, "fastTier": i.fastTier,
          "pieces": i.pieces.map { ["session": $0.session ?? NSNull(), "directory": $0.directory ?? NSNull(), "task": $0.task,
-                                   "percent": round($0.percent, 1000), "weight": round($0.weight), "tokens": tokensJSON($0.tokens)] as [String: Any] }]
+                                   "percent": round($0.percent, 1000), "weight": round($0.weight), "unitWeight": round($0.unitWeight, 1_000_000),
+                                   "tokens": tokensJSON($0.tokens)] as [String: Any] }]
     }
     private static func sampleJSON(_ r: HistoryRecord) -> [String: Any] {
         var sample: [String: Any] = ["t": r.t, "agent": r.agent, "windowId": r.win ?? NSNull(), "used": r.used ?? NSNull(), "resetsAt": r.reset ?? NSNull(), "durationMins": r.dur ?? NSNull()]
@@ -423,7 +442,7 @@ public enum HistoryCommand {
         return sample
     }
     private static func bucketJSON(_ r: HistoryRecord) -> [String: Any] {
-        ["t": r.t, "agent": r.agent, "session": r.sess ?? NSNull(), "directory": r.cwd ?? NSNull(), "model": r.model ?? NSNull(), "tokens": tokensJSON(r.tokens),
+        ["t": r.t, "agent": r.agent, "session": r.sess ?? NSNull(), "directory": r.cwd ?? NSNull(), "model": r.model ?? NSNull(), "tier": r.tier ?? NSNull(), "tokens": tokensJSON(r.tokens),
          "calls": r.calls ?? 0]
     }
 }

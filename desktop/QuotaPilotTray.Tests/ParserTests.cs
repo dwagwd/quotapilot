@@ -28,6 +28,19 @@ public class ParserTests
     }
 
     [Fact]
+    public void IgnoresTheBudgetBlockOfStatusJson()
+    {
+        // `status --json` carries the per-model budget (quotapilot.budget/1) under "budget"; the tray reads only what it knows (B3 adds the section).
+        var s = StatusParser.Parse("""
+            {"version":"0.10.0","generatedAt":1800000000,"errors":{},"windows":[{"id":"codex:primary","name":"Codex","usedPercent":42,"windowDurationMins":300,"resetsAt":1800007200}],
+             "budget":{"schema":"quotapilot.budget/1","estimate":true,"windows":[{"id":"codex:primary","window":"5h","converted":false,"byModel":[],"outlook":[],"notes":["tokenHistoryBehind"]}]}}
+            """);
+        Assert.Equal("0.10.0", s.Version);
+        Assert.Single(s.Windows);
+        Assert.Equal(42, s.Windows[0].UsedPercent);
+    }
+
+    [Fact]
     public void KeepsFractionalResetTimes()
     {
         Assert.Equal(1795857600.28, Load("ok.json").Windows[2].ResetsAt!.Value, 2);

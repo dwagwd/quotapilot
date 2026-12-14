@@ -76,6 +76,9 @@ public struct AgentTokenEvent: Equatable {
     /// working directory a Codex rollout started in). Set by `AgentLogScanner`; the history hashes both before saving them.
     public var session: String?
     public var project: String?
+    /// Codex service tier in force for the call (lowercase as logged: `default`, `fast`, `priority`, …); nil when the log did not
+    /// say. Set by `AgentLogScanner` from the lines that carry it; used to weigh fast mode at its higher rate (`BudgetRates`).
+    public var serviceTier: String?
     public init(provider: String, timestamp: Double, usage: TokenBreakdown, dedupeKey: String, model: String? = nil, calls: Int = 1) {
         self.provider = provider; self.timestamp = timestamp; self.usage = usage; self.dedupeKey = dedupeKey; self.model = model
         self.calls = max(0, calls)
@@ -290,6 +293,46 @@ public final class AgentLogScanner {
          Source(provider: "grok", root: grokHome(home: home, environment: environment).appendingPathComponent("logs", isDirectory: true), parse: AgentLogParser.grokEvent)]
     }
 
+    /// What one scan found at a source's folder. A folder the program may not read (macOS asks before an app reads an external volume or
+    /// a protected folder, and a refused or unanswered request looks like an empty folder) is told apart from one that is missing or
+    /// simply has no logs yet, so the app log and `quotapilot doctor` can say so.
+    public struct SourceReport: Equatable, Codable {
+        /// `ok`, `empty` (readable, no log files), `missing`, `denied` (the system refused the folder) or `unreadable` (listed, but files cannot be opened).
+        public var state: String
+        public var provider: String
+        /// The folder is a link to somewhere else, and that place is on another volume (`/Volumes/...`). Paths are never stored: they can
+        /// hold names (volumes, projects) that belong in no log or status file.
+        public var linked: Bool
+        public var external: Bool
+        public var files: Int
+        public var unreadableFiles: Int
+        /// The system's error for the folder, when it gave one (code names only).
+        public var detail: String?
+        public var isProblem: Bool { state != "ok" && state != "empty" }
+    }
+    /// One report per source, from the last `scan`.
+    public private(set) var lastSourceReports: [SourceReport] = []
+    private var unreadableCount = 0
+
+    /// Whether `url` leads somewhere else once its links are followed (the system's own /var and /tmp links do not count).
+    static func isLinked(_ url: URL, resolved: URL) -> Bool {
+        func plain(_ path: String) -> String { path.hasPrefix("/private/") ? String(path.dropFirst(8)) : path }
+        return plain(resolved.path) != plain(url.standardizedFileURL.path)
+    }
+
+    /// Whether `url` can be listed, and why not.
+    static func probe(_ url: URL) -> (state: String, detail: String?) {
+        do { _ = try FileManager.default.contentsOfDirectory(atPath: url.path); return ("ok", nil) } catch {
+            let ns = error as NSError
+            let underlying = (ns.userInfo[NSUnderlyingErrorKey] as? NSError)
+            let posix = ns.domain == NSPOSIXErrorDomain ? Int32(ns.code) : (underlying?.domain == NSPOSIXErrorDomain ? Int32(underlying!.code) : nil)
+            let cocoa = ns.domain == NSCocoaErrorDomain ? ns.code : nil
+            if cocoa == 257 || cocoa == 513 || posix == EPERM || posix == EACCES { return ("denied", "\(ns.domain) \(ns.code)") }
+            if cocoa == 260 || cocoa == 4 || posix == ENOENT { return ("missing", nil) }
+            return ("unreadable", "\(ns.domain) \(ns.code)")
+        }
+    }
+
     private var knownFiles: [String: Int] = [:]  // path -> source index
     private var lastFullEnumeration: Double = -.infinity
     /// Directory walks are slow on large or external volumes, so between full walks only known files and
@@ -302,11 +345,14 @@ public final class AgentLogScanner {
         lastScanBytes = 0
         lastModelEvents = []
         lastSpeedSamples = []
+        lastSourceReports = []
         let full = now - lastFullEnumeration >= fullEnumerationInterval
         if full { lastFullEnumeration = now }
         for (index, source) in sources.enumerated() {
             if isCancelled() { break }
             let root = source.root.resolvingSymlinksInPath()
+            let probed = Self.probe(root)
+            unreadableCount = 0
             var candidates = Set(knownFiles.filter { $0.value == index }.map(\.key))
             let roots = full ? [root] : recentDayFolders(root: root, now: now)
             for folder in roots { candidates.formUnion(jsonlFiles(in: folder)) }
@@ -315,10 +361,14 @@ public final class AgentLogScanner {
                 knownFiles[path] = index
                 events += scanFile(URL(fileURLWithPath: path), source: source, windowStart: windowStart)
             }
+            var state = probed.state
+            if state == "ok" { state = candidates.isEmpty ? "empty" : (unreadableCount >= candidates.count ? "unreadable" : "ok") }
+            lastSourceReports.append(SourceReport(state: state, provider: source.provider, linked: Self.isLinked(source.root, resolved: root),
+                                                  external: root.path.hasPrefix("/Volumes/"), files: candidates.count, unreadableFiles: unreadableCount, detail: probed.detail))
         }
         if isCancelled() {
             // Discarding this batch must also rewind files completed earlier in the same scan.
-            offsets.removeAll(); timers.removeAll(); currentModels.removeAll(); lastFullEnumeration = -.infinity
+            offsets.removeAll(); timers.removeAll(); currentModels.removeAll(); currentTiers.removeAll(); lastFullEnumeration = -.infinity
             lastModelEvents = []; lastSpeedSamples = []
             return []
         }
@@ -343,7 +393,7 @@ public final class AgentLogScanner {
     public func backfillFile(_ path: String, source index: Int, windowStart: Double) -> [AgentTokenEvent] {
         guard sources.indices.contains(index) else { return [] }
         let events = scanFile(URL(fileURLWithPath: path), source: sources[index], windowStart: windowStart)
-        offsets.removeValue(forKey: path); currentModels.removeValue(forKey: path)
+        offsets.removeValue(forKey: path); forgetContext(path)
         return events
     }
 
@@ -427,14 +477,15 @@ public final class AgentLogScanner {
         let key = url.path
         // POSIX stat: FileManager.attributesOfItem can take ~100 ms per file on some external volumes.
         guard let info = Portable.status(key), info.isRegular else {
-            knownFiles.removeValue(forKey: key); offsets.removeValue(forKey: key); currentModels.removeValue(forKey: key); return []
+            unreadableCount += 1
+            knownFiles.removeValue(forKey: key); offsets.removeValue(forKey: key); forgetContext(key); return []
         }
         let size = info.size, modified = info.modified
         guard modified >= windowStart else { return [] }
         let events: [AgentTokenEvent]
         if let offset = offsets[key] {
             if size < offset {
-                offsets[key] = 0; currentModels.removeValue(forKey: key)
+                offsets[key] = 0; forgetContext(key)
                 events = readForward(url, from: 0, size: size, source: source, windowStart: windowStart)
             } else {
                 events = size > offset ? readForward(url, from: offset, size: size, source: source, windowStart: windowStart) : []
@@ -444,41 +495,61 @@ public final class AgentLogScanner {
         }
         guard !isCancelled() else {
             // A partially read file is retried in full; never persist an offset past unprocessed usage.
-            offsets.removeValue(forKey: key); timers.removeValue(forKey: key); currentModels.removeValue(forKey: key)
+            offsets.removeValue(forKey: key); timers.removeValue(forKey: key); forgetContext(key)
             return []
         }
         return events
     }
 
     private func readForward(_ url: URL, from offset: UInt64, size: UInt64, source: Source, windowStart: Double) -> [AgentTokenEvent] {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { unreadableCount += 1; return [] }
         defer { try? handle.close() }
         var events: [AgentTokenEvent] = []
         var position = offset
         var carry = Data()
-        var model = currentModels[url.path]
-        defer { currentModels[url.path] = model }
+        var discarding = oversized.contains(url.path)
+        var model = currentModels[url.path], tier = currentTiers[url.path]
+        defer { currentModels[url.path] = model; currentTiers[url.path] = tier }
         while position < size && !isCancelled() {
             guard (try? handle.seek(toOffset: position)) != nil,
                   let chunk = try? handle.read(upToCount: Int(min(UInt64(chunkSize), size - position))), !chunk.isEmpty else { break }
             position += UInt64(chunk.count)
             lastScanBytes += UInt64(chunk.count)
-            carry.append(chunk)
-            guard let lastNewline = carry.lastIndex(of: 0x0A) else { continue }
+            if discarding {
+                // The tail of an over-long line: dropped up to its newline, then the next record is read normally.
+                guard let newline = chunk.firstIndex(of: 0x0A) else { continue }
+                discarding = false
+                carry = Data(chunk[chunk.index(after: newline)...])
+            } else {
+                carry.append(chunk)
+            }
+            guard let lastNewline = carry.lastIndex(of: 0x0A) else {
+                if UInt64(carry.count) > Self.maxLineBytes { carry = Data(); discarding = true }   // too long to be a record: stop collecting it
+                continue
+            }
             let complete = carry[carry.startIndex...lastNewline]
-            events += parseLines(complete, source: source, path: url.path, model: &model).filter { $0.timestamp >= windowStart }
+            events += parseLines(complete, source: source, path: url.path, model: &model, tier: &tier).filter { $0.timestamp >= windowStart }
             carry = Data(carry[carry.index(after: lastNewline)...])
         }
-        // Keep a trailing partial line for the next scan.
+        // Keep a trailing partial line for the next scan (an over-long one is not kept: it is skipped to its newline, wherever it ends).
+        if discarding { oversized.insert(url.path) } else { oversized.remove(url.path) }
         offsets[url.path] = position - UInt64(carry.count)
         return events
     }
 
+    /// How far back past the window a Codex file is read for the model and service tier of its in-window events.
+    static let contextSearchBytes: UInt64 = 8 * 1024 * 1024
+    /// The longest line kept while reading backwards; a longer one is skipped (its events are lost, the lines around it are not).
+    nonisolated(unsafe) static var maxLineBytes: UInt64 = 8 * 1024 * 1024   // a variable only so that tests can use a small limit
+    /// The most bytes read only to get past one over-long line before the file's backward read is given up.
+    static let maxSkipBytes: UInt64 = 64 * 1024 * 1024
+
     private func readBackward(_ url: URL, size: UInt64, source: Source, windowStart: Double) -> [AgentTokenEvent] {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { unreadableCount += 1; return [] }
         defer { try? handle.close() }
         var events: [AgentTokenEvent] = []
         var end = size
+        var oversizedTail = false
         var tail = Data()
         // Bytes after the final newline belong to a line that is still being written.
         if size > 0, (try? handle.seek(toOffset: size - 1)) != nil, let last = try? handle.read(upToCount: 1), last != Data([0x0A]) {
@@ -486,48 +557,124 @@ public final class AgentLogScanner {
             while probe > 0 && !isCancelled() {
                 let start = probe > UInt64(chunkSize) ? probe - UInt64(chunkSize) : 0
                 guard (try? handle.seek(toOffset: start)) != nil, let chunk = try? handle.read(upToCount: Int(probe - start)) else { break }
+                lastScanBytes += UInt64(chunk.count)   // the probe's own reads are scan I/O too
                 if let newline = chunk.lastIndex(of: 0x0A) { end = start + UInt64(chunk.distance(from: chunk.startIndex, to: newline)) + 1; break }
                 probe = start
                 if start == 0 { end = 0 }
+                // No newline within the longest line a record may have: the tail is not a record that is still being written but junk or a runaway line.
+                // It is not searched any further; it is skipped as it grows (see `oversized`), and the complete lines before it are not read for it.
+                if size - probe > Self.maxLineBytes { end = size; oversizedTail = true; break }
             }
         }
-        offsets[url.path] = end
+        // The unterminated tail is longer than any record: it is skipped (not re-read on every scan) and its end is found as it grows.
+        // The complete lines before it are still read: `tail` is where they end.
+        let readEnd = end
+        if size - end > Self.maxLineBytes { oversizedTail = true }
+        offsets[url.path] = oversizedTail ? size : end
+        if oversizedTail { oversized.insert(url.path) } else { oversized.remove(url.path) }
         // Codex names the model only on `turn_context` lines, so token lines read before one (newer chunks) wait
         // for the model found in an older chunk. `newest` is what later incremental reads continue with.
-        var pending: [Int] = []
-        var newest: String?
-        defer { if let newest { currentModels[url.path] = newest } else { currentModels.removeValue(forKey: url.path) } }
+        var pending: [Int] = [], pendingTier: [Int] = []
+        var newest: String?, newestTier: String?
+        defer {
+            if let newest { currentModels[url.path] = newest } else { currentModels.removeValue(forKey: url.path) }
+            if let newestTier { currentTiers[url.path] = newestTier } else { currentTiers.removeValue(forKey: url.path) }
+        }
         func parseChunk(_ data: Data) {
-            var model: String?
-            let parsed = parseLines(data, source: source, model: &model)
+            var model: String?, tier: String?
+            let parsed = parseLines(data, source: source, model: &model, tier: &tier)
             if let model {
                 for index in pending { events[index].model = model }
                 pending = []
                 if newest == nil { newest = model }
             }
+            if let tier {
+                for index in pendingTier { events[index].serviceTier = tier }
+                pendingTier = []
+                if newestTier == nil { newestTier = tier }
+            }
             for event in parsed {
                 if event.model == nil { pending.append(events.count) }
+                if event.serviceTier == nil && source.provider == "codex" { pendingTier.append(events.count) }
                 events.append(event)
             }
         }
-        var cursor = end
+        // Codex context (model, service tier) can sit in a chunk older than the first one that holds an in-window event: the search then
+        // goes on, reading earlier chunks for context lines only, up to `contextSearchBytes`.
+        func unresolved() -> Bool {
+            pending.contains { events[$0].timestamp >= windowStart } || pendingTier.contains { events[$0].timestamp >= windowStart }
+        }
+        func findContext(_ data: Data) {
+            var model: String?, tier: String?
+            for line in data.split(separator: 0x0A, omittingEmptySubsequences: true).reversed() {
+                let string = String(decoding: line, as: UTF8.self)
+                if tier == nil, let found = AgentLogParser.codexServiceTier(string) { tier = found }
+                if model == nil, let found = source.parseModel?(string), found.kind != .served { model = ModelIdentity.normalize(found.model) }
+                if (tier != nil || pendingTier.isEmpty) && (model != nil || pending.isEmpty) { break }
+            }
+            if let model {
+                for index in pending { events[index].model = model }
+                pending = []
+                if newest == nil { newest = model }
+            }
+            if let tier {
+                for index in pendingTier { events[index].serviceTier = tier }
+                pendingTier = []
+                if newestTier == nil { newestTier = tier }
+            }
+        }
+        var cursor = readEnd
+        var contextOnly = false, contextRead: UInt64 = 0
+        // A line longer than `maxLineBytes` is given up (only its end has been read: the rest is skipped up to the previous newline) and the
+        // read stops when that skipping alone passes `maxSkipBytes`, so one newline-free record cannot make the scan read or hold a whole file.
+        var skipping = false, skipped: UInt64 = 0
         while cursor > 0 && !isCancelled() {
-            let start = cursor > UInt64(chunkSize) ? cursor - UInt64(chunkSize) : 0
-            guard (try? handle.seek(toOffset: start)) != nil, var chunk = try? handle.read(upToCount: Int(cursor - start)) else { break }
+            // The context search never reads more than its allowance: each read is cut to what is left of it.
+            var span = UInt64(chunkSize)
+            if contextOnly {
+                guard contextRead < Self.contextSearchBytes else { break }
+                span = min(span, Self.contextSearchBytes - contextRead)
+            }
+            let start = cursor > span ? cursor - span : 0
+            guard (try? handle.seek(toOffset: start)) != nil, var chunk = try? handle.read(upToCount: Int(cursor - start)), !chunk.isEmpty else { break }
             lastScanBytes += UInt64(chunk.count)
-            chunk.append(tail)
+            if contextOnly { contextRead += UInt64(chunk.count) }
+            if skipping {
+                // What follows the last newline here is the start of the line being skipped; the rest is read as usual.
+                guard let lastNewline = chunk.lastIndex(of: 0x0A) else {
+                    skipped += UInt64(chunk.count); cursor = start
+                    if skipped > Self.maxSkipBytes { break }
+                    continue
+                }
+                chunk = Data(chunk[chunk.startIndex...lastNewline])
+                skipping = false; skipped = 0
+            } else { chunk.append(tail) }
             var body = chunk
             if start > 0 {
                 // The text before the first newline ends a line that starts in the previous chunk.
-                guard let firstNewline = chunk.firstIndex(of: 0x0A) else { tail = chunk; cursor = start; continue }
-                tail = Data(chunk[chunk.startIndex...firstNewline].dropLast())
-                body = Data(chunk[chunk.index(after: firstNewline)...])
+                if let firstNewline = chunk.firstIndex(of: 0x0A) {
+                    tail = Data(chunk[chunk.startIndex...firstNewline].dropLast())
+                    body = Data(chunk[chunk.index(after: firstNewline)...])
+                } else { tail = chunk; body = Data() }
+                if UInt64(tail.count) > Self.maxLineBytes {
+                    skipped = UInt64(tail.count); tail = Data(); skipping = true
+                    if skipped > Self.maxSkipBytes { break }
+                }
             } else { tail = Data() }
+            if contextOnly {
+                findContext(body)
+                cursor = start
+                if !unresolved() { break }
+                continue
+            }
             let before = events.count
             parseChunk(body)
             cursor = start
-            if let oldest = events[before...].map(\.timestamp).min(), oldest < windowStart { break }
+            if let oldest = events[before...].map(\.timestamp).min(), oldest < windowStart {
+                if source.provider == "codex", unresolved() { contextOnly = true } else { break }
+            }
         }
+        if contextOnly, cursor == 0, !tail.isEmpty, unresolved() { findContext(tail); tail = Data() }
         if cursor == 0, !tail.isEmpty { parseChunk(tail) }
         return events.filter { $0.timestamp >= windowStart }
     }
@@ -549,8 +696,16 @@ public final class AgentLogScanner {
 
     /// Model last named by a Codex `turn_context` per file, carried across incremental reads.
     private var currentModels: [String: String] = [:]
+    /// Service tier last named by a Codex `turn_context` / `thread_settings_applied` per file (raw, lowercase; "default" is kept
+    /// so a return from fast is not missed).
+    private var currentTiers: [String: String] = [:]
 
-    private func parseLines(_ data: Data, source: Source, path: String? = nil, model current: inout String?) -> [AgentTokenEvent] {
+    private func forgetContext(_ path: String) { currentModels.removeValue(forKey: path); currentTiers.removeValue(forKey: path); oversized.remove(path) }
+    /// Files whose current line has grown past `maxLineBytes` without a newline: the rest of that line is discarded as it arrives (nothing is kept
+    /// or read twice) and reading resumes after its newline (QP-A-18).
+    private var oversized = Set<String>()
+
+    private func parseLines(_ data: Data, source: Source, path: String? = nil, model current: inout String?, tier currentTier: inout String?) -> [AgentTokenEvent] {
         var events: [AgentTokenEvent] = []
         var timer = path.flatMap { timers[$0] } ?? CallTimer(provider: source.provider)
         defer { if let path { timers[path] = timer } }
@@ -562,8 +717,9 @@ public final class AgentLogScanner {
                 let string = String(decoding: line, as: UTF8.self)
                 if var event = source.parse(string) {
                     if event.model == nil { event.model = current }
+                    if event.serviceTier == nil, source.provider == "codex" { event.serviceTier = currentTier }
                     events.append(event)
-                }
+                } else if source.provider == "codex", let tier = AgentLogParser.codexServiceTier(string) { currentTier = tier }
                 if let parseModel = source.parseModel, let model = parseModel(string) {
                     lastModelEvents.append(model)
                     if model.kind != .served { current = ModelIdentity.normalize(model.model) ?? current }

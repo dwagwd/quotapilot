@@ -127,7 +127,34 @@ public struct AttributionOptions: Equatable {
     public var coarseGap: Double = 1800
     /// Between samples further apart than this the delta is not attributed at all (the tokens of that time say too little).
     public var maxGap: Double = 6 * 3600
+    /// Weigh the buckets of a Codex window by their credits on OpenAI's rate card (`BudgetRates`) instead of `weights`. Used for an
+    /// interval only when every bucket in it has a rate (a family fallback counts); otherwise the whole interval uses `weights`, so
+    /// the two units never mix inside one interval.
+    public var rateCardWeighting = true
+    /// For agents other than Codex: weigh the buckets by what they would cost at API list prices (`ModelPrices`) when every bucket in
+    /// the interval is priced, else by `weights`. Never presented as an official rate.
+    public var apiPriceWeighting = true
+    /// Also emit intervals in which the reading did not move (delta 0) when local tokens or nothing at all happened in them. The
+    /// budget calibration needs them: tokens used while a rounded reading stayed put belong in its denominator. Off by default, so
+    /// summaries and exports see only intervals in which quota was consumed.
+    public var includeFlatIntervals = false
+    /// The options for an explicit raw-token split (`--weights tokens`): the rate card and the API prices are switched off too, so the
+    /// split is by token counts and nothing else.
+    public static var rawTokens: AttributionOptions {
+        var options = AttributionOptions(); options.weights = .raw; options.rateCardWeighting = false; options.apiPriceWeighting = false
+        return options
+    }
     public init() {}
+}
+
+/// The unit in which the buckets of one interval were weighed against each other.
+public enum AttributionWeighting: String, Codable, Equatable {
+    /// Credits on OpenAI's rate card (`BudgetRates`); `QuotaInterval.credits` is set.
+    case rateCard
+    /// API list-price ratio (`ModelPrices`), not an official allowance rate.
+    case apiPrice
+    /// `AttributionOptions.weights` (token kinds), because a bucket had no rate or price or the options turned the others off.
+    case tokens
 }
 
 public struct AttributionPiece: Equatable {
@@ -135,8 +162,13 @@ public struct AttributionPiece: Equatable {
     public let directory: String?
     public let task: String
     public let percent: Double
+    /// The legacy weight: `AttributionOptions.weights` applied to the piece's tokens. The same unit in every interval, so pieces
+    /// and summaries can add it up. (The interval's split itself may have used `unitWeight`.)
     public let weight: Double
     public let tokens: TokenBreakdown
+    /// What the piece weighed in the unit of its interval (`QuotaInterval.weighting`): credits, API dollars or `weight`. Never add
+    /// it across intervals with different weightings.
+    public var unitWeight: Double = 0
 }
 
 /// The quota consumed by one window between two samples, split between the sessions that were active in that time.
@@ -160,6 +192,16 @@ public struct QuotaInterval: Equatable {
     /// Part of the delta no local session accounts for (no tokens in the interval: other devices, web use, other tools).
     public let unattributedPercent: Double
     public let pieces: [AttributionPiece]
+    /// How the buckets of this interval were weighed.
+    public var weighting: AttributionWeighting = .tokens
+    /// Credits of all buckets in the interval (only with `.rateCard`, else 0).
+    public var credits: Double = 0
+    /// With `.rateCard`: some bucket used a family fallback rate (`BudgetRateMatch.assumed`).
+    public var assumedRate: Bool = false
+    /// With `.rateCard`: some bucket ran in a fast service tier (counted at double).
+    public var fastTier: Bool = false
+    /// The account that was read at the end of the interval (the hashed id the recorder stores), nil when unknown.
+    public var account: String? = nil
 }
 
 public struct AttributionResult: Equatable {
@@ -180,10 +222,14 @@ public enum UsageAttribution {
     /// - anything else that decreased is a correction and is ignored.
     /// Token buckets count in the interval holding their midpoint, so every bucket is used exactly once. Only sessions of the same
     /// agent as the window take part. Tasks come from the tags covering each bucket.
+    ///
+    /// With `accountGate` (the per-model budget), a Codex bucket takes part in an interval only when the gate says it belongs to the
+    /// interval's account (`CodexAccountTimeline.owns`); other agents' buckets are not filtered.
     public static func attribute(quota: [HistoryRecord], tokens: [HistoryRecord], tags: [HistoryTag] = [],
-                                 options: AttributionOptions = AttributionOptions()) -> AttributionResult {
+                                 options: AttributionOptions = AttributionOptions(), accountGate: CodexAccountTimeline? = nil) -> AttributionResult {
         var result = AttributionResult()
         let bucketsByAgent = Dictionary(grouping: tokens.filter { $0.isTokens }.sorted { $0.t < $1.t }, by: { $0.agent })
+        var rateCache = BudgetRateCache()
         var scopedBuckets: [String: [HistoryRecord]] = [:]
         /// Index of the first bucket that starts after `time` (the list is sorted by start).
         func firstIndex(_ list: [HistoryRecord], after time: Double) -> Int {
@@ -205,10 +251,10 @@ public enum UsageAttribution {
                     if resetChanged { kind = .reset; delta = usedB; estimated = true }
                     else { result.discardedCorrections += 1; continue }
                 }
-                guard delta > 0 else { continue }
-                if b.t - start > options.maxGap { result.skippedGapPercent += delta; continue }
+                guard delta > 0 || options.includeFlatIntervals else { continue }
+                if b.t - start > options.maxGap { result.skippedGapPercent += max(delta, 0); continue }
 
-                var weights: [String: (session: String?, directory: String?, task: String, weight: Double, tokens: TokenBreakdown)] = [:]
+                var weights: [String: (session: String?, directory: String?, task: String, weight: Double, unit: Double, tokens: TokenBreakdown)] = [:]
                 var total = 0.0
                 let agent = AgentRouter.agentID(windowID: windowID)
                 // A model bucket such as `codex_spark` counts only that model's tokens; the main limit counts every Codex session.
@@ -225,17 +271,39 @@ public enum UsageAttribution {
                 let list = scopedBuckets[cacheKey] ?? []
                 let half = UsageHistoryRecorder.tokenBucket / 2
                 var cursor = firstIndex(list, after: start - half)
+                // The buckets of this interval (those that carry any weight under the token weights), then one unit for all of them.
+                var inside: [(bucket: HistoryRecord, mid: Double)] = []
                 while cursor < list.count, list[cursor].t + half <= b.t {
                     let bucket = list[cursor]; cursor += 1
                     guard bucket.t + half > start else { continue }
-                    let mid = bucket.t + half
-                    let usage = bucket.tokens
-                    let weight = options.weights.weight(usage)
+                    guard options.weights.weight(bucket.tokens) > 0 else { continue }
+                    if let accountGate, agent == "codex", !accountGate.owns(bucket, account: a.acct) { continue }
+                    inside.append((bucket, bucket.t + half))
+                }
+                var weighting = AttributionWeighting.tokens, credits = 0.0, assumed = false, fast = false
+                var unit: [Double]?
+                if agent == "codex", options.rateCardWeighting, !inside.isEmpty {
+                    let priced = inside.map { rateCache.credits(for: $0.bucket.tokens, model: $0.bucket.model, serviceTier: $0.bucket.tier) }
+                    if !priced.contains(where: { $0 == nil }) {
+                        unit = priced.map { $0!.credits }; weighting = .rateCard
+                        credits = unit!.reduce(0, +); assumed = priced.contains { $0!.assumedRate }; fast = priced.contains { $0!.fast }
+                    }
+                } else if agent != "codex", options.apiPriceWeighting, !inside.isEmpty {
+                    let priced = inside.map { item -> Double? in
+                        guard !ModelIdentity.isLocal(item.bucket.model), let price = ModelPrices.price(for: item.bucket.model) else { return nil }
+                        return UsageReport.cost(item.bucket.tokens, price)
+                    }
+                    if !priced.contains(where: { $0 == nil }) { unit = priced.map { $0! }; weighting = .apiPrice }
+                }
+                for (index, item) in inside.enumerated() {
+                    let usage = item.bucket.tokens, bucket = item.bucket
+                    let legacy = options.weights.weight(usage)
+                    let weight = unit?[index] ?? legacy
                     guard weight > 0 else { continue }
-                    let task = HistoryTags.label(agent: bucket.agent, dir: bucket.cwd, at: mid, in: tags)
+                    let task = HistoryTags.label(agent: bucket.agent, dir: bucket.cwd, at: item.mid, in: tags)
                     let key = (bucket.sess ?? "-") + "|" + (bucket.cwd ?? "") + "|" + task
-                    var entry = weights[key] ?? (bucket.sess == "-" ? nil : bucket.sess, bucket.cwd, task, 0, TokenBreakdown())
-                    entry.weight += weight; entry.tokens.add(usage)
+                    var entry = weights[key] ?? (bucket.sess == "-" ? nil : bucket.sess, bucket.cwd, task, 0, 0, TokenBreakdown())
+                    entry.weight += legacy; entry.unit += weight; entry.tokens.add(usage)
                     weights[key] = entry
                     total += weight
                 }
@@ -243,12 +311,15 @@ public enum UsageAttribution {
                     ? weights.keys.sorted().map { key in
                         let e = weights[key]!
                         return AttributionPiece(session: e.session, directory: e.directory, task: e.task,
-                                                percent: delta * e.weight / total, weight: e.weight, tokens: e.tokens)
+                                                percent: delta * e.unit / total, weight: e.weight, tokens: e.tokens, unitWeight: e.unit)
                     } : []
                 result.intervals.append(QuotaInterval(agent: agent, windowID: windowID, windowName: b.name ?? a.name,
                                                       durationMins: b.dur, start: start, end: b.t, kind: kind, deltaPercent: delta,
                                                       coarse: b.t - start > options.coarseGap, modelScoped: scope != nil, resetEstimated: estimated,
-                                                      unattributedPercent: total > 0 ? 0 : delta, pieces: pieces))
+                                                      unattributedPercent: total > 0 ? 0 : delta, pieces: pieces,
+                                                      weighting: total > 0 ? weighting : .tokens, credits: total > 0 && weighting == .rateCard ? credits : 0,
+                                                      assumedRate: total > 0 && weighting == .rateCard && assumed,
+                                                      fastTier: total > 0 && weighting == .rateCard && fast, account: b.acct))
             }
         }
         result.intervals.sort { ($0.end, $0.windowID) < ($1.end, $1.windowID) }
@@ -269,9 +340,18 @@ public struct HistoryRow: Equatable {
     public let durationMins: Int?
     public let group: String
     public var percent: Double
+    /// Legacy token weight (`AttributionOptions.weights`), the same unit in every row.
     public var weight: Double
     public var tokens: TokenBreakdown
     public var intervals: Int
+    /// Credits of the pieces whose interval was weighed on the rate card, and API dollars of those weighed by API price. Separate
+    /// units: they are never added to each other or to `weight`.
+    public var credits: Double = 0
+    public var apiCostUSD: Double = 0
+    /// The weightings of the intervals in the row, sorted (`rateCard`, `apiPrice`, `tokens`).
+    public var weightings: [String] = []
+    /// `rateCard`, `apiPrice`, `tokens`, or `mixed` when the row combines intervals weighed differently.
+    public var weighting: String { weightings.count == 1 ? weightings[0] : (weightings.isEmpty ? "tokens" : "mixed") }
 }
 
 public enum UsageSummary {
@@ -280,13 +360,19 @@ public enum UsageSummary {
     /// Groups pieces by window and `grouping`. The share not accounted for by any session is its own row (`unattributed`).
     public static func rows(_ intervals: [QuotaInterval], by grouping: HistoryGrouping) -> [HistoryRow] {
         var table: [String: HistoryRow] = [:]
-        func add(_ interval: QuotaInterval, group: String, percent: Double, weight: Double, tokens: TokenBreakdown, fraction: Double = 1) {
+        func add(_ interval: QuotaInterval, group: String, percent: Double, weight: Double, unit: Double = 0, tokens: TokenBreakdown, fraction: Double = 1) {
             guard percent > 0 || weight > 0 else { return }
             let key = interval.windowID + "\u{1}" + group
             var row = table[key] ?? HistoryRow(agent: interval.agent, windowID: interval.windowID, windowName: interval.windowName,
                                                durationMins: interval.durationMins, group: group, percent: 0, weight: 0,
                                                tokens: TokenBreakdown(), intervals: 0)
             row.percent += percent * fraction; row.weight += weight * fraction
+            switch interval.weighting {
+            case .rateCard: row.credits += unit * fraction
+            case .apiPrice: row.apiCostUSD += unit * fraction
+            case .tokens: break
+            }
+            if !row.weightings.contains(interval.weighting.rawValue) { row.weightings = (row.weightings + [interval.weighting.rawValue]).sorted() }
             var scaled = tokens
             if fraction != 1 { scaled = TokenBreakdown(input: tokens.input * fraction, cacheRead: tokens.cacheRead * fraction, cacheWrite: tokens.cacheWrite * fraction,
                                                        output: tokens.output * fraction, reasoning: tokens.reasoning * fraction) }
@@ -316,7 +402,7 @@ public enum UsageSummary {
                     }
                 }
                 for piece in interval.pieces {
-                    add(interval, group: name(piece), percent: piece.percent, weight: piece.weight, tokens: piece.tokens, fraction: fraction)
+                    add(interval, group: name(piece), percent: piece.percent, weight: piece.weight, unit: piece.unitWeight, tokens: piece.tokens, fraction: fraction)
                 }
                 if interval.unattributedPercent > 0 {
                     add(interval, group: grouping == .hour ? hour : (grouping == .window ? interval.windowID : unattributedGroup),

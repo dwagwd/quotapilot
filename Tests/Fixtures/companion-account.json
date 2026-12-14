@@ -1,0 +1,561 @@
+{
+ "base": 1000000,
+ "cases": [
+  {
+   "name": "same account: the reset celebrates",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "celebrating",
+    "window": "codex:primary"
+   }
+  },
+  {
+   "name": "reset of A, then B at 10%: no celebration",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 120,
+     "account": "B",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 10,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "cruising",
+    "window": "codex:primary"
+   }
+  },
+  {
+   "name": "reset of A, then a failed poll: nothing is celebrated",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 120,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": true,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "unknown",
+    "window": null
+   }
+  },
+  {
+   "name": "reset of A, then the account is unknown",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 120,
+     "account": null,
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "cruising",
+    "window": "codex:primary"
+   }
+  },
+  {
+   "name": "a reset seen with no known account is never kept",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": null,
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": null,
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "cruising",
+    "window": "codex:primary"
+   }
+  },
+  {
+   "name": "switching account is not a reset",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "B",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "cruising",
+    "window": "codex:primary"
+   }
+  },
+  {
+   "name": "A then B then A again: the old reset stays forgotten",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 120,
+     "account": "B",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 10,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 180,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "cruising",
+    "window": "codex:primary"
+   }
+  },
+  {
+   "name": "a reset older than five minutes is forgotten",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 361,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 6,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "cruising",
+    "window": "codex:primary"
+   }
+  },
+  {
+   "name": "stale readings never reset anything",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": true,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "unknown",
+    "window": null
+   }
+  },
+  {
+   "name": "estimates never reset anything",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": null,
+     "windows": [
+      {
+       "id": "claude:five_hour:primary",
+       "used": 80,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": true
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": null,
+     "windows": [
+      {
+       "id": "claude:five_hour:primary",
+       "used": 5,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": true
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "unknown",
+    "window": null
+   }
+  },
+  {
+   "name": "a hidden weekly reset still celebrates in tightest mode",
+   "mode": "tightest",
+   "steps": [
+    {
+     "now": 0,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 30,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      },
+      {
+       "id": "codex:secondary",
+       "used": 90,
+       "mins": 10080,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": "A",
+     "windows": [
+      {
+       "id": "codex:primary",
+       "used": 30,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      },
+      {
+       "id": "codex:secondary",
+       "used": 2,
+       "mins": 10080,
+       "resets": 600000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "celebrating",
+    "window": "codex:secondary"
+   }
+  },
+  {
+   "name": "an agent without an account key celebrates whatever the Codex account is",
+   "mode": "all",
+   "steps": [
+    {
+     "now": 0,
+     "account": null,
+     "windows": [
+      {
+       "id": "claude:five_hour:primary",
+       "used": 70,
+       "mins": 300,
+       "resets": 1000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    },
+    {
+     "now": 60,
+     "account": null,
+     "windows": [
+      {
+       "id": "claude:five_hour:primary",
+       "used": 3,
+       "mins": 300,
+       "resets": 18000,
+       "stale": false,
+       "estimate": false
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "mood": "celebrating",
+    "window": "claude:five_hour:primary"
+   }
+  }
+ ]
+}

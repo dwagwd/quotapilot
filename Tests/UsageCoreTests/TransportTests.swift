@@ -51,7 +51,7 @@ final class TransportTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
         return (executable, dir)
     }
-    /// Danny's Windows case: a helper program (codex-code-mode-host.exe) that is chosen as the Codex program exits at once without
+    /// A user's Windows case: a helper program (codex-code-mode-host.exe) that is chosen as the Codex program exits at once without
     /// speaking the protocol. The card must not say "reconnecting" forever: the program is set aside, the exit is logged, and when no
     /// other program is left the failure is `clientUnusable`.
     func testProgramThatExitsAtStartIsSetAsideAndLogged() throws {
@@ -226,6 +226,13 @@ final class TransportTests: XCTestCase {
         XCTAssertTrue(candidates.contains(bundled))
         XCTAssertLessThan(candidates.firstIndex(of: bundled)!, candidates.firstIndex(of: "/bin/codex")!)
         XCTAssertEqual(UsageClient.executableCandidates(environment: ["CODEX_USAGE_CODEX_PATH": "/x/codex"], home: "/h").first, "/x/codex")
+        // An explicit program returns before discovery: no folder is listed.
+        var listed: [String] = []
+        let explicit = UsageClient.executableCandidates(environment: ["QUOTAPILOT_CODEX_PATH": "/x/codex"], home: "/h") { listed.append($0); return [] }
+        XCTAssertEqual(explicit, ["/x/codex"])
+        XCTAssertTrue(listed.isEmpty, "listed: \(listed)")
+        let win = UsageClient.windowsCandidates(environment: ["QUOTAPILOT_CODEX_PATH": "D:\\codex.exe"], home: "C:\\h") { listed.append($0); return [] }
+        XCTAssertEqual(win, ["D:\\codex.exe"]); XCTAssertTrue(listed.isEmpty)
     }
     func testWindowsCandidatesFindNpmVendoredCodexWingetAndScoop() {
         let home = "C:\\Users\\u"

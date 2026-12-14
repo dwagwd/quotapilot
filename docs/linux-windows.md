@@ -92,8 +92,8 @@ own status bars (waybar, polybar, tmux).
 
 ## Testing with real desktops
 
-- **Linux**: Docker is not installed on the Mac mini; CI already covers headless Linux. For a desktop session, a
-  UTM virtual machine with Ubuntu ARM64 runs on Apple Silicon. Installing UTM needs Danny's OK.
+- **Linux**: Docker is not installed on the test Mac; CI already covers headless Linux. For a desktop session, a
+  UTM virtual machine with Ubuntu ARM64 runs on Apple Silicon. Installing UTM needs the maintainer's OK.
 - **Windows**: GitHub's `windows-latest` runner covers the CLI. For a desktop with a tray, Windows 11 ARM in UTM
   works on Apple Silicon and runs x64 programs through emulation; it needs a Windows licence for long-term use.
 

@@ -10,7 +10,7 @@ final class PlanCatalogTests: XCTestCase {
         XCTAssertEqual(PlanCatalog.displayName(provider: "claude", raw: "max_20x"), "Max 20x")
         XCTAssertEqual(PlanCatalog.displayName(provider: "codex", raw: "pro_20x"), "Pro 20x")
         XCTAssertNil(PlanCatalog.displayName(provider: "codex", raw: ""))
-        XCTAssertEqual(PlanCatalog.displayName(provider: "codex", raw: "some_new_plan"), "Some New Plan")
+        XCTAssertNil(PlanCatalog.displayName(provider: "codex", raw: "some_new_plan"))
     }
 
     func testGooglePlansAndGeminiAuthDetection() {

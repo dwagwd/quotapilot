@@ -32,6 +32,7 @@
 - 省電模式：每 120 秒讀取 Codex，每 15 秒更新畫面；一般模式為 60 秒／1 秒。隱藏時停止畫面計時，有新資料才重算速度。
 - Claude Code 與 Antigravity CLI 官方 status-line 橋接。Cursor Teams 支援額外付費支出上限，並非個人方案額度。接入前請看[連接指南](docs/providers.md)。
 - 新增 Codex 與橋接來源診斷、長期帳號用量事件帳本（資料缺口、帳號切換、額度重置與來源更正），以及本機任務起訖、專案／issue、模型／推理強度、重試次數和驗收結果紀錄。沒有 session 直接歸因來源時，任務 Token 用量保持未提供。
+- **依模型換算額度（Codex）**（`quotapilot budget [--window 5h|weekly] [--json]`、`status --json` 的 `budget` 區塊、`quotapilot doctor` 的一行校準狀態）：各模型消耗 Codex 共用的 5 小時與每週額度速度差很多，所以把每個窗口已用的百分比依模型拆開（用 OpenAI 公開的費率表換算成 credits，再用你自己帳號的讀數校準），並顯示「本機紀錄無法解釋」的部分（其他裝置、網頁或紀錄中看不到的用量）、剩餘百分比與 credits，以及每個近期用過的模型「大約還能跑幾個回合／多少 token」。一律標示為估計，並附樣本數、離散度與校準時間；乾淨樣本少於 8 筆或用量不足 5 個百分點時會直接說「資料不足」，不顯示任何換算。費率表沒有的模型（改用同系列費率）與快速模式（2 倍）都會標註。只讀本機歷史、不連網，也不影響路由。來源、方法與限制見 [docs/providers.md](providers.md#budget-by-model-codex)，格式見 [docs/usage-history.md](usage-history.md)。
 
 ## 本機模型
 

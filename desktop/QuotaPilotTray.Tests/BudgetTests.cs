@@ -198,7 +198,8 @@ public class BudgetTests
         var window = new BudgetWindow(En, BudgetSection.Build(Load("budget.json").Budget, En)!);
         window.Show();
         Button? close = null;
-        void Walk(Avalonia.Visual v) { if (v is Button b) close = b; foreach (var c in Avalonia.VisualTree.VisualExtensions.GetVisualChildren(v)) Walk((Avalonia.Visual)c); }
+        // Only the window's own Close button: a ScrollViewer's scrollbar arrows are RepeatButtons (Button subclasses) of 16 px on Windows, where scrollbars do not overlay.
+        void Walk(Avalonia.Visual v) { if (v is Button b && v is not Avalonia.Controls.RepeatButton && b.IsCancel) close = b; foreach (var c in Avalonia.VisualTree.VisualExtensions.GetVisualChildren(v)) Walk((Avalonia.Visual)c); }
         Walk(window);
         Assert.NotNull(close);
         Assert.True(close!.Bounds.Width >= 44 && close.Bounds.Height >= 44, close.Bounds.ToString());

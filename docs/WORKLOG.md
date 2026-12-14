@@ -29,3 +29,11 @@ Tests run: `scripts/check.sh` exit 0; `dotnet test desktop/QuotaPilotTray.Tests`
 Decisions: the salt lock never removes anything; when the lock cannot be taken the value is random for the process only.
 
 Next: recheck of these three items; squash the history before any push.
+
+## 2026-12-15 · CI-0.10.0 builder (Sonnet thread)
+
+Done: (1) Linux/Windows Swift compile errors: the seed helpers (`q`, `tok`, `seed`) moved from `BudgetPanelTests` into a plain `BudgetSeeder` struct, so no test instantiates an XCTestCase (swift-corelibs-xctest needs name/testClosure); the `\.resetsAt` key path became a closure. No other `XxxTests()` instantiation exists under Tests/. (2) `TheCloseButtonIsAtLeast44Square` measured the last `Button` in the visual tree, which on Windows is the ScrollViewer's 16 px scrollbar arrow (a RepeatButton; scrollbars do not overlay there). The real Close button already has MinWidth/MinHeight 44; the test now picks the non-RepeatButton `IsCancel` button. (3) Formula workflow: no `timeout-minutes` is set; the 15 min cancel was GitHub failing to acquire a macOS arm64 runner (capacity annotation, no steps ran). Workflow left unchanged.
+
+Tests run: see the final report of this task; Linux and Windows jobs cannot be run locally.
+
+Next: push and re-run CI; re-dispatch the formula workflow.

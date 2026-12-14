@@ -1,17 +1,10 @@
 import XCTest
 @testable import UsageCore
 
-/// The "Budget by model" section (docs/PLAN-model-budget.md, B3): texts in all ten languages, and what the panel shows or hides.
-final class BudgetPanelTests: XCTestCase {
-    let now: Double = 1_800_000_000
-    var directory: URL!
-    var files: UsageHistoryFiles!
-
-    override func setUp() {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("qp-budgetpanel-" + UUID().uuidString, isDirectory: true)
-        files = UsageHistoryFiles(directory: directory)
-    }
-    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+/// Seed helpers kept out of the XCTestCase: swift-corelibs-xctest (Linux, Windows) cannot instantiate a test case without arguments.
+struct BudgetSeeder {
+    let files: UsageHistoryFiles
+    let now: Double
 
     func q(_ t: Double, _ used: Double, reset: Double, dur: Int = 300, acct: String?) -> HistoryRecord {
         .quota(t: t, agent: "codex", account: acct, window: "codex:primary", name: "W", durationMins: dur, used: used, resetsAt: reset)
@@ -31,9 +24,24 @@ final class BudgetPanelTests: XCTestCase {
         records.append(q(now - 60, 5, reset: now + 3000, acct: account))
         records.append(tok(now - 1800, input: 2_000_000, calls: 3))
         records.append(tok(now - 1700, model: "gpt-6-luna", input: 4_000_000, calls: 2))
-        XCTAssertTrue(UsageHistoryStore.append(records, to: files))
+        precondition(UsageHistoryStore.append(records, to: files))
         return "account-A"
     }
+}
+
+/// The "Budget by model" section (docs/PLAN-model-budget.md, B3): texts in all ten languages, and what the panel shows or hides.
+final class BudgetPanelTests: XCTestCase {
+    let now: Double = 1_800_000_000
+    var directory: URL!
+    var files: UsageHistoryFiles!
+
+    override func setUp() {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("qp-budgetpanel-" + UUID().uuidString, isDirectory: true)
+        files = UsageHistoryFiles(directory: directory)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+
+    func seed(count: Int = 8) -> String { BudgetSeeder(files: files, now: now).seed(count: count) }
 
     func testEveryBudgetTextHasAllTenLanguagesAndTheSamePlaceholders() {
         let codes = ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it"]
@@ -168,9 +176,9 @@ final class BudgetLiveStateTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("qp-bp-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let files = UsageHistoryFiles(directory: dir)
-        let panelTests = BudgetPanelTests(); panelTests.files = files
-        let account = panelTests.seed()
-        let now = panelTests.now
+        let seeder = BudgetSeeder(files: files, now: 1_800_000_000)
+        let account = seeder.seed()
+        let now = seeder.now
         let blockValue = try XCTUnwrap(BudgetReport.liveBlock(files: files, account: account, now: now))
         XCTAssertNotNil(BudgetPanel.make(blockValue, l: L10n(.english), now: now))
         XCTAssertNil(BudgetPanel.make(blockValue, l: L10n(.english), now: now + 4000), "the window reset at now + 3000")
@@ -193,14 +201,14 @@ final class BudgetLiveStateTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("qp-bp-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let files = UsageHistoryFiles(directory: dir)
-        let panelTests = BudgetPanelTests(); panelTests.files = files
-        let account = panelTests.seed()
-        let base = try XCTUnwrap(BudgetReport.liveBlock(files: files, account: account, now: panelTests.now))
+        let seeder = BudgetSeeder(files: files, now: 1_800_000_000)
+        let account = seeder.seed()
+        let base = try XCTUnwrap(BudgetReport.liveBlock(files: files, account: account, now: seeder.now))
         for language in WidgetLanguage.allCases where language != .system {
             for count in [0, 1, 2] {
                 var edited = base
                 edited.windows[0].outlook[0].turnsLeft = count; edited.windows[0].outlook[0].tokensLeft = BudgetNull(Double(count))
-                let detail = try XCTUnwrap(BudgetPanel.make(edited, l: L10n(language), now: panelTests.now)?.windows.first?.outlook.first).detail
+                let detail = try XCTUnwrap(BudgetPanel.make(edited, l: L10n(language), now: seeder.now)?.windows.first?.outlook.first).detail
                 let parts = detail.components(separatedBy: " · ")
                 XCTAssertEqual(parts.count, 2, "\(language) \(count): \(detail)")
                 for part in parts { XCTAssertTrue(part.contains(String(count)), "\(language) \(count): \(part)"); XCTAssertFalse(part.contains("{"), part) }
@@ -213,10 +221,10 @@ final class BudgetLiveStateTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("qp-bp-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let files = UsageHistoryFiles(directory: dir)
-        let panelTests = BudgetPanelTests(); panelTests.files = files
-        let block = try XCTUnwrap(BudgetReport.liveBlock(files: files, account: panelTests.seed(), now: panelTests.now))
-        let resets = block.windows.map(\.resetsAt).sorted()
-        XCTAssertEqual(BudgetPanel.nextReset(block, after: panelTests.now), resets.first)
+        let seeder = BudgetSeeder(files: files, now: 1_800_000_000)
+        let block = try XCTUnwrap(BudgetReport.liveBlock(files: files, account: seeder.seed(), now: seeder.now))
+        let resets = block.windows.map { $0.resetsAt }.sorted()
+        XCTAssertEqual(BudgetPanel.nextReset(block, after: seeder.now), resets.first)
         XCTAssertEqual(BudgetPanel.nextReset(block, after: resets[0]), resets.count > 1 ? resets[1] : nil)
         XCTAssertNil(BudgetPanel.nextReset(block, after: resets.last! + 1)); XCTAssertNil(BudgetPanel.nextReset(nil, after: 0))
     }

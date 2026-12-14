@@ -39,6 +39,15 @@ class WindowsSigningTests(unittest.TestCase):
     def test_the_secrets_are_used_only_in_the_cli_job(self):
         outside = WORKFLOW.replace(cli_job(), "")
         self.assertNotIn("CERTUM", outside)
+        # No other workflow may read them either (the policy says only the release build does).
+        for other in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
+            if other.name != "release.yml":
+                self.assertNotIn("CERTUM", other.read_text(), f"{other.name} must not use the signing secrets")
+
+    def test_the_step_secrets_depend_on_the_signing_flag(self):
+        job = cli_job()
+        self.assertIn("QP_CERTUM_EMAIL: ${{ env.QP_SIGN == '1' && secrets.CERTUM_EMAIL || '' }}", job)
+        self.assertIn("QP_CERTUM_OTP: ${{ env.QP_SIGN == '1' && secrets.CERTUM_OTP_SEED || '' }}", job)
 
     def test_signing_is_off_without_both_secrets(self):
         job = cli_job()
@@ -62,7 +71,16 @@ class WindowsSigningTests(unittest.TestCase):
         self.assertIn("verify /pa /tw", job)
 
     def test_the_signing_tool_is_pinned(self):
-        self.assertRegex(cli_job(), r"cargo install ssign --version \d+\.\d+\.\d+ --locked")
+        match = re.search(r"cargo install ssign --version (\d+)\.(\d+)\.(\d+) --locked", cli_job())
+        self.assertTrue(match, "ssign must be installed at a pinned version with its lock file")
+        # ssign before 0.1.12 wrote timestamps Windows ignores and broke files whose size is not a multiple of 8.
+        self.assertGreaterEqual(tuple(map(int, match.groups())), (0, 1, 12))
+
+    def test_one_login_covers_every_signature(self):
+        # A Certum one-time code works once; ssign's session cache lets ISCC's two signing calls reuse the first login.
+        job = cli_job()
+        self.assertIn("$env:XDG_RUNTIME_DIR = $ssignSession", job)
+        self.assertLess(job.index("Remove-Item -LiteralPath $ssignSession"), job.index("Confirm-Signed @((Resolve-Path -LiteralPath $setup).Path)"))
 
     def test_the_installer_signs_only_when_asked(self):
         iss = (ROOT / "packaging/windows/quotapilot.iss").read_text()

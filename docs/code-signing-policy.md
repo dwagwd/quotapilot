@@ -12,7 +12,7 @@ An earlier application to the SignPath Foundation program (2026-11-28) was decli
 
 ## How signing works
 
-- Signing happens only in the `Release` workflow, for a version tag pushed by a maintainer (or a maintainer's manual re-run of that workflow). Pull requests, forks and the other workflows never have the signing secrets and build unsigned.
+- Signing happens only in the `Release` workflow, for a version tag pushed by a maintainer (or a maintainer's manual re-run of that workflow). Only the Windows build in that workflow reads the signing secrets. Pull requests and forks do not run it, and every other workflow builds unsigned.
 - The workflow signs with [`ssign`](https://docs.rs/ssign), an independent client for Certum's SimplySign cloud service, built from crates.io at a pinned version. It is not a Certum product. The signing key stays in Certum's cloud; the workflow holds only the account e-mail and the one-time-password seed, as the GitHub secrets `CERTUM_EMAIL` and `CERTUM_OTP_SEED`, and passes them to the signing tool only while it signs.
 - Every signature carries an RFC 3161 timestamp from Certum, so signed releases stay valid after the certificate expires.
 - After signing, the workflow checks each file with `signtool verify` and refuses to publish the release if any check fails.

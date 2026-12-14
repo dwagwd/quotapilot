@@ -131,7 +131,7 @@ jobs:
         if: runner.os == 'Windows' && env.QP_SIGN == '1'
         shell: pwsh
         run: |
-          cargo install ssign --version 0.1.1 --locked --root "$env:RUNNER_TEMP\ssign"
+          cargo install ssign --version 0.1.12 --locked --root "$env:RUNNER_TEMP\ssign"
           if ($LASTEXITCODE -ne 0) { throw "cargo install ssign failed ($LASTEXITCODE)" }
           & "$env:RUNNER_TEMP\ssign\bin\ssign.exe" --version
       - name: Build and package (Linux)
@@ -150,8 +150,8 @@ jobs:
           QP_CERTUM_EMAIL: ${{ env.QP_SIGN == '1' && secrets.CERTUM_EMAIL || '' }}
           QP_CERTUM_OTP: ${{ env.QP_SIGN == '1' && secrets.CERTUM_OTP_SEED || '' }}
         run: |
-          # Signing secrets: taken out of the environment before anything is built, so the Swift, .NET and Inno Setup builds
-          # never see them; they are put back only around the signing tool (Invoke-QpSign and the installer's SignTool).
+          # Signing secrets: taken out of the environment variables before anything is built, so the Swift, .NET and Inno Setup
+          # builds do not inherit them; they are put back only around the signing tool (Invoke-QpSign and the installer's SignTool).
           $signing = $env:QP_SIGN -eq '1'
           $certumEmail = $env:QP_CERTUM_EMAIL
           $certumOtp = $env:QP_CERTUM_OTP
@@ -159,9 +159,13 @@ jobs:
           if ($signing -and (!$certumEmail -or !$certumOtp)) { throw 'Signing is set up but a Certum secret is empty' }
           $ssign = Join-Path $env:RUNNER_TEMP 'ssign\bin\ssign.exe'
           if ($signing -and !(Test-Path -LiteralPath $ssign -PathType Leaf)) { throw "The signing tool is missing: $ssign" }
+          # ssign caches its Certum login for 20 minutes under XDG_RUNTIME_DIR, so the programs, the uninstaller and the
+          # installer are signed with one login (a one-time code cannot be used twice). The cache lives in a folder of its
+          # own, set only while ssign runs, and is deleted once the installer is signed.
+          $ssignSession = Join-Path $env:RUNNER_TEMP 'ssign-session'
           function Use-SigningSecrets([bool]$on) {
-            if ($on) { $env:CERTUM_EMAIL = $certumEmail; $env:CERTUM_OTP = $certumOtp }
-            else { Remove-Item Env:CERTUM_EMAIL, Env:CERTUM_OTP -ErrorAction SilentlyContinue }
+            if ($on) { $env:CERTUM_EMAIL = $certumEmail; $env:CERTUM_OTP = $certumOtp; $env:XDG_RUNTIME_DIR = $ssignSession }
+            else { Remove-Item Env:CERTUM_EMAIL, Env:CERTUM_OTP, Env:XDG_RUNTIME_DIR -ErrorAction SilentlyContinue }
           }
           function Find-SignTool {
             $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
@@ -528,7 +532,10 @@ jobs:
               Use-SigningSecrets $false
             }
             if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "ISCC did not produce $setup" }
-            if ($signing) { Confirm-Signed @((Resolve-Path -LiteralPath $setup).Path) }
+            if ($signing) {
+              Remove-Item -LiteralPath $ssignSession -Recurse -Force -ErrorAction SilentlyContinue
+              Confirm-Signed @((Resolve-Path -LiteralPath $setup).Path)
+            }
             $setupInfo = (Get-Item -LiteralPath $setup).VersionInfo
             Write-Host "Built $setup ($((Get-Item -LiteralPath $setup).Length) bytes, version $($setupInfo.FileVersion))"
             $sh = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()

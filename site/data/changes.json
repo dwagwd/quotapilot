@@ -1,6 +1,19 @@
 {
-  "lastReviewed": "2026-12-14",
+  "lastReviewed": "2026-12-15",
   "changes": [
+    {
+      "date": "2027-03-01",
+      "provider": "chatgpt",
+      "kind": "price",
+      "direction": "down",
+      "upcoming": true,
+      "text": {
+        "en": "OpenAI API: promotional Ultrafast pricing for GPT-6.2 Astra and GPT-6.2 Sol ends 28 Feb 2027; from 1 Mar Ultrafast costs 6x the Standard rate (3x today).",
+        "zh": "OpenAI API：GPT-6.2 Astra 與 GPT-6.2 Sol 的 Ultrafast 優惠價於 2027/2/28 結束；3/1 起 Ultrafast 收費為標準價的 6 倍（目前為 3 倍）。"
+      },
+      "confidence": "official",
+      "source": "https://developers.openai.com/api/docs/pricing"
+    },
     {
       "date": "2026-12-15",
       "provider": "gemini",

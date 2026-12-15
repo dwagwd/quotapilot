@@ -76,4 +76,4 @@ Done: answered "what is our Claude Max weekly budget" from local QuotaPilot data
 
 Tests run: none (analysis only, no code change).
 
-Next: if Danny agrees, 0.10.1 calibration work: drop pairs with a large official rise but few local tokens, show a non-local usage line, refresh the desktop anchor more often. 0.10.0 still waits on "push".
+Next: 0.10.1 calibration work: drop pairs with a large official rise but few local tokens, show a non-local usage line, refresh the desktop anchor more often. 0.10.0 still waits on "push".

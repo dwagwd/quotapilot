@@ -69,3 +69,11 @@ Done: `UsageHistoryRecorder.record` now takes a `lockTimeout` parameter (default
 Tests run: `./scripts/check.sh` exit 0, "Executed 845 tests, with 1 test skipped and 0 failures". Tray tests and release check: see the final report.
 
 Next: orchestrator review, then push with the release branch.
+
+## 2026-12-15 — Claude Max budget question (project thread)
+
+Done: answered "what is our Claude Max weekly budget" from local QuotaPilot data. The 11/30–12/15 anchor-pair median is ≈96.6M weighted tokens/week (input + cache write + output), ≈$925 API-equivalent; 5 h ≈13.6M. Corrected a wrong "weekly quota used up" reading: the official figure was 76%, and QuotaPilot's own estimate was 76.5%. Found a bias: cloud sessions raise the official % with no local tokens, so tokens-per-% runs low.
+
+Tests run: none (analysis only, no code change).
+
+Next: if Danny agrees, 0.10.1 calibration work: drop pairs with a large official rise but few local tokens, show a non-local usage line, refresh the desktop anchor more often. 0.10.0 still waits on "push".

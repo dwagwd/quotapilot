@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-15",
+  "lastReviewed": "2026-12-16",
   "note": "Usage-limit resets announced by vendors. 'at' is the UTC time of the announcing or confirming post, decoded from the X post ID; the moment each account was reset can differ. official = the vendor's own post, cross-checked; tracker = only third-party trackers report it.",
   "trackers": [
     {
@@ -16,6 +16,19 @@
     }
   ],
   "resets": [
+    {
+      "at": "2026-12-15T00:00:00Z",
+      "provider": "chatgpt",
+      "product": "Codex",
+      "kind": "full",
+      "confidence": "tracker",
+      "text": {
+        "en": "codexradar's operator reports a reset on 15 Dec (Beijing time) when Codex and ChatGPT usage moved to one shared allowance; exact time and which users were covered are not given.",
+        "zh": "codexradar 站長回報 12/15（北京時間）Codex 與 ChatGPT 改為共用額度時發生一次重置；確切時間與涵蓋用戶範圍未說明。"
+      },
+      "source": "https://codexradar.com/#reset-ledger",
+      "timeKnown": false
+    },
     {
       "at": "2026-12-11T21:00:00Z",
       "provider": "chatgpt",

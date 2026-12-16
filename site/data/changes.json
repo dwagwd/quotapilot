@@ -1,6 +1,18 @@
 {
-  "lastReviewed": "2026-12-15",
+  "lastReviewed": "2026-12-16",
   "changes": [
+    {
+      "date": "2026-12-16",
+      "provider": "chatgpt",
+      "kind": "quota",
+      "direction": "neutral",
+      "text": {
+        "en": "OpenAI's Pro help page now says all three Pro tiers have one weekly allowance shared by ChatGPT and Codex with no 5-hour limit. Pro 500 adds Ultrafast for GPT-6.2 Astra; GPT-6.3 Astra offers Fast but not Ultrafast. Prices unchanged.",
+        "zh": "OpenAI 的 Pro 說明頁現指出三個 Pro 方案皆改為 ChatGPT 與 Codex 共用一份每週額度，無 5 小時限制。Pro 500 新增 GPT-6.2 Astra 的 Ultrafast；GPT-6.3 Astra 提供 Fast、不提供 Ultrafast。價格不變。"
+      },
+      "confidence": "official",
+      "source": "https://help.openai.com/en/articles/9793128"
+    },
     {
       "date": "2027-03-01",
       "provider": "chatgpt",

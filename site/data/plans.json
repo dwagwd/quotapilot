@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-15",
+  "lastReviewed": "2026-12-16",
   "note": "Every plan row carries its own source URL, the date we checked it, and a confidence level. 'official' = read on the vendor's own page; 'reported' = third-party coverage we could not confirm on an official page. A row can override this per field with 'fields' (price, multiple) when, for example, the usage multiple is on the vendor's page but the price only appears in third-party coverage.",
   "providers": [
     {
@@ -23,7 +23,7 @@
           },
           "confidence": "official",
           "source": "https://chatgpt.com/pricing",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "Go",
@@ -59,7 +59,7 @@
           },
           "confidence": "official",
           "source": "https://help.openai.com/en/articles/9793128",
-          "checked": "2026-12-15",
+          "checked": "2026-12-16",
           "fields": {
             "multiple": "reported"
           }
@@ -69,12 +69,12 @@
           "priceUsd": 200,
           "multiple": 20,
           "summary": {
-            "en": "About 20x Plus (reported). Open to new subscribers again; the 29 Sep 2026 allowance cut was canceled and lower-allowance accounts doubled. Ultrafast for GPT-6.2 Sol in Codex only. Price unchanged.",
-            "zh": "據報約 Plus 的 20 倍。重新開放新訂閱；2026/9/29 的額度下調已取消，較低額度的帳號已加倍。僅 Codex 中的 GPT-6.2 Sol 可用 Ultrafast。價格不變。"
+            "en": "About 20x Plus (reported). Weekly allowance shared by ChatGPT and Codex, no 5-hour limit. Ultrafast for GPT-6.2 Sol only (Sol Work in ChatGPT). The 29 Sep 2026 allowance cut was canceled. Price unchanged.",
+            "zh": "據報約 Plus 的 20 倍。ChatGPT 與 Codex 共用每週額度，無 5 小時限制。僅 GPT-6.2 Sol 可用 Ultrafast（在 ChatGPT 中為 Sol Work）。2026/9/29 的額度下調已取消。價格不變。"
           },
           "confidence": "official",
           "source": "https://help.openai.com/en/articles/9793128",
-          "checked": "2026-12-15",
+          "checked": "2026-12-16",
           "fields": {
             "multiple": "reported"
           }
@@ -84,12 +84,12 @@
           "priceUsd": 500,
           "multiple": null,
           "summary": {
-            "en": "Most included usage of the three Pro tiers, plus Ultrafast (8x the Standard usage rate on GPT-6 Astra and GPT-6.1 Sol). Work and Codex allowance doubled. No multiple published.",
-            "zh": "三個 Pro 方案中內含用量最多，並含 Ultrafast（GPT-6 Astra 與 GPT-6.1 Sol 以標準速率的 8 倍消耗用量）。Work 與 Codex 額度加倍。未公布倍數。"
+            "en": "Most included usage of the three Pro tiers; weekly allowance shared by ChatGPT and Codex, no 5-hour limit. Ultrafast on GPT-6.2 Sol, GPT-6.2 Astra, GPT-6 Astra and GPT-6.1 Sol (the last two use the allowance at 8x Standard). No multiple published.",
+            "zh": "三個 Pro 方案中內含用量最多；ChatGPT 與 Codex 共用每週額度，無 5 小時限制。GPT-6.2 Sol、GPT-6.2 Astra、GPT-6 Astra 與 GPT-6.1 Sol 可用 Ultrafast（後兩者以標準速率的 8 倍消耗額度）。未公布倍數。"
           },
           "confidence": "official",
           "source": "https://help.openai.com/en/articles/9793128",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         }
       ],
       "support": "full"
@@ -115,7 +115,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "Pro",
@@ -127,7 +127,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "Max",
@@ -139,7 +139,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "Ultra",
@@ -151,7 +151,7 @@
           },
           "confidence": "official",
           "source": "https://claude.com/pricing",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         }
       ],
       "support": "full"
@@ -177,7 +177,7 @@
           },
           "confidence": "official",
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "AI Plus",
@@ -189,7 +189,7 @@
           },
           "confidence": "official",
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "AI Pro",
@@ -204,7 +204,7 @@
             "price": "reported"
           },
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "AI Ultra",
@@ -219,7 +219,7 @@
             "price": "reported"
           },
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         },
         {
           "name": "AI Ultra (top)",
@@ -234,7 +234,7 @@
             "price": "reported"
           },
           "source": "https://support.google.com/gemini/answer/16275805?hl=en",
-          "checked": "2026-12-15"
+          "checked": "2026-12-16"
         }
       ],
       "support": "tokens",

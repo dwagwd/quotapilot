@@ -22,6 +22,7 @@ public sealed class TrayController : IDisposable
     readonly string? settingsPath;
     Loc loc;
     readonly TrayIcon tray;
+    static readonly Dictionary<TrayIconModel, WindowIcon> iconCache = new();
     readonly WindowIcon logoIcon;
     TrayIconModel? currentIconModel;
     readonly CardWindow card;
@@ -47,6 +48,7 @@ public sealed class TrayController : IDisposable
     StatusSnapshot? last;
     DateTime lastFetch = DateTime.MinValue;
     bool fetching;
+    bool refreshPending;
     readonly DispatcherTimer autoConnectTimer = new() { Interval = TimeSpan.FromMinutes(30) };
 
     /// <summary>The first-run "Show Pilot?" decision: only an install with no saved settings and no stored earlier version, and not a start that opens the card itself.</summary>
@@ -234,6 +236,9 @@ public sealed class TrayController : IDisposable
     internal TrayIcon TrayIconForTest => tray;
     internal WindowIcon LogoIconForTest => logoIcon;
     internal TrayIconModel? CurrentIconModelForTest => currentIconModel;
+    internal SettingsModel SettingsModelForTest => settingsModel;
+    internal bool FetchingForTest => fetching;
+    internal static int IconCacheCountForTest { get { lock (iconCache) return iconCache.Count; } }
 
     /// <summary>A new language rebuilds the menu, the card and the open windows with the new strings.</summary>
     internal void ApplyLanguage(Loc next)
@@ -245,7 +250,12 @@ public sealed class TrayController : IDisposable
         BudgetHost.Sync(BudgetSection.Build(last?.Budget, loc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
         try { companion.LanguageChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
         // Show the new language at once from the last reading; a fetch may be in flight or far away.
-        if (last is { } snapshot)
+        if (lastReadFailed)
+        {
+            tray.ToolTipText = loc["tip.error"];
+            SetIcon(TrayIconModel.Error);
+        }
+        else if (last is { } snapshot)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
@@ -272,11 +282,18 @@ public sealed class TrayController : IDisposable
         }
         try
         {
-            using var bitmap = TrayIconRenderer.Render(model, 32);
-            using var stream = new MemoryStream();
-            bitmap.Save(stream);
-            stream.Position = 0;
-            tray.Icon = new WindowIcon(stream);
+            WindowIcon? icon;
+            lock (iconCache) iconCache.TryGetValue(model, out icon);
+            if (icon is null)
+            {
+                using var bitmap = TrayIconRenderer.Render(model, 32);
+                using var stream = new MemoryStream();
+                bitmap.Save(stream);
+                stream.Position = 0;
+                icon = new WindowIcon(stream);
+                lock (iconCache) iconCache[model] = icon;
+            }
+            tray.Icon = icon;
             currentIconModel = model;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -376,57 +393,66 @@ public sealed class TrayController : IDisposable
 
     public async Task RefreshAsync()
     {
-        if (fetching) return;
+        if (fetching)
+        {
+            refreshPending = true;
+            return;
+        }
         fetching = true;
         try
         {
-            StatusResult result;
-            try { result = await Task.Run(() => source.FetchAsync(CancellationToken.None)); }
-            catch (Exception e) when (e is not OutOfMemoryException) { result = new StatusResult(null, "err.cliFailed", e.Message); }
-            lastFetch = DateTime.UtcNow;
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (result.Snapshot is { } read)
+            do
             {
-                var snapshot = read;
-                try
+                refreshPending = false;
+                StatusResult result;
+                try { result = await Task.Run(() => source.FetchAsync(CancellationToken.None)); }
+                catch (Exception e) when (e is not OutOfMemoryException) { result = new StatusResult(null, "err.cliFailed", e.Message); }
+                lastFetch = DateTime.UtcNow;
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                if (result.Snapshot is { } read)
                 {
-                    snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"), BridgeState.ChosenClaudeFolder(settingsModel.Cli?.ClaudeHome));
-                    tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
-                    SetIcon(TrayIconModel.From(snapshot));
-                    last = snapshot; lastReadFailed = false;
-                    budgetItem.IsEnabled = BudgetSection.Build(snapshot.Budget, loc, now) is not null;
-                    BudgetHost.Sync(BudgetSection.Build(snapshot.Budget, loc, now));
-                    ScheduleBudgetExpiry();
-                    // Pilot must never turn a good reading into a read error.
-                    try { companion.Update(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.update.failed", ("error", e.GetType().Name)); }
-                    card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));
-                    // An alert or notifier problem must never turn a good reading into a read error.
-                    try { CheckQuotaAlerts(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
-                    try { await CheckQuotaResetsAsync(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
-                    settingsModel.Status = snapshot; settingsModel.NotifyChanged();
+                    var snapshot = read;
+                    try
+                    {
+                        snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"), BridgeState.ChosenClaudeFolder(settingsModel.Cli?.ClaudeHome));
+                        tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
+                        SetIcon(TrayIconModel.From(snapshot));
+                        last = snapshot; lastReadFailed = false;
+                        budgetItem.IsEnabled = BudgetSection.Build(snapshot.Budget, loc, now) is not null;
+                        BudgetHost.Sync(BudgetSection.Build(snapshot.Budget, loc, now));
+                        ScheduleBudgetExpiry();
+                        // Pilot must never turn a good reading into a read error.
+                        try { companion.Update(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { TrayLog.Warn("companion.update.failed", ("error", e.GetType().Name)); }
+                        card.SetModel(WithSystem(CardModel.From(snapshot, now, loc, null, CardOpts)));
+                        // An alert or notifier problem must never turn a good reading into a read error.
+                        try { CheckQuotaAlerts(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
+                        try { await CheckQuotaResetsAsync(snapshot, now); } catch (Exception e) when (e is not OutOfMemoryException) { }
+                        settingsModel.Status = snapshot; settingsModel.NotifyChanged();
+                    }
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    {
+                        tray.ToolTipText = loc["tip.error"];
+                        SetIcon(TrayIconModel.Error);
+                        lastReadFailed = true;
+                        InvalidateBudget();
+                        ForgetResetsAfterFailedRead(now);
+                        card.SetModel(CardModel.Failed(loc.Format("err.cliFailed", e.Message), last, now, loc, CardOpts));
+                    }
                 }
-                catch (Exception e) when (e is not OutOfMemoryException)
+                else
                 {
+                    TrayLog.Warn("status.read.failed", ("error", result.ErrorKey ?? "err.cliBadOutput"));
+                    var message = loc[result.ErrorKey ?? "err.cliBadOutput"];
+                    if (result.ErrorKey == "err.cliFailed") message = loc.Format("err.cliFailed", result.ErrorDetail ?? "");
                     tray.ToolTipText = loc["tip.error"];
                     SetIcon(TrayIconModel.Error);
                     lastReadFailed = true;
                     InvalidateBudget();
                     ForgetResetsAfterFailedRead(now);
-                    card.SetModel(CardModel.Failed(loc.Format("err.cliFailed", e.Message), last, now, loc, CardOpts));
+                    card.SetModel(CardModel.Failed(message, last, now, loc, CardOpts));
                 }
             }
-            else
-            {
-                TrayLog.Warn("status.read.failed", ("error", result.ErrorKey ?? "err.cliBadOutput"));
-                var message = loc[result.ErrorKey ?? "err.cliBadOutput"];
-                if (result.ErrorKey == "err.cliFailed") message = loc.Format("err.cliFailed", result.ErrorDetail ?? "");
-                tray.ToolTipText = loc["tip.error"];
-                SetIcon(TrayIconModel.Error);
-                lastReadFailed = true;
-                InvalidateBudget();
-                ForgetResetsAfterFailedRead(now);
-                card.SetModel(CardModel.Failed(message, last, now, loc, CardOpts));
-            }
+            while (refreshPending);
         }
         finally { fetching = false; }
         _ = CheckForUpdateAsync();

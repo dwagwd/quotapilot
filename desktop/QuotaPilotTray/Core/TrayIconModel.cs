@@ -14,9 +14,9 @@ public sealed record TrayIconModel(string Text, Severity Severity)
         if (window is not null)
         {
             var used = window.LimitReached ? 100 : window.UsedPercent!.Value;
-            return new TrayIconModel(FormatInt(snapshot.Display, used), Format.SeverityOf(window));
+            return double.IsFinite(used) ? new TrayIconModel(FormatInt(snapshot.Display, used), Format.SeverityOf(window)) : null;
         }
-        if (estimate is not null)
+        if (estimate is not null && double.IsFinite(estimate.UsedPercent))
             return new TrayIconModel(FormatInt(snapshot.Display, estimate.UsedPercent), Severity.Unknown);
         return null;
     }

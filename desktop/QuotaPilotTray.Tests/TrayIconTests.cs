@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using QuotaPilotTray.Core;
 using QuotaPilotTray.UI;
 using Xunit;
@@ -101,6 +102,24 @@ public class TrayIconTests
     }
 
     [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void NonFinitePercentagesReturnNullExceptWhenLimitReached(double used)
+    {
+        foreach (var display in new[] { QuotaDisplay.Used, QuotaDisplay.Remaining })
+        {
+            Assert.Null(TrayIconModel.From(Snapshot(display, [Window(used)])));
+
+            var estimate = new ClaudeEstimate(Now, [new EstimateWindow("claude:five_hour:desktop", "Claude Code", used, 300, true, Now)]);
+            Assert.Null(TrayIconModel.From(Snapshot(display, windows: [], claude: new ClaudeSource(null, false, null, estimate))));
+        }
+
+        var reached = TrayIconModel.From(Snapshot(QuotaDisplay.Used, [Window(used, limitReached: true)]));
+        Assert.Equal(new TrayIconModel("100", Severity.Critical), reached);
+    }
+
+    [Theory]
     [InlineData(QuotaDisplay.Used, "85")]
     [InlineData(QuotaDisplay.Remaining, "15")]
     public void EstimateFallbackUsesHighestEstimateWithUnknownSeverity(QuotaDisplay display, string expectedText)
@@ -171,7 +190,14 @@ public class TrayIconTests
     sealed class FakeStatusSource(StatusResult result) : IStatusSource
     {
         public StatusResult Next { get; set; } = result;
-        public Task<StatusResult> FetchAsync(CancellationToken ct) => Task.FromResult(Next);
+        public Func<CancellationToken, Task<StatusResult>>? OnFetch { get; set; }
+        public int FetchCount { get; private set; }
+
+        public Task<StatusResult> FetchAsync(CancellationToken ct)
+        {
+            FetchCount++;
+            return OnFetch is { } fn ? fn(ct) : Task.FromResult(Next);
+        }
     }
 
     static TrayController CreateController(FakeStatusSource source, string dir)
@@ -253,12 +279,161 @@ public class TrayIconTests
             Assert.Null(controller.CurrentIconModelForTest);
             Assert.Same(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
 
-            // ApplyLanguage updates icon from last snapshot immediately before its background refresh completes.
-            source.Next = new StatusResult(Load("ok.json"), null, null);
+            // ApplyLanguage updates icon and tooltip from last snapshot immediately while its background refresh is blocked.
+            var futureReset = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600;
+            source.Next = new StatusResult(Snapshot(QuotaDisplay.Used, [Window(92, resetsAt: futureReset)]), null, null);
             await controller.RefreshAsync();
             Assert.Equal(new TrayIconModel("92", Severity.Critical), controller.CurrentIconModelForTest);
+            var enTip = controller.TrayIconForTest.ToolTipText;
+            controller.SetIcon(new TrayIconModel("1", Severity.Ok));
+            var blocked = new TaskCompletionSource<StatusResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            source.OnFetch = _ => blocked.Task;
             controller.ApplyLanguage(Zh);
             Assert.Equal(new TrayIconModel("92", Severity.Critical), controller.CurrentIconModelForTest);
+            Assert.NotEqual(enTip, controller.TrayIconForTest.ToolTipText);
+            Assert.Contains("92%", controller.TrayIconForTest.ToolTipText);
+            blocked.TrySetResult(new StatusResult(Load("ok.json"), null, null));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void SetIconCachesWindowIconsByModelAndDoesNotLeakOnAlternation()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-trayicon-cache-" + Guid.NewGuid().ToString("N"));
+        var source = new FakeStatusSource(new StatusResult(Load("empty.json"), null, null));
+        using var controller = CreateController(source, dir);
+        try
+        {
+            var m42 = new TrayIconModel("42", Severity.Ok);
+            var m90 = new TrayIconModel("90", Severity.Critical);
+
+            controller.SetIcon(m42);
+            var icon42 = controller.TrayIconForTest.Icon;
+            Assert.NotNull(icon42);
+
+            controller.SetIcon(m90);
+            var icon90 = controller.TrayIconForTest.Icon;
+            Assert.NotNull(icon90);
+            Assert.NotSame(icon42, icon90);
+
+            var countAfterPair = TrayController.IconCacheCountForTest;
+            for (var i = 0; i < 20; i++)
+            {
+                controller.SetIcon(new TrayIconModel("42", Severity.Ok));
+                Assert.Same(icon42, controller.TrayIconForTest.Icon);
+                controller.SetIcon(new TrayIconModel("90", Severity.Critical));
+                Assert.Same(icon90, controller.TrayIconForTest.Icon);
+            }
+            Assert.Equal(countAfterPair, TrayController.IconCacheCountForTest);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RefreshAsyncCoalescesPendingRequestDuringInFlightFetch()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-trayicon-coalesce-" + Guid.NewGuid().ToString("N"));
+        var source = new FakeStatusSource(new StatusResult(Load("empty.json"), null, null));
+        using var controller = CreateController(source, dir);
+        try
+        {
+            // Let FirstRefreshAsync finish completely.
+            for (var i = 0; i < 200 && (source.FetchCount == 0 || controller.FetchingForTest); i++) await Task.Delay(10);
+            Assert.False(controller.FetchingForTest);
+            var baselineFetches = source.FetchCount;
+
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<StatusResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var usedSnapshot = Load("ok.json") with { Display = QuotaDisplay.Used };
+            var remainingSnapshot = Load("ok.json") with { Display = QuotaDisplay.Remaining };
+
+            source.OnFetch = _ =>
+            {
+                if (source.FetchCount == baselineFetches + 1)
+                {
+                    entered.TrySetResult();
+                    return release.Task;
+                }
+                return Task.FromResult(new StatusResult(remainingSnapshot, null, null));
+            };
+
+            var inFlight = controller.RefreshAsync();
+            await entered.Task;
+
+            // Display setting change fires CardRefreshNeeded -> Dispatcher.UIThread.Post(() => _ = RefreshAsync()) while fetching is true.
+            Assert.True(await controller.SettingsModelForTest.SetQuotaDisplayAsync(QuotaDisplay.Remaining));
+            Dispatcher.UIThread.RunJobs();
+
+            release.SetResult(new StatusResult(usedSnapshot, null, null));
+            await inFlight;
+
+            Assert.Equal(baselineFetches + 2, source.FetchCount);
+            Assert.Equal(new TrayIconModel("8", Severity.Critical), controller.CurrentIconModelForTest);
+            Assert.Contains("8%", controller.TrayIconForTest.ToolTipText);
+            Assert.Contains(En["card.remaining"], controller.TrayIconForTest.ToolTipText);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ApplyLanguageKeepsErrorIconAndTooltipAfterSuccessThenFailure()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-trayicon-lang-fail-" + Guid.NewGuid().ToString("N"));
+        var source = new FakeStatusSource(new StatusResult(Load("ok.json"), null, null));
+        using var controller = CreateController(source, dir);
+        try
+        {
+            for (var i = 0; i < 200 && controller.CurrentIconModelForTest is null; i++) await Task.Delay(10);
+            Assert.Equal(new TrayIconModel("92", Severity.Critical), controller.CurrentIconModelForTest);
+
+            source.Next = new StatusResult(null, "err.cliFailed", "boom");
+            await controller.RefreshAsync();
+            Assert.Equal(TrayIconModel.Error, controller.CurrentIconModelForTest);
+            Assert.Equal(En["tip.error"], controller.TrayIconForTest.ToolTipText);
+
+            var blocked = new TaskCompletionSource<StatusResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            source.OnFetch = _ => blocked.Task;
+            controller.ApplyLanguage(Zh);
+
+            Assert.Equal(TrayIconModel.Error, controller.CurrentIconModelForTest);
+            Assert.Equal(Zh["tip.error"], controller.TrayIconForTest.ToolTipText);
+            blocked.TrySetResult(new StatusResult(null, "err.cliFailed", "boom"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ApplyLanguageKeepsErrorIconAndTooltipAfterInitialFailure()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-trayicon-lang-initfail-" + Guid.NewGuid().ToString("N"));
+        var source = new FakeStatusSource(new StatusResult(null, "err.cliFailed", "init"));
+        using var controller = CreateController(source, dir);
+        try
+        {
+            for (var i = 0; i < 200 && controller.CurrentIconModelForTest is null; i++) await Task.Delay(10);
+            Assert.Equal(TrayIconModel.Error, controller.CurrentIconModelForTest);
+            Assert.Equal(En["tip.error"], controller.TrayIconForTest.ToolTipText);
+
+            var blocked = new TaskCompletionSource<StatusResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            source.OnFetch = _ => blocked.Task;
+            controller.ApplyLanguage(Zh);
+
+            Assert.Equal(TrayIconModel.Error, controller.CurrentIconModelForTest);
+            Assert.Equal(Zh["tip.error"], controller.TrayIconForTest.ToolTipText);
+            blocked.TrySetResult(new StatusResult(null, "err.cliFailed", "init"));
         }
         finally
         {

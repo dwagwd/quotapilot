@@ -21,8 +21,16 @@ public static class TrayIconRenderer
         control.Measure(new Size(size, size));
         control.Arrange(new Rect(0, 0, size, size));
         var bitmap = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
-        bitmap.Render(control);
-        return bitmap;
+        try
+        {
+            bitmap.Render(control);
+            return bitmap;
+        }
+        catch
+        {
+            bitmap.Dispose();
+            throw;
+        }
     }
 
     sealed class BadgeControl : Control

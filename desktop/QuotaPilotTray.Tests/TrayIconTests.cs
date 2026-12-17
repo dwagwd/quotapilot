@@ -166,4 +166,102 @@ public class TrayIconTests
         Assert.NotEqual(Png(new("42", Severity.Ok)), Png(new("90", Severity.Ok)));
         Assert.NotEqual(Png(new("100", Severity.Critical)), Png(TrayIconModel.Error));
     }
+
+    sealed class FakeStatusSource(StatusResult result) : IStatusSource
+    {
+        public StatusResult Next { get; set; } = result;
+        public Task<StatusResult> FetchAsync(CancellationToken ct) => Task.FromResult(Next);
+    }
+
+    static TrayController CreateController(FakeStatusSource source, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var settingsPath = Path.Combine(dir, "settings.json");
+        var prefs = new TraySettings { AlwaysOnTop = false, CompanionEnabled = false };
+        return new TrayController(source, new FakeAutostart(), En, showCardAfterFirstRead: false,
+            cliConfig: new FakeCli(), traySettings: prefs, settingsPath: settingsPath, hadSettingsFile: true);
+    }
+
+    [AvaloniaFact]
+    public async Task SetIconReusesLogoSkipsUnchangedAndFallsBackOnRenderError()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qp-trayicon-test-" + Guid.NewGuid().ToString("N"));
+        var source = new FakeStatusSource(new StatusResult(null, "err.cliFailed", "init"));
+        using var controller = CreateController(source, dir);
+        try
+        {
+            Assert.Same(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
+            Assert.Null(controller.CurrentIconModelForTest);
+
+            // Wait for FirstRefreshAsync (started in ctor) to finish so RefreshAsync() is not skipped by `fetching`.
+            for (var i = 0; i < 200 && controller.CurrentIconModelForTest is null; i++) await Task.Delay(10);
+            Assert.Equal(TrayIconModel.Error, controller.CurrentIconModelForTest);
+
+            // Null restores the cached logo icon.
+            controller.SetIcon(null);
+            Assert.Same(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
+            Assert.Null(controller.CurrentIconModelForTest);
+
+            // Setting null when already on logo is a no-op.
+            controller.SetIcon(null);
+            Assert.Same(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
+
+            // Non-null model renders a new WindowIcon.
+            controller.SetIcon(new TrayIconModel("42", Severity.Ok));
+            var rendered = controller.TrayIconForTest.Icon;
+            Assert.NotNull(rendered);
+            Assert.NotSame(controller.LogoIconForTest, rendered);
+            Assert.Equal(new TrayIconModel("42", Severity.Ok), controller.CurrentIconModelForTest);
+
+            // Equal model skips re-render (A8).
+            controller.SetIcon(new TrayIconModel("42", Severity.Ok));
+            Assert.Same(rendered, controller.TrayIconForTest.Icon);
+
+            // Different model re-renders.
+            controller.SetIcon(new TrayIconModel("90", Severity.Critical));
+            Assert.NotSame(rendered, controller.TrayIconForTest.Icon);
+
+            // Null restores the cached logo icon.
+            controller.SetIcon(null);
+            Assert.Same(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
+            Assert.Null(controller.CurrentIconModelForTest);
+
+            // Rendering exception falls back to logo without crashing.
+            controller.SetIcon(new TrayIconModel("42", Severity.Ok));
+            Assert.NotSame(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
+            controller.SetIcon(new TrayIconModel(null!, Severity.Ok));
+            Assert.Same(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
+            Assert.Null(controller.CurrentIconModelForTest);
+
+            // RefreshAsync success sets model from snapshot.
+            source.Next = new StatusResult(Load("ok.json"), null, null);
+            await controller.RefreshAsync();
+            Assert.Equal(new TrayIconModel("92", Severity.Critical), controller.CurrentIconModelForTest);
+            var okIcon = controller.TrayIconForTest.Icon;
+            Assert.NotSame(controller.LogoIconForTest, okIcon);
+
+            // RefreshAsync failure sets TrayIconModel.Error.
+            source.Next = new StatusResult(null, "err.cliFailed", "boom");
+            await controller.RefreshAsync();
+            Assert.Equal(TrayIconModel.Error, controller.CurrentIconModelForTest);
+            Assert.NotSame(okIcon, controller.TrayIconForTest.Icon);
+
+            // RefreshAsync with empty snapshot restores logo.
+            source.Next = new StatusResult(Load("empty.json"), null, null);
+            await controller.RefreshAsync();
+            Assert.Null(controller.CurrentIconModelForTest);
+            Assert.Same(controller.LogoIconForTest, controller.TrayIconForTest.Icon);
+
+            // ApplyLanguage updates icon from last snapshot immediately before its background refresh completes.
+            source.Next = new StatusResult(Load("ok.json"), null, null);
+            await controller.RefreshAsync();
+            Assert.Equal(new TrayIconModel("92", Severity.Critical), controller.CurrentIconModelForTest);
+            controller.ApplyLanguage(Zh);
+            Assert.Equal(new TrayIconModel("92", Severity.Critical), controller.CurrentIconModelForTest);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
 }

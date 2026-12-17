@@ -22,6 +22,8 @@ public sealed class TrayController : IDisposable
     readonly string? settingsPath;
     Loc loc;
     readonly TrayIcon tray;
+    readonly WindowIcon logoIcon;
+    TrayIconModel? currentIconModel;
     readonly CardWindow card;
     NativeMenuItem autostartItem = null!;
     NativeMenuItem onTopItem = null!;
@@ -77,9 +79,11 @@ public sealed class TrayController : IDisposable
         card.SetModel(CardModel.Loading(loc).WithOptions(CardOptions.From(prefs)));
 
         var assembly = typeof(TrayController).Assembly.GetName().Name;
+        using var logoStream = AssetLoader.Open(new Uri($"avares://{assembly}/Assets/tray.png"));
+        logoIcon = new WindowIcon(logoStream);
         tray = new TrayIcon
         {
-            Icon = new WindowIcon(AssetLoader.Open(new Uri($"avares://{assembly}/Assets/tray.png"))),
+            Icon = logoIcon,
             ToolTipText = loc["tip.none"],
             Menu = BuildMenu(),
             IsVisible = true,
@@ -227,8 +231,12 @@ public sealed class TrayController : IDisposable
         return model;
     }
 
+    internal TrayIcon TrayIconForTest => tray;
+    internal WindowIcon LogoIconForTest => logoIcon;
+    internal TrayIconModel? CurrentIconModelForTest => currentIconModel;
+
     /// <summary>A new language rebuilds the menu, the card and the open windows with the new strings.</summary>
-    void ApplyLanguage(Loc next)
+    internal void ApplyLanguage(Loc next)
     {
         loc = next;
         tray.Menu = BuildMenu();
@@ -241,10 +249,42 @@ public sealed class TrayController : IDisposable
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
+            SetIcon(TrayIconModel.From(snapshot));
         }
-        else tray.ToolTipText = loc["tip.none"];
+        else
+        {
+            tray.ToolTipText = loc["tip.none"];
+            SetIcon(null);
+        }
         Render();
         _ = RefreshAsync();
+    }
+
+    /// <summary>Updates the tray icon from <paramref name="model"/>, reusing the logo for null and skipping unchanged models.</summary>
+    internal void SetIcon(TrayIconModel? model)
+    {
+        if (Equals(model, currentIconModel)) return;
+        if (model is null)
+        {
+            tray.Icon = logoIcon;
+            currentIconModel = null;
+            return;
+        }
+        try
+        {
+            using var bitmap = TrayIconRenderer.Render(model, 32);
+            using var stream = new MemoryStream();
+            bitmap.Save(stream);
+            stream.Position = 0;
+            tray.Icon = new WindowIcon(stream);
+            currentIconModel = model;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TrayLog.Warn("tray.icon.render.failed", ("error", e.GetType().Name));
+            tray.Icon = logoIcon;
+            currentIconModel = null;
+        }
     }
 
     /// <summary>Draws the card from the last reading with the current card options (also used when only an option changed).</summary>
@@ -352,6 +392,7 @@ public sealed class TrayController : IDisposable
                 {
                     snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"), BridgeState.ChosenClaudeFolder(settingsModel.Cli?.ClaudeHome));
                     tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
+                    SetIcon(TrayIconModel.From(snapshot));
                     last = snapshot; lastReadFailed = false;
                     budgetItem.IsEnabled = BudgetSection.Build(snapshot.Budget, loc, now) is not null;
                     BudgetHost.Sync(BudgetSection.Build(snapshot.Budget, loc, now));
@@ -367,6 +408,7 @@ public sealed class TrayController : IDisposable
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     tray.ToolTipText = loc["tip.error"];
+                    SetIcon(TrayIconModel.Error);
                     lastReadFailed = true;
                     InvalidateBudget();
                     ForgetResetsAfterFailedRead(now);
@@ -379,6 +421,7 @@ public sealed class TrayController : IDisposable
                 var message = loc[result.ErrorKey ?? "err.cliBadOutput"];
                 if (result.ErrorKey == "err.cliFailed") message = loc.Format("err.cliFailed", result.ErrorDetail ?? "");
                 tray.ToolTipText = loc["tip.error"];
+                SetIcon(TrayIconModel.Error);
                 lastReadFailed = true;
                 InvalidateBudget();
                 ForgetResetsAfterFailedRead(now);

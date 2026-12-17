@@ -100,15 +100,21 @@ public static class Format
                .ThenBy(w => w.ResetsAt ?? double.MaxValue)
                .FirstOrDefault();
 
+    /// <summary>The headline window for the tray tooltip and tray icon: the tightest measured window, or else the highest Claude estimate.</summary>
+    public static (QuotaWindow? Window, EstimateWindow? Estimate) HeadlineWindow(StatusSnapshot snapshot)
+    {
+        var w = Tightest(snapshot.Windows);
+        if (w is not null) return (w, null);
+        var estimate = snapshot.Claude?.Estimate?.Windows.OrderByDescending(window => window.UsedPercent).FirstOrDefault();
+        return (null, estimate);
+    }
+
     /// <summary>Tray tooltip: "Codex 92% · resets 1h 20m".</summary>
     public static string Tooltip(StatusSnapshot snapshot, double now, Loc loc)
     {
-        var w = Tightest(snapshot.Windows);
+        var (w, estimate) = HeadlineWindow(snapshot);
         if (w is null)
-        {
-            var estimate = snapshot.Claude?.Estimate?.Windows.OrderByDescending(window => window.UsedPercent).FirstOrDefault();
             return estimate is null ? loc["tip.none"] : loc.Format("tip.lineNoReset", estimate.Name, QuotaDisplayFormat.PercentText(snapshot.Display, estimate.UsedPercent, loc, estimate: true, isLong: true));
-        }
         var name = AgentName(w.Name.ToLowerInvariant(), loc);
         if (name.Length == 0) name = w.Name;
         var percent = QuotaDisplayFormat.PercentText(snapshot.Display, w.LimitReached ? 100 : w.UsedPercent, loc, isLong: true);

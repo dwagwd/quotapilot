@@ -85,3 +85,10 @@ Done: Windows/Linux tray icon shows the used percentage (spec docs/TRAY-ICON-SPE
 Tests run: dotnet test 911/911 passed on the reviewed code; release checks before the tag (scripts/check.sh).
 
 Next: owner checks the icon on a real Windows 11 taskbar (QP-06 sharpness at high DPI is the open risk).
+
+## 2026-12-17 · 0.10.1 ready to publish (project thread)
+
+- Pushed ab5f4d9 to branch release-0.10.1: CI and Desktop workflows green on GitHub.
+- Tagged v0.10.1 locally on ab5f4d9 and pinned the formula (eaabc7d); scripts/check.sh exit 0.
+- Not done: pushing main and the tag was blocked by the session permission mode; waiting for the owner to approve.
+- Next: push main + v0.10.1, wait for the Release workflow, run scripts/add-bottle.sh v0.10.1, check, commit, push main.

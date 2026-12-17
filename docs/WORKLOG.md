@@ -77,3 +77,11 @@ Done: answered "what is our Claude Max weekly budget" from local QuotaPilot data
 Tests run: none (analysis only, no code change).
 
 Next: 0.10.1 calibration work: drop pairs with a large official rise but few local tokens, show a non-local usage line, refresh the desktop anchor more often. 0.10.0 still waits on "push".
+
+## 2026-12-17 · release 0.10.1 (project thread)
+
+Done: Windows/Linux tray icon shows the used percentage (spec docs/TRAY-ICON-SPEC.md), built by Antigravity, two independent reviews (FAIL, then CONDITIONAL PASS with QP-01..05 fixed), version bumped to 0.10.1.
+
+Tests run: dotnet test 911/911 passed on the reviewed code; release checks before the tag (scripts/check.sh).
+
+Next: owner checks the icon on a real Windows 11 taskbar (QP-06 sharpness at high DPI is the open risk).

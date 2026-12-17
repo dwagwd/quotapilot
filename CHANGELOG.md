@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- **Windows/Linux tray: the percentage is now on the icon itself.** The system tray icon shows the used share as a number, green below 70%, orange from 70% and red from 90%, or a grey "!" when the reading fails, so you no longer have to hover or open the menu. Windows 11 puts new tray icons in the overflow area (the ^ arrow): drag QuotaPilot onto the taskbar once, or turn it on under Settings > Personalization > Taskbar > Other system tray icons, to keep it visible.
+- Tray fixes: the icon no longer leaks a Windows icon handle on every change, a refresh that arrives while another is running is no longer lost, and changing the language no longer clears the failure marker.
+
 ## 0.10.0
 
 - **Budget by model in the macOS Stats window and the Windows/Linux tray.** The Codex 5-hour and weekly windows get a *Budget by model* section: used by model (bars), the part *unexplained by local logs*, what is left (percent and credits), *about N more turns / tokens* per recent model, the calibration (samples, age), notes (rough, assumed rate, fast tier, other account, stale reading) and the rates source, always labelled *Estimate*; a window without enough data shows one line and no numbers. macOS: in the Stats window and the card's tooltip for Codex windows (computed off the main thread, at most once a minute; the collapsed card, routing and notifications are unchanged). Tray: tooltips of the Codex rows and a new *Budget by model...* window (menu), read from `status --json` -> `budget`. All ten languages. The status cache of the budget block is now read back with a strict `Codable` decode (an incomplete or hand-made entry is a miss, not served).

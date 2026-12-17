@@ -122,7 +122,8 @@ public class TrayIconTests
         var samples = new (string Text, Severity Severity)[]
         {
             ("0", Severity.Ok),
-            ("42", Severity.Warning),
+            ("42", Severity.Ok),
+            ("80", Severity.Warning),
             ("90", Severity.Critical),
             ("100", Severity.Critical),
             ("!", Severity.Unknown),

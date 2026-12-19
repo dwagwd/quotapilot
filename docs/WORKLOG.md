@@ -103,3 +103,10 @@ Done: W1 site-pages.yml package step now copies zh-hans, ja, ko, es, fr, de (bui
 Tests: `npm test` in site/ OK (20 plans, 18 models, 19 changes, 39 resets, 296 strings × 8). Playwright touch-target count under 44px: desktop 212 → 21, mobile 200 → 15; remaining are inline prose links (exempt, as in WCAG), 22px checkbox inputs inside 44px labels. Horizontal overflow 0 on 390 and 1440 widths. Local server returned 200 for /ja/ and /de/.
 Decisions: inline links inside running text are exempt from the 44px rule; controls are not. W4 (mirror headers), W5 (mirror 404 asset path), W6 (/privacy/) not done. Not pushed or deployed.
 Next: the owner decides push/deploy; then re-run live check on the 6 language URLs.
+
+## 2026-12-20 — Site release candidate: 6 languages, language switch, mobile anchors (thread: coding project management)
+Done: commit ff55888 on branch site-release (based on origin/main). Added zh-Hans, ja, ko, es, fr, de pages to the Pages workflow; language switch now navigates to the locale path (keeps hash, drops ?lang=); header-aware anchors; nav fits at 861-1024px; Windows install strings in all 8 languages; resets.json aligned with main.
+Review: Astra round 1 FAIL (3 HIGH, 3 MEDIUM, 2 LOW); all 8 fixed; recheck round 1 CONDITIONAL PASS (7 fixed, AQW-06 partial, no regressions, no new HIGH/CRITICAL). Reviewer: deployment can proceed with AQW-06 recorded as a non-blocking build-hygiene issue.
+Tests: npm test 106/106; verify-browser.mjs (Chrome via Playwright) ALL PASSED; check-release.py passed; commit privacy scan 0 findings.
+Known issue AQW-06: `node scripts/build-pages.mjs` without an out-dir rewrites the tracked site/index.html date stamps. Restore locally with `git checkout site/index.html` after a local build. CI relies on the in-place build, so it was left as is.
+Next: push site-release to main (blocked by the auto-mode permission gate at the time of writing, waiting for the owner), then confirm CI and that the six language URLs return 200 on aiquotawatch.pages.dev.

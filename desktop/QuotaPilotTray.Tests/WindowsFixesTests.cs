@@ -30,6 +30,27 @@ public class WindowsFixesTests
     }
 
     [AvaloniaFact]
+    public void ShowHideToggleKeepsTheOverlayCardTopmostEachTimeItReopens()
+    {
+        var w = new CardWindow(En);
+        w.SetOverlay(true, new PixelPoint(100, 100));
+        w.SetModel(CardModel.Loading(En));
+        for (var i = 0; i < 3; i++)
+        {
+            w.Present();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(w.IsVisible);
+            Assert.True(w.Topmost);
+            w.Hide();
+            w.Topmost = false; // what Windows does to a hidden window
+            Assert.False(w.IsVisible);
+        }
+        w.Present();
+        Assert.True(w.Topmost);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void SwitchingThroughEightLanguagesWithTheCardOpenNeverThrows()
     {
         var w = new CardWindow(En);

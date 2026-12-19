@@ -290,7 +290,9 @@ public sealed class CardWindow : Window
         // A saved position is applied before the window is shown so the OS's first position is never mistaken for it.
         if (Overlay && remembered is { } saved) { placing = true; Position = ClampedSaved(saved); placing = false; }
         Show();
-        if (!Overlay) Activate();
+        // Windows drops the top-most flag when a hidden window is shown again (the tray show/hide button): set it afresh.
+        if (Overlay) { Topmost = false; Topmost = true; }
+        else Activate();
         Dispatcher.UIThread.Post(() => Place(keepRight: false), DispatcherPriority.Background);
     }
 

@@ -99,3 +99,6 @@ Next: owner checks the icon on a real Windows 11 taskbar (QP-06 sharpness at hig
 - Added 4 regression tests; dotnet test 915/915 passed. Version bumped to 0.10.2, changelog and spec addendum written.
 - Not done: independent review, push main + tag v0.10.2 (needs owner approval), bottle.
 - Next: review, ask owner to approve the push, then release steps.
+
+## 2026-12-19 (follow-up)
+- Danny: show/hide button drops Always on top. Fix: CardWindow.Present re-asserts Topmost after Show() in overlay mode; test ShowHideToggleKeepsTheOverlayCardTopmostEachTimeItReopens. dotnet test 916/916. Next: Opus review (--diff b709cbb), check.sh, Danny's OK to push.

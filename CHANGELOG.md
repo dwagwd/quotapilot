@@ -6,6 +6,7 @@
 - **Windows tray: changing the language no longer quits the app.** A failure in one display step is now logged and skipped instead of ending the program, so the other steps still run.
 - **Windows tray: card text is no longer clipped** at the left and right edges (equal side padding, content clipped to the card).
 - Regression tests cover all three, including a check that no card text overflows its width in any of the eight languages.
+- Windows: the card is top-most again after the tray show/hide button reopens it (the flag is set afresh on every show).
 
 ## 0.10.1
 

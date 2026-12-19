@@ -92,3 +92,10 @@ Next: owner checks the icon on a real Windows 11 taskbar (QP-06 sharpness at hig
 - Tagged v0.10.1 locally on ab5f4d9 and pinned the formula (eaabc7d); scripts/check.sh exit 0.
 - Not done: pushing main and the tag was blocked by the session permission mode; waiting for the owner to approve.
 - Next: push main + v0.10.1, wait for the Release workflow, run scripts/add-bottle.sh v0.10.1, check, commit, push main.
+
+## 2026-12-19 · 0.10.2 Windows fixes (project thread)
+
+- Fixed Always on top (re-assert Topmost on Present), language switch quit (UnhandledException handler + per-step Guard), card clipping (symmetric padding + ClipToBounds).
+- Added 4 regression tests; dotnet test 915/915 passed. Version bumped to 0.10.2, changelog and spec addendum written.
+- Not done: independent review, push main + tag v0.10.2 (needs owner approval), bottle.
+- Next: review, ask owner to approve the push, then release steps.

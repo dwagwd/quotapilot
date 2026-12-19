@@ -217,6 +217,7 @@ public sealed class CardWindow : Window
         var changed = Overlay != on;
         Overlay = on;
         ShowActivated = !on;
+        if (Topmost) Topmost = false;
         Topmost = true;
         remembered = savedPosition ?? remembered;
         // Only a real change of mode moves the card; other setting changes must not make it jump.
@@ -280,7 +281,12 @@ public sealed class CardWindow : Window
     public void Present()
     {
         if (stale || Content is null) Rebuild();
-        if (IsVisible) { if (!Overlay) Activate(); return; }
+        if (IsVisible)
+        {
+            if (Overlay) { Topmost = false; Topmost = true; } // re-assert the z-order: a closing tray menu can leave the card behind
+            else Activate();
+            return;
+        }
         // A saved position is applied before the window is shown so the OS's first position is never mistaken for it.
         if (Overlay && remembered is { } saved) { placing = true; Position = ClampedSaved(saved); placing = false; }
         Show();

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.2
+
+- **Windows tray: "Always on top" now works.** The card re-asserts its top-most state every time it is shown, so the setting takes effect immediately and stays after a refresh.
+- **Windows tray: changing the language no longer quits the app.** A failure in one display step is now logged and skipped instead of ending the program, so the other steps still run.
+- **Windows tray: card text is no longer clipped** at the left and right edges (equal side padding, content clipped to the card).
+- Regression tests cover all three, including a check that no card text overflows its width in any of the eight languages.
+
 ## 0.10.1
 
 - **Windows/Linux tray: the percentage is now on the icon itself.** The system tray icon shows the used share as a number, green below 70%, orange from 70% and red from 90%, or a grey "!" when the reading fails, so you no longer have to hover or open the menu. Windows 11 puts new tray icons in the overflow area (the ^ arrow): drag QuotaPilot onto the taskbar once, or turn it on under Settings > Personalization > Taskbar > Other system tray icons, to keep it visible.

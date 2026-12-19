@@ -178,7 +178,7 @@ public sealed class CardView : UserControl
             stack.Children.Add(e);
         }
 
-        var card = new Border { Padding = new Thickness(16, 12, 12, 14), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = stack };
+        var card = new Border { Padding = new Thickness(14, 12, 14, 14), ClipToBounds = true, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = stack };
         Themed(card, Border.CornerRadiusProperty, "QpCardRadius");
         Themed(card, Border.BackgroundProperty, "QpBg");
         Themed(card, Border.BorderBrushProperty, "QpBorder");

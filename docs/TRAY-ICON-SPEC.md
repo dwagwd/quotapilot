@@ -31,3 +31,17 @@ A taskbar band/deskband (removed from Windows 11), a settings toggle, macOS chan
 3. `dotnet test`, render inspection, independent review, version 0.10.1, CI, release.
 
 Only a real Windows machine can confirm the look in the actual notification area; that is the one check left to the owner.
+
+## 0.10.2 addendum: Windows fixes (Always on top, language switch, clipping)
+
+Reported on a real Windows machine on 2026-12-19.
+
+| ID | Criterion | Verified by |
+|----|-----------|-------------|
+| W1 | With Always on top on, the card stays Topmost after repeated Present calls | `AlwaysOnTopKeepsTheCardTopmostAcrossRepeatedPresents` |
+| W2 | Switching through all eight languages with the card open never throws | `SwitchingThroughEightLanguagesWithTheCardOpenNeverThrows` |
+| W3 | A failing step does not stop the next step and is logged; an unhandled UI-thread exception does not end the process | `GuardSwallowsAStepFailureSoTheNextStepStillRuns`, handler in `App.cs` |
+| W4 | No card text overflows the card width in any language | `NoTextInTheCardOverflowsItsWidthInAnyLanguage` |
+| W5 | All earlier tests still pass | `dotnet test`: 915/915 |
+
+Open risk: the exact throwing step of the language crash and the clipping cause were found by code reading and headless tests only (DPI 1). Needs a look on a real Windows desktop at high DPI.

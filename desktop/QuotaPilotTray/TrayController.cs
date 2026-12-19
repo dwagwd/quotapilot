@@ -209,21 +209,28 @@ public sealed class TrayController : IDisposable
         model.LanguageChanged += () => Dispatcher.UIThread.Post(() => ApplyLanguage(model.Loc));
         model.TrayChanged += () => Dispatcher.UIThread.Post(() =>
         {
-            timer.Interval = model.Tray.EffectiveInterval;
-            onTopItem.IsChecked = model.Tray.AlwaysOnTop;
-            companionItem.IsChecked = model.Tray.CompanionEnabled;
-            shareItem.IsEnabled = model.Tray.CompanionEnabled;
-            try { companion.SettingsChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
+            // Every step is guarded on its own: one failing step must neither close the app nor skip the card below.
+            Guard("tray.interval", () => timer.Interval = model.Tray.EffectiveInterval);
+            Guard("tray.items", () =>
+            {
+                onTopItem.IsChecked = model.Tray.AlwaysOnTop;
+                companionItem.IsChecked = model.Tray.CompanionEnabled;
+                shareItem.IsEnabled = model.Tray.CompanionEnabled;
+            });
+            Guard("tray.companion", () => companion.SettingsChanged());
             var wasOverlay = card.Overlay;
-            ApplyOverlay();
+            Guard("tray.overlay", ApplyOverlay);
             // Readings switched on again must not show what was read long ago: start clean and sample at once.
-            var systemOn = ActiveFields.Length > 0;
-            if (systemOn && !systemWasOn) { lastReading = new SystemReading(null, null, null, null, null); _ = SampleSystemAsync(); }
-            systemWasOn = systemOn;
+            Guard("tray.system", () =>
+            {
+                var systemOn = ActiveFields.Length > 0;
+                if (systemOn && !systemWasOn) { lastReading = new SystemReading(null, null, null, null, null); _ = SampleSystemAsync(); }
+                systemWasOn = systemOn;
+            });
             // Switching it on shows the card (the person just asked for it to stay); the card re-renders at once with the new options.
-            Render();
-            if (model.Tray.AlwaysOnTop && !wasOverlay) card.Present();
-            _ = CheckForUpdateAsync();
+            Guard("tray.render", Render);
+            if (model.Tray.AlwaysOnTop) Guard("tray.present", card.Present);   // also when already on: shows the card and puts it back on top
+            Guard("tray.update", () => _ = CheckForUpdateAsync());
         });
         model.CardRefreshNeeded += () => Dispatcher.UIThread.Post(() =>
         {
@@ -244,30 +251,44 @@ public sealed class TrayController : IDisposable
     internal void ApplyLanguage(Loc next)
     {
         loc = next;
-        tray.Menu = BuildMenu();
-        card.SetLoc(next);
+        // Each step is guarded: a failure in one (a window, the menu, the icon) must not close the app or skip the rest.
+        Guard("lang.menu", () => tray.Menu = BuildMenu());
+        Guard("lang.card", () => card.SetLoc(next));
         // An open budget window is redrawn in the new language (and the menu item is rebuilt above).
-        BudgetHost.Sync(BudgetSection.Build(last?.Budget, loc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
-        try { companion.LanguageChanged(); } catch (Exception e) when (e is not OutOfMemoryException) { }
+        Guard("lang.budget", () => BudgetHost.Sync(BudgetSection.Build(last?.Budget, loc, DateTimeOffset.UtcNow.ToUnixTimeSeconds())));
+        Guard("lang.companion", () => companion.LanguageChanged());
         // Show the new language at once from the last reading; a fetch may be in flight or far away.
-        if (lastReadFailed)
+        Guard("lang.icon", () =>
         {
-            tray.ToolTipText = loc["tip.error"];
-            SetIcon(TrayIconModel.Error);
-        }
-        else if (last is { } snapshot)
+            if (lastReadFailed)
+            {
+                tray.ToolTipText = loc["tip.error"];
+                SetIcon(TrayIconModel.Error);
+            }
+            else if (last is { } snapshot)
+            {
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
+                SetIcon(TrayIconModel.From(snapshot));
+            }
+            else
+            {
+                tray.ToolTipText = loc["tip.none"];
+                SetIcon(null);
+            }
+        });
+        Guard("lang.render", Render);
+        Guard("lang.refresh", () => _ = RefreshAsync());
+    }
+
+    /// <summary>Runs one UI step; logs and swallows a failure (never an out-of-memory) so the tray app stays alive.</summary>
+    internal static void Guard(string step, Action action)
+    {
+        try { action(); }
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
-            SetIcon(TrayIconModel.From(snapshot));
+            TrayLog.Error("ui-step-failed", ("step", step), ("error", e.GetType().Name + ": " + e.Message));
         }
-        else
-        {
-            tray.ToolTipText = loc["tip.none"];
-            SetIcon(null);
-        }
-        Render();
-        _ = RefreshAsync();
     }
 
     /// <summary>Updates the tray icon from <paramref name="model"/>, reusing the logo for null and skipping unchanged models.</summary>

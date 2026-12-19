@@ -77,3 +77,29 @@ Done: answered "what is our Claude Max weekly budget" from local QuotaPilot data
 Tests run: none (analysis only, no code change).
 
 Next: 0.10.1 calibration work: drop pairs with a large official rise but few local tokens, show a non-local usage line, refresh the desktop anchor more often. 0.10.0 still waits on "push".
+
+## 2026-12-15 · Site and GitHub polish (project thread)
+
+Done: delivery spec `docs/SPEC-2026-12-15-site-github-polish.md`. Site: new #features section (6 cards: reset calendar, per-model budget, Pilot companion, share card, anonymous report, 8 languages) with i18n in all 8 languages, Star link in the desktop header. README: feature list, quick start, comparison with similar tools, FAQ; full zh-TW/zh-CN/ja versions, new short ko/es/fr/de READMEs (added to release_files.py). GitHub: new description, 20 topics, Discussions on, v0.10.0 release notes got a "Highlights" section on top (old body kept below; backup in _shots/). Social preview image still needs the web UI.
+
+Tests run: `scripts/check.sh` exit 0 (Swift 845 tests, 1 skipped, 0 failures; Python 116 OK; release hygiene passed; site Node 106 pass; collector 61 pass; i18n 296 strings × 8).
+
+Next: Opus review of the diff (base 366c167), then merge to main, push, CI green, check the live site.
+
+## 2026-12-19 — Astra website review (thread: coding project management)
+Done: read-only Codex Astra 6.3 review of quotapilot.com and aiquotawatch.com plus local site/. Reports docs/ASTRA-WEB-REVIEW-2026-12-19-quotapilot.md (FAIL) and -aiquotawatch.md (FAIL); screenshots in docs/review-shots-2026-12-19/.
+Tests: Astra ran `node scripts/check-i18n.mjs` (pass, 296 strings × 8). Live checks via Playwright screenshots.
+Key findings: live domains serve different brands than local source (ownership unverified); site-pages.yml publishes only en/zh (6 of 8 languages missing); aiquotawatch mobile overflow + hero placeholder text; hreflang 4/8.
+Next: the owner confirms which domain is the real one, then fix deploy list and mobile layout. No code changed.
+
+## 2026-12-19 — Astra website review CORRECTION (thread: coding project management)
+更正：上一筆審查的 quotapilot.com / aiquotawatch.com 不是我們的網域（WHOIS/DNS/repo 設定都對不上，我們的是 github.com/dwagwd/quotapilot、dwagwd.github.io/quotapilot、aiquotawatch.pages.dev），兩份舊報告已標 VOID，舊截圖資料夾已移除。
+新報告 docs/ASTRA-WEB-REVIEW-2026-12-19-corrected.md：repo PASS；官網與鏡像 CONDITIONAL PASS。主要發現：站台只發佈 en/zh（site-pages.yml 複製清單）、手機程式碼區被裁、觸控目標 <44px、鏡像缺安全標頭、缺 privacy 頁。截圖 docs/review-shots-2026-12-19-corrected/。
+Tests: Playwright 量測＋curl＋gh；未改任何程式。新增 CLAUDE.md（審查前先驗證網域歸屬）。
+Next: 修 W1（site-pages.yml 補 6 語＋sitemap/hreflang），再 W2/W3。
+
+## 2026-12-20 — Site fixes W1/W2/W3 from the corrected Astra review (thread: coding project management)
+Done: W1 site-pages.yml package step now copies zh-hans, ja, ko, es, fr, de (build already generated them; sitemap 30 URLs); release_files.py GENERATED lists the six dirs. W2 mobile (<=640px): install command wraps (pre fully visible 324/324 px), Copy button stacks full width, nav wraps instead of scrolling horizontally. W3 min-height 44px on controls (buttons, chips, toggles, selects, inputs, nav, footer links).
+Tests: `npm test` in site/ OK (20 plans, 18 models, 19 changes, 39 resets, 296 strings × 8). Playwright touch-target count under 44px: desktop 212 → 21, mobile 200 → 15; remaining are inline prose links (exempt, as in WCAG), 22px checkbox inputs inside 44px labels. Horizontal overflow 0 on 390 and 1440 widths. Local server returned 200 for /ja/ and /de/.
+Decisions: inline links inside running text are exempt from the 44px rule; controls are not. W4 (mirror headers), W5 (mirror 404 asset path), W6 (/privacy/) not done. Not pushed or deployed.
+Next: the owner decides push/deploy; then re-run live check on the 6 language URLs.

@@ -1,32 +1,72 @@
 # QuotaPilot
 
-[English](README.md) · **繁體中文** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+[English](README.md) · **繁體中文** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot：在碰到上限之前，先知道 Codex 與 Claude Code 的額度。卡片顯示每個 agent 的剩餘額度與重置倒數。"></p>
 
-[![最新版本](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![授權：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![免費開源](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)
+[![最新版本](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![授權：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![免費開源](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
-**免費、開源的 Codex 與 Claude Code 額度監控，支援 macOS、Windows、Linux，並建議你接下來該用哪一個。** 原生 macOS 桌面小卡與選單列圖示、Windows 工作列 App，以及可在 macOS、Linux、Windows 使用的 `quotapilot` 指令。
+**知道 Codex 與 Claude Code 還剩多少額度、什麼時候重置、接下來該用哪一個。** 免費開源：原生 macOS 選單列小卡、Windows 工作列 App，以及可在 macOS、Linux、Windows 使用的 `quotapilot` 指令。不需要帳號，沒有遙測。
 
-- 其中一個 agent 快用完時，提醒會告訴你該切換到哪一個、還剩多少；重置後可以接續中斷的 Codex 工作（選用）。
-- 把你的輸出速度與方案額度和社群中位數比較。分享是選用且匿名的，送出前會先預覽內容。
-- [AI Quota Watch](https://aiquotawatch.pages.dev/zh/) 網站列出各方案額度與重置紀錄，每個數字都附來源。
+- **所有上限一眼看完。** Codex 與 Claude Code 的 5 小時與每週額度，顯示剩餘百分比與重置倒數；也可加入 Antigravity、Cursor Teams、Gemini CLI、Grok CLI。
+- **速度預測與提醒。** 每小時消耗速度、重置時會剩多少、快用完前先提醒，額度重置的當下也會通知。
+- **依模型分配預算。** 看共用的 Codex 額度被每個模型用了多少，大約還能再跑幾輪（[0.10.0 新功能](CHANGELOG.md)）。
+- **切換到還有額度的 agent。** 路由功能會指出哪個 agent 還有額度，你或你的腳本都能用（`quotapilot route review`）。
+- **Pilot 小夥伴。** 一架紙飛機，心情跟著你的額度變化，額度重置時還會給你一張分享卡。
+- **預設保護隱私。** 只在本機讀取用量，從不讀取或傳送你的登入憑證。選用的匿名分享會先讓你看到要送出的內容，再讓你和社群比較速度與方案。
 
 <img src="assets/screenshot-card.png" width="380" alt="QuotaPilot 卡片：Claude 與 Codex 額度、token 速度與重置倒數">
 
-## 安裝
+## 快速開始
 
-**一行指令。** macOS 與 Linux：
+macOS 與 Linux：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
 ```
 
-Windows（PowerShell）：
+Windows（PowerShell，不需要系統管理員權限）：
 
 ```powershell
 irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
 ```
+
+接著執行 `quotapilot status`。在 macOS 上，`quotapilot open --link` 會啟動選單列 App；Windows 安裝完成後會自動啟動工作列 App。想用 Homebrew，或想先知道腳本做了什麼？請看[安裝細節](#安裝細節)。
+
+<!-- sponsor:start --><!-- sponsor:end -->
+
+**[AI Quota Watch](https://aiquotawatch.pages.dev/zh/)** 是本專案的網站：ChatGPT、Claude、Gemini、Grok 的方案額度、重置紀錄與社群實測速度，每個數字都附來源（[網站原始碼](site/)）。
+
+[完整功能](docs/features.zh-TW.md) · [隱私](PRIVACY.md) · [參與貢獻](CONTRIBUTING.md) · [MIT 授權](LICENSE)
+
+非官方社群專案，與 OpenAI、Anthropic、Google、Cursor 無隸屬或背書關係。產品名稱屬於各自的擁有者。
+
+## 和其他工具比較
+
+也有其他好用的工具在監看 AI coding 的用量。以下依各專案 2026-12-15 的 README，簡短、中立地說明哪個適合你。如果內容過時，歡迎開 issue 告訴我們。
+
+| 工具 | 是什麼 | 平台 | 適合的情況 |
+|---|---|---|---|
+| **QuotaPilot** | 讀取 Codex 與 Claude Code 即時方案上限的選單列小卡、工作列 App 與 CLI | macOS、Windows、Linux | 你會在 Codex 和 Claude Code 之間切換，想在同一處看到上限、預測與「下一個用誰」的建議 |
+| [CodexBar](https://github.com/steipete/CodexBar) | 支援非常多 AI coding 服務上限的選單列 App | macOS、Linux 桌面 | 你想在一個選單列看到越多服務越好 |
+| [ccusage](https://github.com/ccusage/ccusage) | 從 Claude Code、Codex 等 agent CLI 的本機紀錄產生報表的命令列工具 | 有 Node.js 的系統 | 你想在終端機看依日、月或 session 的 token 與花費報表 |
+| [Claude Code Usage Monitor](https://github.com/Maciek-roboblog/Claude-Code-Usage-Monitor) | 附預測的 Claude Code token 用量即時終端機儀表板 | 有 Python 的系統 | 你只用 Claude Code，喜歡全螢幕終端機畫面 |
+
+## 常見問題
+
+**免費嗎？** 是。MIT 授權，沒有付費方案，也不需要帳號。
+
+**需要我的 Claude 或 ChatGPT 登入嗎？** 不需要。Codex 額度來自你自己的 Codex CLI，Claude 額度來自 Claude Code 的狀態列。QuotaPilot 從不讀取或傳送任何訂閱的登入憑證。
+
+**會消耗我的額度嗎？** 不會。它只讀取用量；只有在你開啟自動續跑時才會啟動模型回合。
+
+**會有資料離開我的電腦嗎？** 除非你開啟匿名分享，否則不會。分享預設關閉，而且會先讓你看到要送出的內容。[隱私](PRIVACY.md)
+
+**支援哪些語言？** App 有十種介面語言，包括英文、中文、日文、韓文、西班牙文、法文與德文。
+
+**怎麼移除？** 每個平台都有完整的解除安裝方式，請看[解除安裝](#解除安裝)。
+
+## 安裝細節
 
 兩個腳本都會透過 `api.github.com` 查詢最新版本號（若被限流，則改用 `github.com/dwagwd/quotapilot/releases/latest` 的重新導向）。在 Windows 和 Linux 上，它們只會從 `github.com/dwagwd/quotapilot/releases/download/` 下載檔案，並用該版本的 `SHA256SUMS.txt` 檢查檔案的 SHA-256；不符就什麼都不安裝。Windows 會替目前使用者執行 `QuotaPilot-Setup-x64.exe`（不需要系統管理員權限）；Linux 會把 `quotapilot` 指令放進 `~/.local/bin`（壓縮檔內含一般檔案以外的項目時會被拒絕）。在 macOS 上，腳本只是執行 Homebrew：安裝由 Homebrew 完成，它檢查的是 formula 中記錄的 bottle 本身的 SHA-256，而不是 `SHA256SUMS.txt`（沒有 Homebrew 時，只會印出那一行 `brew` 指令然後停止）。想先看腳本內容：[install.sh](install.sh)、[install.ps1](install.ps1)。要再次移除 QuotaPilot：`curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall`（macOS、Linux）或 `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall`（Windows）。
 
@@ -39,14 +79,6 @@ quotapilot open --link
 ```
 
 Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯的套件，幾秒完成。其他 Mac 會從原始碼編譯（約兩分鐘，需要 Xcode Command Line Tools）。`quotapilot open --link` 會啟動選單列 App，並在 `~/Applications` 建立連結，讓 QuotaPilot 出現在該資料夾（Finder、Dock）。之後用 `brew upgrade quotapilot` 更新，也可以在 App 的「設定 → 一般 → 更新」或用指令 `quotapilot update check` 檢查（`quotapilot config update-channel latest` 會一併提供預先發行版）。Windows 安裝程式版的托盤可用「立即更新」自行更新。Linux 與 Windows：[取得命令列工具](#cli)。
-
-<!-- sponsor:start --><!-- sponsor:end -->
-
-**[AI Quota Watch](https://aiquotawatch.pages.dev/zh/)** 是本專案的網站：ChatGPT、Claude、Gemini、Grok 的方案額度、重置紀錄與社群實測速度，每個數字都附來源（[網站原始碼](site/)）。
-
-[完整功能](docs/features.zh-TW.md) · [隱私](PRIVACY.md) · [參與貢獻](CONTRIBUTING.md) · [MIT 授權](LICENSE)
-
-非官方社群專案，與 OpenAI、Anthropic、Google、Cursor 無隸屬或背書關係。產品名稱屬於各自的擁有者。
 
 ## 為什麼用 QuotaPilot
 
@@ -92,6 +124,7 @@ QuotaPilot 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何�
 - 每小時消耗幾個百分點，以及照目前速度到重置時會用到多少。
 - 可選的提醒：用到 90%，或照目前速度會在重置前用完時通知；額度重置時也會通知一次（預設開啟，`quotapilot config reset-notify off` 可關閉）。這不會額外發出任何請求，只是比對 QuotaPilot 本來就會讀取的數值。
 - 可選的自動續跑：窗口重置後接續被中斷的 Codex 工作。
+- Codex 依模型分配預算：每個模型用了共用 5 小時與每週窗口的多少、還剩多少，大約還能再跑幾輪（`quotapilot budget`、統計視窗、工作列視窗）。這些是估計值，請看[支援的服務](docs/providers.md)。
 
 **用還有額度的那個 agent**
 - 額度路由器會為網路搜尋、審查、規劃與實作選出 Codex 或 Claude，其中一個快用完時自動改用另一個。
@@ -101,6 +134,10 @@ QuotaPilot 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何�
 **回頭看**
 - 24 小時、7 天、30 天的使用統計，列出每個 agent 與模型的 token 總量。
 - 本機工作紀錄與可匯出的帳號事件紀錄。
+
+**分享與比較（全部可選）**
+- Pilot，一架心情跟著額度變化的紙飛機小夥伴，額度重置時產生 1200 x 630 的分享卡（`quotapilot companion --share card.png`）。
+- `quotapilot compare` 把你的速度與方案額度和社群中位數並列，什麼都不送出；`quotapilot share` 會先預覽匿名數字，確認後才送出。
 
 共十種介面語言。完整清單見 [docs/features.zh-TW.md](docs/features.zh-TW.md)。
 

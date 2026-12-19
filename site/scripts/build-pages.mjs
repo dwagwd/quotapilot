@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modelsPages } from "./models-pages.mjs";
+import { datesFrom, stampDates } from "./stamp-dates.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2);
@@ -14,6 +15,7 @@ const OUT = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--base")
 
 const load = (f) => JSON.parse(readFileSync(join(root, "data", f), "utf8"));
 const plans = load("plans.json"), changes = load("changes.json"), resets = load("resets.json"), models = load("models.json"), community = load("community.json");
+const DATES = datesFrom({ plans, changes, resets, models, community });
 
 // Sponsor link comes from the same config the home page uses (assets/config.js); empty or non-https = no sponsor link.
 const runBrowserScript = (file) => { const w = {}; new Function("window", readFileSync(join(root, "assets", file), "utf8"))(w); return w; };
@@ -50,6 +52,10 @@ const T = {
     plansIndexDesc: "Usage limits and plans for ChatGPT, Claude, Gemini and Grok: plan names, monthly prices, how each limit resets, and what changed recently. Every row links to its source.",
     plansLine: (p, loc) => `${p.plans.map((pl) => (pl.priceUsd ? `${pl.name} ${money(pl.priceUsd)}` : pl.name)).join(", ")} · limit window: ${loc(p.window)}`,
     resetsPageTitle: (y) => `Codex usage limit reset history (${y}): every reset, with times`,
+    claudeTitle: "Claude usage limit reset history", claudeIntro: "Every Claude usage-limit reset announced by Anthropic (@ClaudeDevs or Anthropic staff), with the time of the post. Your account may update a little later.",
+    claudePageTitle: (y) => `Claude usage limit reset history (${y}): every reset, with times`,
+    confirmedH: "Confirmed: posted by the vendor", reportedH: "Reported: third-party trackers only", noneYet: "None on record.",
+    resetsIndexIntro: "Usage-limit resets for Codex and Claude, each linked to its source. Confirmed resets come from the vendor's own posts; reported ones only from third-party trackers.",
     resetsNav: "Reset history", notAffiliated: "Independent tracker, not affiliated with OpenAI, Anthropic, Google or xAI.",
     privacy: "Privacy", method: "How the numbers are made", sourceCode: "Source on GitHub", report: "Report a problem", feedback: "Ideas and feedback", sponsor: "Sponsor",
     modelsNav: "Model ranking", resetsFoot: "Codex reset history", installLine: "Free macOS app: QuotaPilot",
@@ -77,6 +83,10 @@ const T = {
     plansIndexDesc: "ChatGPT、Claude、Gemini、Grok 的用量額度與方案：方案名稱、月費、額度如何重置，以及最近的變動。每一列都附上來源。",
     plansLine: (p, loc) => `${p.plans.map((pl) => (pl.priceUsd ? `${pl.name} ${money(pl.priceUsd)}` : pl.name)).join("、")} · 額度重置：${loc(p.window)}`,
     resetsPageTitle: (y) => `Codex 額度重置紀錄（${y}）：每一次重置與時間`,
+    claudeTitle: "Claude 額度重置紀錄", claudeIntro: "整理所有 Anthropic（@ClaudeDevs 或 Anthropic 員工）宣布的 Claude 額度重置，時間為貼文發布時間，實際帳號生效可能稍晚。",
+    claudePageTitle: (y) => `Claude 額度重置紀錄（${y}）：每一次重置與時間`,
+    confirmedH: "已確認：廠商本身發文", reportedH: "回報：僅第三方追蹤站", noneYet: "目前沒有紀錄。",
+    resetsIndexIntro: "Codex 與 Claude 的額度重置紀錄，每筆附來源。已確認的來自廠商自己的貼文，回報的只來自第三方追蹤站。",
     resetsNav: "重置紀錄", notAffiliated: "獨立追蹤網站，與 OpenAI、Anthropic、Google、xAI 無關。",
     privacy: "隱私政策", method: "數據怎麼來的", sourceCode: "GitHub 原始碼", report: "回報問題", feedback: "建議與回饋", sponsor: "贊助",
     modelsNav: "模型排行", resetsFoot: "Codex 重置紀錄", installLine: "免費 macOS App：QuotaPilot",
@@ -132,7 +142,7 @@ ${[].concat(jsonLd || []).map((j) => `<script type="application/ld+json">${JSON.
 <body>
 <header class="topbar"><div class="wrap topbar-inner">
   <a class="brand" href="${home}"><span class="brand-mark" aria-hidden="true"></span><span>${t.home}</span></a>
-  <nav class="nav"><a href="${up}${zh}models/">${t.modelsNav}</a><a href="${up}${zh}plans/">${t.plansIndex}</a><a href="${up}${zh}resets/codex">${t.resetsNav}</a></nav>
+  <nav class="nav"><a href="${up}${zh}models/">${t.modelsNav}</a><a href="${up}${zh}plans/">${t.plansIndex}</a><a href="${up}${zh}resets/">${t.resetsNav}</a></nav>
   <div class="topbar-actions">
     ${sponsorChip}
     <button class="icon-btn theme-toggle" id="themeToggle" type="button" data-mode="auto" aria-label="${t.theme}: ${t.themeAuto}" title="${t.theme}: ${t.themeAuto}" data-l-label="${t.theme}" data-l-auto="${t.themeAuto}" data-l-light="${t.themeLight}" data-l-dark="${t.themeDark}">${THEME_ICONS}</button>
@@ -147,7 +157,7 @@ ${installCard(t, home)}
 <footer class="footer"><div class="wrap footer-inner">
   <p class="foot-row"><strong>AI Quota Watch</strong> · ${t.notAffiliated}</p>
   <nav class="footer-links"><a href="${REPO}/blob/main/PRIVACY.md" rel="noopener">${t.privacy}</a><a href="${REPO}/blob/main/collector/README.md" rel="noopener">${t.method}</a><a href="${REPO}" rel="noopener">${t.sourceCode}</a><a href="${REPO}/issues/new/choose" rel="noopener">${t.report}</a><a href="${REPO}/issues/new?template=feature_request.yml" rel="noopener">${t.feedback}</a>${SPONSOR ? `<a class="foot-sponsor" href="${esc(SPONSOR)}" target="_blank" rel="noopener">♥ ${t.sponsor}</a>` : ""}</nav>
-  <nav class="footer-links"><a href="${up}${zh}models/">${t.modelsNav}</a><a href="${up}${zh}plans/">${t.plansIndex}</a><a href="${up}${zh}resets/codex">${t.resetsFoot}</a></nav>
+  <nav class="footer-links"><a href="${up}${zh}models/">${t.modelsNav}</a><a href="${up}${zh}plans/">${t.plansIndex}</a><a href="${up}${zh}resets/codex">${t.resetsFoot}</a><a href="${up}${zh}resets/claude">${t.claudeTitle}</a></nav>
   <p class="foot-install"><a href="${home}#install">${t.installLine} ↗</a></p>
   <div class="foot-controls"><label class="foot-theme"><span>${t.theme}</span><select id="themeSelect"><option value="auto">${t.themeAuto}</option><option value="light">${t.themeLight}</option><option value="dark">${t.themeDark}</option></select></label></div>
 </div></footer>
@@ -209,63 +219,105 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("")}
   page({ lang, path: `${prefix}plans/index.html`, alt: `${other}plans/index.html`, title: `${t.plansIndex} · AI Quota Watch`, description: t.plansIndexDesc,
     body: `<h1>${t.plansIndex}</h1><ul class="plain">${planLinks.join("")}</ul>` });
 
-  // reset history
-  const rs = resets.resets.slice().sort((a, b) => b.at.localeCompare(a.at));
+  // reset history, one page per provider; confirmed (vendor's own post) and reported (trackers only) shown apart.
   const now = new Date(resets.lastReviewed + "T23:59:59Z");
-  const in30 = rs.filter((r) => now - new Date(r.at) <= 30 * 864e5).length;
-  const recent = rs.filter((r) => now - new Date(r.at) <= 90 * 864e5).map((r) => +new Date(r.at)).sort((a, b) => a - b);
-  const gap = recent.length > 1 ? ((recent.at(-1) - recent[0]) / 864e5 / (recent.length - 1)).toFixed(1) : "—";
-  page({ lang, path: `${prefix}resets/codex.html`, alt: `${other}resets/codex.html`, title: t.resetsPageTitle(resets.lastReviewed.slice(0, 4)), description: t.resetsIntro, lastmod: resets.lastReviewed,
-    body: `<h1>${t.resetsTitle}</h1><p class="lede">${esc(t.resetsIntro)}</p><p>${esc(t.stats(rs.length, in30, gap))}</p>
-<div class="table-scroll"><table class="models"><thead><tr><th>${t.when}</th><th>${t.kind}</th><th>${t.what}</th><th>${t.source}</th></tr></thead><tbody>
-${rs.map((r) => `<tr><td class="num">${esc(r.timeKnown === false ? r.at.slice(0, 10) : r.at.slice(0, 16).replace("T", " "))}</td><td><span class="kind ${r.kind}">${r.kind === "full" ? t.full : t.banked}</span></td><td>${esc(loc(r.text))}</td><td>${badge(lang, r.confidence)} <a href="${esc(r.source)}" rel="noopener">${esc(host(r.source))}</a></td></tr>`).join("")}
-</tbody></table></div><p class="fine">${t.dataAsOf} ${esc(resets.lastReviewed)}.</p>` });
+  const row = (r) => `<tr><td class="num">${esc(r.timeKnown === false ? r.at.slice(0, 10) : r.at.slice(0, 16).replace("T", " "))}</td><td><span class="kind ${r.kind}">${r.kind === "full" ? t.full : t.banked}</span></td><td>${esc(loc(r.text))}</td><td>${badge(lang, r.confidence)} <a href="${esc(r.source)}" rel="noopener">${esc(host(r.source))}</a></td></tr>`;
+  const table = (list) => list.length ? `<div class="table-scroll"><table class="models"><thead><tr><th>${t.when}</th><th>${t.kind}</th><th>${t.what}</th><th>${t.source}</th></tr></thead><tbody>
+${list.map(row).join("")}
+</tbody></table></div>` : `<p>${t.noneYet}</p>`;
+  const resetPages = [
+    { slug: "codex", provider: "chatgpt", title: t.resetsTitle, intro: t.resetsIntro, pageTitle: t.resetsPageTitle },
+    { slug: "claude", provider: "claude", title: t.claudeTitle, intro: t.claudeIntro, pageTitle: t.claudePageTitle },
+  ];
+  for (const rp of resetPages) {
+    const rs = resets.resets.filter((r) => r.provider === rp.provider).sort((a, b) => b.at.localeCompare(a.at));
+    const in30 = rs.filter((r) => now - new Date(r.at) <= 30 * 864e5).length;
+    const recent = rs.filter((r) => now - new Date(r.at) <= 90 * 864e5).map((r) => +new Date(r.at)).sort((a, b) => a - b);
+    const gap = recent.length > 1 ? ((recent.at(-1) - recent[0]) / 864e5 / (recent.length - 1)).toFixed(1) : "—";
+    page({ lang, path: `${prefix}resets/${rp.slug}.html`, alt: `${other}resets/${rp.slug}.html`, title: rp.pageTitle(resets.lastReviewed.slice(0, 4)), description: rp.intro, lastmod: resets.lastReviewed,
+      body: `<h1>${rp.title}</h1><p class="lede">${esc(rp.intro)}</p><p>${esc(t.stats(rs.length, in30, gap))}</p>
+<h2>${t.confirmedH}</h2>${table(rs.filter((r) => r.confidence === "official"))}
+<h2>${t.reportedH}</h2>${table(rs.filter((r) => r.confidence !== "official"))}
+<p class="fine">${t.dataAsOf} ${esc(resets.lastReviewed)}.</p>` });
+  }
   // /models/: the ranking with its calculators, and two search pages generated from the data.
   for (const def of modelsPages({ lang, root, models, community, base: BASE })) page({ lang, ...def });
   // /resets/ itself: an index, so the obvious address (and the 404 page's link to it) works.
-  page({ lang, path: `${prefix}resets/index.html`, alt: `${other}resets/index.html`, title: `${t.resetsNav} · AI Quota Watch`, description: t.resetsIntro, lastmod: resets.lastReviewed,
-    body: `<h1>${t.resetsNav}</h1><ul class="plain"><li><a href="codex">${esc(t.resetsTitle)}</a></li></ul>` });
+  page({ lang, path: `${prefix}resets/index.html`, alt: `${other}resets/index.html`, title: `${t.resetsNav} · AI Quota Watch`, description: t.resetsIndexIntro, lastmod: resets.lastReviewed,
+    body: `<h1>${t.resetsNav}</h1><p class="lede">${esc(t.resetsIndexIntro)}</p><ul class="plain"><li><a href="codex">${esc(t.resetsTitle)}</a></li><li><a href="claude">${esc(t.claudeTitle)}</a></li></ul>` });
 
 }
 
-// Traditional Chinese home page at /zh/: the English home page with its metadata, canonical and asset paths rewritten,
-// so each language has its own shareable address (app.js starts in Chinese when the path begins with /zh/).
-{
-  const ZH_TITLE = "QuotaPilot：免費開源的 AI 額度監控，支援 macOS、Windows、Linux";
-  const ZH_DESC = "QuotaPilot 免費、開源，支援 macOS、Windows、Linux：Codex 與 Claude Code 額度、重置倒數，以及接下來該用哪個 agent。另有人工核對的 ChatGPT、Claude、Gemini、Grok 用量上限，每個數字都附來源。";
-  const ZH_OG_TITLE = "你每個月到底能用多少 AI？方案上限、重置與實測速度";
+// Localized home pages (/zh/, /zh-hans/, /ja/, /ko/, /es/, /fr/, /de/): the English home page with its metadata,
+// canonical, hreflang, static text and asset paths rewritten, so each language has its own shareable, indexable address
+// (app.js picks the language from the path). Only en and zh have localized subpages; the others link to the English ones.
+const LANGS = runBrowserScript("i18n.js").I18N_LANGS;
+const HOME_META = {
+  zh: { title: "QuotaPilot：免費開源的 AI 額度監控，支援 macOS、Windows、Linux", og: "你每個月到底能用多少 AI？方案上限、重置與實測速度",
+    desc: "QuotaPilot 免費、開源，支援 macOS、Windows、Linux：Codex 與 Claude Code 額度、重置倒數，以及接下來該用哪個 agent。另有人工核對的 ChatGPT、Claude、Gemini、Grok 用量上限，每個數字都附來源。" },
+  "zh-Hans": { title: "QuotaPilot：免费开源的 AI 额度监控，支持 macOS、Windows、Linux", og: "你每个月到底能用多少 AI？套餐上限、重置与实测速度",
+    desc: "QuotaPilot 免费、开源，支持 macOS、Windows、Linux：Codex 与 Claude Code 额度、重置倒计时，以及接下来该用哪个 agent。另有人工核对的 ChatGPT、Claude、Gemini、Grok 用量上限，每个数字都附来源。" },
+  ja: { title: "QuotaPilot：無料・オープンソースの AI 使用量モニター（macOS・Windows・Linux）", og: "AI を毎月どれだけ使える？プランの上限・リセット・実測速度",
+    desc: "QuotaPilot は無料のオープンソースで、macOS・Windows・Linux に対応。Codex と Claude Code の使用量、リセットまでの時間、次に使うべき agent を表示します。ChatGPT・Claude・Gemini・Grok の上限も人手で確認し、すべての数字に出典を付けています。" },
+  ko: { title: "QuotaPilot: 무료 오픈소스 AI 사용량 모니터 (macOS, Windows, Linux)", og: "AI를 매달 얼마나 쓸 수 있을까? 요금제 한도, 리셋, 실측 속도",
+    desc: "QuotaPilot은 무료 오픈소스이며 macOS, Windows, Linux를 지원합니다. Codex와 Claude Code 사용량, 리셋까지 남은 시간, 다음에 쓸 agent를 보여 줍니다. ChatGPT, Claude, Gemini, Grok 한도도 직접 확인했고 모든 숫자에 출처가 있습니다." },
+  es: { title: "QuotaPilot: monitor de cuota de IA gratuito y de código abierto para macOS, Windows y Linux", og: "¿Cuánta IA puedes usar al mes? Límites de planes, reinicios y velocidad medida",
+    desc: "QuotaPilot es gratuito, de código abierto y funciona en macOS, Windows y Linux: cuota de Codex y Claude Code, cuenta atrás del reinicio y qué agente usar a continuación. Además, límites de ChatGPT, Claude, Gemini y Grok revisados a mano, cada cifra con su fuente." },
+  fr: { title: "QuotaPilot : moniteur de quota IA gratuit et open source pour macOS, Windows et Linux", og: "Combien d'IA pouvez-vous utiliser par mois ? Limites des forfaits, réinitialisations et vitesse mesurée",
+    desc: "QuotaPilot est gratuit, open source et fonctionne sous macOS, Windows et Linux : quota Codex et Claude Code, compte à rebours avant réinitialisation et quel agent utiliser ensuite. Plus les limites ChatGPT, Claude, Gemini et Grok vérifiées à la main, chaque chiffre avec sa source." },
+  de: { title: "QuotaPilot: kostenloser Open-Source-Monitor für KI-Kontingente auf macOS, Windows und Linux", og: "Wie viel KI kannst du pro Monat nutzen? Tariflimits, Resets und gemessenes Tempo",
+    desc: "QuotaPilot ist kostenlos, Open Source und läuft auf macOS, Windows und Linux: Codex- und Claude-Code-Kontingent, Countdown bis zum Reset und welcher Agent als Nächstes dran ist. Dazu von Hand geprüfte Limits für ChatGPT, Claude, Gemini und Grok, jede Zahl mit Quelle." }
+};
+const hreflangBlock = () => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}">`;
+const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;
+for (const L of LANGS.filter((l) => l.code !== "en")) {
+  const meta = HOME_META[L.code];
+  if (!meta) throw new Error("home meta missing for " + L.code);
+  const dictFile = L.code === "zh" ? "i18n.js" : `i18n-${L.code}.js`;
+  const BASE_I18N = runBrowserScript("i18n.js").I18N;
+  const DICT = { ...BASE_I18N.en, ...(L.code === "zh-Hans" ? BASE_I18N.zh : {}), ...(runBrowserScript(dictFile).I18N || {})[L.code] };
   const src = readFileSync(join(root, "index.html"), "utf8");
-  const swap = (h, re, to) => { if (!re.test(h)) throw new Error("zh home: pattern not found " + re); return h.replace(re, to); };
+  const swap = (h, re, to) => { if (!re.test(h)) throw new Error(`${L.code} home: pattern not found ${re}`); return h.replace(re, to); };
+  const url = BASE + L.path;
   let h = src;
-  h = swap(h, /<html lang="en">/, '<html lang="zh-Hant">');
-  h = swap(h, /<title>[^<]*<\/title>/, `<title>${esc(ZH_TITLE)}</title>`);
-  h = swap(h, /<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(ZH_DESC)}">`);
-  h = swap(h, /<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(ZH_OG_TITLE)}">`);
-  h = swap(h, /<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(ZH_DESC)}">`);
-  h = swap(h, /<meta name="twitter:title" content="[^"]*">/, `<meta name="twitter:title" content="${esc(ZH_OG_TITLE)}">`);
-  h = swap(h, /<meta name="twitter:description" content="[^"]*">/, `<meta name="twitter:description" content="${esc(ZH_DESC)}">`);
-  h = swap(h, /<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${BASE}zh/">`);
-  h = swap(h, /<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${BASE}zh/">`);
-  h = swap(h, /<link rel="alternate" hreflang="en" href="[^"]*">\s*<link rel="alternate" hreflang="zh-Hant" href="[^"]*">\s*<link rel="alternate" hreflang="x-default" href="[^"]*">/,
-    `<link rel="alternate" hreflang="en" href="${BASE}">\n  <link rel="alternate" hreflang="zh-Hant" href="${BASE}zh/">\n  <link rel="alternate" hreflang="x-default" href="${BASE}">`);
-  // Static zh text: apply the same strings app.js sets at runtime (textContent for data-i18n, alt/title attributes),
-  // so the page reads in Chinese before JavaScript runs. Elements holding child markup are left for the runtime.
-  const ZH = runBrowserScript("i18n.js").I18N.zh;
+  h = swap(h, /<html lang="en">/, `<html lang="${L.html}">`);
+  h = swap(h, /<title>[^<]*<\/title>/, `<title>${esc(meta.title)}</title>`);
+  h = swap(h, /<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(meta.desc)}">`);
+  h = swap(h, /<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(meta.og)}">`);
+  h = swap(h, /<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(meta.desc)}">`);
+  h = swap(h, /<meta name="twitter:title" content="[^"]*">/, `<meta name="twitter:title" content="${esc(meta.og)}">`);
+  h = swap(h, /<meta name="twitter:description" content="[^"]*">/, `<meta name="twitter:description" content="${esc(meta.desc)}">`);
+  h = swap(h, /<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${url}">`);
+  h = swap(h, /<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${url}">`);
+  h = swap(h, HREFLANG_RE, hreflangBlock());
+  // Static text: apply the same strings app.js sets at runtime (textContent for data-i18n, alt/title attributes),
+  // so the page reads in its language before JavaScript runs. Elements holding child markup are left for the runtime.
   h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n="([^"]+)"([^>]*)>([^<]*)<\/\1>/g, (m, tag, a1, key, a2, inner) =>
-    ZH[key] == null ? m : `<${tag}${a1} data-i18n="${key}"${a2}>${esc(ZH[key])}</${tag}>`);
+    DICT[key] == null ? m : `<${tag}${a1} data-i18n="${key}"${a2}>${esc(DICT[key])}</${tag}>`);
   h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n-(alt|title)="([^"]+)"([^>]*)>/g, (m, tag, a1, attr, key, a2) => {
-    if (ZH[key] == null) return m;
-    const set = (a) => (new RegExp(`\\s${attr}="[^"]*"`).test(a) ? a.replace(new RegExp(`\\s${attr}="[^"]*"`), ` ${attr}="${esc(ZH[key])}"`) : null);
+    if (DICT[key] == null) return m;
+    const set = (a) => (new RegExp(`\\s${attr}="[^"]*"`).test(a) ? a.replace(new RegExp(`\\s${attr}="[^"]*"`), ` ${attr}="${esc(DICT[key])}"`) : null);
     const a1n = set(a1), a2n = a1n === null ? set(a2) : null;
     return a1n !== null ? `<${tag}${a1n} data-i18n-${attr}="${key}"${a2}>` : a2n !== null ? `<${tag}${a1} data-i18n-${attr}="${key}"${a2n}>` : m;
   });
-  // The phone-only "copy link" button copies the English home page's install anchor; on /zh/ it should copy this page's.
-  h = swap(h, /(data-copy-text=")[^"]*#install(")/, `$1${BASE}zh/#install$2`);
-  h = h.replace(/(href|src)="assets\//g, '$1="../assets/').replace(/href="plans\/"/g, 'href="plans/"').replace(/href="resets\//g, 'href="resets/');
-  mkdirSync(join(OUT, "zh"), { recursive: true });
-  writeFileSync(join(OUT, "zh", "index.html"), h);
-  pages.push({ path: "zh/index.html", lastmod: plans.lastReviewed });
+  // The phone-only "copy link" button copies the English home page's install anchor; here it should copy this page's.
+  h = swap(h, /(data-copy-text=")[^"]*#install(")/, `$1${url}#install$2`);
+  // Language pickers show this language as selected.
+  h = h.replace(/(<option value="[^"]+" lang="[^"]+") selected>/g, "$1>").replace(new RegExp(`(<option value="${L.code}" lang="[^"]+")>`, "g"), "$1 selected>");
+  h = h.replace(/(href|src)="assets\//g, '$1="../assets/');
+  // Load this language's dictionary up front (zh lives in i18n.js itself).
+  if (L.code !== "zh") h = swap(h, /(<script src="\.\.\/assets\/i18n\.js"><\/script>)/, `$1\n  <script src="../assets/i18n-${L.code}.js"></script>`);
+  // Subpages exist only in en and zh: the others point at the English ones.
+  if (L.code !== "zh") h = h.replace(/href="(plans|models|resets)\//g, 'href="../$1/');
+  h = stampDates(h, DATES);
+  const dir = L.path.replace(/\/$/, "");
+  mkdirSync(join(OUT, dir), { recursive: true });
+  writeFileSync(join(OUT, dir, "index.html"), h);
+  pages.push({ path: `${dir}/index.html`, lastmod: plans.lastReviewed });
 }
+
+// English home page: stamp the real dates into the static HTML (idempotent; app.js still updates them at runtime).
+writeFileSync(join(OUT, "index.html"), stampDates(readFileSync(join(root, "index.html"), "utf8"), DATES));
 
 const urls = [{ path: "", lastmod: plans.lastReviewed }, ...pages].map((p) => `  <url><loc>${BASE}${pretty(p.path)}</loc><lastmod>${p.lastmod}</lastmod></url>`).join("\n");
 writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);

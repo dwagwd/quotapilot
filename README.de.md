@@ -1,0 +1,40 @@
+# QuotaPilot
+
+[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch**
+
+<p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot: Wissen, wie viel Codex- und Claude-Code-Kontingent übrig ist, bevor das Limit erreicht ist."></p>
+
+[![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
+
+**Wissen, wie viel Codex- und Claude-Code-Kontingent übrig ist, wann es zurückgesetzt wird und welcher Agent als Nächstes dran ist.** Kostenlos und Open Source: native Karte in der macOS-Menüleiste, Taskleisten-App für Windows und der Befehl `quotapilot` für macOS, Linux und Windows. Kein Konto, keine Telemetrie.
+
+- **Alle Limits auf einen Blick.** Die 5-Stunden- und Wochenkontingente von Codex und Claude Code mit verbleibendem Anteil und Countdown bis zum Zurücksetzen. Optional auch Antigravity, Cursor Teams, Gemini CLI und Grok CLI.
+- **Tempoprognose und Hinweise.** Verbrauch pro Stunde, was beim Zurücksetzen übrig sein wird, ein Hinweis, bevor es knapp wird, und einer, sobald das Kontingent zurückgesetzt ist.
+- **Budget nach Modell.** Wie viel des gemeinsamen Codex-Kontingents jedes Modell verbraucht hat und wie viele Runden ungefähr noch bleiben (neu in 0.10.0).
+- **Zum Agenten mit Spielraum wechseln.** Der Router zeigt, welcher Agent noch Kontingent hat (`quotapilot route review`).
+- **Pilot, ein kleiner Begleiter.** Ein Papierflieger, dessen Laune deinem Kontingent folgt, mit einer Teilen-Karte, wenn das Kontingent zurückgesetzt wird.
+- **Standardmäßig privat.** Die Nutzung wird lokal gelesen; Anmeldedaten werden nie gelesen oder gesendet. Das anonyme Teilen ist optional und zeigt die Daten vor dem Senden an.
+
+<img src="assets/screenshot-card.png" width="380" alt="QuotaPilot">
+
+## Schnellstart
+
+macOS und Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+```
+
+Windows (PowerShell, keine Administratorrechte nötig):
+
+```powershell
+irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+```
+
+Führe danach `quotapilot status` aus. Unter macOS startet `quotapilot open --link` die Menüleisten-App; unter Windows startet die Taskleisten-App nach der Installation. Die Oberfläche gibt es auf Deutsch.
+
+Die vollständige Dokumentation (Homebrew, Funktionsliste, Deinstallation) steht im [englischen README](README.md).
+
+[Website](https://aiquotawatch.pages.dev/de/) · [Datenschutz](PRIVACY.md) · [MIT-Lizenz](LICENSE)
+
+Inoffizielles Community-Projekt, weder mit OpenAI, Anthropic, Google oder Cursor verbunden noch von ihnen unterstützt.

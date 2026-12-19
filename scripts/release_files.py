@@ -9,8 +9,8 @@ DIRECTORIES = ("Sources", "Tests", "scripts", "skills", ".github", ".codex-plugi
 # Local tool state (Wrangler cache with account details, editor/agent folders) and build output never ship.
 SKIPPED_PARTS = {"node_modules", "_site", "__pycache__", "bin", "obj", "TestResults"}
 # Pages that site/scripts/build-pages.mjs regenerates (ignored in site/.gitignore).
-GENERATED = ("site/plans/", "site/effort/", "site/resets/", "site/models/", "site/zh/", "site/sitemap.xml", "site/robots.txt")
-FILES = ("Package.swift", "VERSION", "LICENSE", "README.md", "README.zh-TW.md", "README.zh-CN.md", "README.ja.md", "install.sh", "install.ps1", "CONTRIBUTING.md", "SECURITY.md", "PRIVACY.md", "CHANGELOG.md", ".gitignore")
+GENERATED = ("site/plans/", "site/effort/", "site/resets/", "site/models/", "site/zh/", "site/zh-hans/", "site/ja/", "site/ko/", "site/es/", "site/fr/", "site/de/", "site/sitemap.xml", "site/robots.txt")
+FILES = ("Package.swift", "VERSION", "LICENSE", "README.md", "README.zh-TW.md", "README.zh-CN.md", "README.ja.md", "README.ko.md", "README.es.md", "README.fr.md", "README.de.md", "install.sh", "install.ps1", "CONTRIBUTING.md", "SECURITY.md", "PRIVACY.md", "CHANGELOG.md", ".gitignore")
 # Local review prompts and similar scratch files never ship, tracked or not.
 FORBIDDEN_SUFFIXES = (".prompt.txt",)
 

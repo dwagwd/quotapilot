@@ -48,7 +48,7 @@ jobs:
       - name: Package the static files only
         run: |
           mkdir -p _site
-          cp -R site/index.html site/404.html site/assets site/data site/plans site/resets site/models site/zh site/sitemap.xml site/robots.txt site/_headers _site/
+          cp -R site/index.html site/404.html site/assets site/data site/plans site/resets site/models site/zh site/zh-hans site/ja site/ko site/es site/fr site/de site/sitemap.xml site/robots.txt site/_headers _site/
           rm -rf _site/data/submissions
       - name: Deploy to Cloudflare Pages (primary)
         env:

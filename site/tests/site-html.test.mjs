@@ -71,9 +71,9 @@ test("generated /zh/ home page is Chinese in the static markup, before JavaScrip
   assert.match(zh, /alt="[^"]*[\u4e00-\u9fff][^"]*" data-i18n-alt="hero.shotAlt"/);
 });
 
-test("phone hero actions: copy link and star, hidden on wide screens by a CSS media query", () => {
+test("hero actions: copy link is phone-only, the GitHub star link shows on every width", () => {
   assert.match(html, /id="heroCopyLink"[^>]*data-copy-text="https:\/\/aiquotawatch\.pages\.dev\/#install"/);
-  assert.match(html, /<a class="btn ghost hero-mobile" href="https:\/\/github\.com\/dwagwd\/quotapilot" target="_blank" rel="noopener"/);
+  assert.match(html, /<a class="btn ghost" href="https:\/\/github\.com\/dwagwd\/quotapilot" target="_blank" rel="noopener" data-i18n="hero.star"/);
   const css = read("../assets/style.css");
   assert.match(css, /\.hero-cta \.hero-mobile \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 640px\) \{[^}]*\.hero-cta \.hero-mobile \{ display: inline-flex; \}/);
@@ -90,13 +90,15 @@ test("invite card steps keep their grid track shrinkable so the command box scro
 
 test("generated plan pages: breadcrumb + FAQ JSON-LD, richer plans index, dated reset history title", () => {
   const out = mkdtempSync(join(tmpdir(), "aqw-seo-"));
-  let claude, index, zhIndex, resets;
+  let claude, index, zhIndex, resets, clReset, zhClReset;
   try {
     execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/build-pages.mjs", import.meta.url)), out, "--base", "https://example.test/"], { stdio: "pipe" });
     claude = readFileSync(join(out, "plans", "claude.html"), "utf8");
     index = readFileSync(join(out, "plans", "index.html"), "utf8");
     zhIndex = readFileSync(join(out, "zh", "plans", "index.html"), "utf8");
     resets = readFileSync(join(out, "resets", "codex.html"), "utf8");
+    clReset = readFileSync(join(out, "resets", "claude.html"), "utf8");
+    zhClReset = readFileSync(join(out, "zh", "resets", "claude.html"), "utf8");
   } finally { rmSync(out, { recursive: true, force: true }); }
   const ld = [...claude.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
   assert.deepEqual(ld.map((j) => j["@type"]).sort(), ["BreadcrumbList", "FAQPage"]);
@@ -106,6 +108,14 @@ test("generated plan pages: breadcrumb + FAQ JSON-LD, richer plans index, dated 
   assert.match(index, /<meta name="description" content="[^"]{80,}">/);
   assert.match(index, /Free, Pro \$20, Max \$100, Ultra \$200 · limit window: /);
   assert.match(zhIndex, /Free、Pro \$20、Max \$100、Ultra \$200 · 額度重置：/);
+  // Claude reset log: vendor-confirmed and tracker-only entries in separate tables
+  const want = JSON.parse(read("../data/resets.json")).resets.filter((r) => r.provider === "claude");
+  assert.match(clReset, /<title>Claude[^<]*reset/i);
+  assert.match(clReset, /<h2[^>]*>Confirmed/);
+  assert.match(clReset, /<h2[^>]*>Reported/);
+  assert.match(zhClReset, /已確認/);
+  assert.match(zhClReset, /回報/);
+  assert.equal((clReset.match(/<tr>\s*<td/g) || []).length, want.length);
   assert.match(resets, /<title>Codex usage limit reset history \(20\d\d\): every reset, with times<\/title>/);
 });
 
@@ -158,7 +168,7 @@ test("generated pages: same CSP rules, theme scripts, sponsor from config and pr
   try {
     const script = fileURLToPath(new URL("../scripts/build-pages.mjs", import.meta.url));
     execFileSync(process.execPath, [script, out, "--base", "https://example.test/"], { stdio: "pipe" });
-    for (const f of ["plans/claude.html", "plans/index.html", "resets/codex.html", "resets/index.html", "zh/plans/claude.html"]) {
+    for (const f of ["plans/claude.html", "plans/index.html", "resets/codex.html", "resets/claude.html", "resets/index.html", "zh/plans/claude.html", "zh/resets/claude.html"]) {
       const p = join(out, f);
       assert.ok(existsSync(p), f);
       const doc = readFileSync(p, "utf8");

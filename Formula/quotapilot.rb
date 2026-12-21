@@ -7,7 +7,7 @@
 class Quotapilot < Formula
   desc "Desktop card and CLI for Codex and Claude Code plan quota, tokens and resets"
   homepage "https://aiquotawatch.pages.dev/"
-  url "https://github.com/dwagwd/quotapilot.git", tag: "v0.10.2", revision: "0000000000000000000000000000000000000000"
+  url "https://github.com/dwagwd/quotapilot.git", tag: "v0.10.2", revision: "0b15a968dad76af4f5e3f52b5c7689485577ef2c"
   license "MIT"
   head "https://github.com/dwagwd/quotapilot.git", branch: "main"
 

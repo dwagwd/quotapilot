@@ -1,6 +1,15 @@
 (function () {
   "use strict";
 
+  // keep anchor targets below the sticky top bar, however far it wraps
+  (function trackHeader() {
+    const bar = document.querySelector(".topbar");
+    if (!bar) return;
+    const set = () => document.documentElement.style.setProperty("--header-h", bar.offsetHeight + "px");
+    set();
+    if (window.ResizeObserver) new ResizeObserver(set).observe(bar); else window.addEventListener("resize", set);
+  })();
+
   const state = {
     lang: "en",
     plans: null,
@@ -19,8 +28,10 @@
   });
 
   const $ = (sel) => document.querySelector(sel);
-  const t = (key) => (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
-  const loc = (obj) => (obj ? obj[state.lang] || obj.en : "");
+  // zh-Hans falls back to zh (Traditional) before English; data files carry en and zh only.
+  const fallbacks = (lang) => (lang === "zh-Hans" ? [lang, "zh", "en"] : [lang, "en"]);
+  const t = (key) => { for (const l of fallbacks(state.lang)) { if (I18N[l] && I18N[l][key]) return I18N[l][key]; } return key; };
+  const loc = (obj) => { if (!obj) return ""; for (const l of fallbacks(state.lang)) { if (obj[l]) return obj[l]; } return ""; };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   function money(v, digits) {
@@ -32,34 +43,65 @@
   function providerById(id) { return state.plans.providers.find((p) => p.id === id); }
 
   // ---------- language ----------
-  function initLang() {
+  // Every home page has its own address (/, /zh/, /ja/ …); the picker moves between them.
+  const LANGS = window.I18N_LANGS || [{ code: "en", path: "", html: "en", label: "English", locale: "en-US" }];
+  const langInfo = (code) => LANGS.find((l) => l.code === code) || LANGS[0];
+  const dateLocale = () => langInfo(state.lang).locale;
+  // A dictionary that is not on the page yet (only en and zh ship in i18n.js) is fetched once.
+  function loadDict(code) {
+    if (I18N[code]) return Promise.resolve();
+    return new Promise((resolve) => {
+      const s = document.createElement("script");
+      s.src = new URL("assets/i18n-" + code + ".js", SITE_BASE).href;
+      s.onload = s.onerror = () => resolve();
+      document.head.appendChild(s);
+    });
+  }
+  function langFromPath() {
+    const first = homePath().split("/")[0].toLowerCase();
+    const hit = LANGS.find((l) => l.path && l.path.slice(0, -1) === first);
+    return hit ? hit.code : null;
+  }
+  async function initLang() {
+    const known = (c) => LANGS.some((l) => l.code === c);
     let lang = "en";
     const q = new URLSearchParams(location.search).get("lang");
-    if (q === "zh" || q === "en") lang = q;
-    else if (/^zh(\/|$)/.test(homePath())) lang = "zh"; // /zh/ is the Chinese home page
+    const fromPath = langFromPath();
+    if (q && known(q)) lang = q;
+    else if (fromPath) lang = fromPath;
     else {
-      try { const saved = localStorage.getItem("aqw-lang"); if (saved) lang = saved; } catch (e) { /* storage blocked */ }
+      try { const saved = localStorage.getItem("aqw-lang"); if (saved && known(saved)) lang = saved; } catch (e) { /* storage blocked */ }
     }
-    state.lang = lang;
-    // The nav button and the footer button both switch the language.
-    document.querySelectorAll("[data-lang-toggle]").forEach((b) => b.addEventListener("click", () => {
-      state.lang = state.lang === "en" ? "zh" : "en";
-      try { localStorage.setItem("aqw-lang", state.lang); } catch (e) { /* ignore */ }
-      // On the two home pages the language is part of the address, so a shared link keeps its language.
-      if (/^(zh\/?)?(index\.html)?$/.test(homePath()) && !location.search) {
-        const to = SITE_BASE.pathname + (state.lang === "zh" ? "zh/" : "");
-        if (location.pathname !== to) { history.replaceState(null, "", to + location.hash); }
+    await loadDict(lang);
+    state.lang = I18N[lang] ? lang : "en";
+    // The nav picker and the footer picker both switch the language.
+    document.querySelectorAll("[data-lang-select]").forEach((sel) => sel.addEventListener("change", async () => {
+      const next = sel.value;
+      if (!known(next)) return;
+      try { localStorage.setItem("aqw-lang", next); } catch (e) { /* ignore */ }
+      await loadDict(next);
+      state.lang = I18N[next] ? next : "en";
+      // On the home pages the language is part of the address. Go to the real generated page for that language so its
+      // relative links (plans, models, resets, assets, install link) are correct under any base path, e.g. /quotapilot/.
+      if (fromPath || /^(index\.html)?$/.test(homePath())) {
+        const to = SITE_BASE.pathname + langInfo(state.lang).path;
+        if (location.pathname !== to) {
+          const qs = new URLSearchParams(location.search); qs.delete("lang");
+          const rest = qs.toString();
+          location.assign(to + (rest ? "?" + rest : "") + location.hash);
+          return;
+        }
       }
       renderAll();
     }));
   }
 
   function applyStatic() {
-    document.documentElement.lang = state.lang === "zh" ? "zh-Hant" : "en";
+    document.documentElement.lang = langInfo(state.lang).html;
     document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
     document.querySelectorAll("[data-i18n-alt]").forEach((el) => { el.alt = t(el.dataset.i18nAlt); });
-    document.querySelectorAll("[data-lang-toggle]").forEach((b) => { b.textContent = state.lang === "en" ? "中文" : "English"; });
+    document.querySelectorAll("[data-lang-select]").forEach((sel) => { sel.value = state.lang; });
     // Theme labels follow the page language (theme-toggle.js reads I18N and <html lang>).
     if (window.AQW_THEME) window.AQW_THEME.refresh();
     applyPlatform();
@@ -391,6 +433,7 @@
 
   // ---------- resets ----------
   state.rsFilter = "all";
+  state.rsProvider = "all";
   const DAY = 864e5;
   function sinceParts(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
@@ -402,9 +445,9 @@
   }
   function fmtLocal(iso, timeKnown) {
     const d = new Date(iso);
-    const date = d.toLocaleDateString(state.lang === "zh" ? "zh-TW" : "en-US", { year: "numeric", month: "short", day: "numeric" });
+    const date = d.toLocaleDateString(dateLocale(), { year: "numeric", month: "short", day: "numeric" });
     if (timeKnown === false) return date;
-    return date + " " + d.toLocaleTimeString(state.lang === "zh" ? "zh-TW" : "en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+    return date + " " + d.toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit", hour12: false });
   }
   function resetStats(now, provider) {
     const rs = state.resets.resets.filter((r) => !provider || r.provider === provider).slice().sort((a, b) => b.at.localeCompare(a.at));
@@ -421,8 +464,11 @@
 
   function renderResets() {
     const now = new Date();
-    const st = resetStats(now);
+    const providers = ["all", "chatgpt", "claude"];
+    $("#rsProviders").innerHTML = providers.map((p) => `<button type="button" class="chip ${state.rsProvider === p ? "on" : ""}" aria-pressed="${state.rsProvider === p}" data-p="${p}">${t("rs.prov." + p)}</button>`).join("");
+    const st = resetStats(now, state.rsProvider === "all" ? null : state.rsProvider);
     const L = st.last;
+    if (!L) return;
     $("#rsStatus").innerHTML = `
       <div class="rs-label"><span class="pulse"></span>${t("rs.since")}</div>
       <div class="rs-clock" data-since="${esc(L.at)}">${fmtSince(now - new Date(L.at), true)}</div>
@@ -441,7 +487,7 @@
     for (let i = 6; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), full: 0, banked: 0 }); }
     st.rs.forEach((r) => { const d = new Date(r.at); const mo = months.find((x) => x.y === d.getFullYear() && x.m === d.getMonth()); if (mo) mo[r.kind]++; });
     const maxM = Math.max(1, ...months.map((x) => x.full + x.banked));
-    const mLabel = (x) => new Date(x.y, x.m, 1).toLocaleDateString(state.lang === "zh" ? "zh-TW" : "en-US", { month: "short" });
+    const mLabel = (x) => new Date(x.y, x.m, 1).toLocaleDateString(dateLocale(), { month: "short" });
     $("#rsMonths").innerHTML = `<div class="months">${months.map((x) => `
       <div class="month"><span class="mval">${x.full + x.banked || ""}</span><div class="mbar">
         ${x.banked ? `<i class="banked" style="height:${(x.banked / maxM) * 100}%"></i>` : ""}${x.full ? `<i class="full" style="height:${(x.full / maxM) * 100}%"></i>` : ""}
@@ -456,9 +502,9 @@
       <div class="hour-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
       <p class="com-note">${t("rs.peak").replace("{h}", String(peak).padStart(2, "0") + ":00").replace("{n}", hours[peak])}</p>`;
 
-    const filters = ["all", "full", "banked", "official"];
+    const filters = ["all", "full", "banked", "official", "tracker"];
     $("#rsFilters").innerHTML = filters.map((f) => `<button type="button" class="chip ${state.rsFilter === f ? "on" : ""}" aria-pressed="${state.rsFilter === f}" data-f="${f}">${t("rs.filter." + f)}</button>`).join("");
-    const items = st.rs.filter((r) => state.rsFilter === "all" || (state.rsFilter === "official" ? r.confidence === "official" : r.kind === state.rsFilter));
+    const items = st.rs.filter((r) => state.rsFilter === "all" || (state.rsFilter === "official" || state.rsFilter === "tracker" ? r.confidence === state.rsFilter : r.kind === state.rsFilter));
     $("#rsLedger").innerHTML = items.map((r) => `
       <li>
         <time>${esc(fmtLocal(r.at, r.timeKnown))}</time>
@@ -501,6 +547,7 @@
   }
 
   function initResets() {
+    $("#rsProviders").addEventListener("click", (e) => { const b = e.target.closest("button[data-p]"); if (!b) return; state.rsProvider = b.dataset.p; renderResets(); });
     $("#rsFilters").addEventListener("click", (e) => { const b = e.target.closest("button[data-f]"); if (!b) return; state.rsFilter = b.dataset.f; renderResets(); });
     setInterval(tick, 1000);
   }
@@ -828,7 +875,7 @@
           tsWidget = window.turnstile.render($("#repTurnstile"), {
             sitekey: siteKey,
             theme: themeMode(),
-            language: state.lang === "zh" ? "zh-TW" : "en",
+            language: langInfo(state.lang).locale,
             callback: (tok) => { token = tok; sendBtn.disabled = false; msg.className = "fine"; msg.textContent = ""; },
             "expired-callback": () => problem("rep.tsExpired"),
             "timeout-callback": () => problem("rep.tsExpired"),
@@ -962,7 +1009,7 @@
   // The visitor counter (hit.js + collector /v1/visits) is kept for a future /stats page; the home page never shows it.
 
   async function load() {
-    initLang();
+    await initLang();
     applyStatic();
     applySponsor();
     applyInstall();

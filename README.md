@@ -1,34 +1,74 @@
 # QuotaPilot
 
-**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot: know your Codex and Claude Code quota before you hit the limit. The card shows the remaining quota and the reset countdown of each agent."></p>
 
-[![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey)
+[![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
-**Free, open-source quota monitor for Codex and Claude Code on macOS, Windows and Linux, with a recommendation for which one to use next.** A native macOS card and menu bar item, a Windows tray app, and a `quotapilot` command for macOS, Linux and Windows.
+**Know how much Codex and Claude Code quota you have left, when it resets, and which agent to use next.** Free and open source: a native macOS menu bar card, a Windows tray app, and a `quotapilot` command for macOS, Linux and Windows. No account, no telemetry.
 
-- When one agent is running low, the alert says which to switch to and how much it has left; after a reset it can resume an interrupted Codex session (opt-in).
-- Compare your output speed and plan size with the community median. Sharing is optional and anonymous, and you see what would be sent first.
-- The [AI Quota Watch](https://aiquotawatch.pages.dev/) website lists plan limits and reset history, every number with its source.
+- **Every limit at a glance.** The 5-hour and weekly windows of Codex and Claude Code, with percentage left and reset countdown, plus optional Antigravity, Cursor Teams, Gemini CLI and Grok CLI.
+- **Pace forecast and alerts.** Burn rate per hour, where you will be at reset, an alert before you run out, and a notification the moment a quota resets.
+- **Budget by model.** How much of the shared Codex window each model used, and about how many more turns are left ([new in 0.10.0](CHANGELOG.md)).
+- **Switch to the agent that has room.** A router that names the agent with quota left, for you or your scripts (`quotapilot route review`).
+- **Pilot, a small companion.** A paper plane whose mood follows your quota, and a share card when your quota resets.
+- **Private by default.** Reads usage locally and never reads or sends your login tokens. Optional anonymous sharing shows exactly what it would send, then lets you compare your speed and plan with the community.
 
 <img src="assets/screenshot-card.png" width="380" alt="QuotaPilot card showing Claude and Codex quota, token rates and reset countdowns">
 
-## Install
+## Quick start
 
-**One line.** macOS and Linux:
+macOS and Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
 ```
 
-Windows (PowerShell):
+Windows (PowerShell, no administrator rights):
 
 ```powershell
 irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
 ```
 
-Both scripts look up the latest version number through `api.github.com` (or, if that is rate-limited, the redirect of `github.com/dwagwd/quotapilot/releases/latest`). On Windows and Linux they download the file from `github.com/dwagwd/quotapilot/releases/download/` only, check its SHA-256 against that release's `SHA256SUMS.txt` and install nothing if it does not match. On Windows it runs `QuotaPilot-Setup-x64.exe` for your user (no administrator rights); on Linux it puts the `quotapilot` command in `~/.local/bin` (a download that holds anything but plain files is refused). On macOS the script only runs Homebrew: the install goes through Homebrew, which checks the bottle's own SHA-256 from the formula, not `SHA256SUMS.txt` (without Homebrew the script prints the one `brew` command and stops). Read the scripts first if you like: [install.sh](install.sh), [install.ps1](install.ps1). To remove QuotaPilot again: `curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall` (macOS, Linux) or `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall` (Windows).
+Then run `quotapilot status`. On macOS, `quotapilot open --link` starts the menu bar app; on Windows the tray app starts after setup. Prefer Homebrew, or want to know what the scripts do first? See [Install details](#install-details).
+
+<!-- sponsor:start --><!-- sponsor:end -->
+
+**[AI Quota Watch](https://aiquotawatch.pages.dev/)** is the project's website: plan limits, reset history and community-measured speed for ChatGPT, Claude, Gemini and Grok, every number with its source ([site source](site/)).
+
+[All features](docs/features.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+
+Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthropic, Google, or Cursor. Product names belong to their respective owners.
+
+## How it compares
+
+Other good tools watch AI coding usage too. This is a short, neutral guide to which one fits, based on each project's own README on 2026-12-15. Tell us in an issue if something here is out of date.
+
+| Tool | What it is | Platforms | Pick it when |
+|---|---|---|---|
+| **QuotaPilot** | Menu bar card, tray app and CLI that read the live plan limits of Codex and Claude Code | macOS, Windows, Linux | You switch between Codex and Claude Code and want limits, forecasts and a "which agent next" hint in one place |
+| [CodexBar](https://github.com/steipete/CodexBar) | Menu bar app for the limits of a very wide range of AI coding providers | macOS, Linux desktop | You want as many providers as possible in one menu bar |
+| [ccusage](https://github.com/ccusage/ccusage) | Command-line reports built from the local logs of Claude Code, Codex and other agent CLIs | Any system with Node.js | You want token and cost reports by day, month or session in the terminal |
+| [Claude Code Usage Monitor](https://github.com/Maciek-roboblog/Claude-Code-Usage-Monitor) | Live terminal dashboard for Claude Code token use with predictions | Any system with Python | You only use Claude Code and like a full-screen terminal view |
+
+## FAQ
+
+**Is it free?** Yes. MIT license, no paid tier, no account.
+
+**Does it need my Claude or ChatGPT login?** No. Codex quota comes from your own Codex CLI; Claude quota comes from Claude Code's status line. QuotaPilot never reads or sends any subscription login token.
+
+**Does it use up my quota?** No. It only reads usage. It starts a model turn only if you turn on auto-continue.
+
+**Does anything leave my computer?** Not unless you turn on anonymous sharing, which is off by default and shows what it would send first. [Privacy](PRIVACY.md)
+
+**Which languages?** The apps come in ten interface languages, including English, Chinese, Japanese, Korean, Spanish, French and German.
+
+**How do I remove it?** Every platform has a complete uninstall. See [Uninstall](#uninstall).
+
+## Install details
+
+Both one-line scripts look up the latest version number through `api.github.com` (or, if that is rate-limited, the redirect of `github.com/dwagwd/quotapilot/releases/latest`). On Windows and Linux they download the file from `github.com/dwagwd/quotapilot/releases/download/` only, check its SHA-256 against that release's `SHA256SUMS.txt` and install nothing if it does not match. On Windows it runs `QuotaPilot-Setup-x64.exe` for your user (no administrator rights); on Linux it puts the `quotapilot` command in `~/.local/bin` (a download that holds anything but plain files is refused). On macOS the script only runs Homebrew: the install goes through Homebrew, which checks the bottle's own SHA-256 from the formula, not `SHA256SUMS.txt` (without Homebrew the script prints the one `brew` command and stops). Read the scripts first if you like: [install.sh](install.sh), [install.ps1](install.ps1). To remove QuotaPilot again: `curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall` (macOS, Linux) or `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall` (Windows).
 
 **macOS with Homebrew** (what the macOS one-liner runs):
 
@@ -39,14 +79,6 @@ quotapilot open --link
 ```
 
 On Apple Silicon Macs with macOS 15 or later, Homebrew installs a prebuilt package in a few seconds. On other Macs it builds QuotaPilot from source (about two minutes, needs the Xcode Command Line Tools). `quotapilot open --link` starts the menu bar app and adds a link in `~/Applications`, so QuotaPilot is listed in that folder (Finder, Dock). Update with `brew upgrade quotapilot`, or check from the app (Settings → General → Updates) or the command line (`quotapilot update check`; `quotapilot config update-channel latest` also offers pre-releases). On Windows, the installer copy of the tray can update itself with **Update now**. Linux and Windows: [get the command-line tool](#windows-and-linux-the-quotapilot-cli).
-
-<!-- sponsor:start --><!-- sponsor:end -->
-
-**[AI Quota Watch](https://aiquotawatch.pages.dev/)** is the project's website: plan limits, reset history and community-measured speed for ChatGPT, Claude, Gemini and Grok, every number with its source ([site source](site/)).
-
-[All features](docs/features.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
-
-Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthropic, Google, or Cursor. Product names belong to their respective owners.
 
 ## Why QuotaPilot
 
@@ -92,6 +124,7 @@ QuotaPilot never reads or sends your Claude login or token (or any other subscri
 - Burn rate in percentage points per hour, and a forecast of where you will be at reset.
 - Optional alerts at 90% used or when the current pace would run out before the reset, and one notification when a quota resets (on by default; `quotapilot config reset-notify off` turns it off). Nothing is requested for this: it only compares the readings QuotaPilot already takes.
 - Optional auto-continue: resume an interrupted Codex session once the window resets.
+- Budget by model for Codex: how much of the shared 5-hour and weekly window each model used, what is left, and about how many more turns that is (`quotapilot budget`, Stats window, tray window). These are estimates; see [providers](docs/providers.md).
 
 **Use the agent that has room**
 - A quota router that picks Codex or Claude for web research, review, planning and implementation, and falls back when one is low.
@@ -101,6 +134,10 @@ QuotaPilot never reads or sends your Claude login or token (or any other subscri
 **Look back**
 - Usage statistics for 24 hours, 7 days and 30 days, with token totals per agent and model.
 - Local task records and an account event log you can export.
+
+**Share and compare (all optional)**
+- Pilot, a paper-plane companion whose mood follows your quota, with a 1200 x 630 share card when a quota resets (`quotapilot companion --share card.png`).
+- `quotapilot compare` puts your speed and plan quota next to the community medians and sends nothing; `quotapilot share` previews anonymous numbers before anything is sent.
 
 Ten interface languages. The complete list is in [docs/features.md](docs/features.md).
 

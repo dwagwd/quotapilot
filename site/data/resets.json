@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-17",
+  "lastReviewed": "2026-12-19",
   "note": "Usage-limit resets announced by vendors. 'at' is the UTC time of the announcing or confirming post, decoded from the X post ID; the moment each account was reset can differ. official = the vendor's own post, cross-checked; tracker = only third-party trackers report it.",
   "trackers": [
     {
@@ -13,6 +13,14 @@
     {
       "name": "codexradar.com",
       "url": "https://codexradar.com/#reset-ledger"
+    },
+    {
+      "name": "whenaireset.com (Anthropic)",
+      "url": "https://whenaireset.com/anthropic"
+    },
+    {
+      "name": "claude-resets.com",
+      "url": "https://claude-resets.com/"
     }
   ],
   "resets": [
@@ -108,6 +116,19 @@
       "timeKnown": true
     },
     {
+      "at": "2026-11-13T20:02:52Z",
+      "provider": "claude",
+      "product": "Claude Duet",
+      "kind": "banked",
+      "confidence": "official",
+      "text": {
+        "en": "Claude Duet research preview opened to US waitlist subscribers (Anthropic staff post), with limit resets to use: 3 for Pro, 1 for Max and Ultra.",
+        "zh": "Claude Duet 研究預覽開放給美國候補名單的訂閱者（Anthropic 員工發文），附可使用的額度重置：Pro 3 次、Max 與 Ultra 1 次。"
+      },
+      "source": "https://x.com/ahuja_karan/status/2121332990836163033",
+      "timeKnown": true
+    },
+    {
       "at": "2026-11-12T21:59:00Z",
       "provider": "chatgpt",
       "product": "Codex",
@@ -118,6 +139,32 @@
         "zh": "新的可儲存重置卡已啟用，逐步發送到各帳號；codexradar 回報已發放，各帳號到達時間不一。"
       },
       "source": "https://x.com/thsottiaux/status/2120999993079451919",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-11-10T21:59:58Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "banked",
+      "confidence": "official",
+      "text": {
+        "en": "One free full reset of all models and limits for every Pro, Max, Ultra and Team subscriber, to use before Dec 10 2:00 PM PT from Settings > Usage.",
+        "zh": "所有 Pro、Max、Ultra、Team 訂閱者得一次全模型、全額度重置，需在太平洋時間 12/10 下午 2 點前於「設定 > 用量」使用。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2120275296637321476",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-11-09T19:04:19Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "banked",
+      "confidence": "official",
+      "text": {
+        "en": "Fable 5.2 launch offers: Ultra and Team Premium get 1 to 3 Fable resets by tenure (use by Mar 8); Pro and Team Standard get a week of Fable 5.2 plus one reset.",
+        "zh": "Fable 5.2 上線優惠：Ultra 與 Team Premium 依訂閱時間得 1～3 次 Fable 重置（3/8 前使用）；Pro 與 Team Standard 得一週 Fable 5.2 與一次重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2119868704544711108",
       "timeKnown": true
     },
     {
@@ -264,6 +311,45 @@
       "timeKnown": true
     },
     {
+      "at": "2026-09-22T16:44:06Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "banked",
+      "confidence": "official",
+      "text": {
+        "en": "Opus 5.5 launch: 5-hour session limits up 20%, and Pro, Max and Team each got one reset to use when they choose (trackers report it expired Oct 22).",
+        "zh": "Opus 5.5 上線：5 小時額度提高 20%，Pro、Max、Team 各得一次可自選時間使用的重置（追蹤站回報 10/22 到期）。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2102438800836489554",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-09-04T20:08:45Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "An Anthropic staff post: weekly limits reset for everyone on a Max plan, with Fable 5.1 out and a long weekend ahead.",
+        "zh": "Anthropic 員工發文：所有 Max 方案使用者的每週額度重置（Fable 5.1 推出、連假前）。"
+      },
+      "source": "https://x.com/lydiahallie/status/2095967323412930677",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-09-01T18:35:27Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "Fable 5.1 released; 5-hour and weekly limits reset for all users.",
+        "zh": "Fable 5.1 推出；所有使用者的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2094856679250919746",
+      "timeKnown": true
+    },
+    {
       "at": "2026-07-28T03:09:00Z",
       "provider": "chatgpt",
       "product": "Codex + ChatGPT Work",
@@ -277,6 +363,45 @@
       "timeKnown": true
     },
     {
+      "at": "2026-07-16T03:58:48Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "5-hour and weekly limits reset for all users.",
+        "zh": "所有使用者的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2077603834453770467",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-07-09T18:01:18Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "5-hour and weekly limits reset for all users.",
+        "zh": "所有使用者的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2075279141352706215",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-07-01T21:16:35Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "Fable 5 available again; everyone's 5-hour and weekly limits reset.",
+        "zh": "Fable 5 恢復服務；所有人的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2072429181565288665",
+      "timeKnown": true
+    },
+    {
       "at": "2026-06-29T23:39:00Z",
       "provider": "chatgpt",
       "product": "Codex",
@@ -287,6 +412,71 @@
         "zh": "因額度消耗異常加快，完整重置並加贈一張可儲存重置卡。"
       },
       "source": "https://x.com/thsottiaux/status/2071740419030053227",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-06-20T00:05:06Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "Follow-up: 5-hour and weekly limits reset for everyone on every plan.",
+        "zh": "後續：所有方案的所有人 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2068122937308426676",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-06-19T02:50:28Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "About 3% of Pro and Max users were charged against the wrong weekly limit; limits reset for affected users only.",
+        "zh": "約 3% 的 Pro 與 Max 使用者被算錯每週額度；僅重置受影響的使用者。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2067802163498352929",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-06-13T02:24:00Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "5-hour and weekly limits reset for all users.",
+        "zh": "所有使用者的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2065621176735646006",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-06-09T21:48:01Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "5-hour and weekly limits reset for all users with the Fable 5 launch.",
+        "zh": "Fable 5 上線，所有使用者的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2064464557951852643",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-06-01T17:35:01Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "5-hour and weekly limits reset for all Pro and Max users after a fix for subagents over-spawning on Opus 4.8.",
+        "zh": "修正 Opus 4.8 子代理過度產生問題後，所有 Pro 與 Max 的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2061501787769893055",
       "timeKnown": true
     },
     {
@@ -313,6 +503,45 @@
         "zh": "修正兩個品質問題後，所有付費方案重置。"
       },
       "source": "https://x.com/thsottiaux/status/2055707616605835333",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-05-15T18:00:14Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "\"Happy Friday\" reset of everyone's 5-hour and weekly limits.",
+        "zh": "「週五快樂」：所有人的 5 小時與每週額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2055347539923308703",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-04-23T17:44:48Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "After the Claude Code quality post-mortem (fixed in v2.1.116+), usage limits were reset for all subscribers.",
+        "zh": "Claude Code 品質事後檢討（v2.1.116 起修正）後，所有訂閱者的用量額度重置。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2047371123185287223",
+      "timeKnown": true
+    },
+    {
+      "at": "2026-04-16T20:02:04Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "full",
+      "confidence": "official",
+      "text": {
+        "en": "Fixed a bug that made Opus 4.7 long-context requests hit rate limits too early; 5-hour and weekly limits reset for affected subscribers.",
+        "zh": "修正 Opus 4.7 長上下文過早觸發限流的錯誤；重置 5 小時與每週額度。"
+      },
+      "source": "https://x.com/ClaudeDevs/status/2044868953206612154",
       "timeKnown": true
     }
   ]

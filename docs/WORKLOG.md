@@ -105,3 +105,35 @@ Next: owner checks the icon on a real Windows 11 taskbar (QP-06 sharpness at hig
 
 ## 2026-12-21 (tray follows pinned agent)
 - The user: chose Claude but the Windows tray showed Codex 5h 23%. Cause: Format.HeadlineWindow (tooltip + icon) took the tightest window of all agents and ignored PinnedProvider. Fix: HeadlineWindow/Tooltip/TrayIconModel.From take the pinned agent (fallback to tightest if it has no data; Claude estimate when pinned claude has only an estimate); tray text refreshes on settings change. Tests: PinnedTrayTests, dotnet test 921/921 (sandbox off). Windows native check still outstanding. Next: relaunch 0.10.2 review, then push after PASS.
+## 2026-12-15 · Site and GitHub polish (project thread)
+
+Done: delivery spec `docs/SPEC-2026-12-15-site-github-polish.md`. Site: new #features section (6 cards: reset calendar, per-model budget, Pilot companion, share card, anonymous report, 8 languages) with i18n in all 8 languages, Star link in the desktop header. README: feature list, quick start, comparison with similar tools, FAQ; full zh-TW/zh-CN/ja versions, new short ko/es/fr/de READMEs (added to release_files.py). GitHub: new description, 20 topics, Discussions on, v0.10.0 release notes got a "Highlights" section on top (old body kept below; backup in _shots/). Social preview image still needs the web UI.
+
+Tests run: `scripts/check.sh` exit 0 (Swift 845 tests, 1 skipped, 0 failures; Python 116 OK; release hygiene passed; site Node 106 pass; collector 61 pass; i18n 296 strings × 8).
+
+Next: Opus review of the diff (base 366c167), then merge to main, push, CI green, check the live site.
+
+## 2026-12-19 — Astra website review (thread: coding project management)
+Done: read-only Codex Astra 6.3 review of quotapilot.com and aiquotawatch.com plus local site/. Reports docs/ASTRA-WEB-REVIEW-2026-12-19-quotapilot.md (FAIL) and -aiquotawatch.md (FAIL); screenshots in docs/review-shots-2026-12-19/.
+Tests: Astra ran `node scripts/check-i18n.mjs` (pass, 296 strings × 8). Live checks via Playwright screenshots.
+Key findings: live domains serve different brands than local source (ownership unverified); site-pages.yml publishes only en/zh (6 of 8 languages missing); aiquotawatch mobile overflow + hero placeholder text; hreflang 4/8.
+Next: the owner confirms which domain is the real one, then fix deploy list and mobile layout. No code changed.
+
+## 2026-12-19 — Astra website review CORRECTION (thread: coding project management)
+更正：上一筆審查的 quotapilot.com / aiquotawatch.com 不是我們的網域（WHOIS/DNS/repo 設定都對不上，我們的是 github.com/dwagwd/quotapilot、dwagwd.github.io/quotapilot、aiquotawatch.pages.dev），兩份舊報告已標 VOID，舊截圖資料夾已移除。
+新報告 docs/ASTRA-WEB-REVIEW-2026-12-19-corrected.md：repo PASS；官網與鏡像 CONDITIONAL PASS。主要發現：站台只發佈 en/zh（site-pages.yml 複製清單）、手機程式碼區被裁、觸控目標 <44px、鏡像缺安全標頭、缺 privacy 頁。截圖 docs/review-shots-2026-12-19-corrected/。
+Tests: Playwright 量測＋curl＋gh；未改任何程式。新增 CLAUDE.md（審查前先驗證網域歸屬）。
+Next: 修 W1（site-pages.yml 補 6 語＋sitemap/hreflang），再 W2/W3。
+
+## 2026-12-20 — Site fixes W1/W2/W3 from the corrected Astra review (thread: coding project management)
+Done: W1 site-pages.yml package step now copies zh-hans, ja, ko, es, fr, de (build already generated them; sitemap 30 URLs); release_files.py GENERATED lists the six dirs. W2 mobile (<=640px): install command wraps (pre fully visible 324/324 px), Copy button stacks full width, nav wraps instead of scrolling horizontally. W3 min-height 44px on controls (buttons, chips, toggles, selects, inputs, nav, footer links).
+Tests: `npm test` in site/ OK (20 plans, 18 models, 19 changes, 39 resets, 296 strings × 8). Playwright touch-target count under 44px: desktop 212 → 21, mobile 200 → 15; remaining are inline prose links (exempt, as in WCAG), 22px checkbox inputs inside 44px labels. Horizontal overflow 0 on 390 and 1440 widths. Local server returned 200 for /ja/ and /de/.
+Decisions: inline links inside running text are exempt from the 44px rule; controls are not. W4 (mirror headers), W5 (mirror 404 asset path), W6 (/privacy/) not done. Not pushed or deployed.
+Next: the owner decides push/deploy; then re-run live check on the 6 language URLs.
+
+## 2026-12-20 — Site release candidate: 6 languages, language switch, mobile anchors (thread: coding project management)
+Done: commit ff55888 on branch site-release (based on origin/main). Added zh-Hans, ja, ko, es, fr, de pages to the Pages workflow; language switch now navigates to the locale path (keeps hash, drops ?lang=); header-aware anchors; nav fits at 861-1024px; Windows install strings in all 8 languages; resets.json aligned with main.
+Review: Astra round 1 FAIL (3 HIGH, 3 MEDIUM, 2 LOW); all 8 fixed; recheck round 1 CONDITIONAL PASS (7 fixed, AQW-06 partial, no regressions, no new HIGH/CRITICAL). Reviewer: deployment can proceed with AQW-06 recorded as a non-blocking build-hygiene issue.
+Tests: npm test 106/106; verify-browser.mjs (Chrome via Playwright) ALL PASSED; check-release.py passed; commit privacy scan 0 findings.
+Known issue AQW-06: `node scripts/build-pages.mjs` without an out-dir rewrites the tracked site/index.html date stamps. Restore locally with `git checkout site/index.html` after a local build. CI relies on the in-place build, so it was left as is.
+Next: push site-release to main (blocked by the auto-mode permission gate at the time of writing, waiting for the owner), then confirm CI and that the six language URLs return 200 on aiquotawatch.pages.dev.

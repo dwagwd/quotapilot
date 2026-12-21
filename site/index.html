@@ -24,9 +24,15 @@
   <link rel="canonical" href="https://aiquotawatch.pages.dev/">
   <link rel="alternate" hreflang="en" href="https://aiquotawatch.pages.dev/">
   <link rel="alternate" hreflang="zh-Hant" href="https://aiquotawatch.pages.dev/zh/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://aiquotawatch.pages.dev/zh-hans/">
+  <link rel="alternate" hreflang="ja" href="https://aiquotawatch.pages.dev/ja/">
+  <link rel="alternate" hreflang="ko" href="https://aiquotawatch.pages.dev/ko/">
+  <link rel="alternate" hreflang="es" href="https://aiquotawatch.pages.dev/es/">
+  <link rel="alternate" hreflang="fr" href="https://aiquotawatch.pages.dev/fr/">
+  <link rel="alternate" hreflang="de" href="https://aiquotawatch.pages.dev/de/">
   <link rel="alternate" hreflang="x-default" href="https://aiquotawatch.pages.dev/">
   <!-- JSON-LD data blocks are never executed, so script-src 'self' does not apply to them. -->
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"AI Quota Watch","url":"https://aiquotawatch.pages.dev/","inLanguage":["en","zh-Hant"]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"AI Quota Watch","url":"https://aiquotawatch.pages.dev/","inLanguage":["en","zh-Hant","zh-Hans","ja","ko","es","fr","de"]}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"QuotaPilot","operatingSystem":"macOS 13+, Windows 10+, Linux","applicationCategory":"DeveloperApplication","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","downloadUrl":"https://github.com/dwagwd/quotapilot","url":"https://aiquotawatch.pages.dev/#install"}</script>
   <script src="assets/config.js"></script>
   <script src="assets/theme.js"></script>
@@ -59,7 +65,7 @@
           <svg class="ico ico-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
           <svg class="ico ico-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
-        <button class="lang-toggle" id="langToggle" type="button" data-lang-toggle aria-label="Switch language">中文</button>
+        <select class="lang-toggle lang-select" id="langToggle" data-lang-select aria-label="Language"><option value="en" lang="en" selected>English</option><option value="zh" lang="zh-Hant">繁體中文</option><option value="zh-Hans" lang="zh-Hans">简体中文</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="es" lang="es">Español</option><option value="fr" lang="fr">Français</option><option value="de" lang="de">Deutsch</option></select>
       </div>
     </div>
   </header>
@@ -81,7 +87,7 @@
             <a class="btn btn-primary btn-lg" id="heroInstall" href="#install" data-i18n="hero.ctaQp">Get QuotaPilot — free, open source, macOS · Windows · Linux</a>
             <a class="btn ghost" href="#plans" data-i18n="hero.ctaPlans">Compare plan limits</a>
             <button type="button" class="btn hero-mobile" id="heroCopyLink" data-copy-text="https://aiquotawatch.pages.dev/#install" data-copy-label="hero.copyLink" data-copy-fail="hero.copyLinkManual" data-copy-status="heroLinkStatus" data-i18n="hero.copyLink">Copy link to open on your Mac</button>
-            <a class="btn ghost hero-mobile" href="https://github.com/dwagwd/quotapilot" target="_blank" rel="noopener" data-i18n="hero.star">Star on GitHub</a>
+            <a class="btn ghost" href="https://github.com/dwagwd/quotapilot" target="_blank" rel="noopener" data-i18n="hero.star">Star on GitHub</a>
             <span class="sr-only" id="heroLinkStatus" aria-live="polite"></span>
           </div>
           <figure class="app-shot">
@@ -128,6 +134,46 @@ quotapilot open --link</code></pre>
           <li data-i18n="hero.trust4">Apps for macOS and Windows, a command-line tool for Linux. No QuotaPilot account or API key</li>
         </ul>
       </div>
+    </section>
+
+    <section id="features" class="section features" aria-labelledby="featTitle">
+        <div class="section-head">
+          <h2 id="featTitle" data-i18n="feat.title">What QuotaPilot does</h2>
+          <p data-i18n="feat.sub">One small app keeps every AI coding plan in view, so you never hit a limit by surprise.</p>
+        </div>
+        <ul class="feature-grid">
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15v-3M12 15V9M17 15v-5"/></svg>
+            <h3 data-i18n="feat.f1t">Every quota at a glance</h3>
+            <p data-i18n="feat.f1d">Codex, Claude Code, Antigravity and Cursor in the menu bar or tray: 5-hour and weekly windows, plus a countdown to each reset.</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+            <h3 data-i18n="feat.f2t">Pace forecast and alerts</h3>
+            <p data-i18n="feat.f2d">Turns orange before you run out, not after. Alerts at 90%, when you are on pace to run out, and when a quota resets.</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+            <h3 data-i18n="feat.f3t">Budget by model</h3>
+            <p data-i18n="feat.f3d">Codex models share one allowance. See about how many more turns each model has left this week.</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.2 5 1.4 5 3.3-2.2 3.2-5 3.2-5-1.3-5-3.2"/></svg>
+            <h3 data-i18n="feat.f4t">Cost and usage, counted locally</h3>
+            <p data-i18n="feat.f4d">Tokens, API-equivalent cost and cache hit rate, read from local session logs on your Mac.</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3 2 11l7 3 3 7 10-18Z"/><path d="m9 14 5-4"/></svg>
+            <h3 data-i18n="feat.f5t">Pilot, a small companion</h3>
+            <p data-i18n="feat.f5d">A paper plane that reacts to your quota and makes a share card when a window resets. Off with one click.</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <h3 data-i18n="feat.f6t">Private by design</h3>
+            <p data-i18n="feat.f6d">No login, no account, nothing uploaded. Anonymous stats only if you opt in. Free and open source (MIT).</p>
+          </li>
+        </ul>
+        <p class="feature-more"><a class="btn ghost" href="#install" data-i18n="feat.cta">Install free</a> <a class="btn ghost" href="https://github.com/dwagwd/quotapilot#features" target="_blank" rel="noopener"><span data-i18n="feat.all">All features on GitHub</span> ↗</a></p>
     </section>
 
     <div class="live" id="glance">
@@ -217,8 +263,9 @@ quotapilot open --link</code></pre>
     <section id="resets" class="section">
       <div class="section-head">
         <h2 data-i18n="rs.title">Reset radar</h2>
-        <p data-i18n="rs.sub">Every usage-limit reset we can trace to a post by the vendor, mostly Codex resets announced by Tibo (@thsottiaux). Times are when the post went out; your account may update a little later.</p>
+        <p data-i18n="rs.sub">Every usage-limit reset we can trace to a post by the vendor, Codex resets announced by Tibo (@thsottiaux) and Claude resets announced by Anthropic (@ClaudeDevs). Times are when the post went out; your account may update a little later.</p>
       </div>
+      <div class="filters" id="rsProviders" role="group" aria-label="Provider"></div>
       <div class="rs-top">
         <article class="rs-status" id="rsStatus"></article>
         <div class="rs-stats" id="rsStats"></div>
@@ -337,7 +384,7 @@ quotapilot open --link</code></pre>
             <option value="dark">Dark</option>
           </select>
         </label>
-        <span class="foot-lang"><span data-i18n="foot.language">Language</span> <button class="lang-toggle" id="footLang" type="button" data-lang-toggle>中文</button></span>
+        <span class="foot-lang"><span data-i18n="foot.language">Language</span> <select class="lang-toggle lang-select" id="footLang" data-lang-select aria-label="Language"><option value="en" lang="en" selected>English</option><option value="zh" lang="zh-Hant">繁體中文</option><option value="zh-Hans" lang="zh-Hans">简体中文</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="es" lang="es">Español</option><option value="fr" lang="fr">Français</option><option value="de" lang="de">Deutsch</option></select></span>
       </div>
     </div>
   </footer>

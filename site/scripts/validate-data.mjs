@@ -43,6 +43,7 @@ for (const c of changes.changes) {
 }
 for (const r of resets.resets) {
   const id = `reset ${r.at}`;
+  if (!providers.has(r.provider)) errors.push(`${id}: unknown provider`);
   if (isNaN(new Date(r.at)) || !isUrl(r.source)) errors.push(`${id}: needs time + source`);
   if (!["full", "banked"].includes(r.kind)) errors.push(`${id}: bad kind`);
   if (!["official", "tracker"].includes(r.confidence)) errors.push(`${id}: bad confidence`);

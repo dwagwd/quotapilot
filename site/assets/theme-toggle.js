@@ -12,8 +12,10 @@
     try { var v = localStorage.getItem(KEY); return v === "light" || v === "dark" ? v : "auto"; } catch (e) { return "auto"; }
   }
   function label(key) {
-    var lang = (root.getAttribute("lang") || "en").indexOf("zh") === 0 ? "zh" : "en";
-    var dict = window.I18N && window.I18N[lang];
+    // <html lang> → dictionary code: zh-Hant → zh, zh-Hans stays, others as written.
+    var html = root.getAttribute("lang") || "en";
+    var lang = html === "zh-Hant" || html === "zh" ? "zh" : html;
+    var dict = window.I18N && (window.I18N[lang] || window.I18N[lang.split("-")[0]]);
     if (dict && dict["theme." + key]) return dict["theme." + key];
     var btn = document.getElementById("themeToggle");
     return (btn && btn.getAttribute("data-l-" + key)) || key.charAt(0).toUpperCase() + key.slice(1);

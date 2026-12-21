@@ -42,6 +42,7 @@ Reported on a real Windows machine on 2026-12-19.
 | W2 | Switching through all eight languages with the card open never throws | `SwitchingThroughEightLanguagesWithTheCardOpenNeverThrows` |
 | W3 | A failing step does not stop the next step and is logged; an unhandled UI-thread exception does not end the process | `GuardSwallowsAStepFailureSoTheNextStepStillRuns`, handler in `App.cs` |
 | W4 | No card text overflows the card width in any language | `NoTextInTheCardOverflowsItsWidthInAnyLanguage` |
-| W5 | All earlier tests still pass | `dotnet test`: 915/915 |
+| W5 | All earlier tests still pass | `dotnet test`: 921/921 |
+| W6 | The tray icon number and tooltip follow the agent chosen under "Show first" (pinned); with none chosen, or no data for it, the tightest of all as before | `PinnedTrayTests` (5 tests) |
 
 Open risk: the exact throwing step of the language crash and the clipping cause were found by code reading and headless tests only (DPI 1). Needs a look on a real Windows desktop at high DPI.

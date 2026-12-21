@@ -217,6 +217,7 @@ public sealed class TrayController : IDisposable
                 companionItem.IsChecked = model.Tray.CompanionEnabled;
                 shareItem.IsEnabled = model.Tray.CompanionEnabled;
             });
+            Guard("tray.text", RefreshTrayText);
             Guard("tray.companion", () => companion.SettingsChanged());
             var wasOverlay = card.Overlay;
             Guard("tray.overlay", ApplyOverlay);
@@ -248,6 +249,27 @@ public sealed class TrayController : IDisposable
     internal static int IconCacheCountForTest { get { lock (iconCache) return iconCache.Count; } }
 
     /// <summary>A new language rebuilds the menu, the card and the open windows with the new strings.</summary>
+    /// <summary>Tooltip and icon from the last reading, for the agent the person chose to show first.</summary>
+    void RefreshTrayText()
+    {
+        if (lastReadFailed)
+        {
+            tray.ToolTipText = loc["tip.error"];
+            SetIcon(TrayIconModel.Error);
+        }
+        else if (last is { } snapshot)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            tray.ToolTipText = Format.Tooltip(snapshot, now, loc, prefs.PinnedProvider);
+            SetIcon(TrayIconModel.From(snapshot, prefs.PinnedProvider));
+        }
+        else
+        {
+            tray.ToolTipText = loc["tip.none"];
+            SetIcon(null);
+        }
+    }
+
     internal void ApplyLanguage(Loc next)
     {
         loc = next;
@@ -258,25 +280,7 @@ public sealed class TrayController : IDisposable
         Guard("lang.budget", () => BudgetHost.Sync(BudgetSection.Build(last?.Budget, loc, DateTimeOffset.UtcNow.ToUnixTimeSeconds())));
         Guard("lang.companion", () => companion.LanguageChanged());
         // Show the new language at once from the last reading; a fetch may be in flight or far away.
-        Guard("lang.icon", () =>
-        {
-            if (lastReadFailed)
-            {
-                tray.ToolTipText = loc["tip.error"];
-                SetIcon(TrayIconModel.Error);
-            }
-            else if (last is { } snapshot)
-            {
-                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
-                SetIcon(TrayIconModel.From(snapshot));
-            }
-            else
-            {
-                tray.ToolTipText = loc["tip.none"];
-                SetIcon(null);
-            }
-        });
+        Guard("lang.icon", RefreshTrayText);
         Guard("lang.render", Render);
         Guard("lang.refresh", () => _ = RefreshAsync());
     }
@@ -436,8 +440,8 @@ public sealed class TrayController : IDisposable
                     try
                     {
                         snapshot = ClaudeAdvice.Apply(read, now, null, ConnectClaude.LastOutcome("claude"), BridgeState.ChosenClaudeFolder(settingsModel.Cli?.ClaudeHome));
-                        tray.ToolTipText = Format.Tooltip(snapshot, now, loc);
-                        SetIcon(TrayIconModel.From(snapshot));
+                        tray.ToolTipText = Format.Tooltip(snapshot, now, loc, prefs.PinnedProvider);
+                        SetIcon(TrayIconModel.From(snapshot, prefs.PinnedProvider));
                         last = snapshot; lastReadFailed = false;
                         budgetItem.IsEnabled = BudgetSection.Build(snapshot.Budget, loc, now) is not null;
                         BudgetHost.Sync(BudgetSection.Build(snapshot.Budget, loc, now));

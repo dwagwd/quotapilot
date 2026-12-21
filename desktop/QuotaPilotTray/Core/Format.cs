@@ -101,18 +101,33 @@ public static class Format
                .FirstOrDefault();
 
     /// <summary>The headline window for the tray tooltip and tray icon: the tightest measured window, or else the highest Claude estimate.</summary>
-    public static (QuotaWindow? Window, EstimateWindow? Estimate) HeadlineWindow(StatusSnapshot snapshot)
+    public static (QuotaWindow? Window, EstimateWindow? Estimate) HeadlineWindow(StatusSnapshot snapshot, string pinned = "")
     {
+        // The agent the person chose ("Show first" in Settings) decides what the tray shows; only when it has nothing to show do we fall back to the tightest of all.
+        if (pinned.Length > 0)
+        {
+            var own = Tightest(snapshot.Windows.Where(x => ProviderOf(x) == pinned));
+            if (own is not null) return (own, null);
+            if (pinned == "claude" && snapshot.Claude?.Estimate?.Windows.OrderByDescending(window => window.UsedPercent).FirstOrDefault() is { } pinnedEstimate)
+                return (null, pinnedEstimate);
+        }
         var w = Tightest(snapshot.Windows);
         if (w is not null) return (w, null);
         var estimate = snapshot.Claude?.Estimate?.Windows.OrderByDescending(window => window.UsedPercent).FirstOrDefault();
         return (null, estimate);
     }
 
-    /// <summary>Tray tooltip: "Codex 92% · resets 1h 20m".</summary>
-    public static string Tooltip(StatusSnapshot snapshot, double now, Loc loc)
+    /// <summary>The agent id of a window: the part of its id before the colon, else its name, lower case.</summary>
+    public static string ProviderOf(QuotaWindow w)
     {
-        var (w, estimate) = HeadlineWindow(snapshot);
+        var i = w.Id.IndexOf(':');
+        return (i > 0 ? w.Id[..i] : w.Name).ToLowerInvariant();
+    }
+
+    /// <summary>Tray tooltip: "Codex 92% · resets 1h 20m".</summary>
+    public static string Tooltip(StatusSnapshot snapshot, double now, Loc loc, string pinned = "")
+    {
+        var (w, estimate) = HeadlineWindow(snapshot, pinned);
         if (w is null)
             return estimate is null ? loc["tip.none"] : loc.Format("tip.lineNoReset", estimate.Name, QuotaDisplayFormat.PercentText(snapshot.Display, estimate.UsedPercent, loc, estimate: true, isLong: true));
         var name = AgentName(w.Name.ToLowerInvariant(), loc);

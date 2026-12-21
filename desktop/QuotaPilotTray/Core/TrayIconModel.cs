@@ -7,10 +7,10 @@ public sealed record TrayIconModel(string Text, Severity Severity)
 {
     public static readonly TrayIconModel Error = new("!", Severity.Unknown);
 
-    public static TrayIconModel? From(StatusSnapshot? snapshot)
+    public static TrayIconModel? From(StatusSnapshot? snapshot, string pinned = "")
     {
         if (snapshot is null) return null;
-        var (window, estimate) = Format.HeadlineWindow(snapshot);
+        var (window, estimate) = Format.HeadlineWindow(snapshot, pinned);
         if (window is not null)
         {
             var used = window.LimitReached ? 100 : window.UsedPercent!.Value;

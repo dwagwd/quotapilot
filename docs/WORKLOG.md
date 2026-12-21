@@ -101,7 +101,7 @@ Next: owner checks the icon on a real Windows 11 taskbar (QP-06 sharpness at hig
 - Next: review, ask owner to approve the push, then release steps.
 
 ## 2026-12-19 (follow-up)
-- The user: show/hide button drops Always on top. Fix: CardWindow.Present re-asserts Topmost after Show() in overlay mode; test ShowHideToggleKeepsTheOverlayCardTopmostEachTimeItReopens. dotnet test 916/916. Next: Opus review (--diff b709cbb), check.sh, Danny's OK to push.
+- The user: show/hide button drops Always on top. Fix: CardWindow.Present re-asserts Topmost after Show() in overlay mode; test ShowHideToggleKeepsTheOverlayCardTopmostEachTimeItReopens. dotnet test 916/916. Next: Opus review (--diff b709cbb), check.sh, the user's OK to push.
 
 ## 2026-12-21 (tray follows pinned agent)
 - The user: chose Claude but the Windows tray showed Codex 5h 23%. Cause: Format.HeadlineWindow (tooltip + icon) took the tightest window of all agents and ignored PinnedProvider. Fix: HeadlineWindow/Tooltip/TrayIconModel.From take the pinned agent (fallback to tightest if it has no data; Claude estimate when pinned claude has only an estimate); tray text refreshes on settings change. Tests: PinnedTrayTests, dotnet test 921/921 (sandbox off). Windows native check still outstanding. Next: relaunch 0.10.2 review, then push after PASS.

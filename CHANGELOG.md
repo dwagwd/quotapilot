@@ -11,7 +11,7 @@
 
 ## 0.10.1
 
-- **Windows/Linux tray: the percentage is now on the icon itself.** The system tray icon shows the used share as a number, green below 70%, orange from 70% and red from 90%, or a grey "!" when the reading fails, so you no longer have to hover or open the menu. Windows 11 puts new tray icons in the overflow area (the ^ arrow): drag QuotaPilot onto the taskbar once, or turn it on under Settings > Personalization > Taskbar > Other system tray icons, to keep it visible.
+- **Windows/Linux tray: the percentage is now on the icon itself.** The system tray icon shows the used share as a number, green below 75%, orange from 75% and red from 90%, or a grey "!" when the reading fails, so you no longer have to hover or open the menu. Windows 11 puts new tray icons in the overflow area (the ^ arrow): drag QuotaPilot onto the taskbar once, or turn it on under Settings > Personalization > Taskbar > Other system tray icons, to keep it visible.
 - Tray fixes: the icon no longer leaks a Windows icon handle on every change, a refresh that arrives while another is running is no longer lost, and changing the language no longer clears the failure marker.
 
 ## 0.10.0

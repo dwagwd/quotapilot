@@ -58,3 +58,15 @@ public class PinnedTrayTests
         Assert.Equal("23", TrayIconModel.From(s)!.Text);
     }
 }
+
+public class PresentAfterSettingsTests
+{
+    [Theory]
+    [InlineData(true, false, false, true)]   // just switched on: show it
+    [InlineData(true, true, true, true)]     // already on and shown: put back on top
+    [InlineData(true, true, false, false)]   // hidden with the button: an unrelated setting must not reopen it
+    [InlineData(false, true, true, false)]
+    [InlineData(false, false, false, false)]
+    public void HiddenCardStaysHidden(bool on, bool was, bool visible, bool expected) =>
+        Assert.Equal(expected, QuotaPilotTray.TrayController.ShouldPresentAfterSettings(on, was, visible));
+}

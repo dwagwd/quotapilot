@@ -230,7 +230,7 @@ public sealed class TrayController : IDisposable
             });
             // Switching it on shows the card (the person just asked for it to stay); the card re-renders at once with the new options.
             Guard("tray.render", Render);
-            if (model.Tray.AlwaysOnTop) Guard("tray.present", card.Present);   // also when already on: shows the card and puts it back on top
+            if (ShouldPresentAfterSettings(model.Tray.AlwaysOnTop, wasOverlay, card.IsVisible)) Guard("tray.present", card.Present);   // turning it on shows the card; a card already shown is put back on top; one hidden on purpose stays hidden
             Guard("tray.update", () => _ = CheckForUpdateAsync());
         });
         model.CardRefreshNeeded += () => Dispatcher.UIThread.Post(() =>
@@ -249,6 +249,8 @@ public sealed class TrayController : IDisposable
     internal static int IconCacheCountForTest { get { lock (iconCache) return iconCache.Count; } }
 
     /// <summary>A new language rebuilds the menu, the card and the open windows with the new strings.</summary>
+    internal static bool ShouldPresentAfterSettings(bool alwaysOnTop, bool wasOverlay, bool visible) => alwaysOnTop && (!wasOverlay || visible);
+
     /// <summary>Tooltip and icon from the last reading, for the agent the person chose to show first.</summary>
     void RefreshTrayText()
     {

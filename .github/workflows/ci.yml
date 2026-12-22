@@ -135,6 +135,7 @@ jobs:
             , @('http://github.com/dwagwd/coderation/releases/tag/v9.9.9')
             , @($latest, 'https://github.com/someone/coderation/releases/tag/v9.9.9')
             , @($latest, 'https://github.com/dwagwd/coderation/releases/tag/v9.9.9/more')
+            , @('https://github.com/dwagwd/quotapilot/releases/tag/x/releases/tag/v9.9.9')
             , @($latest, $latest, $latest, $latest, $latest)
           )
           foreach ($chain in $refusedChains) {

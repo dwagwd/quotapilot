@@ -150,3 +150,10 @@ Fixed: R01/R02 old shortcuts are removed after the install and only when they st
 Tests: test_install_sh and test_kept_identifiers 26 run, 1 skipped, 0 failures; the two Swift files parse; the four workflow files parse as YAML. Not run: Swift tests, full gates, PowerShell, installer, C# (CI only).
 Decision: the Mac app file keeps the name QuotaPilot.app in this release (spec), documented instead of renamed.
 Next: `pipeline2.sh` (full gates, then the Astra recheck) after 05:10, then push, CI, release.
+
+## 2026-12-23 — 0.11.0: recheck round 1 FAIL, remaining items fixed (thread: coding project management)
+Gates at 1241411 through the heavy-job lock: check-release, tray strings, unit, site, collector and Swift (849 tests, 1 skipped, 0 failures) all green.
+Review: Astra recheck round 1, FAIL. R02, R04, R06, R08, R09 fixed; no new high finding.
+Fixed: R01 setup reads the uninstall entry before installing and removes old shortcuts only on an upgrade in the same folder; the Windows workflow now checks that a first install keeps a user's shortcut to the default program path. R03 install.sh checks everything after the first `/releases/tag/`; tests for sh and PowerShell. R05 the start-at-login command is parsed: one quoted absolute path with the tray's escapes, one Exec and one Name line. R07 the eight README notices say to quit and reopen the app and what to do with a source build. More identifiers pinned: DeepSeek key, state and history paths, tray assembly name, Homebrew paths, 13 environment variables. Runbook: exact version and release URL before and after the rename; saved keys on Linux.
+Tests: test_install_sh and test_kept_identifiers 27 run, 1 skipped, 0 failures; the two Swift files parse; ci.yml and desktop.yml parse as YAML. Not run: Swift tests on these fixes, full gates, PowerShell, installer, C# (CI only).
+Next: `pipeline3.sh` (full gates, then recheck round 2), then push, CI, release.

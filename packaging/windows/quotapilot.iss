@@ -98,7 +98,7 @@ Filename: "{app}\QuotaPilot.exe"; Flags: nowait skipifnotsilent; Check: Relaunch
 // starts and shows the failure. A failure in the middle of copying files is rolled back by Inno Setup itself before DeinitializeSetup runs.
 var
   TrayWasRunning, TrayStopped, InstallDone: Boolean;
-  FailureReason: String;
+  FailureReason, UpgradedDir: String;
 
 function PsQuote(const S: String): String;
 var
@@ -206,6 +206,11 @@ end;
 function InitializeSetup: Boolean;
 begin
   Result := True;
+  // Read now: setup writes this entry itself later. Empty when no earlier version is installed.
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1D2C7A-3B9E-4C58-A5D1-7E4B2F90C3A8}_is1', 'Inno Setup: App Path', UpgradedDir) then
+    UpgradedDir := RemoveBackslash(UpgradedDir)
+  else
+    UpgradedDir := '';
   TrayWasRunning := FileExists(InstalledDir + '\QuotaPilot.exe') and (RunTrayQuery('ForEach-Object { exit 0 }; exit 1') = 0);
   Log('tray was running: ' + IntToStr(Ord(TrayWasRunning)));
   // Nothing has been stopped yet: when the folder cannot be written, say no now, while the tray that started this setup can report it.
@@ -231,8 +236,9 @@ begin
 end;
 
 // Versions before 0.11.0 named the shortcuts QuotaPilot. Once the new files and shortcuts are in place, the old shortcut is removed, whether
-// or not a desktop shortcut was chosen this time, but only when it starts the program in this install folder: a QuotaPilot shortcut that
-// points anywhere else (a portable copy, something of the user's own) or that cannot be read is left alone.
+// or not a desktop shortcut was chosen this time, but only when this is an upgrade in the same folder and the shortcut starts the program
+// in it: on a first install, or when a QuotaPilot shortcut points anywhere else (a portable copy, something of the user's own) or cannot be
+// read, it is left alone.
 procedure RemoveOldShortcut(const Path: String);
 var
   Shell, Link: Variant;
@@ -261,8 +267,11 @@ begin
   if CurStep = ssPostInstall then
   begin
     InstallDone := True;
-    RemoveOldShortcut(ExpandConstant('{autoprograms}\QuotaPilot.lnk'));
-    RemoveOldShortcut(ExpandConstant('{autodesktop}\QuotaPilot.lnk'));
+    if (UpgradedDir <> '') and (CompareText(UpgradedDir, RemoveBackslash(ExpandConstant('{app}'))) = 0) then
+    begin
+      RemoveOldShortcut(ExpandConstant('{autoprograms}\QuotaPilot.lnk'));
+      RemoveOldShortcut(ExpandConstant('{autodesktop}\QuotaPilot.lnk'));
+    end;
   end;
 end;
 

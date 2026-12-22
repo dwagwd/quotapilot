@@ -313,6 +313,14 @@ final class UninstallTests: XCTestCase {
         XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation notes", "\"/opt/qp/QuotaPilot\"")))
         XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation", "\"/usr/bin/notes\"")))
         XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation", "sh -c \"/opt/qp/QuotaPilot\"")))
+        // The characters the tray escapes in a path.
+        XCTAssertTrue(Uninstaller.isTrayAutostartEntry(entry("Coderation", #""/opt/a\"b\$c\\d\`e 100%%/QuotaPilot""#)))
+        // More than the one quoted path: a second word, an argument, a field code, an open quote, a relative path, a second command.
+        for exec in [#""/usr/bin/other" "/opt/QuotaPilot""#, #""/opt/qp/QuotaPilot" --flag"#, #""/opt/qp/QuotaPilot" "x/QuotaPilot""#,
+                     #""/opt/%f/QuotaPilot""#, #""/opt/qp/QuotaPilot\""#, #""/opt/$HOME/QuotaPilot""#, #""QuotaPilot""#, #""""#, #"""#, "/opt/qp/QuotaPilot"] {
+            XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation", exec)), exec)
+        }
+        XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation", "\"/opt/qp/QuotaPilot\"\nExec=\"/usr/bin/other\"")))
         XCTAssertFalse(Uninstaller.isTrayAutostartEntry("[Desktop Entry]\nName=Coderation\n"))
         XCTAssertFalse(Uninstaller.isTrayAutostartEntry("# Coderation\n"))
     }

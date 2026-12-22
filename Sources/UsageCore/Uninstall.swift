@@ -233,13 +233,32 @@ public enum Uninstaller {
     /// starts the tray program. An entry that only mentions a name in a comment, a description or another command is not ours.
     static func isTrayAutostartEntry(_ text: String) -> Bool {
         let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard lines.first == "[Desktop Entry]", lines.contains("Name=QuotaPilot") || lines.contains("Name=Coderation"),
-              let exec = lines.first(where: { $0.hasPrefix("Exec=") }) else { return false }
-        let command = exec.dropFirst("Exec=".count)
-        // The tray quotes the whole path; nothing follows the closing quote.
-        guard command.count > 2, command.hasPrefix("\""), command.hasSuffix("\"") else { return false }
-        let program = command.dropFirst().dropLast().split(separator: "/").last.map(String.init) ?? ""
+        let names = lines.filter { $0.hasPrefix("Name=") }, execs = lines.filter { $0.hasPrefix("Exec=") }
+        guard lines.first == "[Desktop Entry]", names == ["Name=QuotaPilot"] || names == ["Name=Coderation"], execs.count == 1,
+              let path = quotedProgram(String(execs[0].dropFirst("Exec=".count))), path.hasPrefix("/") else { return false }
+        let program = path.split(separator: "/").last.map(String.init) ?? ""
         return program == "QuotaPilot" || program == "QuotaPilotTray"
+    }
+
+    /// The path in an Exec value that is one quoted word and nothing else, written the way the tray writes it: `"`, `` ` ``, `$` and `\`
+    /// follow a backslash and `%` is doubled. Nil for anything else, such as a second word or an argument.
+    private static func quotedProgram(_ command: String) -> String? {
+        var rest = Substring(command), path = ""
+        guard rest.popFirst() == "\"" else { return nil }
+        while let c = rest.popFirst() {
+            switch c {
+            case "\"": return rest.isEmpty ? path : nil
+            case "\\":
+                guard let escaped = rest.popFirst(), "\"`$\\".contains(escaped) else { return nil }
+                path.append(escaped)
+            case "%":
+                guard rest.popFirst() == "%" else { return nil }
+                path.append("%")
+            case "`", "$": return nil
+            default: path.append(c)
+            }
+        }
+        return nil
     }
 
     public static func plan(_ c: UninstallContext) -> [UninstallStep] {

@@ -144,26 +144,28 @@ jobs:
             while ((Get-Date) -lt $deadline) { $t = Tray-Processes; if ($t.Count -gt 0) { return $t }; Start-Sleep -Milliseconds 500 }
             return @()
           }
-          # Shortcuts named QuotaPilot (the name before 0.11.0) that start something else belong to the user: neither a first install nor an
-          # upgrade may touch them.
+          # Shortcuts named QuotaPilot (the name before 0.11.0) that setup did not make belong to the user. A first install may touch none, not
+          # even one that points at the default program path; an upgrade may not touch one that starts something else.
           $links = @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'), [Environment]::GetFolderPath('DesktopDirectory'))
           $shell = New-Object -ComObject WScript.Shell
           function Link-Target($path) { $shell.CreateShortcut($path).TargetPath }
-          function Add-UserShortcuts {
-            foreach ($folder in $links) { $l = $shell.CreateShortcut((Join-Path $folder 'QuotaPilot.lnk')); $l.TargetPath = "$env:SystemRoot\System32\notepad.exe"; $l.Save() }
+          function Add-UserShortcuts($target) {
+            foreach ($folder in $links) { $l = $shell.CreateShortcut((Join-Path $folder 'QuotaPilot.lnk')); $l.TargetPath = $target; $l.Save() }
           }
-          function Assert-UserShortcuts($label) {
+          function Assert-UserShortcuts($label, $target) {
             foreach ($folder in $links) {
               $path = Join-Path $folder 'QuotaPilot.lnk'
-              if (!(Test-Path -LiteralPath $path)) { Fail "$label removed a QuotaPilot shortcut in $folder that starts another program" }
-              if ((Link-Target $path) -notlike '*\notepad.exe') { Fail "$label changed a QuotaPilot shortcut in $folder that starts another program" }
+              if (!(Test-Path -LiteralPath $path)) { Fail "$label removed the user's QuotaPilot shortcut to $target in $folder" }
+              if ((Split-Path -Leaf (Link-Target $path)) -ine (Split-Path -Leaf $target)) { Fail "$label changed the user's QuotaPilot shortcut to $target in $folder" }
               Remove-Item -LiteralPath $path
             }
           }
-          Add-UserShortcuts
+          $notepad = "$env:SystemRoot\System32\notepad.exe"
+          if (Test-Path $key) { Fail 'the first install is not a first install: an uninstall entry already exists' }
+          Add-UserShortcuts "$app\QuotaPilot.exe"
           # 1. Old version installed (very silent: starts nothing), tray started by hand.
           Install 'old' @('/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'install-old'
-          Assert-UserShortcuts 'the first install'
+          Assert-UserShortcuts 'the first install' "$app\QuotaPilot.exe"
           if ((Get-Content "$app\marker.txt").Trim() -ne 'old') { Fail 'old marker missing after the first install' }
           if ((Get-ItemProperty $key).DisplayVersion -cne '0.0.1') { Fail 'old DisplayVersion is not 0.0.1' }
           # The check below must be able to tell the tools apart: before the upgrade the command-line tool says 0.0.1.
@@ -207,9 +209,9 @@ jobs:
           # 3. Tray not running, /RELAUNCH=1 (what the tray itself passes): started again.
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
           Start-Sleep -Seconds 2
-          Add-UserShortcuts
+          Add-UserShortcuts $notepad
           Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/RELAUNCH=1') 'upgrade-relaunch-flag'
-          Assert-UserShortcuts 'an upgrade'
+          Assert-UserShortcuts 'an upgrade' $notepad
           if ((Wait-Tray 30).Count -eq 0) { Fail '/RELAUNCH=1 did not start the tray' }
           # 4. Tray not running and no flag: a silent upgrade starts nothing.
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force

@@ -204,6 +204,8 @@ class InstallShTests(unittest.TestCase):
                           [f"https://example.com/https://github.com/dwagwd/coderation/releases/tag/{TAG}"],
                           [latest, f"https://github.com/someone/coderation/releases/tag/{TAG}"],
                           [latest, f"https://github.com/dwagwd/coderation/releases/tag/{TAG}/more"],
+                          [f"https://github.com/dwagwd/quotapilot/releases/tag/x/releases/tag/{TAG}"],
+                          [latest, f"https://github.com/dwagwd/coderation/releases/tag/x/releases/tag/{TAG}"],
                           ["https://github.com/dwagwd/coderation/releases"],
                           [latest] * 5):
             with self.subTest(locations=locations):

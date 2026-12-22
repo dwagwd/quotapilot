@@ -4,7 +4,7 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: know your Codex and Claude Code quota before you hit the limit. The card shows the remaining quota and the reset countdown of each agent."></p>
 
-> **Using a version before 0.11.0 (QuotaPilot)?** Please update now: older versions stop seeing updates once this repository is renamed. If your app shows no update, [download the latest version](https://github.com/dwagwd/quotapilot/releases/latest); on macOS run `brew update && brew upgrade dwagwd/quotapilot/quotapilot`.
+> **Using a version before 0.11.0 (QuotaPilot)?** Please update now: older versions stop seeing updates once this repository is renamed. If your app shows no update, [download the latest version](https://github.com/dwagwd/quotapilot/releases/latest); on macOS run `brew update && brew upgrade dwagwd/quotapilot/quotapilot`. Then quit and reopen the app. If you built it from source, get the new source and build it again.
 
 [![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 

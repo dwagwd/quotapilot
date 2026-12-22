@@ -4,7 +4,7 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation：在碰到上限之前，先知道 Codex 與 Claude Code 的額度。卡片顯示每個 agent 的剩餘額度與重置倒數。"></p>
 
-> **還在用 0.11.0 之前的版本（QuotaPilot）嗎？** 請現在更新：這個 repo 改名後，舊版會收不到更新。如果 App 沒有顯示更新，請[下載最新版本](https://github.com/dwagwd/quotapilot/releases/latest)；macOS 請執行 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`。
+> **還在用 0.11.0 之前的版本（QuotaPilot）嗎？** 請現在更新：這個 repo 改名後，舊版會收不到更新。如果 App 沒有顯示更新，請[下載最新版本](https://github.com/dwagwd/quotapilot/releases/latest)；macOS 請執行 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`。然後結束並重新開啟 App。如果是從原始碼建置的，請取得新的原始碼並重新建置。
 
 [![最新版本](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![授權：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![免費開源](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 

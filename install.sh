@@ -112,7 +112,8 @@ latest_tag_from_redirect() {
       https://github.com/dwagwd/quotapilot/releases/latest|https://github.com/dwagwd/coderation/releases/latest)
         hop_url="$location" ;;
       https://github.com/dwagwd/quotapilot/releases/tag/*|https://github.com/dwagwd/coderation/releases/tag/*)
-        found="${location##*/releases/tag/}"
+        # The shortest match, so that everything after the first /releases/tag/ is checked.
+        found="${location#https://github.com/dwagwd/*/releases/tag/}"
         case "$found" in ''|*[/?#]*) return 1 ;; esac
         printf '%s\n' "$found"
         return 0 ;;

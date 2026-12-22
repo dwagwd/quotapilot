@@ -2,10 +2,12 @@
 
 ## 0.11.0
 
-- **Please update now.** The project page is being renamed, and versions before 0.11.0 will stop seeing updates after that. If your app shows no update, download it here: https://github.com/dwagwd/quotapilot/releases/latest (on macOS: `brew update && brew upgrade`).
-- **QuotaPilot is now called Coderation.** The new name is in the app, its menus and settings in all eight languages, the Windows installer and shortcuts, the README and the website. Nothing you use changes: settings, history, saved keys, the `quotapilot` command, `QUOTAPILOT_*` variables, the Homebrew formula and the download file names stay as they are.
+- **Please update now.** The project page is being renamed, and versions before 0.11.0 will stop seeing updates after that. If your app shows no update, download it here: https://github.com/dwagwd/quotapilot/releases/latest (macOS with Homebrew: `brew update && brew upgrade dwagwd/quotapilot/quotapilot`, then quit and reopen the app; if you built it from source, get the new source and build it again).
+- **QuotaPilot is now called Coderation.** The new name is in the app, its menus and settings in all ten languages, the Windows installer and shortcuts, the README and the website. Nothing you use changes: settings, history, saved keys, the `quotapilot` command, `QUOTAPILOT_*` variables, the Homebrew formula and the download file names stay as they are. The Mac app file is still `QuotaPilot.app`, so Finder shows that name.
 - The update check accepts releases from the project page under its old and its new address, on macOS, Windows and Linux, so later updates keep arriving after the rename.
-- Windows: an upgrade replaces the "QuotaPilot" Start menu and desktop shortcuts with "Coderation" ones.
+- Windows: an upgrade replaces the "QuotaPilot" Start menu and desktop shortcuts of the installed copy with "Coderation" ones. Shortcuts of your own that point elsewhere are left alone.
+- Linux: uninstalling removes the start-at-login entry only when it is the one the app wrote.
+- The install scripts find the newest release through the new address too when the GitHub API is rate-limited.
 
 ## 0.10.2
 

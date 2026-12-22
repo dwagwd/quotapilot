@@ -176,6 +176,43 @@ class InstallShTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unexpected release tag", result.stderr)
 
+    def redirects(self, *locations):
+        """The API fails and releases/latest answers with these Location headers, one per request."""
+        name = self.archive()
+        self.sums([(name, sha(self.assets / name))])
+        (self.release / "latest.json").unlink(missing_ok=True)
+        for number, location in enumerate(locations, 1):
+            suffix = "" if number == 1 else f"-{number}"
+            (self.release / f"latest-redirect{suffix}.txt").write_text(f"HTTP/2 302\r\nlocation: {location}\r\n\r\n")
+        return self.run_script()
+
+    def test_the_redirect_is_followed_after_the_repository_was_renamed(self):
+        # Seen on a renamed GitHub repository: 301 to the new name's releases/latest, then 302 to the tag.
+        for locations in ([f"https://github.com/dwagwd/coderation/releases/tag/{TAG}"],
+                          ["https://github.com/dwagwd/coderation/releases/latest", f"https://github.com/dwagwd/coderation/releases/tag/{TAG}"]):
+            with self.subTest(hops=len(locations)):
+                result = self.redirects(*locations)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertEqual((self.bin / "quotapilot").read_text(), FAKE_CLI)
+                (self.bin / "quotapilot").unlink()
+
+    def test_redirects_anywhere_else_are_refused(self):
+        latest = "https://github.com/dwagwd/coderation/releases/latest"
+        for locations in ([f"https://github.com/someone/coderation/releases/tag/{TAG}"],
+                          [f"http://github.com/dwagwd/coderation/releases/tag/{TAG}"],
+                          [f"https://github.com.example.com/dwagwd/coderation/releases/tag/{TAG}"],
+                          [f"https://example.com/https://github.com/dwagwd/coderation/releases/tag/{TAG}"],
+                          [latest, f"https://github.com/someone/coderation/releases/tag/{TAG}"],
+                          [latest, f"https://github.com/dwagwd/coderation/releases/tag/{TAG}/more"],
+                          ["https://github.com/dwagwd/coderation/releases"],
+                          [latest] * 5):
+            with self.subTest(locations=locations):
+                result = self.redirects(*locations)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.bin / "quotapilot").exists())
+            for file in self.release.glob("latest-redirect*.txt"):
+                file.unlink()
+
     def fake_chmod(self, body):
         fakes = self.tmp / "fakes"
         fakes.mkdir()

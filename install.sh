@@ -92,15 +92,35 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 129' HUP
 
-# latest_tag_from_redirect: prints the tag named by the Location header of the releases/latest redirect (not followed).
+# latest_tag_from_redirect: prints the tag named by the releases/latest redirect. The page itself is never loaded: each Location header is
+# read and checked. After the repository was renamed the old address answers with the new address first and only then with the tag, so a few
+# hops are followed, but only between the two names of this repository on github.com.
 latest_tag_from_redirect() {
-  if [ "$TEST_MODE" = 1 ]; then
-    fetch "$REDIRECT_URL" "$WORK/redirect.txt" || return 1
-  else
-    have curl || return 1
-    curl -fsSI --proto '=https' --tlsv1.2 "$REDIRECT_URL" -o "$WORK/redirect.txt" || return 1
-  fi
-  sed -n 's/^[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*//p' "$WORK/redirect.txt" | tr -d '\r' | tail -n 1 | sed -n 's|.*/releases/tag/\([^/?#]*\)$|\1|p'
+  hop_url="$REDIRECT_URL"
+  hop=1
+  while [ "$hop" -le 4 ]; do
+    if [ "$TEST_MODE" = 1 ]; then
+      # Tests: latest-redirect.txt is the first answer, latest-redirect-2.txt the second, and so on.
+      [ "$hop" -eq 1 ] || hop_url="${REDIRECT_URL%.txt}-$hop.txt"
+      fetch "$hop_url" "$WORK/redirect.txt" || return 1
+    else
+      have curl || return 1
+      curl -fsSI --proto '=https' --tlsv1.2 "$hop_url" -o "$WORK/redirect.txt" || return 1
+    fi
+    location="$(sed -n 's/^[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*//p' "$WORK/redirect.txt" | tr -d '\r' | tail -n 1)"
+    case "$location" in
+      https://github.com/dwagwd/quotapilot/releases/latest|https://github.com/dwagwd/coderation/releases/latest)
+        hop_url="$location" ;;
+      https://github.com/dwagwd/quotapilot/releases/tag/*|https://github.com/dwagwd/coderation/releases/tag/*)
+        found="${location##*/releases/tag/}"
+        case "$found" in ''|*[/?#]*) return 1 ;; esac
+        printf '%s\n' "$found"
+        return 0 ;;
+      *) return 1 ;;
+    esac
+    hop=$((hop + 1))
+  done
+  return 1
 }
 
 BREW_TAP_URL="https://github.com/$REPO"

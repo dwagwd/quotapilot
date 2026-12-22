@@ -1104,7 +1104,7 @@ case "version":
     print("quotapilot " + version)
 case "open":
     // Starts the menu bar app this tool ships inside (Homebrew keeps it in the Cellar).
-    // `open --link` also puts a link in ~/Applications so QuotaPilot is listed there (Finder, Dock).
+    // `open --link` also puts a link in ~/Applications so the app is listed there (Finder, Dock).
     #if os(macOS)
     let tool = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath()
     guard let app = ProjectLinks.appBundle(containing: tool) else {
@@ -1636,7 +1636,7 @@ case "uninstall":
         printJSON(["dryRun": false, "keepData": keepData, "failed": failedCount, "steps": outcomes.map { stepObject($0.step, $0) }])
     } else {
         for outcome in outcomes where outcome.step.kind == .note { print("Note: " + outcome.step.title) }
-        print(failedCount == 0 ? "\nQuotaPilot's settings and connections are removed." : "\n\(failedCount) step(s) failed; see above. Nothing else was touched.")
+        print(failedCount == 0 ? "\nCoderation's settings and connections are removed." : "\n\(failedCount) step(s) failed; see above. Nothing else was touched.")
     }
     exit(failedCount == 0 ? 0 : 1)
 default:

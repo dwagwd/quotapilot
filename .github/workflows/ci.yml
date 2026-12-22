@@ -116,3 +116,30 @@ jobs:
           Remove-Item (Join-Path $root 'latest.json')
           'https://github.com/dwagwd/quotapilot/releases/tag/v9.9.9' | Out-File -Encoding ascii (Join-Path $root 'latest-redirect.txt')
           Invoke-Expression (Get-Content -Raw .\install.ps1)
+          # After the repository rename: first the new address, then its tag. Anything outside the two repository names is refused.
+          function Set-Redirects($locations) {
+            Remove-Item (Join-Path $root 'latest-redirect*.txt') -ErrorAction SilentlyContinue
+            for ($i = 0; $i -lt $locations.Count; $i++) {
+              $name = if ($i -eq 0) { 'latest-redirect.txt' } else { "latest-redirect-$($i + 1).txt" }
+              $locations[$i] | Out-File -Encoding ascii (Join-Path $root $name)
+            }
+          }
+          $latest = 'https://github.com/dwagwd/coderation/releases/latest'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          Set-Redirects @($latest, 'https://github.com/dwagwd/coderation/releases/tag/v9.9.9')
+          Invoke-Expression (Get-Content -Raw .\install.ps1)
+          if (!(Test-Path $log)) { throw 'the installer did not run after a redirect to the new repository name' }
+          Remove-Item $log
+          $refusedChains = @(
+            , @('https://github.com/someone/coderation/releases/tag/v9.9.9')
+            , @('http://github.com/dwagwd/coderation/releases/tag/v9.9.9')
+            , @($latest, 'https://github.com/someone/coderation/releases/tag/v9.9.9')
+            , @($latest, 'https://github.com/dwagwd/coderation/releases/tag/v9.9.9/more')
+            , @($latest, $latest, $latest, $latest, $latest)
+          )
+          foreach ($chain in $refusedChains) {
+            Set-Redirects $chain
+            $refused = $false
+            try { Invoke-Expression (Get-Content -Raw .\install.ps1) } catch { $refused = $true }
+            if (-not $refused -or (Test-Path $log)) { throw "a redirect outside the project was followed: $($chain -join ' -> ')" }
+          }

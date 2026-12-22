@@ -229,6 +229,19 @@ public enum Uninstaller {
 
     // MARK: Plan
 
+    /// A desktop entry the tray wrote (Autostart.cs): its name line is exactly QuotaPilot (up to 0.10) or Coderation (since 0.11.0) and it
+    /// starts the tray program. An entry that only mentions a name in a comment, a description or another command is not ours.
+    static func isTrayAutostartEntry(_ text: String) -> Bool {
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard lines.first == "[Desktop Entry]", lines.contains("Name=QuotaPilot") || lines.contains("Name=Coderation"),
+              let exec = lines.first(where: { $0.hasPrefix("Exec=") }) else { return false }
+        let command = exec.dropFirst("Exec=".count)
+        // The tray quotes the whole path; nothing follows the closing quote.
+        guard command.count > 2, command.hasPrefix("\""), command.hasSuffix("\"") else { return false }
+        let program = command.dropFirst().dropLast().split(separator: "/").last.map(String.init) ?? ""
+        return program == "QuotaPilot" || program == "QuotaPilotTray"
+    }
+
     public static func plan(_ c: UninstallContext) -> [UninstallStep] {
         var steps: [UninstallStep] = []
         let fm = FileManager.default
@@ -276,9 +289,7 @@ public enum Uninstaller {
             }
         case .linux:
             let file = autostartFile(c)
-            let entry = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-            // "Name=QuotaPilot" up to 0.10, "Name=Coderation" since 0.11.0; the program file is still called QuotaPilot.
-            if exists(file), entry.contains("QuotaPilot") || entry.contains("Coderation") {
+            if exists(file), isTrayAutostartEntry((try? String(contentsOf: file, encoding: .utf8)) ?? "") {
                 steps.append(UninstallStep(kind: .removePath, category: .autostart, title: "Autostart entry \(file.path)", path: file.path))
             }
         case .macOS:

@@ -4,7 +4,7 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: sabe cuánta cuota de Codex y Claude Code te queda antes de llegar al límite."></p>
 
-> **¿Usas una versión anterior a la 0.11.0 (QuotaPilot)?** Actualiza ahora: las versiones antiguas dejarán de ver actualizaciones cuando este repositorio cambie de nombre. Si la app no muestra ninguna, [descarga la última versión](https://github.com/dwagwd/quotapilot/releases/latest); en macOS ejecuta `brew update && brew upgrade`.
+> **¿Usas una versión anterior a la 0.11.0 (QuotaPilot)?** Actualiza ahora: las versiones antiguas dejarán de ver actualizaciones cuando este repositorio cambie de nombre. Si la app no muestra ninguna, [descarga la última versión](https://github.com/dwagwd/quotapilot/releases/latest); en macOS ejecuta `brew update && brew upgrade dwagwd/quotapilot/quotapilot`.
 
 [![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 

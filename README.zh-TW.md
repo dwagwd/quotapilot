@@ -4,7 +4,7 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation：在碰到上限之前，先知道 Codex 與 Claude Code 的額度。卡片顯示每個 agent 的剩餘額度與重置倒數。"></p>
 
-> **還在用 0.11.0 之前的版本（QuotaPilot）嗎？** 請現在更新：這個 repo 改名後，舊版會收不到更新。如果 App 沒有顯示更新，請[下載最新版本](https://github.com/dwagwd/quotapilot/releases/latest)；macOS 請執行 `brew update && brew upgrade`。
+> **還在用 0.11.0 之前的版本（QuotaPilot）嗎？** 請現在更新：這個 repo 改名後，舊版會收不到更新。如果 App 沒有顯示更新，請[下載最新版本](https://github.com/dwagwd/quotapilot/releases/latest)；macOS 請執行 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`。
 
 [![最新版本](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![授權：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![免費開源](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -80,7 +80,7 @@ brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
 
-Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯的套件，幾秒完成。其他 Mac 會從原始碼編譯（約兩分鐘，需要 Xcode Command Line Tools）。`quotapilot open --link` 會啟動選單列 App，並在 `~/Applications` 建立連結，讓 Coderation 出現在該資料夾（Finder、Dock）。之後用 `brew upgrade quotapilot` 更新，也可以在 App 的「設定 → 一般 → 更新」或用指令 `quotapilot update check` 檢查（`quotapilot config update-channel latest` 會一併提供預先發行版）。Windows 安裝程式版的托盤可用「立即更新」自行更新。Linux 與 Windows：[取得命令列工具](#cli)。
+Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯的套件，幾秒完成。其他 Mac 會從原始碼編譯（約兩分鐘，需要 Xcode Command Line Tools）。`quotapilot open --link` 會啟動選單列 App，並在 `~/Applications` 建立連結，讓 App 出現在該資料夾（Finder 會顯示它的檔名 QuotaPilot）。之後用 `brew upgrade quotapilot` 更新，也可以在 App 的「設定 → 一般 → 更新」或用指令 `quotapilot update check` 檢查（`quotapilot config update-channel latest` 會一併提供預先發行版）。Windows 安裝程式版的托盤可用「立即更新」自行更新。Linux 與 Windows：[取得命令列工具](#cli)。
 
 ## 為什麼用 Coderation
 

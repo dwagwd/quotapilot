@@ -143,3 +143,10 @@ Done: display name, installer shortcuts, images, README x8, site x8, CHANGELOG u
 Tests: check-release.py passed (555 files); tray strings up to date; kept-identifier test passed. Swift tests, site tests, collector tests and CI not run yet. C# tests cannot be compiled on this Mac.
 Decisions: the full rename with migration was dropped after its fourth failed review; bundle id, data folders, keys, command and asset names keep the old name. The repository is renamed on release day, after 0.11.0 is out.
 Next: full gates through the heavy-job lock, major Astra review against 83dff3e, then push, CI, release.
+
+## 2026-12-23 — 0.11.0: first major review FAIL, findings fixed (thread: coding project management)
+Review: Astra on 271615b, FAIL (R01 high, R02 to R07 medium, R08 and R09 low). Updaters, kept identifiers, release order and translations passed.
+Fixed: R01/R02 old shortcuts are removed after the install and only when they start the installed program, with or without the desktop task; R03 install.sh and install.ps1 follow up to four redirects between the two repository names and refuse anything else; R04 Windows upgrade tests move the shortcuts, check targets, foreign shortcuts, the deselected desktop task, and (clean test) setting, history, key, start at login and uninstall; R05 the Linux start-at-login entry is matched by name line and program; R06 macOS shows the bundle's file name, so README, formula and changelog say Finder still shows QuotaPilot; R07 the exact Homebrew command everywhere; R08 uninstall message and ten languages; R09 the icon is kept, recorded in the spec. Also: PowerShell function name restored, release-note uninstall text, more pinned identifiers, stricter release and rename checks.
+Tests: test_install_sh and test_kept_identifiers 26 run, 1 skipped, 0 failures; the two Swift files parse; the four workflow files parse as YAML. Not run: Swift tests, full gates, PowerShell, installer, C# (CI only).
+Decision: the Mac app file keeps the name QuotaPilot.app in this release (spec), documented instead of renamed.
+Next: `pipeline2.sh` (full gates, then the Astra recheck) after 05:10, then push, CI, release.

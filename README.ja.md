@@ -4,7 +4,7 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation：上限に達する前に、Codex と Claude Code の残り枠を把握。カードには各 agent の残り枠とリセットまでのカウントダウンが表示されます。"></p>
 
-> **0.11.0 より前のバージョン（QuotaPilot）をお使いですか？** 今すぐ更新してください。このリポジトリの名前が変わると、古いバージョンには更新が表示されなくなります。アプリに更新が表示されない場合は、[最新バージョンをダウンロード](https://github.com/dwagwd/quotapilot/releases/latest)してください。macOS では `brew update && brew upgrade` を実行してください。
+> **0.11.0 より前のバージョン（QuotaPilot）をお使いですか？** 今すぐ更新してください。このリポジトリの名前が変わると、古いバージョンには更新が表示されなくなります。アプリに更新が表示されない場合は、[最新バージョンをダウンロード](https://github.com/dwagwd/quotapilot/releases/latest)してください。macOS では `brew update && brew upgrade dwagwd/quotapilot/quotapilot` を実行してください。
 
 [![最新バージョン](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![ライセンス：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![無料・オープンソース](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -80,7 +80,7 @@ brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
 
-macOS 15 以降の Apple Silicon Mac では、Homebrew がビルド済みのパッケージを直接インストールするので、数秒で完了します。それ以外の Mac ではソースからビルドします（約 2 分、Xcode Command Line Tools が必要）。`quotapilot open --link` はメニューバー App を起動し、`~/Applications` にリンクを作成して、Coderation をそのフォルダ（Finder、Dock）に表示させます。以後の更新は `brew upgrade quotapilot` で行うほか、App の「設定 → 一般 → アップデート」や `quotapilot update check` コマンドで確認できます（`quotapilot config update-channel latest` を設定すると、プレリリース版も対象になります）。Windows のインストーラー版のトレイは「今すぐ更新」で自分自身を更新できます。Linux と Windows：[コマンドラインツールを入手する](#cli)。
+macOS 15 以降の Apple Silicon Mac では、Homebrew がビルド済みのパッケージを直接インストールするので、数秒で完了します。それ以外の Mac ではソースからビルドします（約 2 分、Xcode Command Line Tools が必要）。`quotapilot open --link` はメニューバー App を起動し、`~/Applications` にリンクを作成して、App をそのフォルダに表示させます（Finder にはファイル名の QuotaPilot と表示されます）。以後の更新は `brew upgrade quotapilot` で行うほか、App の「設定 → 一般 → アップデート」や `quotapilot update check` コマンドで確認できます（`quotapilot config update-channel latest` を設定すると、プレリリース版も対象になります）。Windows のインストーラー版のトレイは「今すぐ更新」で自分自身を更新できます。Linux と Windows：[コマンドラインツールを入手する](#cli)。
 
 ## Coderation を使う理由
 

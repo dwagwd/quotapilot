@@ -359,8 +359,20 @@ jobs:
             if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40; Fail "$label exited $($p.ExitCode)" }
           }
           function Tray-Processes { @(Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" }) }
-          Run-Setup $old @('/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'install-previous'
+          Run-Setup $old @('/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=desktopicon,startup') 'install-previous'
           if ((Get-ItemProperty $env:UNINSTALL_KEY).DisplayVersion -ne $oldVersion) { Fail "DisplayVersion after the first install is not $oldVersion" }
+          # What a user of the previous version has: a setting, history, start at login and a saved key (a disposable one, made up here).
+          $state = Join-Path $env:LOCALAPPDATA 'QuotaPilot'
+          & "$app\cli\quotapilot.exe" config update-channel latest
+          if ($LASTEXITCODE -ne 0) { Fail 'the previous version could not save a setting' }
+          $row = '{"k":"t","t":' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + ',"agent":"codex","sess":"upgradecheck","inp":1,"cr":0,"cw":0,"out":1,"calls":1}'
+          Add-Content -Encoding ascii -LiteralPath "$state\usage-history.jsonl" -Value $row
+          cmdkey /generic:QuotaPilot/api-usage-openai /user:api-usage-openai /pass:disposable-upgrade-check | Out-Null
+          if ($LASTEXITCODE -ne 0) { Fail 'could not save the disposable key' }
+          function Key-Stored { [bool]((cmdkey /list | Out-String) -match 'QuotaPilot/api-usage-openai') }
+          function Run-Value { (Get-ItemProperty -Path $env:RUN_KEY -ErrorAction SilentlyContinue).QuotaPilot }
+          if (!(Key-Stored)) { Fail 'the disposable key is not in the Credential Manager' }
+          if ((Run-Value) -cne "`"$app\QuotaPilot.exe`"") { Fail "start at login is '$(Run-Value)' after the first install" }
           Start-Process -FilePath "$app\QuotaPilot.exe" | Out-Null
           Start-Sleep -Seconds 10
           $before = Tray-Processes
@@ -387,9 +399,29 @@ jobs:
               if (Test-Path -LiteralPath (Join-Path $folder 'QuotaPilot.lnk')) { Fail "the old QuotaPilot shortcut is still in $folder after the upgrade" }
             }
           }
-          Write-Host "Upgrade $oldVersion -> $newVersion over a running tray: version, files, shortcuts and restarted tray verified."
+          if ((& "$app\cli\quotapilot.exe" config show | Out-String) -notmatch 'update-channel: latest') { Fail 'the setting saved by the previous version is gone after the upgrade' }
+          if (!(Select-String -LiteralPath "$state\usage-history.jsonl" -SimpleMatch '"upgradecheck"' -Quiet)) { Fail 'the usage history of the previous version is gone after the upgrade' }
+          if (!(Key-Stored)) { Fail 'the saved key is gone after the upgrade' }
+          if ((Run-Value) -cne "`"$app\QuotaPilot.exe`"") { Fail "start at login is '$(Run-Value)' after the upgrade" }
+          Write-Host "Upgrade $oldVersion -> $newVersion over a running tray: version, files, shortcuts, setting, history, saved key, start at login and restarted tray verified."
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
-          Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait | Out-Null
+          $u = Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$(Join-Path $work 'uninstall.log')" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { Fail "the uninstaller exited $($u.ExitCode) after the upgrade" }
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path -LiteralPath $env:UNINSTALL_KEY) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 3
+          $left = New-Object System.Collections.Generic.List[string]
+          foreach ($path in $app, $state, $env:UNINSTALL_KEY) { if (Test-Path -LiteralPath $path) { $left.Add($path) } }
+          foreach ($folder in (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'), [Environment]::GetFolderPath('DesktopDirectory')) {
+            foreach ($name in 'QuotaPilot.lnk', 'Coderation.lnk') { if (Test-Path -LiteralPath (Join-Path $folder $name)) { $left.Add((Join-Path $folder $name)) } }
+          }
+          if (Run-Value) { $left.Add('start at login') }
+          if (Key-Stored) { $left.Add('the saved key') }
+          if ($left.Count -gt 0) {
+            Get-Content (Join-Path $work 'uninstall.log') -ErrorAction SilentlyContinue | Select-Object -Last 60
+            Fail ("Uninstalling the upgraded copy left things behind:`n - " + ($left -join "`n - "))
+          }
+          Write-Host 'Uninstall of the upgraded copy: program, settings, history, saved key, start at login and shortcuts are gone.'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

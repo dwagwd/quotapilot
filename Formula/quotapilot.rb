@@ -27,7 +27,7 @@ class Quotapilot < Formula
     <<~EOS
       Start the menu bar app:
         quotapilot open
-      To also add a Coderation entry to ~/Applications (Finder, Dock):
+      To also add the app to ~/Applications (Finder and the Dock show it as QuotaPilot, its file name):
         quotapilot open --link
       Update later with:
         brew upgrade quotapilot

@@ -297,16 +297,37 @@ final class UninstallTests: XCTestCase {
 
     /// 0.11.0 writes the entry under the new name; entries written by older versions (the tests above) are still removed.
     func testLinuxRemovesTheAutostartEntryUnderTheNewName() throws {
-        try write("[Desktop Entry]\nName=Coderation\nExec=\"/opt/qp/QuotaPilot\"\n", ".config/autostart/quotapilot-tray.desktop")
+        try write("[Desktop Entry]\nType=Application\nName=Coderation\nComment=Codex and Claude Code quota in the tray\nExec=\"/opt/qp/QuotaPilot\"\nTerminal=false\n",
+                  ".config/autostart/quotapilot-tray.desktop")
         XCTAssertTrue(Uninstaller.run(Uninstaller.plan(context(.linux)), context(.linux)).allSatisfy { $0.status != .failed })
         XCTAssertFalse(exists(".config/autostart/quotapilot-tray.desktop"))
+    }
+
+    func testOnlyEntriesTheTrayWroteCountAsItsAutostartEntry() {
+        func entry(_ name: String, _ exec: String, _ more: String = "") -> String { "[Desktop Entry]\nType=Application\nName=\(name)\n\(more)Exec=\(exec)\n" }
+        // Both names, both program names, and no "QuotaPilot" outside the line that decides.
+        XCTAssertTrue(Uninstaller.isTrayAutostartEntry(entry("QuotaPilot", "\"/opt/qp/QuotaPilot\"")))
+        XCTAssertTrue(Uninstaller.isTrayAutostartEntry(entry("Coderation", "\"/home/a b/QuotaPilotTray\"")))
+        // The old name or the new one only in a comment, another name, another program, or no command at all.
+        XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Notes", "\"/usr/bin/notes\"", "Comment=Coderation reminders\n")))
+        XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation notes", "\"/opt/qp/QuotaPilot\"")))
+        XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation", "\"/usr/bin/notes\"")))
+        XCTAssertFalse(Uninstaller.isTrayAutostartEntry(entry("Coderation", "sh -c \"/opt/qp/QuotaPilot\"")))
+        XCTAssertFalse(Uninstaller.isTrayAutostartEntry("[Desktop Entry]\nName=Coderation\n"))
+        XCTAssertFalse(Uninstaller.isTrayAutostartEntry("# Coderation\n"))
+    }
+
+    func testLinuxLeavesARepurposedAutostartEntryAlone() throws {
+        try write("[Desktop Entry]\nName=Mine\nComment=starts after Coderation\nExec=\"/usr/bin/mine\"\n", ".config/autostart/quotapilot-tray.desktop")
+        _ = Uninstaller.run(Uninstaller.plan(context(.linux)), context(.linux))
+        XCTAssertTrue(exists(".config/autostart/quotapilot-tray.desktop"))
     }
 
     func testLinuxHonoursXDGFolders() throws {
         let env = ["XDG_STATE_HOME": home.path + "/xs", "XDG_DATA_HOME": home.path + "/xd", "XDG_CONFIG_HOME": home.path + "/xc"]
         try write("{}", "xs/quotapilot/a.json")
         try write("{}", "xd/QuotaPilot/b.json")
-        try write("[Desktop Entry]\nName=QuotaPilot\n", "xc/autostart/quotapilot-tray.desktop")
+        try write("[Desktop Entry]\nName=QuotaPilot\nExec=\"/opt/qp/QuotaPilot\"\n", "xc/autostart/quotapilot-tray.desktop")
         _ = Uninstaller.run(Uninstaller.plan(context(.linux, env: env)), context(.linux, env: env))
         XCTAssertFalse(exists("xs/quotapilot")); XCTAssertFalse(exists("xd/QuotaPilot")); XCTAssertFalse(exists("xc/autostart/quotapilot-tray.desktop"))
     }

@@ -11,7 +11,7 @@
 # Tests only: QUOTAPILOT_INSTALL_TEST_BASE=<directory> makes the script read <base>\latest.json and <base>\download\<tag>\<asset>
 # instead of GitHub. It is for CI; never set it yourself.
 
-function Install-Coderation {
+function Install-QuotaPilot {
     param([switch]$Uninstall)
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -61,23 +61,32 @@ function Install-Coderation {
             $tag = [string](Get-Content -LiteralPath $latestFile -Raw | ConvertFrom-Json).tag_name
         } catch { $tag = '' }
         if (-not $tag) {
-            # The API failed or is rate-limited: read the tag from the Location header of the releases/latest redirect.
-            $location = $null
-            try {
-                if ($testBase) { $location = (Get-Content -LiteralPath $redirectUrl -Raw -ErrorAction Stop).Trim() }
-                else {
-                    try {
-                        $resp = Invoke-WebRequest -UseBasicParsing -Uri $redirectUrl -MaximumRedirection 0 -Headers @{ 'User-Agent' = 'quotapilot-install' } -ErrorAction Stop
-                        $location = [string]$resp.Headers['Location']
-                    } catch {
-                        $resp = $_.Exception.Response
-                        if ($resp -and $resp.Headers) {
-                            if ($resp.Headers.Location) { $location = [string]$resp.Headers.Location } else { $location = [string]$resp.Headers['Location'] }
-                        }
+            # The API failed or is rate-limited: read the tag from the Location header of the releases/latest redirect, without loading the page.
+            # After the repository was renamed the old address answers with the new address first and only then with the tag, so a few hops are
+            # followed, but only between the two names of this repository on github.com.
+            $hopUrl = $redirectUrl
+            for ($hop = 1; $hop -le 4 -and -not $tag; $hop++) {
+                $location = ''
+                try {
+                    if ($testBase) {
+                        # Tests: latest-redirect.txt is the first answer, latest-redirect-2.txt the second, and so on.
+                        if ($hop -gt 1) { $hopUrl = $redirectUrl -replace '\.txt$', "-$hop.txt" }
+                        $location = (Get-Content -LiteralPath $hopUrl -Raw -ErrorAction Stop).Trim()
+                    } else {
+                        # HttpWebRequest, not Invoke-WebRequest: Windows PowerShell 5.1 and PowerShell 7 report an unfollowed redirect differently.
+                        $request = [Net.HttpWebRequest][Net.WebRequest]::Create($hopUrl)
+                        $request.Method = 'HEAD'
+                        $request.AllowAutoRedirect = $false
+                        $request.UserAgent = 'quotapilot-install'
+                        $request.Timeout = 30000
+                        $response = $request.GetResponse()
+                        try { $location = [string]$response.Headers['Location'] } finally { $response.Close() }
                     }
-                }
-            } catch { $location = $null }
-            if ($location -match '/releases/tag/([^/?#]+)$') { $tag = $Matches[1] }
+                } catch { $location = '' }
+                if ($location -cmatch '^https://github\.com/dwagwd/(quotapilot|coderation)/releases/tag/([^/?#]+)$') { $tag = $Matches[2] }
+                elseif ($location -cmatch '^https://github\.com/dwagwd/(quotapilot|coderation)/releases/latest$') { $hopUrl = $location }
+                else { break }
+            }
             if (-not $tag) { throw 'quotapilot install: could not read the latest release information' }
         }
         # Only a plain release tag is accepted, so the download address can only be a QuotaPilot release asset.
@@ -118,4 +127,4 @@ function Install-Coderation {
 }
 
 # `irm ... | iex` passes nothing; a downloaded copy or a script block is called with -Uninstall.
-Install-Coderation -Uninstall:($args -contains '-Uninstall')
+Install-QuotaPilot -Uninstall:($args -contains '-Uninstall')

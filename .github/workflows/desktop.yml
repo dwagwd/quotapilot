@@ -144,8 +144,26 @@ jobs:
             while ((Get-Date) -lt $deadline) { $t = Tray-Processes; if ($t.Count -gt 0) { return $t }; Start-Sleep -Milliseconds 500 }
             return @()
           }
+          # Shortcuts named QuotaPilot (the name before 0.11.0) that start something else belong to the user: neither a first install nor an
+          # upgrade may touch them.
+          $links = @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'), [Environment]::GetFolderPath('DesktopDirectory'))
+          $shell = New-Object -ComObject WScript.Shell
+          function Link-Target($path) { $shell.CreateShortcut($path).TargetPath }
+          function Add-UserShortcuts {
+            foreach ($folder in $links) { $l = $shell.CreateShortcut((Join-Path $folder 'QuotaPilot.lnk')); $l.TargetPath = "$env:SystemRoot\System32\notepad.exe"; $l.Save() }
+          }
+          function Assert-UserShortcuts($label) {
+            foreach ($folder in $links) {
+              $path = Join-Path $folder 'QuotaPilot.lnk'
+              if (!(Test-Path -LiteralPath $path)) { Fail "$label removed a QuotaPilot shortcut in $folder that starts another program" }
+              if ((Link-Target $path) -notlike '*\notepad.exe') { Fail "$label changed a QuotaPilot shortcut in $folder that starts another program" }
+              Remove-Item -LiteralPath $path
+            }
+          }
+          Add-UserShortcuts
           # 1. Old version installed (very silent: starts nothing), tray started by hand.
           Install 'old' @('/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'install-old'
+          Assert-UserShortcuts 'the first install'
           if ((Get-Content "$app\marker.txt").Trim() -ne 'old') { Fail 'old marker missing after the first install' }
           if ((Get-ItemProperty $key).DisplayVersion -cne '0.0.1') { Fail 'old DisplayVersion is not 0.0.1' }
           # The check below must be able to tell the tools apart: before the upgrade the command-line tool says 0.0.1.
@@ -159,11 +177,19 @@ jobs:
           Write-Host "Old tray running: $($oldIds -join ', ')"
           # 2. The new installer, silent, while the tray runs; nothing tells it to restart the tray except that it was running.
           # Versions before 0.11.0 named the shortcuts QuotaPilot: an upgrade must leave one shortcut in each place, with the new name.
-          $links = @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'), [Environment]::GetFolderPath('DesktopDirectory'))
-          foreach ($folder in $links) { Copy-Item -LiteralPath (Join-Path $folder 'Coderation.lnk') -Destination (Join-Path $folder 'QuotaPilot.lnk') -Force }
+          # Moved, not copied, so that a shortcut left over from the first install cannot pass for one the upgrade made.
+          function Use-OldShortcutNames($folders) {
+            foreach ($folder in $folders) {
+              Move-Item -LiteralPath (Join-Path $folder 'Coderation.lnk') -Destination (Join-Path $folder 'QuotaPilot.lnk') -Force
+              if (Test-Path -LiteralPath (Join-Path $folder 'Coderation.lnk')) { Fail "the new shortcut is already in $folder before the upgrade" }
+              if ((Link-Target (Join-Path $folder 'QuotaPilot.lnk')) -ine "$app\QuotaPilot.exe") { Fail "the old shortcut in $folder does not start the installed tray" }
+            }
+          }
+          Use-OldShortcutNames $links
           Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS') 'upgrade-running'
           foreach ($folder in $links) {
             if (!(Test-Path -LiteralPath (Join-Path $folder 'Coderation.lnk'))) { Fail "no Coderation shortcut in $folder after the upgrade" }
+            if ((Link-Target (Join-Path $folder 'Coderation.lnk')) -ine "$app\QuotaPilot.exe") { Fail "the Coderation shortcut in $folder does not start the installed tray" }
             if (Test-Path -LiteralPath (Join-Path $folder 'QuotaPilot.lnk')) { Fail "the old QuotaPilot shortcut is still in $folder after the upgrade" }
           }
           if ((Get-ItemProperty $key).DisplayName -cne 'Coderation') { Fail "DisplayName is '$((Get-ItemProperty $key).DisplayName)' after the upgrade, expected 'Coderation'" }
@@ -181,12 +207,19 @@ jobs:
           # 3. Tray not running, /RELAUNCH=1 (what the tray itself passes): started again.
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
           Start-Sleep -Seconds 2
+          Add-UserShortcuts
           Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/RELAUNCH=1') 'upgrade-relaunch-flag'
+          Assert-UserShortcuts 'an upgrade'
           if ((Wait-Tray 30).Count -eq 0) { Fail '/RELAUNCH=1 did not start the tray' }
           # 4. Tray not running and no flag: a silent upgrade starts nothing.
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
           Start-Sleep -Seconds 2
-          Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART') 'upgrade-not-running'
+          # Also without the desktop shortcut this time: the old one goes, no new one appears.
+          Use-OldShortcutNames $links
+          Install 'new' @('/SILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART', '/MERGETASKS=!desktopicon') 'upgrade-not-running'
+          foreach ($folder in $links) { if (Test-Path -LiteralPath (Join-Path $folder 'QuotaPilot.lnk')) { Fail "the old shortcut stayed in $folder without the desktop task" } }
+          if (!(Test-Path -LiteralPath (Join-Path $links[0] 'Coderation.lnk'))) { Fail 'no Start menu shortcut after the upgrade without the desktop task' }
+          if (Test-Path -LiteralPath (Join-Path $links[1] 'Coderation.lnk')) { Fail 'a desktop shortcut was made although it was not chosen' }
           Start-Sleep -Seconds 6
           if ((Tray-Processes).Count -ne 0) { Fail 'a silent upgrade with no tray running started the tray' }
           # 5. Failures, with the tray running and the flags the tray passes. Each must leave the installed version (0.0.2) in place, a tray

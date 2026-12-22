@@ -4,7 +4,7 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: know your Codex and Claude Code quota before you hit the limit. The card shows the remaining quota and the reset countdown of each agent."></p>
 
-> **Using a version before 0.11.0 (QuotaPilot)?** Please update now: older versions stop seeing updates once this repository is renamed. If your app shows no update, [download the latest version](https://github.com/dwagwd/quotapilot/releases/latest); on macOS run `brew update && brew upgrade`.
+> **Using a version before 0.11.0 (QuotaPilot)?** Please update now: older versions stop seeing updates once this repository is renamed. If your app shows no update, [download the latest version](https://github.com/dwagwd/quotapilot/releases/latest); on macOS run `brew update && brew upgrade dwagwd/quotapilot/quotapilot`.
 
 [![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -80,7 +80,7 @@ brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
 
-On Apple Silicon Macs with macOS 15 or later, Homebrew installs a prebuilt package in a few seconds. On other Macs it builds Coderation from source (about two minutes, needs the Xcode Command Line Tools). `quotapilot open --link` starts the menu bar app and adds a link in `~/Applications`, so Coderation is listed in that folder (Finder, Dock). Update with `brew upgrade quotapilot`, or check from the app (Settings → General → Updates) or the command line (`quotapilot update check`; `quotapilot config update-channel latest` also offers pre-releases). On Windows, the installer copy of the tray can update itself with **Update now**. Linux and Windows: [get the command-line tool](#windows-and-linux-the-quotapilot-cli).
+On Apple Silicon Macs with macOS 15 or later, Homebrew installs a prebuilt package in a few seconds. On other Macs it builds Coderation from source (about two minutes, needs the Xcode Command Line Tools). `quotapilot open --link` starts the menu bar app and adds a link in `~/Applications`, so the app is listed in that folder; Finder shows its file name, QuotaPilot. Update with `brew upgrade quotapilot`, or check from the app (Settings → General → Updates) or the command line (`quotapilot update check`; `quotapilot config update-channel latest` also offers pre-releases). On Windows, the installer copy of the tray can update itself with **Update now**. Linux and Windows: [get the command-line tool](#windows-and-linux-the-quotapilot-cli).
 
 ## Why Coderation
 

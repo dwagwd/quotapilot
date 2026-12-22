@@ -9,16 +9,21 @@
 
 Installed 0.9.16 to 0.10.2 apps accept a release only if its page is under `/dwagwd/quotapilot/`. After the rename GitHub redirects their request but answers with links under the new name, so they drop every release and report no update. 0.11.0 and later accept both names (`DownloadPolicy.repositoryPaths`).
 
-The owner chose the release day for the rename (2026-12-22). Steps, in order:
+The owner chose the release day for the rename (decided 2026-12-22): it happens on the day 0.11.0 goes out, after steps 1 and 2 have passed. Steps, in order:
 
 1. Publish 0.11.0 while the repository still has its old name. Its notes open with the request to update now and the manual download link; older apps show the start of the notes. Add the same request to the top of the 0.10.2 release page.
-2. Before renaming, check that a real 0.10.2 sees 0.11.0, and that 0.11.0 reads its own release.
+2. Before renaming, finish the whole release and check it. Write the result of each line, per system, into `docs/WORKLOG.md`:
+   - the formula is pinned and the bottle block is added and pushed ([Source-only release steps](#source-only-release-steps), steps 4 to 8);
+   - `windows-clean-test.yml` run with `tag=v0.11.0` and `previous_tag=v0.10.2` is green (upgrade over a running tray; setting, history, saved key and start at login kept; clean uninstall);
+   - macOS: a real 0.10.2 sees 0.11.0, `brew update && brew upgrade dwagwd/quotapilot/quotapilot` installs it, and settings, history and keys are still there;
+   - Linux: the 0.10.2 archive replaced by the 0.11.0 one with `install.sh` keeps settings and history;
+   - `quotapilot update check --json` from 0.11.0 reports a latest version that is not null and the release page address.
 3. Rename the repository, then check each of these. Manual, keep the output:
-   - old web address, old release page, an old download link and the old API address redirect (`curl -sI`);
+   - old web address, old release page, an old download link and the old API address reach the right page through the whole redirect chain, with a real GET and not only the first answer: `curl -sL -o /dev/null -w '%{http_code} %{num_redirects} %{url_effective}\n' <address>` ends in 200; compare the downloaded file with `SHA256SUMS.txt`;
    - `git fetch` with the old remote address;
-   - `brew update && brew upgrade` on the existing tap, and a fresh tap and install;
-   - `quotapilot update check` (0.11.0) finds the newest release through the redirect;
-   - `install.sh` and `install.ps1` from the old raw address;
+   - `brew update && brew upgrade dwagwd/quotapilot/quotapilot` on the existing tap, and a fresh tap and install;
+   - `quotapilot update check --json` (0.11.0) reports a latest version that is not null, with the release page under the new address;
+   - `install.sh` and `install.ps1` from the old raw address, and once more with the GitHub API unavailable, so that the tag comes from `releases/latest` (which then redirects twice);
    - an installed 0.11.0 Windows tray still finds the newest release (`windows-clean-test.yml` with a previous tag covers the installer);
    - a CI run on `main` is green, and the site deploys.
 4. If a check fails and cannot be fixed at once, rename the repository back to its old name; GitHub allows it as long as nothing took that name.

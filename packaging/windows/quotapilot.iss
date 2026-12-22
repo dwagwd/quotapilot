@@ -67,11 +67,6 @@ Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\*.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\cli\*"; DestDir: "{app}\cli"; Flags: ignoreversion recursesubdirs
 
-[InstallDelete]
-; Versions before 0.11.0 named the shortcuts QuotaPilot; an upgrade replaces them instead of leaving two.
-Type: files; Name: "{autoprograms}\QuotaPilot.lnk"
-Type: files; Name: "{autodesktop}\QuotaPilot.lnk"; Tasks: desktopicon
-
 [Icons]
 ; Start menu entry (so Windows search finds "Coderation") and the optional desktop shortcut; both are removed by the uninstaller.
 Name: "{autoprograms}\Coderation"; Filename: "{app}\QuotaPilot.exe"
@@ -235,10 +230,40 @@ begin
   end;
 end;
 
+// Versions before 0.11.0 named the shortcuts QuotaPilot. Once the new files and shortcuts are in place, the old shortcut is removed, whether
+// or not a desktop shortcut was chosen this time, but only when it starts the program in this install folder: a QuotaPilot shortcut that
+// points anywhere else (a portable copy, something of the user's own) or that cannot be read is left alone.
+procedure RemoveOldShortcut(const Path: String);
+var
+  Shell, Link: Variant;
+  Target: String;
+begin
+  if not FileExists(Path) then
+    Exit;
+  Target := '';
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(Path);
+    Target := Link.TargetPath;
+  except
+    Log('could not read ' + Path + ': ' + GetExceptionMessage);
+  end;
+  if CompareText(Target, ExpandConstant('{app}\QuotaPilot.exe')) <> 0 then
+    Log('left alone, it does not start this copy: ' + Path)
+  else if DeleteFile(Path) then
+    Log('removed the shortcut with the old name: ' + Path)
+  else
+    Log('could not remove ' + Path);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     InstallDone := True;
+    RemoveOldShortcut(ExpandConstant('{autoprograms}\QuotaPilot.lnk'));
+    RemoveOldShortcut(ExpandConstant('{autodesktop}\QuotaPilot.lnk'));
+  end;
 end;
 
 procedure DeinitializeSetup;

@@ -47,7 +47,7 @@ public struct DoctorReport {
     static func recoveryGuidance(denied: Bool) -> String {
         if !denied { return "Run `quotapilot status` or open the app so it records the new logs; no permission change is needed unless the scan state above says denied." }
         #if os(macOS)
-        return "The scan state above says denied: give QuotaPilot access to that folder in System Settings → Privacy & Security → Files and Folders (Removable Volumes) or Full Disk Access."
+        return "The scan state above says denied: give Coderation access to that folder in System Settings → Privacy & Security → Files and Folders (Removable Volumes) or Full Disk Access."
         #elseif os(Windows)
         return "The scan state above says denied: check that your Windows account can read the Codex sessions folder (right-click it → Properties → Security) and that no antivirus or sync tool is blocking it."
         #else
@@ -204,7 +204,7 @@ public struct DoctorReport {
     static func count(_ n: Int) -> String { n >= AgentLocator.fileCap ? "\(AgentLocator.fileCap)+" : String(n) }
 
     public func text() -> String {
-        var lines = ["QuotaPilot doctor · \(version) · \(platform)", ""]
+        var lines = ["Coderation doctor · \(version) · \(platform)", ""]
         lines.append("Codex program: " + (codexProgram.chosen.map { "\(shown($0.path)) (\($0.source))" } ?? "NOT FOUND"))
         // Only places that exist are listed one by one; the full list of missing places is in `doctor --json`.
         for c in codexProgram.searched where c.exists { lines.append("  found   \(shown(c.path))  [\(c.source)]") }

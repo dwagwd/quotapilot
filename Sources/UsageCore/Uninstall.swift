@@ -243,7 +243,7 @@ public enum Uninstaller {
                                            title: "\(name): put the status line back as it was (\(file.path))", path: file.path, target: provider))
             case .lookalike:
                 steps.append(UninstallStep(kind: .note, category: .notes,
-                                           title: "\(file.path): the status line mentions a bridge folder but is not a script QuotaPilot installed; left as it is."))
+                                           title: "\(file.path): the status line mentions a bridge folder but is not a script Coderation installed; left as it is."))
             case .none: break
             }
         }
@@ -251,19 +251,19 @@ public enum Uninstaller {
         for dir in skillDirectories(c) where seenSkills.insert(dir.path).inserted {
             guard ownsSkill(dir) else { continue }
             if isSymlink(dir) || isSymlink(dir.appendingPathComponent("SKILL.md")) {
-                steps.append(UninstallStep(kind: .note, category: .notes, title: "\(dir.path) is a symbolic link to a skill with QuotaPilot's marker; left alone, delete it yourself if you want it gone."))
+                steps.append(UninstallStep(kind: .note, category: .notes, title: "\(dir.path) is a symbolic link to a skill with Coderation's marker; left alone, delete it yourself if you want it gone."))
             } else {
-                steps.append(UninstallStep(kind: .removeSkill, category: .agents, title: "Skill made by QuotaPilot: \(dir.path)", path: dir.path))
+                steps.append(UninstallStep(kind: .removeSkill, category: .agents, title: "Skill made by Coderation: \(dir.path)", path: dir.path))
             }
         }
         let codexConfig = codexHome(c).appendingPathComponent("config.toml")
         switch codexMCPState(codexConfig) {
         case .ours:
             steps.append(UninstallStep(kind: .removeCodexMCP, category: .agents,
-                                       title: "Codex: remove the `\(mcpName)` MCP server QuotaPilot added (\(codexConfig.path))", path: codexConfig.path))
+                                       title: "Codex: remove the `\(mcpName)` MCP server Coderation added (\(codexConfig.path))", path: codexConfig.path))
         case .unrecognized:
             steps.append(UninstallStep(kind: .note, category: .notes,
-                                       title: "\(codexConfig.path) has a `\(mcpName)` entry in a form QuotaPilot did not write; left as it is (remove it with `codex mcp remove \(mcpName)`)."))
+                                       title: "\(codexConfig.path) has a `\(mcpName)` entry in a form Coderation did not write; left as it is (remove it with `codex mcp remove \(mcpName)`)."))
         case .absent: break
         }
 
@@ -276,7 +276,9 @@ public enum Uninstaller {
             }
         case .linux:
             let file = autostartFile(c)
-            if exists(file), ((try? String(contentsOf: file, encoding: .utf8)) ?? "").contains("QuotaPilot") {
+            let entry = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            // "Name=QuotaPilot" up to 0.10, "Name=Coderation" since 0.11.0; the program file is still called QuotaPilot.
+            if exists(file), entry.contains("QuotaPilot") || entry.contains("Coderation") {
                 steps.append(UninstallStep(kind: .removePath, category: .autostart, title: "Autostart entry \(file.path)", path: file.path))
             }
         case .macOS:
@@ -339,7 +341,7 @@ public enum Uninstaller {
                     steps.append(UninstallStep(kind: .removeDefaults, category: .data, title: "Preferences domain \(domain)", target: domain))
                 }
                 for service in keychainServices where c.system.keychainHasItems(service: service) {
-                    steps.append(UninstallStep(kind: .removeKeychain, category: .data, title: "Keychain items saved by QuotaPilot (service \(service))", target: service))
+                    steps.append(UninstallStep(kind: .removeKeychain, category: .data, title: "Keychain items saved by Coderation (service \(service))", target: service))
                 }
             }
             if c.platform != .macOS, c.system.apiKeysStored() {
@@ -356,7 +358,7 @@ public enum Uninstaller {
         }
         if c.platform == .windows, c.system.windowsInstallerEntryExists() {
             steps.append(UninstallStep(kind: .note, category: .notes,
-                                       title: "Installed with the QuotaPilot installer: remove the program files in Settings > Apps > Installed apps > QuotaPilot > Uninstall."))
+                                       title: "Installed with the Coderation installer: remove the program files in Settings > Apps > Installed apps > Coderation > Uninstall."))
         }
         if c.platform == .macOS {
             steps.append(UninstallStep(kind: .note, category: .notes,
@@ -464,7 +466,7 @@ public enum Uninstaller {
         guard let path = step.path else { return outcome(.failed, "no path") }
         let dir = URL(fileURLWithPath: path), fm = FileManager.default
         guard !isSymlink(dir), !isSymlink(dir.appendingPathComponent("SKILL.md")) else { return outcome(.skipped, "symbolic link; left alone") }
-        guard ownsSkill(dir) else { return outcome(.skipped, "not made by QuotaPilot") }
+        guard ownsSkill(dir) else { return outcome(.skipped, "not made by Coderation") }
         do {
             // The file may have been edited since QuotaPilot wrote it: keep a copy beside the skills folder (not inside it, where it could load as a skill).
             let stamp = Int(c.clock().timeIntervalSince1970 * 1000)
@@ -631,7 +633,7 @@ public enum Uninstaller {
         let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         guard var object = readJSONObject(file), var status = object["statusLine"] as? [String: Any],
               let command = status["command"] as? String, let script = ourBridgeScript(command: command, c) else {
-            return UninstallOutcome(step: step, status: .skipped, detail: "status line is not a QuotaPilot bridge (any more)", backup: nil)
+            return UninstallOutcome(step: step, status: .skipped, detail: "status line is not a Coderation bridge (any more)", backup: nil)
         }
         let literal = bridgeOriginal(script: script)
         var note = ""
@@ -658,7 +660,7 @@ public enum Uninstaller {
             let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) + Data("\n".utf8)
             try writePreservingPermissions(data, to: file)
         } catch { return fail("could not write \(path): \(error.localizedDescription)", backup: copy) }
-        let what = restored != nil ? "restored your earlier status line command" : (note.isEmpty ? "removed the status line QuotaPilot added" : note)
+        let what = restored != nil ? "restored your earlier status line command" : (note.isEmpty ? "removed the status line Coderation added" : note)
         return UninstallOutcome(step: step, status: .done, detail: what, backup: copy)
     }
 
@@ -715,7 +717,7 @@ public enum Uninstaller {
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return fail("could not read \(path)") }
         var lines = splitLF(text)
         guard case .ours(var range) = codexMCPState(lines: lines) else {
-            return UninstallOutcome(step: step, status: .skipped, detail: "no QuotaPilot MCP entry in the form QuotaPilot writes", backup: nil)
+            return UninstallOutcome(step: step, status: .skipped, detail: "no Coderation MCP entry in the form Coderation writes", backup: nil)
         }
         // Take one blank separator line with it so the file does not grow gaps.
         if range.upperBound < lines.count, lines[range.upperBound].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { range = range.lowerBound..<(range.upperBound + 1) }

@@ -5,6 +5,30 @@
 **CI does the heavy work on GitHub's free macOS runners (public repository):** pushing the `vX.Y.Z` tag runs `.github/workflows/release.yml` (checks, source archive, SHA-256, notes from this CHANGELOG section, GitHub Release, Linux and Windows command-line builds, the Windows installer `QuotaPilot-Setup-x64.exe` (Inno Setup, per user), and the Homebrew bottle: built from the tag, installed again from the bottle, signature and build-path checks). Pull requests that touch the app or the formula run the same bottle build and install against the commit under test in `.github/workflows/formula.yml`. CodeQL (JavaScript and Swift) and Dependabot (pinned actions) run from `.github/workflows/codeql.yml` and `.github/dependabot.yml`.
 
 
+## Renaming the GitHub repository (same day as 0.11.0, after it)
+
+Installed 0.9.16 to 0.10.2 apps accept a release only if its page is under `/dwagwd/quotapilot/`. After the rename GitHub redirects their request but answers with links under the new name, so they drop every release and report no update. 0.11.0 and later accept both names (`DownloadPolicy.repositoryPaths`).
+
+The owner chose the release day for the rename (2026-12-22). Steps, in order:
+
+1. Publish 0.11.0 while the repository still has its old name. Its notes open with the request to update now and the manual download link; older apps show the start of the notes. Add the same request to the top of the 0.10.2 release page.
+2. Before renaming, check that a real 0.10.2 sees 0.11.0, and that 0.11.0 reads its own release.
+3. Rename the repository, then check each of these. Manual, keep the output:
+   - old web address, old release page, an old download link and the old API address redirect (`curl -sI`);
+   - `git fetch` with the old remote address;
+   - `brew update && brew upgrade` on the existing tap, and a fresh tap and install;
+   - `quotapilot update check` (0.11.0) finds the newest release through the redirect;
+   - `install.sh` and `install.ps1` from the old raw address;
+   - an installed 0.11.0 Windows tray still finds the newest release (`windows-clean-test.yml` with a previous tag covers the installer);
+   - a CI run on `main` is green, and the site deploys.
+4. If a check fails and cannot be fixed at once, rename the repository back to its old name; GitHub allows it as long as nothing took that name.
+5. Never create another repository under the old name: that ends the redirects.
+6. The GitHub Pages project address is not redirected. The live site is on Cloudflare Pages and does not depend on the repository name.
+7. Before the next release, make the bottle address consistent: `release.yml` builds it from `GITHUB_REPOSITORY` (the new name), while `scripts/bottle_block.py` and `scripts/check-release.py` expect the old one.
+8. Change the repository links in the code and docs in a normal, reviewed commit for the next release.
+
+Anyone still on an older app after step 3 has to download the new version by hand (Windows, Linux) or use Homebrew (macOS).
+
 ## Source-only release steps
 
 The formula lives in this repository, so it cannot contain the hash of the commit that includes it. The tag therefore points at the release commit, and the next commit pins the formula to it:

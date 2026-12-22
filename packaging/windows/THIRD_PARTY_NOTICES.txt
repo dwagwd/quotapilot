@@ -1,4 +1,4 @@
-QuotaPilot Windows release — third-party notices
+Coderation Windows release — third-party notices
 
 Swift 6.2 runtime and standard library
 Apache License 2.0 with Runtime Library Exception. See swift-LICENSE.txt.

@@ -1,8 +1,10 @@
-# QuotaPilot
+# Coderation
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-<p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot: 한도에 닿기 전에 Codex와 Claude Code의 남은 사용량을 확인하세요."></p>
+<p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: 한도에 닿기 전에 Codex와 Claude Code의 남은 사용량을 확인하세요."></p>
+
+> **0.11.0 이전 버전(QuotaPilot)을 사용 중이신가요?** 지금 업데이트해 주세요. 이 저장소의 이름이 바뀌면 이전 버전에는 업데이트가 표시되지 않습니다. 앱에 업데이트가 보이지 않으면 [최신 버전을 다운로드](https://github.com/dwagwd/quotapilot/releases/latest)하세요. macOS에서는 `brew update && brew upgrade`를 실행하세요.
 
 [![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -15,7 +17,7 @@
 - **작은 동반자 Pilot.** 한도에 따라 기분이 바뀌는 종이비행기. 한도가 리셋되면 공유 카드도 만들어 줍니다.
 - **기본은 프라이버시.** 사용량은 로컬에서만 읽고, 로그인 정보는 읽지도 보내지도 않습니다. 선택 사항인 익명 공유는 보내기 전에 내용을 먼저 보여 줍니다.
 
-<img src="assets/screenshot-card.png" width="380" alt="QuotaPilot">
+<img src="assets/screenshot-card.png" width="380" alt="Coderation">
 
 ## 빠른 시작
 

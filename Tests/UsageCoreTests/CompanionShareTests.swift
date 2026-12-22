@@ -32,7 +32,7 @@ final class CompanionShareTests: XCTestCase {
         XCTAssertEqual(hours.headline, "Codex 5-hour quota reset"); XCTAssertEqual(hours.windowTag, "5h")
         let generic = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 1, mins: nil)], resets: reset), language: english()))
         XCTAssertEqual(generic.headline, "Codex quota reset"); XCTAssertEqual(generic.windowTag, "")
-        XCTAssertEqual(weekly.wordmark, "QuotaPilot")
+        XCTAssertEqual(weekly.wordmark, "Coderation")
         XCTAssertEqual(weekly.address, "github.com/dwagwd/quotapilot", "the repository address the app already uses (ProjectLinks.repository)")
         XCTAssertEqual(weekly.address, (ProjectLinks.repository.host ?? "") + ProjectLinks.repository.path)
     }
@@ -158,7 +158,7 @@ final class CompanionShareTests: XCTestCase {
                 }
                 // Only a fixed agent name, a short tag, a whole percent, the wordmark and the address are ever drawn.
                 XCTAssertTrue(["Codex", "Claude", "Antigravity", "Cursor"].contains { content.headline.contains($0) }, "\(code) \(label): \(content.headline)")
-                XCTAssertEqual(content.strings.last, content.address); XCTAssertEqual(content.wordmark, "QuotaPilot")
+                XCTAssertEqual(content.strings.last, content.address); XCTAssertEqual(content.wordmark, "Coderation")
                 checked += 1
             }
         }

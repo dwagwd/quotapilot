@@ -2,7 +2,7 @@
 
 ## What is signed
 
-This policy covers QuotaPilot's own Windows programs: `quotapilot.exe` (command-line tool), `QuotaPilot.exe` (tray app), the installer `QuotaPilot-Setup-x64.exe` and the uninstaller it writes. The [release workflow](../.github/workflows/release.yml) builds them from the tagged source on GitHub-hosted runners and signs them there. The Swift, ICU and Visual C++ runtime DLLs shipped beside `quotapilot.exe` belong to other projects and are not re-signed.
+This policy covers Coderation's own Windows programs: `quotapilot.exe` (command-line tool), `QuotaPilot.exe` (tray app), the installer `QuotaPilot-Setup-x64.exe` and the uninstaller it writes. The [release workflow](../.github/workflows/release.yml) builds them from the tagged source on GitHub-hosted runners and signs them there. The Swift, ICU and Visual C++ runtime DLLs shipped beside `quotapilot.exe` belong to other projects and are not re-signed.
 
 ## Signing status
 
@@ -25,4 +25,4 @@ An earlier application to the SignPath Foundation program (2026-11-28) was decli
 
 ## Privacy
 
-The QuotaPilot Windows CLI sends nothing to other networked systems unless the user enables or invokes a feature that does. Anonymous statistics sharing is off by default. See the [privacy policy](../PRIVACY.md).
+The Coderation Windows CLI sends nothing to other networked systems unless the user enables or invokes a feature that does. Anonymous statistics sharing is off by default. See the [privacy policy](../PRIVACY.md).

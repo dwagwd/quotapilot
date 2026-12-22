@@ -18,10 +18,10 @@
     <!-- Version resource. Releases pass -p:Version=<contents of VERSION>. -->
     <Version Condition="'$(Version)' == ''">0.0.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Product>QuotaPilot</Product>
-    <Company>QuotaPilot project</Company>
-    <Description>QuotaPilot tray</Description>
-    <Authors>QuotaPilot project</Authors>
+    <Product>Coderation</Product>
+    <Company>Coderation project</Company>
+    <Description>Coderation tray</Description>
+    <Authors>Coderation project</Authors>
     <Copyright>MIT License</Copyright>
   </PropertyGroup>
   <ItemGroup>

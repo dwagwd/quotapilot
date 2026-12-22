@@ -1,9 +1,9 @@
 ---
 name: usage-widget
-description: Launch, show, configure, or diagnose the local QuotaPilot desktop widget, displaying account quota, reset countdown, and configurable token and plan-quota consumption rates.
+description: Launch, show, configure, or diagnose the local Coderation desktop widget, displaying account quota, reset countdown, and configurable token and plan-quota consumption rates.
 ---
 
-# QuotaPilot
+# Coderation
 
 Use the scripts bundled with this plugin; resolve paths relative to this SKILL.md.
 

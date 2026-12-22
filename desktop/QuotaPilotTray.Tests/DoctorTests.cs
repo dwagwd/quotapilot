@@ -51,9 +51,9 @@ public class DoctorTests
     [Fact]
     public async Task CopyDiagnosticsReturnsTheDoctorTextAndNullWhenItCannotRun()
     {
-        var cli = new FakeCli { DoctorText = "QuotaPilot doctor · 0.9.13 · Windows\nCodex program: NOT FOUND\n" };
+        var cli = new FakeCli { DoctorText = "Coderation doctor · 0.9.13 · Windows\nCodex program: NOT FOUND\n" };
         var m = new SettingsModel(cli, new FakeAutostart(), new Loc("en"), new TraySettings(), Path.Combine(Path.GetTempPath(), "qp-doc-" + Guid.NewGuid().ToString("N") + ".json"));
-        Assert.StartsWith("QuotaPilot doctor", await m.GetDiagnosticsAsync());
+        Assert.StartsWith("Coderation doctor", await m.GetDiagnosticsAsync());
         cli.DoctorText = null;
         Assert.Null(await m.GetDiagnosticsAsync());
     }

@@ -1,5 +1,5 @@
 name: Idea or feedback
-description: Suggest an improvement, ask a question, or tell us what you think of QuotaPilot or AI Quota Watch.
+description: Suggest an improvement, ask a question, or tell us what you think of Coderation or AI Quota Watch.
 labels: [enhancement]
 body:
   - type: textarea

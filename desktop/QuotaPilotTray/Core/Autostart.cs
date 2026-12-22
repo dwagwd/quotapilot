@@ -107,7 +107,7 @@ public sealed class LinuxAutostart(string exePath, string? configHome = null) : 
             else if (c == '%') escaped.Append("%%");
             else escaped.Append(c);
         }
-        return "[Desktop Entry]\nType=Application\nName=QuotaPilot\nComment=Codex and Claude Code quota in the tray\n" +
+        return "[Desktop Entry]\nType=Application\nName=Coderation\nComment=Codex and Claude Code quota in the tray\n" +
                $"Exec=\"{escaped}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n";
     }
 

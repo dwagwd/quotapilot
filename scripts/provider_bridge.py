@@ -15,7 +15,7 @@ PROVIDERS = ("claude", "antigravity", "cursor")
 
 
 def state_dir():
-    """The per-user QuotaPilot folder, the same one the app and the CLI use on this system (Portable.stateDirectory)."""
+    """The per-user Coderation folder, the same one the app and the CLI use on this system (Portable.stateDirectory)."""
     home = Path.home()
     if sys.platform == "darwin":
         return home / "Library/Application Support/QuotaPilot"

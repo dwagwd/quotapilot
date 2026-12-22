@@ -1,8 +1,10 @@
-# QuotaPilot
+# Coderation
 
 **English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-<p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot: know your Codex and Claude Code quota before you hit the limit. The card shows the remaining quota and the reset countdown of each agent."></p>
+<p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: know your Codex and Claude Code quota before you hit the limit. The card shows the remaining quota and the reset countdown of each agent."></p>
+
+> **Using a version before 0.11.0 (QuotaPilot)?** Please update now: older versions stop seeing updates once this repository is renamed. If your app shows no update, [download the latest version](https://github.com/dwagwd/quotapilot/releases/latest); on macOS run `brew update && brew upgrade`.
 
 [![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -15,7 +17,7 @@
 - **Pilot, a small companion.** A paper plane whose mood follows your quota, and a share card when your quota resets.
 - **Private by default.** Reads usage locally and never reads or sends your login tokens. Optional anonymous sharing shows exactly what it would send, then lets you compare your speed and plan with the community.
 
-<img src="assets/screenshot-card.png" width="380" alt="QuotaPilot card showing Claude and Codex quota, token rates and reset countdowns">
+<img src="assets/screenshot-card.png" width="380" alt="Coderation card showing Claude and Codex quota, token rates and reset countdowns">
 
 ## Quick start
 
@@ -47,7 +49,7 @@ Other good tools watch AI coding usage too. This is a short, neutral guide to wh
 
 | Tool | What it is | Platforms | Pick it when |
 |---|---|---|---|
-| **QuotaPilot** | Menu bar card, tray app and CLI that read the live plan limits of Codex and Claude Code | macOS, Windows, Linux | You switch between Codex and Claude Code and want limits, forecasts and a "which agent next" hint in one place |
+| **Coderation** | Menu bar card, tray app and CLI that read the live plan limits of Codex and Claude Code | macOS, Windows, Linux | You switch between Codex and Claude Code and want limits, forecasts and a "which agent next" hint in one place |
 | [CodexBar](https://github.com/steipete/CodexBar) | Menu bar app for the limits of a very wide range of AI coding providers | macOS, Linux desktop | You want as many providers as possible in one menu bar |
 | [ccusage](https://github.com/ccusage/ccusage) | Command-line reports built from the local logs of Claude Code, Codex and other agent CLIs | Any system with Node.js | You want token and cost reports by day, month or session in the terminal |
 | [Claude Code Usage Monitor](https://github.com/Maciek-roboblog/Claude-Code-Usage-Monitor) | Live terminal dashboard for Claude Code token use with predictions | Any system with Python | You only use Claude Code and like a full-screen terminal view |
@@ -56,7 +58,7 @@ Other good tools watch AI coding usage too. This is a short, neutral guide to wh
 
 **Is it free?** Yes. MIT license, no paid tier, no account.
 
-**Does it need my Claude or ChatGPT login?** No. Codex quota comes from your own Codex CLI; Claude quota comes from Claude Code's status line. QuotaPilot never reads or sends any subscription login token.
+**Does it need my Claude or ChatGPT login?** No. Codex quota comes from your own Codex CLI; Claude quota comes from Claude Code's status line. Coderation never reads or sends any subscription login token.
 
 **Does it use up my quota?** No. It only reads usage. It starts a model turn only if you turn on auto-continue.
 
@@ -68,7 +70,7 @@ Other good tools watch AI coding usage too. This is a short, neutral guide to wh
 
 ## Install details
 
-Both one-line scripts look up the latest version number through `api.github.com` (or, if that is rate-limited, the redirect of `github.com/dwagwd/quotapilot/releases/latest`). On Windows and Linux they download the file from `github.com/dwagwd/quotapilot/releases/download/` only, check its SHA-256 against that release's `SHA256SUMS.txt` and install nothing if it does not match. On Windows it runs `QuotaPilot-Setup-x64.exe` for your user (no administrator rights); on Linux it puts the `quotapilot` command in `~/.local/bin` (a download that holds anything but plain files is refused). On macOS the script only runs Homebrew: the install goes through Homebrew, which checks the bottle's own SHA-256 from the formula, not `SHA256SUMS.txt` (without Homebrew the script prints the one `brew` command and stops). Read the scripts first if you like: [install.sh](install.sh), [install.ps1](install.ps1). To remove QuotaPilot again: `curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall` (macOS, Linux) or `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall` (Windows).
+Both one-line scripts look up the latest version number through `api.github.com` (or, if that is rate-limited, the redirect of `github.com/dwagwd/quotapilot/releases/latest`). On Windows and Linux they download the file from `github.com/dwagwd/quotapilot/releases/download/` only, check its SHA-256 against that release's `SHA256SUMS.txt` and install nothing if it does not match. On Windows it runs `QuotaPilot-Setup-x64.exe` for your user (no administrator rights); on Linux it puts the `quotapilot` command in `~/.local/bin` (a download that holds anything but plain files is refused). On macOS the script only runs Homebrew: the install goes through Homebrew, which checks the bottle's own SHA-256 from the formula, not `SHA256SUMS.txt` (without Homebrew the script prints the one `brew` command and stops). Read the scripts first if you like: [install.sh](install.sh), [install.ps1](install.ps1). To remove Coderation again: `curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall` (macOS, Linux) or `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall` (Windows).
 
 **macOS with Homebrew** (what the macOS one-liner runs):
 
@@ -78,32 +80,32 @@ brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
 
-On Apple Silicon Macs with macOS 15 or later, Homebrew installs a prebuilt package in a few seconds. On other Macs it builds QuotaPilot from source (about two minutes, needs the Xcode Command Line Tools). `quotapilot open --link` starts the menu bar app and adds a link in `~/Applications`, so QuotaPilot is listed in that folder (Finder, Dock). Update with `brew upgrade quotapilot`, or check from the app (Settings → General → Updates) or the command line (`quotapilot update check`; `quotapilot config update-channel latest` also offers pre-releases). On Windows, the installer copy of the tray can update itself with **Update now**. Linux and Windows: [get the command-line tool](#windows-and-linux-the-quotapilot-cli).
+On Apple Silicon Macs with macOS 15 or later, Homebrew installs a prebuilt package in a few seconds. On other Macs it builds Coderation from source (about two minutes, needs the Xcode Command Line Tools). `quotapilot open --link` starts the menu bar app and adds a link in `~/Applications`, so Coderation is listed in that folder (Finder, Dock). Update with `brew upgrade quotapilot`, or check from the app (Settings → General → Updates) or the command line (`quotapilot update check`; `quotapilot config update-channel latest` also offers pre-releases). On Windows, the installer copy of the tray can update itself with **Update now**. Linux and Windows: [get the command-line tool](#windows-and-linux-the-quotapilot-cli).
 
-## Why QuotaPilot
+## Why Coderation
 
 - **Native and light.** AppKit and Swift, no browser runtime. In a one-minute local measurement the app used about 27 MiB of memory and 0.05% of one CPU core ([how it was measured](docs/validation.md#resource-measurement)).
-- **It asks first.** The first launch asks before it touches another agent's settings file. Codex quota needs neither, and QuotaPilot never reads or sends your Claude login or token (or any other subscription login token).
+- **It asks first.** The first launch asks before it touches another agent's settings file. Codex quota needs neither, and Coderation never reads or sends your Claude login or token (or any other subscription login token).
 - **Nothing leaves your Mac unless you say so.** No telemetry. Anonymous sharing is off by default, shows exactly what it would send, and can be deleted later. [Privacy details](PRIVACY.md)
 - **It never spends your quota.** It reads usage; it does not start model turns (unless you turn on auto-continue) and never redeems reset credits.
 
 ### Why not just generate a widget?
 
-AI assistants can now build a small quota widget from a prompt. QuotaPilot is a maintained, open-source alternative:
+AI assistants can now build a small quota widget from a prompt. Coderation is a maintained, open-source alternative:
 
 - **Native on macOS.** AppKit and Swift, built natively rather than as a web view, plus the `quotapilot` command on macOS, Linux and Windows.
-- **No extra account.** No QuotaPilot account or API key, and Codex quota works without a Claude account. It uses your own Codex CLI for Codex, and Claude Code's own status line for Claude quota. QuotaPilot never reads or sends your Claude login or token (or any other subscription login token).
+- **No extra account.** No Coderation account or API key, and Codex quota works without a Claude account. It uses your own Codex CLI for Codex, and Claude Code's own status line for Claude quota. Coderation never reads or sends your Claude login or token (or any other subscription login token).
 - **Open source, MIT.** You can read every line that touches your login, and every release ships SHA-256 checksums.
 - **Kept working.** Tested in CI on every code change on macOS, Linux x64, Linux ARM64 and Windows x64.
 - **Built for switching agents.** Codex and Claude Code side by side, with a router that tells you which one has room. Optional Antigravity quota, token or spend tracking for Gemini CLI, Grok CLI and Cursor Teams, and local models on macOS and Linux ([provider support](docs/providers.md)).
 
 ## Where each provider's data comes from
 
-QuotaPilot never reads or sends your Claude login or token (or any other subscription login token). Everything below is either local, or the official API of the provider with a key you chose to give.
+Coderation never reads or sends your Claude login or token (or any other subscription login token). Everything below is either local, or the official API of the provider with a key you chose to give.
 
 | Provider | Source | What leaves your computer |
 |---|---|---|
-| Codex | The official Codex app-server (`codex app-server`) run with your own Codex, plus local session logs | Nothing from QuotaPilot: only your own Codex talks to OpenAI |
+| Codex | The official Codex app-server (`codex app-server`) run with your own Codex, plus local session logs | Nothing from Coderation: only your own Codex talks to OpenAI |
 | Claude | Claude Code's status line (`rate_limits`), plus local logs for token estimates | Nothing |
 | Claude (desktop app, estimate) | The Claude desktop app's own `plan-usage-history.json` (read only: timestamps and the two plan percentages), plus local Claude Code logs; shown as "≈ estimate", never used for routing or alerts | Nothing |
 | Antigravity | Its status line, through the optional bridge | Nothing |
@@ -122,7 +124,7 @@ QuotaPilot never reads or sends your Claude login or token (or any other subscri
 
 **Know before it runs out**
 - Burn rate in percentage points per hour, and a forecast of where you will be at reset.
-- Optional alerts at 90% used or when the current pace would run out before the reset, and one notification when a quota resets (on by default; `quotapilot config reset-notify off` turns it off). Nothing is requested for this: it only compares the readings QuotaPilot already takes.
+- Optional alerts at 90% used or when the current pace would run out before the reset, and one notification when a quota resets (on by default; `quotapilot config reset-notify off` turns it off). Nothing is requested for this: it only compares the readings Coderation already takes.
 - Optional auto-continue: resume an interrupted Codex session once the window resets.
 - Budget by model for Codex: how much of the shared 5-hour and weekly window each model used, what is left, and about how many more turns that is (`quotapilot budget`, Stats window, tray window). These are estimates; see [providers](docs/providers.md).
 
@@ -158,7 +160,7 @@ quotapilot status --json     # for scripts and skills
 quotapilot companion         # Pilot's mood (cruising, alert, worried, grounded, celebrating, unknown) from the quota left; --share FILE.png writes a share image
 quotapilot share             # opt-in: preview anonymous speed/quota numbers, then share them with AI Quota Watch
 quotapilot compare           # your speed and plan quota next to the community medians (sends nothing)
-quotapilot uninstall         # list, then remove everything QuotaPilot created (settings, autostart, changes to other tools)
+quotapilot uninstall         # list, then remove everything Coderation created (settings, autostart, changes to other tools)
 ```
 
 On macOS the Homebrew formula puts `quotapilot` on `PATH` (the tool ships inside the app at `QuotaPilot.app/Contents/Helpers/quotapilot`). On Linux and Windows, download the archive for your platform (Linux x64 or ARM64, Windows x64) from the [latest release](https://github.com/dwagwd/quotapilot/releases/latest) and verify it against the accompanying `.sha256` file. On Windows, run `QuotaPilot-Setup-x64.exe` (installs for your user only, no administrator rights) or extract `quotapilot-windows-x64.zip` into one folder and keep its layout: `QuotaPilot.exe` (tray app) and the license files at the top, `quotapilot.exe` and the bundled DLLs in `cli\`. To build from source, run `swift build -c release --product quotapilot` with Swift 6.2 or later (binary in `.build/release/`).
@@ -174,7 +176,7 @@ Every push runs an acceptance check on Linux x64, Linux ARM64 and Windows x64 (w
 
 Requirements: macOS 13+, Swift 5.9+ / Xcode Command Line Tools, Python 3 for tests and packaging, and Codex desktop or CLI signed in with a ChatGPT account. The core Codex app is native and does not require Python; optional provider bridges use Python 3.
 
-**Quick install:** use the Homebrew commands at the top. On Apple Silicon with macOS 15 or later they install a prebuilt package; on other Macs they build QuotaPilot from source.
+**Quick install:** use the Homebrew commands at the top. On Apple Silicon with macOS 15 or later they install a prebuilt package; on other Macs they build Coderation from source.
 
 **From source:** clone the repository:
 
@@ -235,14 +237,14 @@ Samples and diagnostic snapshots are stored in `~/Library/Application Support/Qu
 
 ## Uninstall
 
-Every system has a complete uninstall that removes the program, its settings and history, the start-at-login entry, and the changes QuotaPilot made to other tools (the Claude Code and Antigravity status line is put back to what you had, skills QuotaPilot generated and the `claude-tools` entry in Codex's `config.toml` are removed; each file it edits is backed up first, and only QuotaPilot's own entries are touched).
+Every system has a complete uninstall that removes the program, its settings and history, the start-at-login entry, and the changes Coderation made to other tools (the Claude Code and Antigravity status line is put back to what you had, skills Coderation generated and the `claude-tools` entry in Codex's `config.toml` are removed; each file it edits is backed up first, and only Coderation's own entries are touched).
 
-- **macOS:** menu bar icon > **Uninstall QuotaPilot…**. It lists what will be removed, then removes it, moves the app to the Trash and quits. Installed with Homebrew? The same menu item removes settings and connections and gives you the last step: `brew uninstall dwagwd/quotapilot/quotapilot`.
-- **Windows:** Settings > Apps > Installed apps > QuotaPilot > Uninstall (installer), or the tray menu's **Uninstall QuotaPilot…**. With the zip, use the tray menu or `quotapilot uninstall`, then delete the folder.
-- **Linux (and any system):** `quotapilot uninstall` (lists first and asks; `--yes` skips the question, `--dry-run` only lists, `--keep-data` keeps settings and history, `--json` for scripts). Then delete the `quotapilot` binary and the tray folder if you have them. Exit codes: 0 done or nothing to do, 1 a step failed, 2 not confirmed, 3 the macOS app is running (quit it first), 4 declined. Anything QuotaPilot did not write itself (a status line that only looks like a bridge, a Codex `claude-tools` entry in another form, a symlinked skill) is left alone and reported; symlinked config files are edited where they really live.
+- **macOS:** menu bar icon > **Uninstall Coderation…**. It lists what will be removed, then removes it, moves the app to the Trash and quits. Installed with Homebrew? The same menu item removes settings and connections and gives you the last step: `brew uninstall dwagwd/quotapilot/quotapilot`.
+- **Windows:** Settings > Apps > Installed apps > Coderation > Uninstall (installer), or the tray menu's **Uninstall Coderation…**. With the zip, use the tray menu or `quotapilot uninstall`, then delete the folder.
+- **Linux (and any system):** `quotapilot uninstall` (lists first and asks; `--yes` skips the question, `--dry-run` only lists, `--keep-data` keeps settings and history, `--json` for scripts). Then delete the `quotapilot` binary and the tray folder if you have them. Exit codes: 0 done or nothing to do, 1 a step failed, 2 not confirmed, 3 the macOS app is running (quit it first), 4 declined. Anything Coderation did not write itself (a status line that only looks like a bridge, a Codex `claude-tools` entry in another form, a symlinked skill) is left alone and reported; symlinked config files are edited where they really live.
 
 ## Status
 
 The current version is on the badge at the top; changes are in [CHANGELOG.md](CHANGELOG.md). Codex and Claude Code are used daily by the maintainers. The Antigravity and Cursor bridges are experimental and tested with fixtures only. CI builds and tests on macOS 15, Linux x64 and ARM64, and Windows x64; macOS 13 and 14, Intel Macs and Windows on ARM should work but are not tested by CI. See [validation scope](docs/validation.md).
 
-If QuotaPilot is useful to you, a star helps other people find it. Found a problem? [Open an issue](https://github.com/dwagwd/quotapilot/issues/new/choose) (the app has the same link: menu → About QuotaPilot → Report a problem…). Ideas, questions and feedback are welcome as [an idea or feedback issue](https://github.com/dwagwd/quotapilot/issues/new?template=feature_request.yml).
+If Coderation is useful to you, a star helps other people find it. Found a problem? [Open an issue](https://github.com/dwagwd/quotapilot/issues/new/choose) (the app has the same link: menu → About Coderation → Report a problem…). Ideas, questions and feedback are welcome as [an idea or feedback issue](https://github.com/dwagwd/quotapilot/issues/new?template=feature_request.yml).

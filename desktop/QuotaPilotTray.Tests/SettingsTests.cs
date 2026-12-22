@@ -9,7 +9,7 @@ public class CliConfigParserTests
     // What `quotapilot config` prints in 0.9.10.
     const string Released =
         "claude-plan: on\nagent-logs: off\nmode: preferCodex\nrule web: codex\nrule review: codex\nrule plan: claude\nrule implement: auto\n" +
-        "(macOS: the QuotaPilot app's settings take precedence when it is installed)\n";
+        "(macOS: the Coderation app's settings take precedence when it is installed)\n";
 
     // The next CLI adds orchestrator, reserve and local lines.
     const string Newer =

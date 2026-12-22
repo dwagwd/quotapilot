@@ -1,18 +1,18 @@
 {
   "name": "quotapilot",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Native macOS card and CLI for Codex and Claude Code plan quota, token rates, and reset countdowns.",
   "author": {
-    "name": "QuotaPilot contributors"
+    "name": "Coderation contributors"
   },
   "skills": "./skills/",
   "interface": {
-    "displayName": "QuotaPilot",
+    "displayName": "Coderation",
     "shortDescription": "Plan quota, token rates, and reset countdowns on your desktop.",
     "longDescription": "Unofficial native macOS companion with ten interface languages, selectable quotas, RGB colors, energy saver, and optional coding-agent bridges.",
-    "developerName": "QuotaPilot contributors",
+    "developerName": "Coderation contributors",
     "category": "Productivity",
     "capabilities": [],
-    "defaultPrompt": "Launch QuotaPilot and show its settings."
+    "defaultPrompt": "Launch Coderation and show its settings."
   }
 }

@@ -1,8 +1,10 @@
-# QuotaPilot
+# Coderation
 
 [English](README.md) · **繁體中文** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-<p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot：在碰到上限之前，先知道 Codex 與 Claude Code 的額度。卡片顯示每個 agent 的剩餘額度與重置倒數。"></p>
+<p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation：在碰到上限之前，先知道 Codex 與 Claude Code 的額度。卡片顯示每個 agent 的剩餘額度與重置倒數。"></p>
+
+> **還在用 0.11.0 之前的版本（QuotaPilot）嗎？** 請現在更新：這個 repo 改名後，舊版會收不到更新。如果 App 沒有顯示更新，請[下載最新版本](https://github.com/dwagwd/quotapilot/releases/latest)；macOS 請執行 `brew update && brew upgrade`。
 
 [![最新版本](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![授權：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![免費開源](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -15,7 +17,7 @@
 - **Pilot 小夥伴。** 一架紙飛機，心情跟著你的額度變化，額度重置時還會給你一張分享卡。
 - **預設保護隱私。** 只在本機讀取用量，從不讀取或傳送你的登入憑證。選用的匿名分享會先讓你看到要送出的內容，再讓你和社群比較速度與方案。
 
-<img src="assets/screenshot-card.png" width="380" alt="QuotaPilot 卡片：Claude 與 Codex 額度、token 速度與重置倒數">
+<img src="assets/screenshot-card.png" width="380" alt="Coderation 卡片：Claude 與 Codex 額度、token 速度與重置倒數">
 
 ## 快速開始
 
@@ -47,7 +49,7 @@ irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
 
 | 工具 | 是什麼 | 平台 | 適合的情況 |
 |---|---|---|---|
-| **QuotaPilot** | 讀取 Codex 與 Claude Code 即時方案上限的選單列小卡、工作列 App 與 CLI | macOS、Windows、Linux | 你會在 Codex 和 Claude Code 之間切換，想在同一處看到上限、預測與「下一個用誰」的建議 |
+| **Coderation** | 讀取 Codex 與 Claude Code 即時方案上限的選單列小卡、工作列 App 與 CLI | macOS、Windows、Linux | 你會在 Codex 和 Claude Code 之間切換，想在同一處看到上限、預測與「下一個用誰」的建議 |
 | [CodexBar](https://github.com/steipete/CodexBar) | 支援非常多 AI coding 服務上限的選單列 App | macOS、Linux 桌面 | 你想在一個選單列看到越多服務越好 |
 | [ccusage](https://github.com/ccusage/ccusage) | 從 Claude Code、Codex 等 agent CLI 的本機紀錄產生報表的命令列工具 | 有 Node.js 的系統 | 你想在終端機看依日、月或 session 的 token 與花費報表 |
 | [Claude Code Usage Monitor](https://github.com/Maciek-roboblog/Claude-Code-Usage-Monitor) | 附預測的 Claude Code token 用量即時終端機儀表板 | 有 Python 的系統 | 你只用 Claude Code，喜歡全螢幕終端機畫面 |
@@ -56,7 +58,7 @@ irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
 
 **免費嗎？** 是。MIT 授權，沒有付費方案，也不需要帳號。
 
-**需要我的 Claude 或 ChatGPT 登入嗎？** 不需要。Codex 額度來自你自己的 Codex CLI，Claude 額度來自 Claude Code 的狀態列。QuotaPilot 從不讀取或傳送任何訂閱的登入憑證。
+**需要我的 Claude 或 ChatGPT 登入嗎？** 不需要。Codex 額度來自你自己的 Codex CLI，Claude 額度來自 Claude Code 的狀態列。Coderation 從不讀取或傳送任何訂閱的登入憑證。
 
 **會消耗我的額度嗎？** 不會。它只讀取用量；只有在你開啟自動續跑時才會啟動模型回合。
 
@@ -68,7 +70,7 @@ irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
 
 ## 安裝細節
 
-兩個腳本都會透過 `api.github.com` 查詢最新版本號（若被限流，則改用 `github.com/dwagwd/quotapilot/releases/latest` 的重新導向）。在 Windows 和 Linux 上，它們只會從 `github.com/dwagwd/quotapilot/releases/download/` 下載檔案，並用該版本的 `SHA256SUMS.txt` 檢查檔案的 SHA-256；不符就什麼都不安裝。Windows 會替目前使用者執行 `QuotaPilot-Setup-x64.exe`（不需要系統管理員權限）；Linux 會把 `quotapilot` 指令放進 `~/.local/bin`（壓縮檔內含一般檔案以外的項目時會被拒絕）。在 macOS 上，腳本只是執行 Homebrew：安裝由 Homebrew 完成，它檢查的是 formula 中記錄的 bottle 本身的 SHA-256，而不是 `SHA256SUMS.txt`（沒有 Homebrew 時，只會印出那一行 `brew` 指令然後停止）。想先看腳本內容：[install.sh](install.sh)、[install.ps1](install.ps1)。要再次移除 QuotaPilot：`curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall`（macOS、Linux）或 `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall`（Windows）。
+兩個腳本都會透過 `api.github.com` 查詢最新版本號（若被限流，則改用 `github.com/dwagwd/quotapilot/releases/latest` 的重新導向）。在 Windows 和 Linux 上，它們只會從 `github.com/dwagwd/quotapilot/releases/download/` 下載檔案，並用該版本的 `SHA256SUMS.txt` 檢查檔案的 SHA-256；不符就什麼都不安裝。Windows 會替目前使用者執行 `QuotaPilot-Setup-x64.exe`（不需要系統管理員權限）；Linux 會把 `quotapilot` 指令放進 `~/.local/bin`（壓縮檔內含一般檔案以外的項目時會被拒絕）。在 macOS 上，腳本只是執行 Homebrew：安裝由 Homebrew 完成，它檢查的是 formula 中記錄的 bottle 本身的 SHA-256，而不是 `SHA256SUMS.txt`（沒有 Homebrew 時，只會印出那一行 `brew` 指令然後停止）。想先看腳本內容：[install.sh](install.sh)、[install.ps1](install.ps1)。要再次移除 Coderation：`curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh -s -- --uninstall`（macOS、Linux）或 `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall`（Windows）。
 
 **macOS 使用 Homebrew**（macOS 的一行指令實際執行的就是這些）：
 
@@ -78,32 +80,32 @@ brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
 
-Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯的套件，幾秒完成。其他 Mac 會從原始碼編譯（約兩分鐘，需要 Xcode Command Line Tools）。`quotapilot open --link` 會啟動選單列 App，並在 `~/Applications` 建立連結，讓 QuotaPilot 出現在該資料夾（Finder、Dock）。之後用 `brew upgrade quotapilot` 更新，也可以在 App 的「設定 → 一般 → 更新」或用指令 `quotapilot update check` 檢查（`quotapilot config update-channel latest` 會一併提供預先發行版）。Windows 安裝程式版的托盤可用「立即更新」自行更新。Linux 與 Windows：[取得命令列工具](#cli)。
+Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 會直接安裝預先編譯的套件，幾秒完成。其他 Mac 會從原始碼編譯（約兩分鐘，需要 Xcode Command Line Tools）。`quotapilot open --link` 會啟動選單列 App，並在 `~/Applications` 建立連結，讓 Coderation 出現在該資料夾（Finder、Dock）。之後用 `brew upgrade quotapilot` 更新，也可以在 App 的「設定 → 一般 → 更新」或用指令 `quotapilot update check` 檢查（`quotapilot config update-channel latest` 會一併提供預先發行版）。Windows 安裝程式版的托盤可用「立即更新」自行更新。Linux 與 Windows：[取得命令列工具](#cli)。
 
-## 為什麼用 QuotaPilot
+## 為什麼用 Coderation
 
 - **原生、輕量。** 使用 AppKit 與 Swift，沒有瀏覽器執行環境。本機一分鐘的量測約使用 27 MiB 記憶體、單核 0.05% CPU（[量測方式](docs/validation.md#resource-measurement)）。
-- **先問再做。** 第一次啟動會先詢問，才修改其他 agent 的設定檔。Codex 額度兩者都不需要，而且 QuotaPilot 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何其他訂閱登入 token）。
+- **先問再做。** 第一次啟動會先詢問，才修改其他 agent 的設定檔。Codex 額度兩者都不需要，而且 Coderation 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何其他訂閱登入 token）。
 - **沒有你的同意，資料不會離開你的 Mac。** 沒有遙測。匿名分享預設關閉，送出前會顯示完整內容，之後可以刪除。[隱私說明](PRIVACY.md)
 - **不會花掉你的額度。** 只讀取用量，不會自行啟動模型對話（除非你開啟自動續跑），也不會兌換重置額度。
 
 ### 為什麼不自己生成一個小工具？
 
-現在用 AI 助手講幾句話就能做出額度小工具。QuotaPilot 是有人維護的開源選擇：
+現在用 AI 助手講幾句話就能做出額度小工具。Coderation 是有人維護的開源選擇：
 
 - **macOS 原生。** 使用 AppKit 與 Swift 原生開發，不是網頁殼；另有可在 macOS、Linux、Windows 使用的 `quotapilot` 指令。
-- **不用另外註冊帳號。** 不需要 QuotaPilot 帳號或 API 金鑰，看 Codex 額度也不需要 Claude 帳號。它使用你自己的 Codex CLI 取得 Codex 額度，用 Claude Code 自己的狀態列取得 Claude 額度。QuotaPilot 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何其他訂閱登入 token）。
+- **不用另外註冊帳號。** 不需要 Coderation 帳號或 API 金鑰，看 Codex 額度也不需要 Claude 帳號。它使用你自己的 Codex CLI 取得 Codex 額度，用 Claude Code 自己的狀態列取得 Claude 額度。Coderation 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何其他訂閱登入 token）。
 - **開源，MIT 授權。** 每一行碰到登入資訊的程式都能檢查，每次發行都附 SHA-256 校驗碼。
 - **持續可用。** 每次程式變更都在 macOS、Linux x64、Linux ARM64、Windows x64 上跑 CI 測試。
 - **為切換 agent 而設計。** Codex 與 Claude Code 並排顯示，並用路由器告訴你哪一個還有額度。可選 Antigravity 額度、Gemini CLI／Grok CLI／Cursor Teams 的 token 或花費統計，以及 macOS 與 Linux 上的本機模型（[支援的服務](docs/providers.md)）。
 
 ## 各 provider 的資料從哪裡來
 
-QuotaPilot 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何其他訂閱登入 token）。下表的每一項，不是留在本機，就是使用 provider 的官方 API 加上你自己選擇提供的金鑰。
+Coderation 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何其他訂閱登入 token）。下表的每一項，不是留在本機，就是使用 provider 的官方 API 加上你自己選擇提供的金鑰。
 
 | Provider | 來源 | 什麼會離開你的電腦 |
 |---|---|---|
-| Codex | 官方 Codex app-server（用你自己的 Codex 執行 `codex app-server`），加上本機 session 紀錄 | QuotaPilot 不送出任何東西：只有你自己的 Codex 會連線到 OpenAI |
+| Codex | 官方 Codex app-server（用你自己的 Codex 執行 `codex app-server`），加上本機 session 紀錄 | Coderation 不送出任何東西：只有你自己的 Codex 會連線到 OpenAI |
 | Claude | Claude Code 的狀態列（`rate_limits`），加上本機紀錄用於 token 估算 | 無 |
 | Claude（桌面版，估算） | Claude 桌面版自己的 `plan-usage-history.json`（只讀時間戳與兩個方案百分比），加上本機 Claude Code 紀錄；顯示為「≈ 估算」，不用於路由或提醒 | 無 |
 | Antigravity | 它的狀態列，透過選用的橋接 | 無 |
@@ -122,7 +124,7 @@ QuotaPilot 絕不讀取或傳送你的 Claude 登入或 token（也不碰任何�
 
 **用完之前先知道**
 - 每小時消耗幾個百分點，以及照目前速度到重置時會用到多少。
-- 可選的提醒：用到 90%，或照目前速度會在重置前用完時通知；額度重置時也會通知一次（預設開啟，`quotapilot config reset-notify off` 可關閉）。這不會額外發出任何請求，只是比對 QuotaPilot 本來就會讀取的數值。
+- 可選的提醒：用到 90%，或照目前速度會在重置前用完時通知；額度重置時也會通知一次（預設開啟，`quotapilot config reset-notify off` 可關閉）。這不會額外發出任何請求，只是比對 Coderation 本來就會讀取的數值。
 - 可選的自動續跑：窗口重置後接續被中斷的 Codex 工作。
 - Codex 依模型分配預算：每個模型用了共用 5 小時與每週窗口的多少、還剩多少，大約還能再跑幾輪（`quotapilot budget`、統計視窗、工作列視窗）。這些是估計值，請看[支援的服務](docs/providers.md)。
 
@@ -159,7 +161,7 @@ quotapilot config mode prefer:antigravity  # 「優先使用某 agent」（需�
 quotapilot status --json     # 給腳本與 skill 使用
 quotapilot share             # 選用：預覽匿名的速度／額度數字，再分享到 AI Quota Watch
 quotapilot compare           # 把你的速度與方案額度跟社群中位數並排比較（不送出任何東西）
-quotapilot uninstall         # 列出，再移除 QuotaPilot 建立的一切（設定、開機啟動、對其他工具的修改）
+quotapilot uninstall         # 列出，再移除 Coderation 建立的一切（設定、開機啟動、對其他工具的修改）
 ```
 
 在 macOS 上，Homebrew formula 會把 `quotapilot` 放進 `PATH`（工具位於 App 內的 `QuotaPilot.app/Contents/Helpers/quotapilot`）。在 Linux 與 Windows 上，請從[最新發行版](https://github.com/dwagwd/quotapilot/releases/latest)下載你的平台的壓縮檔（Linux x64 或 ARM64、Windows x64），並用附帶的 `.sha256` 檔驗證。在 Windows 上，可執行 `QuotaPilot-Setup-x64.exe`（只為你的使用者安裝，不需要系統管理員權限），或把 `quotapilot-windows-x64.zip` 解壓縮到單一資料夾並保持其結構：最上層是 `QuotaPilot.exe`（托盤 App）與授權檔，`quotapilot.exe` 與隨附的 DLL 在 `cli\` 內。要從原始碼編譯，請用 Swift 6.2 或更新版本執行 `swift build -c release --product quotapilot`（執行檔在 `.build/release/`）。
@@ -174,7 +176,7 @@ quotapilot uninstall         # 列出，再移除 QuotaPilot 建立的一切（�
 
 需求：macOS 13 以上、Swift 5.9 以上／Xcode Command Line Tools、用於測試與打包的 Python 3，以及已用 ChatGPT 帳號登入的 Codex 桌面版或 CLI。核心的 Codex App 是原生的，不需要 Python；選用的 provider 橋接需要 Python 3。
 
-**快速安裝：** 使用上方的 Homebrew 指令。在 Apple Silicon 且 macOS 15 以上，會安裝預先編譯的套件；其他 Mac 則從原始碼編譯 QuotaPilot。
+**快速安裝：** 使用上方的 Homebrew 指令。在 Apple Silicon 且 macOS 15 以上，會安裝預先編譯的套件；其他 Mac 則從原始碼編譯 Coderation。
 
 **從原始碼：** 複製儲存庫：
 
@@ -235,14 +237,14 @@ App 安裝在 `~/Applications/QuotaPilot.app`。再次開啟只會顯示現有�
 
 ## 解除安裝
 
-每個系統都有完整的解除安裝，會移除程式、其設定與歷史、開機啟動項目，以及 QuotaPilot 對其他工具所做的修改（Claude Code 與 Antigravity 的狀態列會還原成你原本的設定，QuotaPilot 產生的 skill 與 Codex `config.toml` 中的 `claude-tools` 項目會被移除；它編輯的每個檔案都會先備份，而且只會動 QuotaPilot 自己的項目）。
+每個系統都有完整的解除安裝，會移除程式、其設定與歷史、開機啟動項目，以及 Coderation 對其他工具所做的修改（Claude Code 與 Antigravity 的狀態列會還原成你原本的設定，Coderation 產生的 skill 與 Codex `config.toml` 中的 `claude-tools` 項目會被移除；它編輯的每個檔案都會先備份，而且只會動 Coderation 自己的項目）。
 
-- **macOS：** 選單列圖示 > **解除安裝 QuotaPilot…**。它會列出將移除的項目，再移除，把 App 移到垃圾桶並結束。用 Homebrew 安裝的？同一個選單項目會移除設定與連線，並給你最後一步：`brew uninstall dwagwd/quotapilot/quotapilot`。
-- **Windows：** 設定 > 應用程式 > 已安裝的應用程式 > QuotaPilot > 解除安裝（安裝程式版），或托盤選單的**解除安裝 QuotaPilot…**。使用 zip 版時，請用托盤選單或 `quotapilot uninstall`，再刪除資料夾。
-- **Linux（以及任何系統）：** `quotapilot uninstall`（會先列出並詢問；`--yes` 略過詢問，`--dry-run` 只列出，`--keep-data` 保留設定與歷史，`--json` 供腳本使用）。然後刪除 `quotapilot` 執行檔與托盤資料夾（如果有的話）。結束碼：0 完成或無事可做，1 某個步驟失敗，2 未確認，3 macOS App 正在執行（請先結束），4 已拒絕。凡是 QuotaPilot 並非自己寫入的東西（只是看起來像橋接的狀態列、其他形式的 Codex `claude-tools` 項目、符號連結的 skill）都不會動，只會回報；符號連結的設定檔會在它真正所在的位置編輯。
+- **macOS：** 選單列圖示 > **解除安裝 Coderation…**。它會列出將移除的項目，再移除，把 App 移到垃圾桶並結束。用 Homebrew 安裝的？同一個選單項目會移除設定與連線，並給你最後一步：`brew uninstall dwagwd/quotapilot/quotapilot`。
+- **Windows：** 設定 > 應用程式 > 已安裝的應用程式 > Coderation > 解除安裝（安裝程式版），或托盤選單的**解除安裝 Coderation…**。使用 zip 版時，請用托盤選單或 `quotapilot uninstall`，再刪除資料夾。
+- **Linux（以及任何系統）：** `quotapilot uninstall`（會先列出並詢問；`--yes` 略過詢問，`--dry-run` 只列出，`--keep-data` 保留設定與歷史，`--json` 供腳本使用）。然後刪除 `quotapilot` 執行檔與托盤資料夾（如果有的話）。結束碼：0 完成或無事可做，1 某個步驟失敗，2 未確認，3 macOS App 正在執行（請先結束），4 已拒絕。凡是 Coderation 並非自己寫入的東西（只是看起來像橋接的狀態列、其他形式的 Codex `claude-tools` 項目、符號連結的 skill）都不會動，只會回報；符號連結的設定檔會在它真正所在的位置編輯。
 
 ## 狀態
 
 目前版本請看最上方的徽章；變更記錄在 [CHANGELOG.md](CHANGELOG.md)。維護者每天都在使用 Codex 與 Claude Code。Antigravity 與 Cursor 橋接是實驗性的，只用測試資料驗證過。CI 在 macOS 15、Linux x64 與 ARM64、Windows x64 上建置並測試；macOS 13 與 14、Intel Mac 與 Windows on ARM 應該也能運作，但 CI 沒有測試。見[驗證範圍](docs/validation.md)。
 
-如果 QuotaPilot 對你有幫助，給顆星能讓更多人找到它。發現問題？[開一個 issue](https://github.com/dwagwd/quotapilot/issues/new/choose)（App 裡也有同樣的連結：選單 → 關於 QuotaPilot → 回報問題…）。歡迎用[想法或意見回饋 issue](https://github.com/dwagwd/quotapilot/issues/new?template=feature_request.yml) 提出想法、問題與回饋。
+如果 Coderation 對你有幫助，給顆星能讓更多人找到它。發現問題？[開一個 issue](https://github.com/dwagwd/quotapilot/issues/new/choose)（App 裡也有同樣的連結：選單 → 關於 Coderation → 回報問題…）。歡迎用[想法或意見回饋 issue](https://github.com/dwagwd/quotapilot/issues/new?template=feature_request.yml) 提出想法、問題與回饋。

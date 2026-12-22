@@ -1,4 +1,4 @@
-# QuotaPilot on Linux and Windows: plan and status
+# Coderation on Linux and Windows: plan and status
 
 Last updated 2026-11-14.
 
@@ -15,7 +15,7 @@ People on Linux and Windows get the same three things Mac users get, with the sa
 The `quotapilot` command-line tool is built for Linux x64, Linux ARM64 and Windows x64 by the release workflow and
 attached to every GitHub release. On Windows, run `QuotaPilot-Setup-x64.exe` (per user, no administrator rights), or extract everything from `quotapilot-windows-x64.zip`
 into one folder: `QuotaPilot.exe` (tray app) at the top, `quotapilot.exe` with its bundled DLLs in `cli\`, and the license files. Keep that layout.
-`quotapilot uninstall` removes everything QuotaPilot created on Linux, Windows and macOS (see [desktop-tray.md](desktop-tray.md#uninstall)).
+`quotapilot uninstall` removes everything Coderation created on Linux, Windows and macOS (see [desktop-tray.md](desktop-tray.md#uninstall)).
 See the [Code signing policy](code-signing-policy.md).
 
 The CLI does everything except draw a desktop card:
@@ -103,4 +103,4 @@ own status bars (waybar, polybar, tmux).
 
 ## When Codex or Claude Code is not found
 
-QuotaPilot looks in the usual places on its own (Windows: App packages, the `codex.exe` App Execution Alias, `%USERPROFILE%\.codex`, `%APPDATA%\Codex`, `%LOCALAPPDATA%\Codex`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR`). If something is still missing, open Settings → Agents and use **Choose folder…** / **Choose codex.exe…**; **Copy diagnostics** copies what was searched (paths and counts only, nothing secret) for a bug report. The same text comes from `quotapilot doctor`; `quotapilot config codex-home|codex-path|claude-home <path|auto>` stores the choice from a terminal.
+Coderation looks in the usual places on its own (Windows: App packages, the `codex.exe` App Execution Alias, `%USERPROFILE%\.codex`, `%APPDATA%\Codex`, `%LOCALAPPDATA%\Codex`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR`). If something is still missing, open Settings → Agents and use **Choose folder…** / **Choose codex.exe…**; **Copy diagnostics** copies what was searched (paths and counts only, nothing secret) for a bug report. The same text comes from `quotapilot doctor`; `quotapilot config codex-home|codex-path|claude-home <path|auto>` stores the choice from a terminal.

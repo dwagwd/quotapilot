@@ -514,14 +514,14 @@ public enum TagCommand {
         case "stop":
             let label = words.count > 1 ? words[1] : nil
             guard let count = HistoryTags.stop(label, now: now, files: files) else {
-                out.stderr = "the usage history is busy (another QuotaPilot process holds it); try again\n"; out.code = 1; return out
+                out.stderr = "the usage history is busy (another Coderation process holds it); try again\n"; out.code = 1; return out
             }
             out.stdout = count == 0 ? "no open tag\n" : "ended \(count) tag\(count == 1 ? "" : "s")\n"
         default:
             guard let label = words.first ?? environment["QUOTAPILOT_TASK"], words.count <= 1 else { return fail("tag needs a label (one word or a quoted phrase)") }
             guard HistoryTags.cleanLabel(label) != nil else { return fail("the label is empty") }
             guard let tag = HistoryTags.start(label, agent: agent, dir: dir, now: now, files: files) else {
-                out.stderr = "the usage history is busy (another QuotaPilot process holds it); try again\n"; out.code = 1; return out
+                out.stderr = "the usage history is busy (another Coderation process holds it); try again\n"; out.code = 1; return out
             }
             out.tagID = tag.id
             out.stdout = "tagging " + (agent ?? "all agents") + (dir != nil ? " in that directory" : "") + " as \"" + tag.label + "\"\n"

@@ -102,6 +102,27 @@ final class UpdateChannelTests: XCTestCase {
         XCTAssertEqual(parsed.first?.assets.map(\.name), ["SHA256SUMS.txt"], "assets from other hosts, tags or with path names are dropped")
     }
 
+    func testReleasesAreStillFoundAfterTheRepositoryIsRenamed() {
+        for repo in ["dwagwd/quotapilot", "dwagwd/coderation"] {
+            var r = release("v0.12.0", page: "https://github.com/\(repo)/releases/tag/v0.12.0")
+            r["assets"] = [["name": "QuotaPilot-Setup-x64.exe", "size": 1, "browser_download_url": "https://github.com/\(repo)/releases/download/v0.12.0/QuotaPilot-Setup-x64.exe"],
+                           ["name": "SHA256SUMS.txt", "size": 1, "browser_download_url": "https://github.com/\(repo)/releases/download/v0.11.9/SHA256SUMS.txt"]]
+            let newest = ReleaseFeed.newest(feed([r]), channel: .stable)
+            XCTAssertEqual(newest?.version, "0.12.0", repo)
+            XCTAssertEqual(newest?.assets.map(\.name), ["QuotaPilot-Setup-x64.exe"], "\(repo): an asset of another tag is dropped")
+        }
+        for page in ["https://github.com/dwagwd/coderation-fake/releases/tag/v0.12.0", "https://github.com/dwagwd/quotapilot2/releases/tag/v0.12.0",
+                     "https://github.com/dwagwd/other/releases/tag/v0.12.0", "https://github.com/x/dwagwd/coderation/releases/tag/v0.12.0",
+                     "https://evil.example/dwagwd/coderation/releases/tag/v0.12.0", "http://github.com/dwagwd/coderation/releases/tag/v0.12.0"] {
+            XCTAssertTrue(ReleaseFeed.parse(feed([release("v0.12.0", page: page)])).isEmpty, page)
+        }
+        XCTAssertTrue(DownloadPolicy.isReleaseLink(URL(string: "https://github.com/dwagwd/coderation/releases/download/v1.0.0/a.exe")!, tag: "v1.0.0"))
+        for link in ["https://github.com/dwagwd/coderation-fake/releases/download/v1.0.0/a.exe", "https://github.com/dwagwd/coderation/releases/download/v1.0.1/a.exe",
+                     "https://objects.githubusercontent.com/dwagwd/coderation/releases/download/v1.0.0/a.exe"] {
+            XCTAssertFalse(DownloadPolicy.isReleaseLink(URL(string: link)!, tag: "v1.0.0"), link)
+        }
+    }
+
     func testOnlyOneRequestUrlAndSizeCap() {
         XCTAssertEqual(ReleaseFeed.url.absoluteString, "https://api.github.com/repos/dwagwd/quotapilot/releases?per_page=30")
         XCTAssertTrue(ReleaseFeed.parse(Data(repeating: 0x20, count: ReleaseFeed.maxBytes + 1)).isEmpty)

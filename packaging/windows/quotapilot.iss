@@ -22,14 +22,14 @@
 [Setup]
 ; Keep this GUID in step with Sources/UsageCore/Uninstall.swift (DefaultUninstallSystem.uninstallKey); scripts/check-release.py compares them.
 AppId={{6F1D2C7A-3B9E-4C58-A5D1-7E4B2F90C3A8}
-AppName=QuotaPilot
+AppName=Coderation
 AppVersion={#AppVersion}
-AppPublisher=QuotaPilot project
+AppPublisher=Coderation project
 AppPublisherURL=https://github.com/dwagwd/quotapilot
 AppSupportURL=https://github.com/dwagwd/quotapilot/issues
 AppUpdatesURL=https://github.com/dwagwd/quotapilot/releases
 DefaultDirName={localappdata}\Programs\QuotaPilot
-DefaultGroupName=QuotaPilot
+DefaultGroupName=Coderation
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
@@ -40,11 +40,11 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile={#SourceDir}\LICENSE
-UninstallDisplayName=QuotaPilot
+UninstallDisplayName=Coderation
 UninstallDisplayIcon={app}\QuotaPilot.exe
 VersionInfoVersion={#NumericVersion}
-VersionInfoProductName=QuotaPilot
-VersionInfoDescription=QuotaPilot installer
+VersionInfoProductName=Coderation
+VersionInfoDescription=Coderation installer
 CloseApplications=yes
 RestartApplications=no
 #ifdef QPSign
@@ -59,7 +59,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"
-Name: "startup"; Description: "Start QuotaPilot when I sign in to Windows"; Flags: unchecked
+Name: "startup"; Description: "Start Coderation when I sign in to Windows"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\QuotaPilot.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -67,10 +67,15 @@ Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\*.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\cli\*"; DestDir: "{app}\cli"; Flags: ignoreversion recursesubdirs
 
+[InstallDelete]
+; Versions before 0.11.0 named the shortcuts QuotaPilot; an upgrade replaces them instead of leaving two.
+Type: files; Name: "{autoprograms}\QuotaPilot.lnk"
+Type: files; Name: "{autodesktop}\QuotaPilot.lnk"; Tasks: desktopicon
+
 [Icons]
-; Start menu entry (so Windows search finds "QuotaPilot") and the optional desktop shortcut; both are removed by the uninstaller.
-Name: "{autoprograms}\QuotaPilot"; Filename: "{app}\QuotaPilot.exe"
-Name: "{autodesktop}\QuotaPilot"; Filename: "{app}\QuotaPilot.exe"; Tasks: desktopicon
+; Start menu entry (so Windows search finds "Coderation") and the optional desktop shortcut; both are removed by the uninstaller.
+Name: "{autoprograms}\Coderation"; Filename: "{app}\QuotaPilot.exe"
+Name: "{autodesktop}\Coderation"; Filename: "{app}\QuotaPilot.exe"; Tasks: desktopicon
 
 [Registry]
 ; The same value the tray's own "Start with Windows" switch writes, so the switch shows it as on.
@@ -79,7 +84,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 ; Offered at the end of setup; skipifsilent keeps a /VERYSILENT install (the clean-install check) from leaving a process behind.
-Filename: "{app}\QuotaPilot.exe"; Description: "Start QuotaPilot"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\QuotaPilot.exe"; Description: "Start Coderation"; Flags: nowait postinstall skipifsilent
 ; An upgrade run silently (the tray's "Update now", or setup run by hand while the tray is open) starts QuotaPilot again, but only when
 ; it was running before or the caller asked for it with /RELAUNCH=1. A fresh /VERYSILENT install starts nothing.
 Filename: "{app}\QuotaPilot.exe"; Flags: nowait skipifnotsilent; Check: RelaunchTray
@@ -251,7 +256,7 @@ begin
   end;
 end;
 
-// Uninstall: first the command-line tool removes everything QuotaPilot created outside this folder (settings, history,
+// Uninstall: first the command-line tool removes everything Coderation created outside this folder (settings, history,
 // the start-with-Windows value, and the changes it made to Claude Code, Codex and Antigravity), then Inno Setup removes the files.
 // If the tool fails, nothing is removed (silent run) or you are asked (normal run), so cli\quotapilot.exe stays available to finish the job.
 // "unins000.exe /KEEPDATA" keeps settings and history (windows-clean-test.yml checks that it survives the uninstaller's relaunch).
@@ -287,7 +292,7 @@ begin
     if UninstallSilent then
       Result := False
     else
-      Result := MsgBox('QuotaPilot could not remove everything it set up (exit code ' + IntToStr(ResultCode) + ').' + #13#10 + #13#10 +
+      Result := MsgBox('Coderation could not remove everything it set up (exit code ' + IntToStr(ResultCode) + ').' + #13#10 + #13#10 +
         'Choose No to stop here: nothing else is removed, and you can run' + #13#10 + Cli + ' uninstall' + #13#10 +
         'to see what is left and finish. Choose Yes to remove the program files anyway.',
         mbError, MB_YESNO or MB_DEFBUTTON2) = IDYES;

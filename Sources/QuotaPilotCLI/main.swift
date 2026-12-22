@@ -9,7 +9,7 @@ import UsageTransport
 // Reads Codex quota (Codex app server), Claude plan usage (Claude Code login), local agent token logs,
 // and answers "which agent should take this task" for skills and scripts.
 
-let version = "0.10.2"
+let version = "0.11.0"
 let arguments = Array(CommandLine.arguments.dropFirst())
 let wantsJSON = arguments.contains("--json")
 func option(_ name: String) -> String? {
@@ -458,7 +458,7 @@ func apiUsageCommand(_ args: [String], settings: WidgetSettings) -> Never {
         }
     default:
         guard settings.apiUsageEnabled else {
-            print("API usage is off. It reads usage and cost with an organization admin key, which is high-privilege (neither provider offers a read-only admin key): create a separate admin key that only QuotaPilot uses and that you can revoke.\nTurn it on with: quotapilot config api-usage on")
+            print("API usage is off. It reads usage and cost with an organization admin key, which is high-privilege (neither provider offers a read-only admin key): create a separate admin key that only Coderation uses and that you can revoke.\nTurn it on with: quotapilot config api-usage on")
             exit(0)
         }
         let summaries = apiUsageCache.refresh(service: apiUsageService, force: args.contains("--refresh"))
@@ -557,7 +557,7 @@ func statusObject(_ snapshot: Snapshot) -> [String: Any] {
 func renderText(_ snapshot: Snapshot) -> String {
     var lines: [String] = []
     let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd HH:mm"
-    lines.append("QuotaPilot · " + formatter.string(from: Date(timeIntervalSince1970: snapshot.now)))
+    lines.append("Coderation · " + formatter.string(from: Date(timeIntervalSince1970: snapshot.now)))
     for group in groups(snapshot.windows, settings: snapshot.settings, now: snapshot.now) {
         let name = (group.first?.name ?? "").padding(toLength: 8, withPad: " ", startingAt: 0)
         lines.append(name + group.map { item in
@@ -803,8 +803,8 @@ func pollStateText(_ state: LocalPollState) -> String {
     case .metricsUnavailable: return "answers, but /metrics is unavailable (start llama-server with --metrics)"
     case .needsKey: return "needs the API key (QUOTAPILOT_OMLX_API_KEY)"
     case .unsupported: return "answers, but not with usage data"
-    case .proxiedElsewhere: return "metered by a proxy running in another QuotaPilot process"
-    case .otherProcess: return "polled by another QuotaPilot process (the app or `quotapilot local poll`)"
+    case .proxiedElsewhere: return "metered by a proxy running in another Coderation process"
+    case .otherProcess: return "polled by another Coderation process (the app or `quotapilot local poll`)"
     case .ok(let port): return "reading usage from port \(port)"
     }
 }
@@ -950,7 +950,7 @@ func runLocalCommand(_ rest: [String]) -> Never {
         exit(0)
     case "poll":
         let service = LocalLLMService(log: localLog, lockDirectory: stateDirectory)
-        guard service.acquirePollLock() else { fail("Another QuotaPilot process (the app or another `quotapilot local poll`) is already polling.") }
+        guard service.acquirePollLock() else { fail("Another Coderation process (the app or another `quotapilot local poll`) is already polling.") }
         var local = settings.localModels
         local.enabled = true   // the command is the opt-in
         for b in LocalLLMBackend.allCases where local.proxyEnabled(b) { local.update(b) { $0.proxy = false } }
@@ -1045,7 +1045,7 @@ USAGE
   quotapilot config auto-update <on|off>    The command line and the macOS app: notify only (off by default). The Windows tray
                                              has its own switch, Settings, General, Install updates automatically
   quotapilot config <codex-home|codex-path|claude-home> <PATH|auto>
-                                             Tell QuotaPilot where Codex / Claude Code keep their data, or where codex is, when
+                                             Tell Coderation where Codex / Claude Code keep their data, or where codex is, when
                                              automatic detection misses it (Settings → Agents has buttons for this)
   quotapilot api-usage [--json] [--refresh]  OpenAI / Anthropic API usage and cost (admin key; off until you turn it on)
   quotapilot api-usage key <set <openai|anthropic> --stdin | delete <provider> | status [--json]>
@@ -1059,7 +1059,7 @@ USAGE
                                              Is there a newer release? One request to the GitHub releases API; prints how to
                                              update this install (nothing is downloaded or changed). Exit 1 if the check failed.
   quotapilot doctor [--json]                 Where Codex and Claude Code were searched for and what was found (paths only)
-  quotapilot logs [--tail N]                 The latest lines of QuotaPilot's own log (default 50; keys and ids are never logged)
+  quotapilot logs [--tail N]                 The latest lines of Coderation's own log (default 50; keys and ids are never logged)
   quotapilot config log-level <normal|debug> More detail in the log (QUOTAPILOT_DEBUG=1 does the same for one run)
   quotapilot share [--hours N] [--only speed,promptCache,quota,limitEvents,localRuns] [--json] [--yes] | --forget
                                              Preview anonymous speed and quota numbers and, only if
@@ -1069,16 +1069,16 @@ USAGE
   quotapilot compare [--hours N]             Your speed and plan quota next to the community medians (sends nothing)
   quotapilot open [--link]                   macOS: start the menu bar app (--link also adds it to ~/Applications)
   quotapilot uninstall [--keep-data] [--dry-run] [--yes] [--json]
-                                             Remove everything QuotaPilot created: settings and history, start-at-login
+                                             Remove everything Coderation created: settings and history, start-at-login
                                              entries, and the changes it made to Claude Code, Codex and Antigravity
                                              (status line, skills, MCP entry; each edited file is backed up first).
                                              Lists the plan and asks first; --dry-run only lists; --keep-data keeps
                                              settings and history. Exit codes: 0 done (or nothing to do), 1 some step
                                              failed, 2 not confirmed (no --yes and no
-                                             terminal or answer), 3 the QuotaPilot app is running (macOS), 4 you answered no.
+                                             terminal or answer), 3 the Coderation app is running (macOS), 4 you answered no.
   quotapilot version
 
-On macOS the router mode and rules come from the QuotaPilot app when it is installed;
+On macOS the router mode and rules come from the Coderation app when it is installed;
 elsewhere they are stored in \(configURL.path).
 """
 
@@ -1347,7 +1347,7 @@ case "share":
         print("Nothing to share yet. Speed needs 3 calls per model and effort in the last \(hoursLabel(hours)); quota needs at least 1% of a 5-hour or weekly window used; local runs (--only localRuns) need local models switched on and 3 timed requests per model.")
         exit(0)
     }
-    print("QuotaPilot can share these anonymous numbers with AI Quota Watch:\n")
+    print("Coderation can share these anonymous numbers with AI Quota Watch:\n")
     for report in reports { print("  " + describeReport(report)) }
     print("\nExactly what would be sent:\n\(json)\n")
     if reports.contains(where: { $0["type"] as? String == "localrun" }) {
@@ -1395,7 +1395,7 @@ case "config":
         }
         if rest[0] == "claude-plan" {
             // Retired: QuotaPilot no longer reads the Claude Code login, so there is nothing to switch.
-            print("claude-plan was retired and has no effect: QuotaPilot never uses your Claude login or token. Claude quota comes from the Claude Code status line (connect it in the QuotaPilot app or tray).")
+            print("claude-plan was retired and has no effect: Coderation never uses your Claude login or token. Claude quota comes from the Claude Code status line (connect it in the Coderation app or tray).")
             exit(0)
         }
         settings.agentLogsEnabled = rest[1] == "on"
@@ -1505,7 +1505,7 @@ case "config":
         print("claude-home: " + (settings.agentOverrides.claudeHome ?? "auto"))
         for kind in TaskKind.allCases { print("rule \(kind.rawValue): " + (settings.taskAssignments[kind] ?? "auto")) }
         #if os(macOS)
-        print("(macOS: the QuotaPilot app's settings take precedence when it is installed)")
+        print("(macOS: the Coderation app's settings take precedence when it is installed)")
         #endif
     }
 case "update":
@@ -1601,7 +1601,7 @@ case "uninstall":
     }
     // The running app would write its settings again right after they are removed.
     if uninstallContext.system.appIsRunning() {
-        fail("The QuotaPilot app is running. Quit it first, or use its menu item \"Uninstall QuotaPilot…\", which does the same and also removes the app.", code: 3)
+        fail("The Coderation app is running. Quit it first, or use its menu item \"Uninstall Coderation…\", which does the same and also removes the app.", code: 3)
     }
     if !assumeYes {
         #if !os(Windows)

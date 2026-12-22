@@ -236,7 +236,7 @@ def main():
     code, out, err, wall, cpu, peak = run(tool, ["stats", "--json"], env)
     rows.append(("stats --json (reads a day of logs)", wall, cpu, peak))
     if peak is not None:
-        check(peak < MAX_PEAK_MB, f"stats: QuotaPilot's own peak memory {peak:.1f} MB is under {MAX_PEAK_MB} MB")
+        check(peak < MAX_PEAK_MB, f"stats: Coderation's own peak memory {peak:.1f} MB is under {MAX_PEAK_MB} MB")
     # watch refreshes every 15 s at the fastest. The first refresh reads the day's logs; later ones read only what was
     # appended. Steady-state CPU = (CPU over a long run - CPU over a short run) / the extra time.
     short = run(tool, ["watch", "--interval", "15"], env, stop_after=8)
@@ -248,7 +248,7 @@ def main():
         rows.append(("watch, steady state (after the first read)", long[3] - short[3], max(0.0, long[4] - short[4]), None))
         check(steady < MAX_WATCH_CPU_PERCENT, f"watch steady state: {steady:.2f}% of one CPU core is under {MAX_WATCH_CPU_PERCENT}%")
 
-    table = [f"### QuotaPilot acceptance: {system}", "", f"`{version}`, {len(failures)} failed checks. No GPU is used: the tool draws text only.", "",
+    table = [f"### Coderation acceptance: {system}", "", f"`{version}`, {len(failures)} failed checks. No GPU is used: the tool draws text only.", "",
              "| Command | Wall time | CPU time | Average CPU (one core) | Peak memory (status and watch include the Codex app server they start) |", "|---|---:|---:|---:|---:|"]
     for name, wall, cpu, peak in rows:
         table.append(f"| {name} | {wall:.1f} s | {'-' if cpu is None else f'{cpu:.2f} s'} | {'-' if cpu is None else f'{cpu / wall * 100:.2f}%'} | {'-' if peak is None else f'{peak:.1f} MB'} |")

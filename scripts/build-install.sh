@@ -13,7 +13,7 @@ if pgrep -x QuotaPilot >/dev/null; then
         sleep 0.1
     done
     if pgrep -x QuotaPilot >/dev/null; then
-        echo 'Please quit QuotaPilot before reinstalling.' >&2; exit 1
+        echo 'Please quit Coderation before reinstalling.' >&2; exit 1
     fi
 fi
 # Replace the pre-rename app if it is still installed.
@@ -37,7 +37,7 @@ take_lock() { ln -s "$$" "$LOCK" 2>/dev/null && [ "$(readlink "$LOCK" 2>/dev/nul
 if ! take_lock; then
     owner="$(readlink "$LOCK" 2>/dev/null || true)"
     if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
-        echo "Another QuotaPilot install is running (process $owner); try again when it has finished." >&2; exit 1
+        echo "Another Coderation install is running (process $owner); try again when it has finished." >&2; exit 1
     fi
     # A dead run's lock: move it aside (atomic) and check that it was the dead one's before dropping it, then try once more.
     aside="$LOCK.stale.$$"
@@ -45,7 +45,7 @@ if ! take_lock; then
         if [ "$(readlink "$aside" 2>/dev/null || true)" = "$owner" ]; then rm -f "$aside"
         else mv -n "$aside" "$LOCK" 2>/dev/null || rm -f "$aside"; fi
     fi
-    take_lock || { echo 'Another QuotaPilot install is starting; try again.' >&2; exit 1; }
+    take_lock || { echo 'Another Coderation install is starting; try again.' >&2; exit 1; }
 fi
 STAGING=""
 cleanup() { if [ -n "$STAGING" ]; then rm -rf "$STAGING"; fi; rm -f "$LOCK"; }

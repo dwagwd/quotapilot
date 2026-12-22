@@ -37,7 +37,7 @@ public static class Shell
 
     /// <summary>Arguments for cmd.exe: opens a new console window that stays open after the command.</summary>
     public static string WindowsTerminalArguments(string exe, string subcommand) =>
-        $"/c start \"QuotaPilot\" cmd /k \"\"{exe}\" {subcommand}\"";
+        $"/c start \"Coderation\" cmd /k \"\"{exe}\" {subcommand}\"";
 
     /// <summary>Opens a terminal running <c>quotapilot stats</c>. Returns null on success, else the string key of the reason.</summary>
     public static string? OpenStats(string? cliPath) => OpenTerminal(cliPath, "stats");

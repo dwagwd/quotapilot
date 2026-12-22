@@ -30,7 +30,7 @@ imports `worker.js`; bindings in `site/wrangler.toml`). It receives `quotapilot 
   origins. The check runs only for requests that ask to be `site` (a report with `via: "site"`, or an allowed website
   Origin). If it fails or the token is missing, the answer is 403 `{error: "verification failed"}` and nothing is stored
   and no counter is touched. Without `TURNSTILE_SECRET` the behaviour is otherwise unchanged but nothing is ever labelled
-  `site` (it becomes `quotapilot`). QuotaPilot app requests (no Origin, `via: "quotapilot"`) never call siteverify.
+  `site` (it becomes `quotapilot`). Coderation app requests (no Origin, `via: "quotapilot"`) never call siteverify.
   The token is checked once and discarded. The public site key goes in `site/assets/config.js` (`community.turnstileSiteKey`).
 - Fields the collector adds to each stored report, so the stats can't be faked by minting install ids:
   - `reporterFirstSeen`: the day this reporter id was first seen. The record behind it (`rs:<reporter>`) holds only

@@ -153,7 +153,7 @@ jobs:
             if ($settings.theme -ne 'dark') { Fail "$label : the user's own setting 'theme' was lost" }
             if ($settings.statusLine.command -cne 'echo kept') { Fail "$label : status line is '$($settings.statusLine.command)', expected the user's earlier command 'echo kept'" }
             if (!(Get-ChildItem -LiteralPath $claude -Filter 'settings.json.quotapilot-uninstall-backup-*')) { Fail "$label : no backup of settings.json was made" }
-            if (Test-Path -LiteralPath "$claude\skills\codex-review") { Fail "$label : the skill QuotaPilot made is still there" }
+            if (Test-Path -LiteralPath "$claude\skills\codex-review") { Fail "$label : the skill Coderation made is still there" }
             if (!(Test-Path -LiteralPath "$claude\skills\my-own-skill\SKILL.md")) { Fail "$label : the user's own skill was removed" }
           }
           Seed
@@ -200,9 +200,11 @@ jobs:
           $state = Join-Path $env:LOCALAPPDATA 'QuotaPilot'
           $claude = Join-Path $env:USERPROFILE '.claude'
           $codex = Join-Path $env:USERPROFILE '.codex'
-          $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\QuotaPilot.lnk'
-          $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'QuotaPilot.lnk'
           $expectedVersion = $env:TAG.TrimStart('v')
+          # The app is shown as Coderation from 0.11.0 on; earlier releases were QuotaPilot.
+          $shownName = if ([version]($expectedVersion -replace '-.*$', '') -ge [version]'0.11.0') { 'Coderation' } else { 'QuotaPilot' }
+          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$shownName.lnk"
+          $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$shownName.lnk"
 
           # Nothing from an earlier run on this image.
           if (Test-Path -LiteralPath $app) { Fail "$app exists before the installer ran" }
@@ -224,8 +226,8 @@ jobs:
 
           # Settings > Apps entry.
           $entry = Get-ItemProperty -Path $env:UNINSTALL_KEY -ErrorAction SilentlyContinue
-          if (!$entry) { Fail "Uninstall registry entry $env:UNINSTALL_KEY is missing (Settings > Apps would not list QuotaPilot)" }
-          if ($entry.DisplayName -ne 'QuotaPilot') { Fail "DisplayName is '$($entry.DisplayName)', expected 'QuotaPilot'" }
+          if (!$entry) { Fail "Uninstall registry entry $env:UNINSTALL_KEY is missing (Settings > Apps would not list Coderation)" }
+          if ($entry.DisplayName -cne $shownName) { Fail "DisplayName is '$($entry.DisplayName)', expected '$shownName'" }
           if ($entry.DisplayVersion -ne $expectedVersion) { Fail "DisplayVersion is '$($entry.DisplayVersion)', expected '$expectedVersion'" }
           if ($entry.UninstallString -notmatch 'unins000\.exe') { Fail "UninstallString is '$($entry.UninstallString)'" }
           if ($entry.InstallLocation -and ($entry.InstallLocation.TrimEnd('\') -ne $app)) { Fail "InstallLocation is '$($entry.InstallLocation)', expected '$app'" }
@@ -286,7 +288,7 @@ jobs:
           if ($afterSettings.theme -ne 'dark') { $left.Add("The user's own Claude Code setting 'theme' was lost") }
           if ($afterSettings.statusLine.command -cne 'echo kept') { $left.Add("Claude Code status line is '$($afterSettings.statusLine.command)', expected the earlier command 'echo kept'") }
           if (!(Get-ChildItem -LiteralPath $claude -Filter 'settings.json.quotapilot-uninstall-backup-*')) { $left.Add('No backup of Claude Code settings.json was made') }
-          if (Test-Path -LiteralPath "$claude\skills\codex-review") { $left.Add('The skill QuotaPilot made is still there') }
+          if (Test-Path -LiteralPath "$claude\skills\codex-review") { $left.Add('The skill Coderation made is still there') }
           if (!(Test-Path -LiteralPath "$claude\skills\my-own-skill\SKILL.md")) { $left.Add("The user's own skill was removed") }
           $toml = Get-Content -Raw "$codex\config.toml"
           if ($toml -match 'claude-tools') { $left.Add('Codex config.toml still has the claude-tools MCP entry') }
@@ -379,7 +381,13 @@ jobs:
           $cliOutput = (& "$app\cli\quotapilot.exe" version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0) { Fail 'the upgraded quotapilot.exe version failed' }
           if ($cliOutput -cne "quotapilot $newVersion") { Fail "quotapilot.exe reports '$cliOutput' after the upgrade, expected exactly 'quotapilot $newVersion'" }
-          Write-Host "Upgrade $oldVersion -> $newVersion over a running tray: version, files and restarted tray verified."
+          if ([version]($newVersion -replace '-.*$', '') -ge [version]'0.11.0') {
+            foreach ($folder in (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'), [Environment]::GetFolderPath('DesktopDirectory')) {
+              if (!(Test-Path -LiteralPath (Join-Path $folder 'Coderation.lnk'))) { Fail "no Coderation shortcut in $folder after the upgrade" }
+              if (Test-Path -LiteralPath (Join-Path $folder 'QuotaPilot.lnk')) { Fail "the old QuotaPilot shortcut is still in $folder after the upgrade" }
+            }
+          }
+          Write-Host "Upgrade $oldVersion -> $newVersion over a running tray: version, files, shortcuts and restarted tray verified."
           Get-Process -Name QuotaPilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq "$app\QuotaPilot.exe" } | Stop-Process -Force
           Start-Process -FilePath "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait | Out-Null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

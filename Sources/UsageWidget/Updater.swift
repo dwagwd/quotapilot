@@ -16,7 +16,7 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
             case .digest: return "The download does not match the published SHA-256 digest."
             case .unzip: return "The download could not be unpacked."
             case .signature(let why): return "The download failed verification: \(why)"
-            case .location: return "QuotaPilot's folder is not writable, so it cannot replace itself. Install the new version from GitHub."
+            case .location: return "Coderation's folder is not writable, so it cannot replace itself. Install the new version from GitHub."
             }
         }
     }
@@ -204,7 +204,7 @@ final class AppUpdater: NSObject, URLSessionDownloadDelegate {
         let check = run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
         guard check.status == 0 else { throw Failure.signature("codesign: " + check.output) }
         guard run("/usr/bin/codesign", ["-dv", app.path]).output.contains("TeamIdentifier=\(AppUpdate.teamID)") else {
-            throw Failure.signature("not signed by the QuotaPilot team")
+            throw Failure.signature("not signed by the Coderation team")
         }
         let gatekeeper = run("/usr/sbin/spctl", ["--assess", "--type", "execute", app.path])
         guard gatekeeper.status == 0 else { throw Failure.signature("Gatekeeper: " + gatekeeper.output) }

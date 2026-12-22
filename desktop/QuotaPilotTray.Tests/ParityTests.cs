@@ -165,10 +165,10 @@ public class ParityModelTests : IDisposable
     [Fact]
     public async Task DiagnosticsAddTheLastTwoHundredLogLines()
     {
-        cli.DoctorText = "QuotaPilot doctor · 0.9.17 · Windows";
+        cli.DoctorText = "Coderation doctor · 0.9.17 · Windows";
         var model = Make();
         var text = await model.GetDiagnosticsAsync();
-        Assert.StartsWith("QuotaPilot doctor", text);
+        Assert.StartsWith("Coderation doctor", text);
         Assert.Contains("Log (last 200 lines):", text); Assert.Contains("codex.program.chosen", text);
     }
 

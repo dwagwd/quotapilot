@@ -1,8 +1,10 @@
-# QuotaPilot
+# Coderation
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · **Français** · [Deutsch](README.de.md)
 
-<p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot : sachez combien de quota Codex et Claude Code il vous reste avant d’atteindre la limite."></p>
+<p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation : sachez combien de quota Codex et Claude Code il vous reste avant d’atteindre la limite."></p>
+
+> **Vous utilisez une version antérieure à la 0.11.0 (QuotaPilot) ?** Mettez à jour maintenant : les anciennes versions ne verront plus les mises à jour une fois ce dépôt renommé. Si l’app n’en affiche aucune, [téléchargez la dernière version](https://github.com/dwagwd/quotapilot/releases/latest) ; sur macOS, lancez `brew update && brew upgrade`.
 
 [![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -15,7 +17,7 @@
 - **Pilot, un petit compagnon.** Un avion en papier dont l’humeur suit votre quota, avec une carte à partager quand le quota se réinitialise.
 - **Privé par défaut.** L’usage est lu sur votre machine ; vos identifiants ne sont jamais lus ni envoyés. Le partage anonyme est facultatif et vous montre les données avant tout envoi.
 
-<img src="assets/screenshot-card.png" width="380" alt="QuotaPilot">
+<img src="assets/screenshot-card.png" width="380" alt="Coderation">
 
 ## Démarrage rapide
 

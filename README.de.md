@@ -1,8 +1,10 @@
-# QuotaPilot
+# Coderation
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch**
 
-<p align="center"><img src="assets/social-preview.png" width="720" alt="QuotaPilot: Wissen, wie viel Codex- und Claude-Code-Kontingent übrig ist, bevor das Limit erreicht ist."></p>
+<p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: Wissen, wie viel Codex- und Claude-Code-Kontingent übrig ist, bevor das Limit erreicht ist."></p>
+
+> **Nutzt du eine Version vor 0.11.0 (QuotaPilot)?** Bitte jetzt aktualisieren: Ältere Versionen sehen keine Updates mehr, sobald dieses Repository umbenannt ist. Zeigt deine App kein Update an, [lade die neueste Version herunter](https://github.com/dwagwd/quotapilot/releases/latest); unter macOS führe `brew update && brew upgrade` aus.
 
 [![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
 
@@ -15,7 +17,7 @@
 - **Pilot, ein kleiner Begleiter.** Ein Papierflieger, dessen Laune deinem Kontingent folgt, mit einer Teilen-Karte, wenn das Kontingent zurückgesetzt wird.
 - **Standardmäßig privat.** Die Nutzung wird lokal gelesen; Anmeldedaten werden nie gelesen oder gesendet. Das anonyme Teilen ist optional und zeigt die Daten vor dem Senden an.
 
-<img src="assets/screenshot-card.png" width="380" alt="QuotaPilot">
+<img src="assets/screenshot-card.png" width="380" alt="Coderation">
 
 ## Schnellstart
 

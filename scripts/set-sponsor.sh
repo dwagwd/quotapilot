@@ -26,8 +26,8 @@ if "polar.sh" in url: funding = f"polar: {name}\n"
 elif "ko-fi.com" in url: funding = f"ko_fi: {name}\n"
 else: funding = f"github: {name}\n"
 (root / ".github/FUNDING.yml").write_text("# Shown as the Sponsor button on GitHub.\n" + funding)
-lines = {"README.md": f"**Like it? [Sponsor QuotaPilot]({url})**: it keeps the app free and AI Quota Watch's sources checked.",
-         "README.zh-TW.md": f"**覺得有用？[贊助 QuotaPilot]({url})**：讓 App 持續免費、AI Quota Watch 的資料持續查證。"}
+lines = {"README.md": f"**Like it? [Sponsor Coderation]({url})**: it keeps the app free and AI Quota Watch's sources checked.",
+         "README.zh-TW.md": f"**覺得有用？[贊助 Coderation]({url})**：讓 App 持續免費、AI Quota Watch 的資料持續查證。"}
 for f, line in lines.items():
     p = root / f; t = p.read_text()
     t = re.sub(r"<!-- sponsor:start -->.*?<!-- sponsor:end -->", f"<!-- sponsor:start -->{line}<!-- sponsor:end -->", t, flags=re.S)

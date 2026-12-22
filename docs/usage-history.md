@@ -1,6 +1,6 @@
 # Usage history
 
-QuotaPilot records a local time series of quota windows and of tokens per agent session, so quota can be balanced between agents
+Coderation records a local time series of quota windows and of tokens per agent session, so quota can be balanced between agents
 and work: how fast each window burns, when it runs out, and which sessions or tasks used it. Design and reasoning:
 [PLAN-usage-history.md](PLAN-usage-history.md).
 

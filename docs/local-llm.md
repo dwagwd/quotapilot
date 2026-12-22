@@ -2,7 +2,7 @@
 
 Last updated 2026-11-26. Status: implemented (see the checklist at the end).
 
-QuotaPilot already labels local models used through Codex or Claude Code as provider `local` at $0. This feature counts
+Coderation already labels local models used through Codex or Claude Code as provider `local` at $0. This feature counts
 **all** local model usage, also when no coding agent is involved: Ollama, LM Studio, llama.cpp (`llama-server`), oMLX and Strata.
 
 What is shown per model: requests, input tokens, output tokens, prompt and generation tokens per second where the
@@ -20,7 +20,7 @@ Researched on 2026-11-26 in the official documentation and repositories only.
 |---|---|---|---|
 | llama.cpp `llama-server` | 9931 in the current README (8080 in older builds and in the Docker examples) | `GET /metrics` Prometheus counters, only when started with `--metrics`: `llamacpp:prompt_tokens_total`, `llamacpp:prompt_seconds_total`, `llamacpp:tokens_predicted_total`, `llamacpp:tokens_predicted_seconds_total` (plus gauges). No request counter and no model label. `GET /props` / `GET /v1/models` name the model. `GET /slots` (on by default) shows only the state of the running slots, not history. | Poll `/metrics`: tokens and seconds, no request count. Needs `--metrics`. |
 | Ollama | 11434 | None. `GET /api/ps` lists loaded models only. The usage fields (`prompt_eval_count`, `eval_count`, `*_duration` in nanoseconds, `prompt_eval_cached_count`) exist only in the final object of each `/api/generate` and `/api/chat` response. `server.log` (`~/.ollama/logs/server.log` on macOS, journald on Linux, `%LOCALAPPDATA%\Ollama` on Windows) is troubleshooting output and the documentation lists no token counts in it. There is no usage history endpoint. | Proxy only. |
-| LM Studio | 1234 | Per response: `usage` (`prompt_tokens`, `completion_tokens`, `total_tokens`) and, on the `/api/v0` endpoints, `stats` (`tokens_per_second`, `time_to_first_token`, `generation_time`); the native `/api/v1/chat` returns `stats` with `input_tokens`, `total_output_tokens`, `tokens_per_second`, `time_to_first_token_seconds`. No history endpoint. `lms log stream` shows the exact model input and output (prompts), and the documentation does not say where logs live on disk; QuotaPilot does not read it, because it holds prompts. | Proxy only. |
+| LM Studio | 1234 | Per response: `usage` (`prompt_tokens`, `completion_tokens`, `total_tokens`) and, on the `/api/v0` endpoints, `stats` (`tokens_per_second`, `time_to_first_token`, `generation_time`); the native `/api/v1/chat` returns `stats` with `input_tokens`, `total_output_tokens`, `tokens_per_second`, `time_to_first_token_seconds`. No history endpoint. `lms log stream` shows the exact model input and output (prompts), and the documentation does not say where logs live on disk; Coderation does not read it, because it holds prompts. | Proxy only. |
 | Strata (`mach10x/strata`, open-source engine for large MoE models across VRAM, RAM and SSD) | 8080 | OpenAI-compatible `POST /v1/chat/completions` and Anthropic `POST /v1/messages` (stream and non-stream). `GET /health`, `/status`, `/slots` (busy or idle only), `/props`. `GET /metrics` is a JSON page for its Monitor tab (engine, live state, last requests, hardware), not Prometheus counters; the documentation does not list its fields, and its optional API monitor keeps prompts in memory (off by default), so it is not read. The server log `strata-<model>.log` has per-request expert-tier lines in the documentation, no documented token counters. | Proxy only. Streaming usage follows the Anthropic and OpenAI shapes below. |
 | oMLX (`jundot/omlx`, MLX server for Apple Silicon) | 8000 | Real usage history: `GET /admin/api/usage?range=today\|yesterday\|7d\|30d\|90d\|month[&model=]` returns `totals`, `models`, `heatmap` with `requests`, `prompt_tokens`, `completion_tokens`, `cached_tokens`, `prefill_seconds`, `generation_seconds`, `generation_tps`, `prefill_tps` and more; `GET /admin/api/stats` has session and all-time counters. Uses the main API key as a Bearer token (when the server has one). Prompts are not stored. | Poll `/admin/api/usage`. |
 
@@ -52,7 +52,7 @@ Not verified (stated as such in the code and the UI): the exact JSON shape of th
 response (only the metric names are documented, so the parser accepts a list or an object keyed by model id); the location
 of LM Studio's log files (not documented, not used).
 
-## 2. Data sources in QuotaPilot
+## 2. Data sources in Coderation
 
 | Source | Tools | Needs setup? |
 |---|---|---|
@@ -77,7 +77,7 @@ A relay on `127.0.0.1` only, one listener per configured backend (for example Ol
   durations, LM Studio `stats`, and the response's `model` id. Plus two timestamps measured by the proxy: time to the first response
   byte and time to the last.
 - Text is discarded as it is parsed. Response bodies larger than 8 MB that are neither SSE nor NDJSON are not parsed.
-- **Streaming without usage.** A streamed OpenAI-style request that did not ask for `include_usage` carries no counts. QuotaPilot does
+- **Streaming without usage.** A streamed OpenAI-style request that did not ask for `include_usage` carries no counts. Coderation does
   **not** guess and does **not** rewrite the request (rewriting a client's request body is not clearly safe). It counts the request
   as *unmetered* and shows "N requests without token counts" with the hint to enable `stream_options.include_usage` in the client.
   Ollama's native API and llama.cpp's non-OpenAI endpoints always include counts.
@@ -90,7 +90,7 @@ A relay on `127.0.0.1` only, one listener per configured backend (for example Ol
 Every 60 s, only if the port answers within 300 ms (9931 and 8080 are tried), `GET /metrics`. Counters are diffed:
 the first reading is a baseline; a counter that went down means the server restarted, and the new value counts from zero.
 The model id comes from `GET /v1/models`. A router-mode server (needs `?model=`) is not polled. The event has no request count;
-the stats show tokens and speeds but no request number for that line. Usage while QuotaPilot is not running is not counted.
+the stats show tokens and speeds but no request number for that line. Usage while Coderation is not running is not counted.
 
 ### 2.3 oMLX poller
 
@@ -142,12 +142,12 @@ and read in chunks with no size limit. The app compacts at start and hourly; the
   the rest as generation) and are marked as proxy-measured; engine-reported timings are used when present.
 - Active time is the sum of measured request seconds; overlapping requests add up, so it is not wall-clock busy time.
 - Embedding and reranking requests count as requests with input tokens.
-- The `/metrics` and oMLX pollers only see what happens while QuotaPilot runs.
+- The `/metrics` and oMLX pollers only see what happens while Coderation runs.
 - The oMLX parser follows documented field names but its `models` list shape is not documented; a differing shape yields totals without a model split.
 
 ## 4a. Electricity
 
-Running locally is free of API fees but not of electricity. Enter your price and QuotaPilot shows what the measured inference time cost, next to the
+Running locally is free of API fees but not of electricity. Enter your price and Coderation shows what the measured inference time cost, next to the
 hypothetical cloud cost. Nothing is computed or shown while the price is empty; there is no default price, because it differs everywhere.
 
 | Setting | Where | Default |
@@ -163,7 +163,7 @@ Formulas (the same on the website calculator): `kWh = inference seconds ÷ 3600 
 Inference seconds are the times the local servers or the proxy measured (prompt plus generation); tokens of events without a measured time are left out and the screen says
 what share was measured. "Last 30 days" is the same calculation over the last 30 days of events. Numbers and currency follow the system region (the app: the interface language's formats).
 
-Power is an **estimate**. macOS cannot read real power without administrator rights (`powermetrics` needs sudo), and QuotaPilot never asks for it. The default is a
+Power is an **estimate**. macOS cannot read real power without administrator rights (`powermetrics` needs sudo), and Coderation never asks for it. The default is a
 typical whole-computer draw under sustained inference for the chip class, rounded from public measurements of Mac mini, MacBook Pro and Mac Studio under LLM load:
 
 | Computer | Default W |

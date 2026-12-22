@@ -3,18 +3,13 @@
 #   brew install dwagwd/quotapilot/quotapilot
 # When the formula has a `bottle do` block, Homebrew downloads that prebuilt package (built and ad-hoc signed
 # on GitHub's runners, never on a personal machine). Otherwise, and on Macs the bottle does not cover,
-# QuotaPilot is built from source on your Mac (about two minutes) and ad-hoc signed there.
+# Coderation is built from source on your Mac (about two minutes) and ad-hoc signed there.
 class Quotapilot < Formula
   desc "Desktop card and CLI for Codex and Claude Code plan quota, tokens and resets"
   homepage "https://aiquotawatch.pages.dev/"
-  url "https://github.com/dwagwd/quotapilot.git", tag: "v0.10.2", revision: "0b15a968dad76af4f5e3f52b5c7689485577ef2c"
+  url "https://github.com/dwagwd/quotapilot.git", tag: "v0.11.0", revision: "0000000000000000000000000000000000000000"
   license "MIT"
   head "https://github.com/dwagwd/quotapilot.git", branch: "main"
-
-  bottle do
-    root_url "https://github.com/dwagwd/quotapilot/releases/download/v0.10.2"
-    sha256 cellar: "/opt/homebrew/Cellar", arm64_sequoia: "64ca6704934d9ee63ac2e0c6f9fc8bda04129017cc7c7d977bb019ace46daf28"
-  end
 
   depends_on macos: :ventura
 
@@ -32,7 +27,7 @@ class Quotapilot < Formula
     <<~EOS
       Start the menu bar app:
         quotapilot open
-      To also add a QuotaPilot entry to ~/Applications (Finder, Dock):
+      To also add a Coderation entry to ~/Applications (Finder, Dock):
         quotapilot open --link
       Update later with:
         brew upgrade quotapilot

@@ -56,7 +56,7 @@ test("degradation alert fires at 30% of recent ratings once enough people say so
   assert.equal(aggregate(raw, models, now).ratings[0].alert, true);
 });
 
-test("QuotaPilot summary reports (many calls) are accepted", () => {
+test("Coderation summary reports (many calls) are accepted", () => {
   const r = clean({ type: "speed", model: "gpt-6-1-sol", outputTokens: 990314, seconds: 33775, calls: 1274, client: "Codex", via: "quotapilot", date: day(1) }, models);
   assert.ok(Math.abs(r.tps - 29.32) < 0.01);
 });

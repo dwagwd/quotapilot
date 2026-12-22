@@ -37,7 +37,7 @@ public class AutostartTests
     [Fact]
     public void TerminalCommandsQuoteThePath()
     {
-        Assert.Equal("/c start \"QuotaPilot\" cmd /k \"\"C:\\a b\\quotapilot.exe\" stats\"", Shell.WindowsTerminalArguments("C:\\a b\\quotapilot.exe", "stats"));
+        Assert.Equal("/c start \"Coderation\" cmd /k \"\"C:\\a b\\quotapilot.exe\" stats\"", Shell.WindowsTerminalArguments("C:\\a b\\quotapilot.exe", "stats"));
         Assert.Equal("'/a/it'\\''s'", Shell.ShellQuote("/a/it's"));
     }
 

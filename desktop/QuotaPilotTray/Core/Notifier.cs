@@ -45,10 +45,10 @@ public sealed class LinuxNotifier(Action<Action> runOnUi) : INotifier
         {
             var started = DateTime.UtcNow;
             // "--" ends the options, so a title that starts with "-" is not read as one.
-            var code = Run(exe, ["--app-name=QuotaPilot", "--action=open=Open", "--wait", "--expire-time=15000", "--", title, body], out var output);
+            var code = Run(exe, ["--app-name=Coderation", "--action=open=Open", "--wait", "--expire-time=15000", "--", title, body], out var output);
             if (code == 0) { if (output.Trim() == "open") runOnUi(onClick); }
             // An older notify-send does not know --action or --wait and fails at once, before showing anything: send the plain one.
-            else if (code > 0 && DateTime.UtcNow - started < TimeSpan.FromSeconds(3)) Run(exe, ["--app-name=QuotaPilot", "--", title, body], out _);
+            else if (code > 0 && DateTime.UtcNow - started < TimeSpan.FromSeconds(3)) Run(exe, ["--app-name=Coderation", "--", title, body], out _);
         });
         return true;
     }
@@ -148,7 +148,7 @@ public sealed class WindowsBalloonNotifier(Action<Action> runOnUi) : INotifier, 
 
     NOTIFYICONDATA Data(uint id) => new()
     {
-        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = hwnd, uID = id, hIcon = icon, szTip = "QuotaPilot", szInfo = "", szInfoTitle = "",
+        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(), hWnd = hwnd, uID = id, hIcon = icon, szTip = "Coderation", szInfo = "", szInfoTitle = "",
         uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP, uCallbackMessage = WM_APP_NOTIFY,
     };
 

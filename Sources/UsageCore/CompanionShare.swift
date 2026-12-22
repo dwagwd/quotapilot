@@ -33,7 +33,7 @@ public struct CompanionShareContent: Equatable {
     /// Every string the renderer draws (the privacy test checks these).
     public var strings: [String] { [headline, pill, wordmark, address].filter { !$0.isEmpty } }
 
-    public static let wordmark = "QuotaPilot"
+    public static let wordmark = "Coderation"
     /// The public repository, without the scheme: the address the app's own menu already opens (`ProjectLinks.repository`).
     public static var address: String {
         let url = ProjectLinks.repository

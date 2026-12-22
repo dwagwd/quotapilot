@@ -220,7 +220,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         isBuilding = true
         defer { isBuilding = false }
         l = L10n(settings.language); builtLanguage = settings.language
-        window?.title = "QuotaPilot · " + l.text("settings")
+        window?.title = "Coderation · " + l.text("settings")
         let selected = max(0, tabBar.selectedSegment)
         quotaChecks = []; fieldBoxes = []; systemBoxes = []; shareBoxes = []
         let built: [(String, NSView)] = [("tab.general", generalPage()), ("tab.card", cardPage()), ("tab.companion", companionPage()), ("tab.agents", agentsPage()),

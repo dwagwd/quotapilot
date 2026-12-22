@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- **Please update now.** The project page is being renamed, and versions before 0.11.0 will stop seeing updates after that. If your app shows no update, download it here: https://github.com/dwagwd/quotapilot/releases/latest (on macOS: `brew update && brew upgrade`).
+- **QuotaPilot is now called Coderation.** The new name is in the app, its menus and settings in all eight languages, the Windows installer and shortcuts, the README and the website. Nothing you use changes: settings, history, saved keys, the `quotapilot` command, `QUOTAPILOT_*` variables, the Homebrew formula and the download file names stay as they are.
+- The update check accepts releases from the project page under its old and its new address, on macOS, Windows and Linux, so later updates keep arriving after the rename.
+- Windows: an upgrade replaces the "QuotaPilot" Start menu and desktop shortcuts with "Coderation" ones.
+
 ## 0.10.2
 
 - **Windows tray: "Always on top" now works.** The card re-asserts its top-most state every time it is shown, so the setting takes effect immediately and stays after a refresh.

@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     private static let collapsedValueFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
     private var collapsedTitle: String {
-        current?.name ?? (errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled ? "QuotaPilot" : "Codex")
+        current?.name ?? (errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled ? "Coderation" : "Codex")
     }
     /// What the collapsed card says: the selected window's agent, with every window of that agent ("Windows per agent: Each window",
     /// e.g. `5h 100% · 週 100%`) or only its tightest one (`5h 100%`). The colour follows the agent's tightest window whichever are
@@ -367,7 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         var parts: [String] = []
         if settings.shows(.total) { parts.append(TokenTotalDisplay.title(total, l)) }
         if settings.shows(.outputSpeed), let speed = outputSpeedText(now: now) { parts.append(speed) }
-        return (parts.isEmpty ? "QuotaPilot" : parts.joined(separator: " · ")) + " ▾"
+        return (parts.isEmpty ? "Coderation" : parts.joined(separator: " · ")) + " ▾"
     }
     private func layoutStyled() {
         styledViews.forEach { $0.removeFromSuperview() }; styledViews = []; styledLines = []; styledBars = []
@@ -775,7 +775,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
     private func setupPanel() {
         panel = FloatingPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 128), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = "QuotaPilot"
+        panel.title = "Coderation"
         panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false; panel.isOpaque = false
         panel.backgroundColor = .clear; panel.hasShadow = true
@@ -826,7 +826,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         settingsWindow?.sync(settings)
         todayCostMinute = nil
         if status == nil { status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength) }
-        status.button?.image = NSImage(systemSymbolName: "gauge.with.dots.needle.50percent", accessibilityDescription: "QuotaPilot")
+        status.button?.image = NSImage(systemSymbolName: "gauge.with.dots.needle.50percent", accessibilityDescription: "Coderation")
         let menu = NSMenu()
         @discardableResult func add(_ name: String, _ action: Selector, to target: NSMenu? = nil) -> NSMenuItem {
             let item = NSMenuItem(title: name, action: action, keyEquivalent: ""); item.target = self; (target ?? menu).addItem(item)
@@ -910,7 +910,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         if let sponsor = ProjectLinks.sponsor { add(l.text("linkSponsor"), #selector(openProjectLink(_:)), to: about).representedObject = sponsor }
         about.addItem(.separator())
-        let versionItem = NSMenuItem(title: "QuotaPilot " + updater.currentVersion, action: nil, keyEquivalent: ""); versionItem.isEnabled = false
+        let versionItem = NSMenuItem(title: "Coderation " + updater.currentVersion, action: nil, keyEquivalent: ""); versionItem.isEnabled = false
         about.addItem(versionItem)
         menu.addItem(.separator())
         add(l.text("uninstallMenu"), #selector(uninstallApp))
@@ -1012,7 +1012,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let item = current
         // Someone who only uses Claude Code has no Codex to read: say what to switch on instead of a Codex error.
         let claudeOnly = errorMessage == "clientMissing" && items.isEmpty && AgentDetection.claudeInstalled
-        titleButton.title = collapsed ? collapsedTitle : ((item.map { title(for: $0) } ?? "QuotaPilot") + " ▾")
+        titleButton.title = collapsed ? collapsedTitle : ((item.map { title(for: $0) } ?? "Coderation") + " ▾")
         if let used = item?.window.usedPercent, used.isFinite, (0...100).contains(used) {
             let estimated = item?.isEstimate == true
             valueLabel.stringValue = settings.quotaDisplayMode.percentText(used: used, l, estimate: estimated)
@@ -1532,7 +1532,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         ingestLocalEvents()
         refreshLocalStatus()
         if localModelsWindow == nil {
-            localModelsWindow = LocalModelsWindowController(model: localModelsModel, title: "QuotaPilot · " + l.text("localModelsTitle"))
+            localModelsWindow = LocalModelsWindowController(model: localModelsModel, title: "Coderation · " + l.text("localModelsTitle"))
         }
         localModelsWindow?.present()
     }
@@ -1661,7 +1661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         statsModel.sharing = settings.autoShareEnabled
         syncLocalStatsModel()
         refreshCommunityComparison()
-        if statsWindow == nil { statsWindow = StatsWindowController(model: statsModel, title: "QuotaPilot · " + l.text("usageStats").replacingOccurrences(of: "…", with: "")) }
+        if statsWindow == nil { statsWindow = StatsWindowController(model: statsModel, title: "Coderation · " + l.text("usageStats").replacingOccurrences(of: "…", with: "")) }
         statsWindow?.present()
     }
 

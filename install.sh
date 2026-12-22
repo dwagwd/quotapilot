@@ -37,8 +37,8 @@ fail() { printf 'quotapilot install: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   say "Usage: install.sh [--uninstall]"
-  say "  (no option)   install or update QuotaPilot"
-  say "  --uninstall   remove QuotaPilot (Homebrew package on macOS, ~/.local/bin/quotapilot on Linux)"
+  say "  (no option)   install or update Coderation"
+  say "  --uninstall   remove Coderation (Homebrew package on macOS, ~/.local/bin/quotapilot on Linux)"
 }
 
 ACTION=install
@@ -108,7 +108,7 @@ BREW_ONE_LINER="brew tap dwagwd/quotapilot $BREW_TAP_URL && brew install dwagwd/
 
 install_macos() {
   if ! have brew; then
-    say "Homebrew was not found. QuotaPilot for macOS is installed with Homebrew."
+    say "Homebrew was not found. Coderation for macOS is installed with Homebrew."
     say "Install Homebrew from https://brew.sh, then run:"
     say ""
     say "  $BREW_ONE_LINER"
@@ -116,7 +116,7 @@ install_macos() {
     say "More: https://github.com/$REPO#readme"
     exit 0
   fi
-  say "Installing QuotaPilot with Homebrew..."
+  say "Installing Coderation with Homebrew..."
   brew tap dwagwd/quotapilot "$BREW_TAP_URL"
   brew install dwagwd/quotapilot/quotapilot
   say "Done. Start the menu bar app with: quotapilot open --link"
@@ -124,14 +124,14 @@ install_macos() {
 
 uninstall_macos() {
   if have quotapilot && tty_available; then
-    say "Removing QuotaPilot's settings and changes to other tools (it lists them and asks first)..."
+    say "Removing Coderation's settings and changes to other tools (it lists them and asks first)..."
     quotapilot uninstall </dev/tty || true
   fi
   if have brew && brew list --formula quotapilot >/dev/null 2>&1; then
     brew uninstall dwagwd/quotapilot/quotapilot
-    say "QuotaPilot was removed."
+    say "Coderation was removed."
   else
-    say "QuotaPilot is not installed with Homebrew. If you installed the app another way, use menu bar icon > Uninstall QuotaPilot..."
+    say "Coderation is not installed with Homebrew. If you installed the app another way, use menu bar icon > Uninstall Coderation..."
   fi
 }
 
@@ -144,7 +144,7 @@ linux_arch() {
   case "$ARCH_NAME" in
     x86_64|amd64) echo x64 ;;
     aarch64|arm64) echo arm64 ;;
-    *) fail "this CPU ($ARCH_NAME) has no prebuilt QuotaPilot; build from source: https://github.com/$REPO#readme" ;;
+    *) fail "this CPU ($ARCH_NAME) has no prebuilt Coderation; build from source: https://github.com/$REPO#readme" ;;
   esac
 }
 
@@ -169,7 +169,7 @@ install_linux() {
   esac
   case "$tag" in *[!0-9v.]*) fail "unexpected release tag: $tag" ;; esac
 
-  say "Downloading QuotaPilot $tag ($asset)..."
+  say "Downloading Coderation $tag ($asset)..."
   fetch "$DOWNLOAD_BASE/$tag/SHA256SUMS.txt" "$WORK/SHA256SUMS.txt" || fail "could not download SHA256SUMS.txt"
   fetch "$DOWNLOAD_BASE/$tag/$asset" "$WORK/$asset" || fail "could not download $asset"
 
@@ -224,11 +224,11 @@ uninstall_linux() {
   bin_dir="${QUOTAPILOT_INSTALL_DIR:-$HOME/.local/bin}"
   target="$bin_dir/quotapilot"
   if [ ! -e "$target" ]; then
-    say "No QuotaPilot found at $target; nothing to remove."
+    say "No Coderation found at $target; nothing to remove."
     return 0
   fi
   if tty_available; then
-    say "Removing QuotaPilot's settings and changes to other tools (it lists them and asks first)..."
+    say "Removing Coderation's settings and changes to other tools (it lists them and asks first)..."
     "$target" uninstall </dev/tty || true
   fi
   rm -f "$target"

@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in QuotaPilot (macOS app, CLI or website) does not work as expected.
+description: Something in Coderation (macOS app, CLI or website) does not work as expected.
 labels: [bug]
 body:
   - type: dropdown
@@ -30,7 +30,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: QuotaPilot version (`quotapilot --version`), OS version, and Codex CLI / Claude Code versions if relevant.
+      description: Coderation version (`quotapilot --version`), OS version, and Codex CLI / Claude Code versions if relevant.
     validations:
       required: true
   - type: textarea

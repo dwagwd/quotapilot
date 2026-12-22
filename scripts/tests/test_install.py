@@ -101,7 +101,7 @@ class InstallTests(unittest.TestCase):
         os.symlink(str(os.getpid()), lock)   # a live process owns the lock (the pid is the link's target: no moment without an owner)
         result = self.install()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Another QuotaPilot install', result.stderr)
+        self.assertIn('Another Coderation install', result.stderr)
         self.assertEqual((self.installed / 'Contents/Info.plist').read_text(), 'old plist')
         self.assertTrue(lock.is_symlink(), 'the other run keeps its lock')
 

@@ -487,7 +487,7 @@ test("without TURNSTILE_SECRET nothing is labelled site, and siteverify is never
   });
 });
 
-test("QuotaPilot app requests never call siteverify and keep their via, with or without a secret", async () => {
+test("Coderation app requests never call siteverify and keep their via, with or without a secret", async () => {
   await withSiteverify({ success: true, hostname: "aiquotawatch.pages.dev" }, async (calls) => {
     for (const e of [siteEnv(), env()]) {
       assert.equal((await worker.fetch(post({ install, reports: [{ ...good, via: "quotapilot" }] }), e)).status, 200);

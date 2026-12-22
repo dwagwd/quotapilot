@@ -125,12 +125,12 @@ public class AutoUpdatePolicyTests
     [Fact]
     public async Task ReportCopiesTheRedactedDiagnosticsAndOpensTheFormOnlyOnce()
     {
-        var cli = new FakeCli { DoctorText = "QuotaPilot doctor · 0.9.19 · Windows\n", LogText = "INFO tray start" };
+        var cli = new FakeCli { DoctorText = "Coderation doctor · 0.9.19 · Windows\n", LogText = "INFO tray start" };
         var model = new SettingsModel(cli, new FakeAutostart(), new Loc("en"), new TraySettings(), Path.Combine(Path.GetTempPath(), "qp-rep-" + Guid.NewGuid().ToString("N") + ".json"));
         string? copied = null; var opened = new List<string>();
         var outcome = await model.ReportProblemAsync(t => { copied = t; return Task.FromResult(true); }, opened.Add);
         Assert.Equal(SettingsModel.ReportOutcome.Copied, outcome);
-        Assert.StartsWith("QuotaPilot doctor", copied); Assert.Contains("Log (last 200 lines):", copied); Assert.Contains("INFO tray start", copied);
+        Assert.StartsWith("Coderation doctor", copied); Assert.Contains("Log (last 200 lines):", copied); Assert.Contains("INFO tray start", copied);
         Assert.Equal([ReportProblem.IssueUrl], opened);
         // The clipboard failing still opens the form, and says the copy failed.
         opened.Clear();
@@ -315,7 +315,7 @@ public class GeneralPageTests
             (c, ct) => Task.FromResult(new UpdateResult(true, UpdateCheck.Parse(feed, c))), new UpdateDownloader(() => stub), new UpdateFixtures.Launcher(),
             () => new DateTimeOffset(2026, 12, 5, 9, 30, 0, TimeSpan.Zero).ToUnixTimeSeconds(), Path.Combine(root, "tmp"), _ => { }, "x64");
         service.CheckAsync().GetAwaiter().GetResult();
-        var model = new SettingsModel(new FakeCli { DoctorText = "QuotaPilot doctor" }, new FakeAutostart(), loc,
+        var model = new SettingsModel(new FakeCli { DoctorText = "Coderation doctor" }, new FakeAutostart(), loc,
             new TraySettings { Language = lang == "zh" ? "zh-Hant" : "en", AutoUpdate = autoUpdate }, Path.Combine(root, "tray-settings.json"), service);
         return (model, root);
     }
@@ -625,7 +625,7 @@ public class UpdateDriverTests : IDisposable
     [Fact]
     public async Task TheReportTextIsRedactedWholeEvenWhenTheCliDidNot()
     {
-        var cli = new FakeCli { DoctorText = @"QuotaPilot doctor
+        var cli = new FakeCli { DoctorText = @"Coderation doctor
 Claude data: C:\Users\me\OneDrive - john.doe@example.com\Claude\plan-usage-history.json", LogText = "INFO ok" };
         var model = new SettingsModel(cli, new FakeAutostart(), new Loc("en"), new TraySettings(), Path.Combine(dir, "t.json"));
         var text = await model.GetDiagnosticsAsync();

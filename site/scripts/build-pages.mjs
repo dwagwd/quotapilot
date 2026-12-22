@@ -58,8 +58,8 @@ const T = {
     resetsIndexIntro: "Usage-limit resets for Codex and Claude, each linked to its source. Confirmed resets come from the vendor's own posts; reported ones only from third-party trackers.",
     resetsNav: "Reset history", notAffiliated: "Independent tracker, not affiliated with OpenAI, Anthropic, Google or xAI.",
     privacy: "Privacy", method: "How the numbers are made", sourceCode: "Source on GitHub", report: "Report a problem", feedback: "Ideas and feedback", sponsor: "Sponsor",
-    modelsNav: "Model ranking", resetsFoot: "Codex reset history", installLine: "Free macOS app: QuotaPilot",
-    installTitle: "See your own quota before you hit the limit", installBody: "QuotaPilot is a free, open-source macOS app that shows how much Codex and Claude Code quota you have left and when it resets. No account; nothing leaves your Mac unless you choose to share.", installCta: "Install notes and other systems",
+    modelsNav: "Model ranking", resetsFoot: "Codex reset history", installLine: "Free macOS app: Coderation",
+    installTitle: "See your own quota before you hit the limit", installBody: "Coderation is a free, open-source macOS app that shows how much Codex and Claude Code quota you have left and when it resets. No account; nothing leaves your Mac unless you choose to share.", installCta: "Install notes and other systems",
     theme: "Theme", themeAuto: "Auto", themeLight: "Light", themeDark: "Dark"
   },
   zh: {
@@ -89,8 +89,8 @@ const T = {
     resetsIndexIntro: "Codex 與 Claude 的額度重置紀錄，每筆附來源。已確認的來自廠商自己的貼文，回報的只來自第三方追蹤站。",
     resetsNav: "重置紀錄", notAffiliated: "獨立追蹤網站，與 OpenAI、Anthropic、Google、xAI 無關。",
     privacy: "隱私政策", method: "數據怎麼來的", sourceCode: "GitHub 原始碼", report: "回報問題", feedback: "建議與回饋", sponsor: "贊助",
-    modelsNav: "模型排行", resetsFoot: "Codex 重置紀錄", installLine: "免費 macOS App：QuotaPilot",
-    installTitle: "在撞到上限之前，先看到自己的額度", installBody: "QuotaPilot 是免費、開源的 macOS App，顯示 Codex 與 Claude Code 還剩多少額度、什麼時候重置。不需要帳號；除非你選擇分享，資料不會離開你的 Mac。", installCta: "安裝說明與其他系統",
+    modelsNav: "模型排行", resetsFoot: "Codex 重置紀錄", installLine: "免費 macOS App：Coderation",
+    installTitle: "在撞到上限之前，先看到自己的額度", installBody: "Coderation 是免費、開源的 macOS App，顯示 Codex 與 Claude Code 還剩多少額度、什麼時候重置。不需要帳號；除非你選擇分享，資料不會離開你的 Mac。", installCta: "安裝說明與其他系統",
     theme: "主題", themeAuto: "自動", themeLight: "淺色", themeDark: "深色"
   }
 };
@@ -253,20 +253,20 @@ ${list.map(row).join("")}
 // (app.js picks the language from the path). Only en and zh have localized subpages; the others link to the English ones.
 const LANGS = runBrowserScript("i18n.js").I18N_LANGS;
 const HOME_META = {
-  zh: { title: "QuotaPilot：免費開源的 AI 額度監控，支援 macOS、Windows、Linux", og: "你每個月到底能用多少 AI？方案上限、重置與實測速度",
-    desc: "QuotaPilot 免費、開源，支援 macOS、Windows、Linux：Codex 與 Claude Code 額度、重置倒數，以及接下來該用哪個 agent。另有人工核對的 ChatGPT、Claude、Gemini、Grok 用量上限，每個數字都附來源。" },
-  "zh-Hans": { title: "QuotaPilot：免费开源的 AI 额度监控，支持 macOS、Windows、Linux", og: "你每个月到底能用多少 AI？套餐上限、重置与实测速度",
-    desc: "QuotaPilot 免费、开源，支持 macOS、Windows、Linux：Codex 与 Claude Code 额度、重置倒计时，以及接下来该用哪个 agent。另有人工核对的 ChatGPT、Claude、Gemini、Grok 用量上限，每个数字都附来源。" },
-  ja: { title: "QuotaPilot：無料・オープンソースの AI 使用量モニター（macOS・Windows・Linux）", og: "AI を毎月どれだけ使える？プランの上限・リセット・実測速度",
-    desc: "QuotaPilot は無料のオープンソースで、macOS・Windows・Linux に対応。Codex と Claude Code の使用量、リセットまでの時間、次に使うべき agent を表示します。ChatGPT・Claude・Gemini・Grok の上限も人手で確認し、すべての数字に出典を付けています。" },
-  ko: { title: "QuotaPilot: 무료 오픈소스 AI 사용량 모니터 (macOS, Windows, Linux)", og: "AI를 매달 얼마나 쓸 수 있을까? 요금제 한도, 리셋, 실측 속도",
-    desc: "QuotaPilot은 무료 오픈소스이며 macOS, Windows, Linux를 지원합니다. Codex와 Claude Code 사용량, 리셋까지 남은 시간, 다음에 쓸 agent를 보여 줍니다. ChatGPT, Claude, Gemini, Grok 한도도 직접 확인했고 모든 숫자에 출처가 있습니다." },
-  es: { title: "QuotaPilot: monitor de cuota de IA gratuito y de código abierto para macOS, Windows y Linux", og: "¿Cuánta IA puedes usar al mes? Límites de planes, reinicios y velocidad medida",
-    desc: "QuotaPilot es gratuito, de código abierto y funciona en macOS, Windows y Linux: cuota de Codex y Claude Code, cuenta atrás del reinicio y qué agente usar a continuación. Además, límites de ChatGPT, Claude, Gemini y Grok revisados a mano, cada cifra con su fuente." },
-  fr: { title: "QuotaPilot : moniteur de quota IA gratuit et open source pour macOS, Windows et Linux", og: "Combien d'IA pouvez-vous utiliser par mois ? Limites des forfaits, réinitialisations et vitesse mesurée",
-    desc: "QuotaPilot est gratuit, open source et fonctionne sous macOS, Windows et Linux : quota Codex et Claude Code, compte à rebours avant réinitialisation et quel agent utiliser ensuite. Plus les limites ChatGPT, Claude, Gemini et Grok vérifiées à la main, chaque chiffre avec sa source." },
-  de: { title: "QuotaPilot: kostenloser Open-Source-Monitor für KI-Kontingente auf macOS, Windows und Linux", og: "Wie viel KI kannst du pro Monat nutzen? Tariflimits, Resets und gemessenes Tempo",
-    desc: "QuotaPilot ist kostenlos, Open Source und läuft auf macOS, Windows und Linux: Codex- und Claude-Code-Kontingent, Countdown bis zum Reset und welcher Agent als Nächstes dran ist. Dazu von Hand geprüfte Limits für ChatGPT, Claude, Gemini und Grok, jede Zahl mit Quelle." }
+  zh: { title: "Coderation：免費開源的 AI 額度監控，支援 macOS、Windows、Linux", og: "Coderation：你每個月到底能用多少 AI？方案上限、重置與實測速度",
+    desc: "Coderation 免費、開源，支援 macOS、Windows、Linux：Codex 與 Claude Code 額度、重置倒數，以及接下來該用哪個 agent。另有人工核對的 ChatGPT、Claude、Gemini、Grok 用量上限，每個數字都附來源。" },
+  "zh-Hans": { title: "Coderation：免费开源的 AI 额度监控，支持 macOS、Windows、Linux", og: "Coderation：你每个月到底能用多少 AI？套餐上限、重置与实测速度",
+    desc: "Coderation 免费、开源，支持 macOS、Windows、Linux：Codex 与 Claude Code 额度、重置倒计时，以及接下来该用哪个 agent。另有人工核对的 ChatGPT、Claude、Gemini、Grok 用量上限，每个数字都附来源。" },
+  ja: { title: "Coderation：無料・オープンソースの AI 使用量モニター（macOS・Windows・Linux）", og: "Coderation：AI を毎月どれだけ使える？プランの上限・リセット・実測速度",
+    desc: "Coderation は無料のオープンソースで、macOS・Windows・Linux に対応。Codex と Claude Code の使用量、リセットまでの時間、次に使うべき agent を表示します。ChatGPT・Claude・Gemini・Grok の上限も人手で確認し、すべての数字に出典を付けています。" },
+  ko: { title: "Coderation: 무료 오픈소스 AI 사용량 모니터 (macOS, Windows, Linux)", og: "Coderation: AI를 매달 얼마나 쓸 수 있을까? 요금제 한도, 리셋, 실측 속도",
+    desc: "Coderation은 무료 오픈소스이며 macOS, Windows, Linux를 지원합니다. Codex와 Claude Code 사용량, 리셋까지 남은 시간, 다음에 쓸 agent를 보여 줍니다. ChatGPT, Claude, Gemini, Grok 한도도 직접 확인했고 모든 숫자에 출처가 있습니다." },
+  es: { title: "Coderation: monitor de cuota de IA gratuito y de código abierto para macOS, Windows y Linux", og: "Coderation: ¿Cuánta IA puedes usar al mes? Límites de planes, reinicios y velocidad medida",
+    desc: "Coderation es gratuito, de código abierto y funciona en macOS, Windows y Linux: cuota de Codex y Claude Code, cuenta atrás del reinicio y qué agente usar a continuación. Además, límites de ChatGPT, Claude, Gemini y Grok revisados a mano, cada cifra con su fuente." },
+  fr: { title: "Coderation : moniteur de quota IA gratuit et open source pour macOS, Windows et Linux", og: "Coderation : Combien d'IA pouvez-vous utiliser par mois ? Limites des forfaits, réinitialisations et vitesse mesurée",
+    desc: "Coderation est gratuit, open source et fonctionne sous macOS, Windows et Linux : quota Codex et Claude Code, compte à rebours avant réinitialisation et quel agent utiliser ensuite. Plus les limites ChatGPT, Claude, Gemini et Grok vérifiées à la main, chaque chiffre avec sa source." },
+  de: { title: "Coderation: kostenloser Open-Source-Monitor für KI-Kontingente auf macOS, Windows und Linux", og: "Coderation: Wie viel KI kannst du pro Monat nutzen? Tariflimits, Resets und gemessenes Tempo",
+    desc: "Coderation ist kostenlos, Open Source und läuft auf macOS, Windows und Linux: Codex- und Claude-Code-Kontingent, Countdown bis zum Reset und welcher Agent als Nächstes dran ist. Dazu von Hand geprüfte Limits für ChatGPT, Claude, Gemini und Grok, jede Zahl mit Quelle." }
 };
 const hreflangBlock = () => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}">`;
 const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;

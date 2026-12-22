@@ -130,7 +130,7 @@ final class ShareImageWindowController: NSObject, NSWindowDelegate {
         guard let window, let data = png() else { return tell(l.text("share.failed")) }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = "QuotaPilot-share.png"
+        panel.nameFieldStringValue = "Coderation-share.png"
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         panel.beginSheetModal(for: window) { [weak self] result in

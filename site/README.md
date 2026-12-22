@@ -1,6 +1,6 @@
 # AI Quota Watch
 
-The website half of QuotaPilot. Lives in `site/` of the QuotaPilot repo; `quotapilot share` sends data to it.
+The website half of Coderation. Lives in `site/` of the Coderation repo; `quotapilot share` sends data to it.
 
 Static site that tracks usage limits, plan changes, API prices and community-measured output speed
 for ChatGPT, Claude, Grok and Gemini. Live at https://aiquotawatch.pages.dev/ (Cloudflare Pages; GitHub Pages copy as backup). English first, Traditional Chinese via the language toggle

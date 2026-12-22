@@ -233,6 +233,37 @@ public class DownloadPolicyTests
         Assert.False(DownloadPolicy.IsReleaseLink("https://objects.githubusercontent.com/dwagwd/quotapilot/releases/download/v1.0.0/a.exe", "v1.0.0"));
     }
 
+    [Theory]
+    [InlineData("https://github.com/dwagwd/coderation/releases/download/v1.0.0/a.exe", true)]
+    [InlineData("https://github.com/dwagwd/coderation-fake/releases/download/v1.0.0/a.exe", false)]
+    [InlineData("https://github.com/dwagwd/quotapilot2/releases/download/v1.0.0/a.exe", false)]
+    [InlineData("https://github.com/dwagwd/other/releases/download/v1.0.0/a.exe", false)]
+    [InlineData("https://github.com/x/dwagwd/coderation/releases/download/v1.0.0/a.exe", false)]
+    [InlineData("https://github.com/dwagwd/coderation/releases/download/v1.0.1/a.exe", false)]
+    [InlineData("https://objects.githubusercontent.com/dwagwd/coderation/releases/download/v1.0.0/a.exe", false)]
+    public void ReleaseLinksUnderTheNewRepositoryName(string url, bool accepted) => Assert.Equal(accepted, DownloadPolicy.IsReleaseLink(url, "v1.0.0"));
+
+    [Theory]
+    [InlineData("dwagwd/quotapilot")]
+    [InlineData("dwagwd/coderation")]
+    public void ReleasesAreStillFoundAfterTheRepositoryIsRenamed(string repo)
+    {
+        var json = UpdateFixtures.Feed(UpdateFixtures.Release("v0.12.0").Replace("dwagwd/quotapilot", repo));
+        var found = UpdateCheck.Parse(json);
+        Assert.Equal("0.12.0", found?.Version);
+        Assert.Equal($"https://github.com/{repo}/releases/tag/v0.12.0", found!.PageUrl);
+        Assert.Equal(UpdateFixtures.AllAssets, found.Assets.Select(a => a.Name));
+    }
+
+    [Theory]
+    [InlineData("https://github.com/dwagwd/coderation-fake/releases/tag/v0.12.0")]
+    [InlineData("https://github.com/dwagwd/quotapilot2/releases/tag/v0.12.0")]
+    [InlineData("https://github.com/x/dwagwd/coderation/releases/tag/v0.12.0")]
+    [InlineData("https://evil.example/dwagwd/coderation/releases/tag/v0.12.0")]
+    [InlineData("http://github.com/dwagwd/coderation/releases/tag/v0.12.0")]
+    public void ReleasesOfOtherRepositoriesAreIgnored(string page) =>
+        Assert.Empty(UpdateCheck.ParseAll(UpdateFixtures.Feed(UpdateFixtures.Release("v0.12.0", page: page))));
+
     const string Tag = "v0.9.15";
     const string First = "https://github.com/dwagwd/quotapilot/releases/download/v0.9.15/QuotaPilot-Setup-x64.exe";
 

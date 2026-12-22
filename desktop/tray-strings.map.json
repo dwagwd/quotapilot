@@ -17,7 +17,7 @@
  "alert.reset": "reset",
  "alert.used": "alertHighUsage",
  "app.name": {
-  "literal": "QuotaPilot"
+  "literal": "Coderation"
  },
  "budget.calibration": "budgetCalibration",
  "budget.calibrationNoAge": "budgetCalibrationNoAge",
@@ -363,7 +363,7 @@
  "set.textColor": "textColor",
  "set.title": {
   "key": "settings",
-  "prefix": "QuotaPilot · "
+  "prefix": "Coderation · "
  },
  "set.unit.hours": "hour",
  "set.unit.minutes": "minute",
@@ -410,7 +410,7 @@
  "tip.line": "tray.tip.line",
  "tip.lineNoReset": "tray.tip.lineNoReset",
  "tip.none": {
-  "literal": "QuotaPilot"
+  "literal": "Coderation"
  },
  "uninstall.done.note": "tray.uninstall.done.note",
  "uninstall.done.title": "uninstallDoneTitle",

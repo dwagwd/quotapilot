@@ -97,10 +97,10 @@ final class ClaudeStatusAdviceTests: XCTestCase {
         let remote = L10n(.english).text("claudeHintRemote")
         XCTAssertTrue(remote.contains("only works where Claude Code itself runs"))
         XCTAssertFalse(remote.contains("estimate"), "the plain hint never promises an estimate that is not shown")
-        XCTAssertTrue(remote.contains("QuotaPilot on the computer that runs Claude Code"))
+        XCTAssertTrue(remote.contains("Coderation on the computer that runs Claude Code"))
         let withEstimate = L10n(.english).text("claudeHintRemoteEstimate")
         XCTAssertTrue(withEstimate.contains("desktop estimate is shown here"))
-        XCTAssertTrue(withEstimate.contains("QuotaPilot on the computer that runs Claude Code"))
+        XCTAssertTrue(withEstimate.contains("Coderation on the computer that runs Claude Code"))
     }
 
     func testNoLanguageOfThePlainRemoteHintMentionsTheEstimate() {
@@ -117,7 +117,7 @@ final class ClaudeStatusAdviceTests: XCTestCase {
         let without = ClaudeStatusAdvice.statusLine(for: .remote, hasEstimate: false) ?? ""
         XCTAssertTrue(with.contains("the desktop estimate is shown here"))
         XCTAssertFalse(without.contains("estimate"))
-        XCTAssertTrue(without.hasSuffix("QuotaPilot on the computer that runs Claude Code shows the real quota."))
+        XCTAssertTrue(without.hasSuffix("Coderation on the computer that runs Claude Code shows the real quota."))
         XCTAssertNil(ClaudeStatusAdvice.statusLine(for: .connected, hasEstimate: true))
         XCTAssertNotNil(ClaudeStatusAdvice.statusLine(for: .available, hasEstimate: false))
     }

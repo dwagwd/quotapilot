@@ -295,6 +295,13 @@ final class UninstallTests: XCTestCase {
         XCTAssertTrue(changes(Uninstaller.plan(context(.linux))).isEmpty)
     }
 
+    /// 0.11.0 writes the entry under the new name; entries written by older versions (the tests above) are still removed.
+    func testLinuxRemovesTheAutostartEntryUnderTheNewName() throws {
+        try write("[Desktop Entry]\nName=Coderation\nExec=\"/opt/qp/QuotaPilot\"\n", ".config/autostart/quotapilot-tray.desktop")
+        XCTAssertTrue(Uninstaller.run(Uninstaller.plan(context(.linux)), context(.linux)).allSatisfy { $0.status != .failed })
+        XCTAssertFalse(exists(".config/autostart/quotapilot-tray.desktop"))
+    }
+
     func testLinuxHonoursXDGFolders() throws {
         let env = ["XDG_STATE_HOME": home.path + "/xs", "XDG_DATA_HOME": home.path + "/xd", "XDG_CONFIG_HOME": home.path + "/xc"]
         try write("{}", "xs/quotapilot/a.json")
@@ -520,7 +527,7 @@ final class UninstallTests: XCTestCase {
             try write(text, ".codex/config.toml")
             let steps = Uninstaller.plan(context(.linux))
             XCTAssertTrue(changes(steps).isEmpty, text)
-            XCTAssertTrue(steps.contains { $0.kind == .note && $0.title.contains("form QuotaPilot did not write") }, text)
+            XCTAssertTrue(steps.contains { $0.kind == .note && $0.title.contains("form Coderation did not write") }, text)
             XCTAssertEqual(try String(contentsOf: home.appendingPathComponent(".codex/config.toml"), encoding: .utf8), text)
         }
     }

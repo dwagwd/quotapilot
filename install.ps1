@@ -11,7 +11,7 @@
 # Tests only: QUOTAPILOT_INSTALL_TEST_BASE=<directory> makes the script read <base>\latest.json and <base>\download\<tag>\<asset>
 # instead of GitHub. It is for CI; never set it yourself.
 
-function Install-QuotaPilot {
+function Install-Coderation {
     param([switch]$Uninstall)
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -35,19 +35,19 @@ function Install-QuotaPilot {
         if ($testBase) { throw 'quotapilot install: -Uninstall is not part of the test mode' }
         $entry = Get-ItemProperty -LiteralPath $uninstallKey -ErrorAction SilentlyContinue
         if (-not $entry -or -not $entry.UninstallString) {
-            Write-Host 'QuotaPilot is not installed with the installer (nothing to remove). With the zip, run: quotapilot uninstall'
+            Write-Host 'Coderation is not installed with the installer (nothing to remove). With the zip, run: quotapilot uninstall'
             return
         }
         $uninstaller = [string]$entry.UninstallString
         $uninstaller = $uninstaller.Trim('"')
         if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw "quotapilot install: the uninstaller was not found at $uninstaller" }
-        Write-Host 'Removing QuotaPilot...'
+        Write-Host 'Removing Coderation...'
         $p = Start-Process -FilePath $uninstaller -ArgumentList @('/SILENT') -PassThru
         # Reading Handle keeps the process handle open, so ExitCode is reliable in Windows PowerShell 5.1 (not -Wait, see below).
         $null = $p.Handle
         $p.WaitForExit()
         if ($p.ExitCode -ne 0) { throw "quotapilot install: the uninstaller stopped with exit code $($p.ExitCode)" }
-        Write-Host 'QuotaPilot was removed.'
+        Write-Host 'Coderation was removed.'
         return
     }
 
@@ -86,7 +86,7 @@ function Install-QuotaPilot {
         $asset = 'QuotaPilot-Setup-x64.exe'
         $sumsFile = Join-Path $work 'SHA256SUMS.txt'
         $setup = Join-Path $work $asset
-        Write-Host "Downloading QuotaPilot $tag ($asset)..."
+        Write-Host "Downloading Coderation $tag ($asset)..."
         foreach ($pair in @(@('SHA256SUMS.txt', $sumsFile), @($asset, $setup))) {
             if ($testBase) { Copy-Item -LiteralPath (Join-Path (Join-Path $downloadBase $tag) $pair[0]) -Destination $pair[1] }
             else { Invoke-WebRequest -UseBasicParsing -Uri "$downloadBase/$tag/$($pair[0])" -OutFile $pair[1] -Headers @{ 'User-Agent' = 'quotapilot-install' } }
@@ -111,11 +111,11 @@ function Install-QuotaPilot {
         # WaitForExit, not -Wait: -Wait also waits for the tray that setup starts again, which never exits.
         $p.WaitForExit()
         if ($p.ExitCode -ne 0) { throw "quotapilot install: the installer stopped with exit code $($p.ExitCode)" }
-        Write-Host "QuotaPilot $tag is installed. Look for the QuotaPilot icon in the tray; the command is: quotapilot status"
+        Write-Host "Coderation $tag is installed. Look for the Coderation icon in the tray; the command is: quotapilot status"
     } finally {
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
 # `irm ... | iex` passes nothing; a downloaded copy or a script block is called with -Uninstall.
-Install-QuotaPilot -Uninstall:($args -contains '-Uninstall')
+Install-Coderation -Uninstall:($args -contains '-Uninstall')

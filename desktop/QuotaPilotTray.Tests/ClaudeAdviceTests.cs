@@ -113,7 +113,7 @@ public class ClaudeAdviceTests : IDisposable
         var note = Card("remote", "connect the Claude Code status line").ClaudeNote!;
         Assert.Contains("only works where Claude Code itself runs", note);
         Assert.DoesNotContain("estimate", note);   // no estimate row is shown here, so none is promised
-        Assert.Contains("QuotaPilot on the computer that runs Claude Code", note);
+        Assert.Contains("Coderation on the computer that runs Claude Code", note);
         Assert.DoesNotContain("Choose", note);
         Assert.DoesNotContain("Connect Claude Code status line", note);
     }

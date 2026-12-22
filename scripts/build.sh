@@ -38,8 +38,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>io.github.dwagwd.quotapilot</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
-<key>CFBundleName</key><string>QuotaPilot</string>
-<key>CFBundleDisplayName</key><string>QuotaPilot</string>
+<key>CFBundleName</key><string>Coderation</string>
+<key>CFBundleDisplayName</key><string>Coderation</string>
 <key>CFBundleExecutable</key><string>QuotaPilot</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>

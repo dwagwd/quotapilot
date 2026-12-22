@@ -72,12 +72,12 @@ public enum ClaudeStatusAdvice {
     public static func statusLine(for state: State, hasEstimate: Bool) -> String? {
         switch state {
         case .notInstalled, .connected: return nil
-        case .available: return "Claude: no data yet. Connect the Claude Code status line (QuotaPilot app or tray: Connect agents)."
+        case .available: return "Claude: no data yet. Connect the Claude Code status line (Coderation app or tray: Connect agents)."
         case .waiting: return "Claude: the Claude Code status line is connected; quota appears after the next Claude Code reply on this computer."
         case .remote:
             return "Claude: Claude Code does not seem to run on this computer (no recent local session files). Its status line only works where Claude Code itself runs"
-                + (hasEstimate ? ", so the desktop estimate is shown here" : "") + ". QuotaPilot on the computer that runs Claude Code shows the real quota."
-        case .occupied: return "Claude: the Claude Code status line is used by another tool and is never replaced; see docs/providers.md to add the QuotaPilot bridge by hand."
+                + (hasEstimate ? ", so the desktop estimate is shown here" : "") + ". Coderation on the computer that runs Claude Code shows the real quota."
+        case .occupied: return "Claude: the Claude Code status line is used by another tool and is never replaced; see docs/providers.md to add the Coderation bridge by hand."
         }
     }
 

@@ -1,4 +1,4 @@
-// Draws the QuotaPilot app icon: a quota gauge whose needle is a paper plane ("pilot").
+// Draws the Coderation app icon: a quota gauge whose needle is a paper plane ("pilot").
 // Usage: swift scripts/make-icon.swift assets/AppIcon-1024.png
 import AppKit
 

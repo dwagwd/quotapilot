@@ -60,6 +60,14 @@ public enum UpdateVersion {
 
 /// Where release files may come from: https only, on GitHub's own hosts. Applied to the first request and to every redirect hop.
 public enum DownloadPolicy {
+    /// The repository before and after its rename. GitHub redirects requests for the old name but answers with links under the new one,
+    /// so an app that knows only one name stops seeing releases on the day of the rename.
+    public static let repositoryPaths = ["/dwagwd/quotapilot/", "/dwagwd/coderation/"]
+
+    public static func isRepositoryPath(_ path: String, below suffix: String = "") -> Bool {
+        repositoryPaths.contains { path.hasPrefix($0 + suffix) }
+    }
+
     /// `github.com` and GitHub's asset hosts (`objects.githubusercontent.com`, `release-assets.githubusercontent.com`).
     public static func isGitHubHost(_ host: String?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty else { return false }
@@ -74,7 +82,7 @@ public enum DownloadPolicy {
     /// The first URL of a download is a `github.com` release link; only redirects may go to the asset hosts.
     public static func isReleaseLink(_ url: URL, tag: String) -> Bool {
         isAllowed(url) && url.host?.lowercased() == "github.com"
-            && url.path.hasPrefix("/dwagwd/quotapilot/releases/download/\(tag)/")
+            && isRepositoryPath(url.path, below: "releases/download/\(tag)/")
     }
 }
 
@@ -104,7 +112,7 @@ public enum ReleaseFeed {
     public static let url = URL(string: "https://api.github.com/repos/dwagwd/quotapilot/releases?per_page=30")!
     public static let maxBytes = 2_000_000
 
-    /// Every published (non-draft) release with a safe tag and a page on github.com/dwagwd/quotapilot.
+    /// Every published (non-draft) release with a safe tag and a page in the repository, under its old or new name.
     /// Unsafe assets are dropped, not the release. Accepts a list, or a single release object.
     public static func parse(_ data: Data) -> [ReleaseInfo] {
         guard data.count <= maxBytes, let object = try? JSONSerialization.jsonObject(with: data) else { return [] }
@@ -114,7 +122,7 @@ public enum ReleaseFeed {
 
     private static func release(_ o: [String: Any]) -> ReleaseInfo? {
         guard o["draft"] as? Bool != true, let tag = o["tag_name"] as? String, let page = (o["html_url"] as? String).flatMap(URL.init(string:)),
-              page.scheme == "https", page.host == "github.com", page.path.hasPrefix("/dwagwd/quotapilot/") else { return nil }
+              page.scheme == "https", page.host == "github.com", DownloadPolicy.isRepositoryPath(page.path) else { return nil }
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         guard AppUpdate.isSafeVersion(version) else { return nil }
         let assets: [ReleaseAsset] = (o["assets"] as? [[String: Any]] ?? []).compactMap { a in
@@ -264,7 +272,7 @@ public struct UpdateCheckResult: Equatable {
         case .upToDate:
             lines.append(UpdateVersion.canCompare(current) ? "You are up to date." : "This is a development build; it does not compare versions.")
         case .windowsInstaller(let installer, _):
-            lines.append("A newer version is available. In the QuotaPilot tray: Settings > General > Update now.")
+            lines.append("A newer version is available. In the Coderation tray: Settings > General > Update now.")
             lines.append("Or run \(UpdatePlan.installerName) from \(installer.absoluteString) (check it against \(UpdatePlan.sumsName) on the release page).")
         case .windowsZip(let page):
             lines.append("A newer version is available. This copy was not installed with the installer, so it cannot update itself.")

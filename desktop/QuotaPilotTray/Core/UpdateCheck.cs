@@ -32,7 +32,6 @@ public static class UpdateCheck
     public const string ReleasesUrl = "https://api.github.com/repos/dwagwd/quotapilot/releases?per_page=30";
     public const double Interval = 86400;
     public const long MaxResponseBytes = 2_000_000;
-    const string Repo = "/dwagwd/quotapilot/";
 
     static readonly Regex SafeVersion = new(@"^[0-9]+(\.[0-9]+){0,3}([-+][A-Za-z0-9.]{1,32})?$", RegexOptions.Compiled);
     static readonly Regex SafeName = new(@"^[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.Compiled);
@@ -83,7 +82,7 @@ public static class UpdateCheck
     /// <summary>A development build (0.0.0 or no readable version) never claims that a release is newer.</summary>
     public static bool CanCompare(string current) => SafeVersion.IsMatch(current) && Split(current).Core.Any(p => p != 0);
 
-    /// <summary>The newest release the channel allows from the API's JSON (a list, or one release object); null for nothing, drafts, unsafe tags or pages outside github.com/dwagwd/quotapilot.</summary>
+    /// <summary>The newest release the channel allows from the API's JSON (a list, or one release object); null for nothing, drafts, unsafe tags or pages outside the repository (old or new name).</summary>
     public static ReleaseInfo? Parse(string json, string channel = UpdateChannels.Stable) => Newest(ParseAll(json), channel);
 
     public static ReleaseInfo? Newest(IEnumerable<ReleaseInfo> releases, string channel)
@@ -123,7 +122,7 @@ public static class UpdateCheck
         var version = tag.StartsWith('v') ? tag[1..] : tag;
         if (!SafeVersion.IsMatch(version)) return null;
         if (!Uri.TryCreate(page, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "github.com" ||
-            !uri.AbsolutePath.StartsWith(Repo, StringComparison.Ordinal)) return null;
+            !DownloadPolicy.IsRepositoryPath(uri.AbsolutePath)) return null;
         var assets = new List<ReleaseAsset>();
         if (o.TryGetProperty("assets", out var list) && list.ValueKind == JsonValueKind.Array)
             foreach (var a in list.EnumerateArray())
@@ -172,6 +171,14 @@ public static class DownloadPolicy
 {
     const string AssetHostSuffix = ".githubusercontent.com";
 
+    /// <summary>
+    /// The repository before and after its rename. GitHub redirects requests for the old name but answers with links under the new one,
+    /// so an app that knows only one name stops seeing releases on the day of the rename. The same list as in Swift.
+    /// </summary>
+    public static readonly string[] RepositoryPaths = ["/dwagwd/quotapilot/", "/dwagwd/coderation/"];
+
+    public static bool IsRepositoryPath(string path, string below = "") => RepositoryPaths.Any(r => path.StartsWith(r + below, StringComparison.Ordinal));
+
     public static bool IsGitHubHost(string? host)
     {
         if (string.IsNullOrEmpty(host)) return false;
@@ -185,5 +192,5 @@ public static class DownloadPolicy
     /// <summary>The first link of a download is a github.com release link of this tag; only redirects may go to the asset hosts.</summary>
     public static bool IsReleaseLink(string url, string tag) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && IsAllowed(u) && u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
-        && u.AbsolutePath.StartsWith($"/dwagwd/quotapilot/releases/download/{tag}/", StringComparison.Ordinal);
+        && IsRepositoryPath(u.AbsolutePath, $"releases/download/{tag}/");
 }

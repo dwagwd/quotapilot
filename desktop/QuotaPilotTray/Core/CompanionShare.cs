@@ -15,7 +15,7 @@ public enum CompanionShareKind { Reset, Status }
 public sealed record CompanionShareContent(CompanionMood Mood, CompanionShareKind Kind, string Headline, string WindowTag, string Pill, string Wordmark, string Address,
                                            string AccessibilityLabel)
 {
-    public const string WordmarkText = "QuotaPilot";
+    public const string WordmarkText = "Coderation";
     /// <summary>The public repository without the scheme (the address the app's own menu opens).</summary>
     public const string RepositoryAddress = "github.com/dwagwd/quotapilot";
 

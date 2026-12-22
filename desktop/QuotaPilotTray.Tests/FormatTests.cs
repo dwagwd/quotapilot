@@ -89,7 +89,7 @@ public class FormatTests
     {
         Assert.Equal("Codex 92% · resets 1h 20m", Format.Tooltip(Load("ok.json"), Now, En));
         Assert.Equal("Codex 92% · 1小時20分後重置", Format.Tooltip(Load("ok.json"), Now, Zh));
-        Assert.Equal("QuotaPilot", Format.Tooltip(Load("empty.json"), Now, En));
+        Assert.Equal("Coderation", Format.Tooltip(Load("empty.json"), Now, En));
     }
 
     [Fact]

@@ -98,11 +98,11 @@ const T = {
 // The app's install commands on every generated page (the pages people land on from search), from the same config
 // the home page uses. Plain text, no script: these pages allow no inline JavaScript.
 const INSTALL = (SITE_CONFIG.install && Array.isArray(SITE_CONFIG.install.commands) ? SITE_CONFIG.install.commands : []).filter((c) => typeof c === "string" && c.trim());
-const installCard = (t, home) => !INSTALL.length ? "" : `<aside class="page-install" aria-label="${esc(t.installTitle)}">
+const installCard = (t, tools) => !INSTALL.length ? "" : `<aside class="page-install" aria-label="${esc(t.installTitle)}">
   <h2>${esc(t.installTitle)}</h2>
   <p>${esc(t.installBody)}</p>
   <div class="table-scroll" tabindex="0"><pre><code>${esc(INSTALL.join("\n"))}</code></pre></div>
-  <p><a class="btn btn-primary" href="${home}#install">${esc(t.installCta)}</a></p>
+  <p><a class="btn btn-primary" href="${tools}#install">${esc(t.installCta)}</a></p>
 </aside>`;
 
 const pages = [];
@@ -114,7 +114,8 @@ function page({ lang, path, title, description, body, alt, jsonLd, lastmod, scri
   const up = "../".repeat(depth);
   const altPath = alt;
   const zh = lang === "zh" ? "zh/" : "";
-  const home = `${up}${lang === "zh" ? "?lang=zh" : ""}`;
+  const home = `${up}${zh}` || "./";
+  const tools = `${up}${zh}tools/`;
   const sponsorChip = SPONSOR ? `<a class="sponsor-chip" href="${esc(SPONSOR)}" target="_blank" rel="noopener">${HEART}<span class="chip-text">${t.sponsor}</span></a>` : "";
   const html = `<!doctype html>
 <html lang="${lang === "zh" ? "zh-Hant" : "en"}">
@@ -151,14 +152,14 @@ ${[].concat(jsonLd || []).map((j) => `<script type="application/ld+json">${JSON.
 </div></header>
 <main class="wrap article">
 ${body}
-${installCard(t, home)}
-<p class="cta-row"><a class="btn" href="${home}">${t.openTool} →</a></p>
+${installCard(t, tools)}
+<p class="cta-row"><a class="btn" href="${tools}">${t.openTool} →</a></p>
 </main>
 <footer class="footer"><div class="wrap footer-inner">
   <p class="foot-row"><strong>AI Quota Watch</strong> · ${t.notAffiliated}</p>
   <nav class="footer-links"><a href="${REPO}/blob/main/PRIVACY.md" rel="noopener">${t.privacy}</a><a href="${REPO}/blob/main/collector/README.md" rel="noopener">${t.method}</a><a href="${REPO}" rel="noopener">${t.sourceCode}</a><a href="${REPO}/issues/new/choose" rel="noopener">${t.report}</a><a href="${REPO}/issues/new?template=feature_request.yml" rel="noopener">${t.feedback}</a>${SPONSOR ? `<a class="foot-sponsor" href="${esc(SPONSOR)}" target="_blank" rel="noopener">♥ ${t.sponsor}</a>` : ""}</nav>
   <nav class="footer-links"><a href="${up}${zh}models/">${t.modelsNav}</a><a href="${up}${zh}plans/">${t.plansIndex}</a><a href="${up}${zh}resets/codex">${t.resetsFoot}</a><a href="${up}${zh}resets/claude">${t.claudeTitle}</a></nav>
-  <p class="foot-install"><a href="${home}#install">${t.installLine} ↗</a></p>
+  <p class="foot-install"><a href="${tools}#install">${t.installLine} ↗</a></p>
   <div class="foot-controls"><label class="foot-theme"><span>${t.theme}</span><select id="themeSelect"><option value="auto">${t.themeAuto}</option><option value="light">${t.themeLight}</option><option value="dark">${t.themeDark}</option></select></label></div>
 </div></footer>
 <script src="${up}assets/theme-toggle.js"></script>
@@ -248,11 +249,20 @@ ${list.map(row).join("")}
 
 }
 
-// Localized home pages (/zh/, /zh-hans/, /ja/, /ko/, /es/, /fr/, /de/): the English home page with its metadata,
-// canonical, hreflang, static text and asset paths rewritten, so each language has its own shareable, indexable address
-// (app.js picks the language from the path). Only en and zh have localized subpages; the others link to the English ones.
+// Localized home pages (/zh/, /ja/ …) and tools pages (/zh/tools/, /ja/tools/ …): the English page with its metadata, canonical,
+// hreflang, static text and paths rewritten, so each language has its own shareable, indexable address
+// (home.js and app.js read the language from it). Only en and zh have localized subpages; the others link to the English ones.
 const LANGS = runBrowserScript("i18n.js").I18N_LANGS;
 const HOME_META = {
+  zh: { title: "Codex 或 Claude 上次何時重置？ | Coderation", desc: "查看 Codex 與 Claude 上次補滿用量限額的時間、完整重置日曆與通常間隔，每一筆都附來源。免費，不需要註冊帳號，也可以下載 App 追蹤自己的額度。" },
+  "zh-Hans": { title: "Codex 或 Claude 上次何时重置？ | Coderation", desc: "查看 Codex 与 Claude 上次补满用量限额的时间、完整重置日历与通常间隔，每一条都附来源。免费，不需要注册账号，也可以下载 App 追踪自己的额度。" },
+  ja: { title: "CodexやClaudeの直近のリセットはいつ？ | Coderation", desc: "CodexとClaudeの利用上限が最後にリセットされた日、これまでの全リセットのカレンダー、通常の間隔を出典付きで確認できます。無料、アカウント登録は不要です。" },
+  ko: { title: "Codex와 Claude의 최근 초기화는 언제? | Coderation", desc: "Codex와 Claude의 사용 한도가 마지막으로 초기화된 날, 지금까지의 초기화 달력, 일반적인 간격을 출처와 함께 확인하세요. 무료이며 계정이 필요 없습니다." },
+  es: { title: "¿Cuándo se reiniciaron Codex o Claude? | Coderation", desc: "Consulta cuándo se recargaron por última vez los límites de Codex y Claude, con un calendario de todos los reinicios, el intervalo habitual y la fuente de cada uno. Gratis y sin cuenta." },
+  fr: { title: "Dernière réinitialisation de Codex et Claude | Coderation", desc: "Voyez quand les limites de Codex et de Claude ont été rechargées pour la dernière fois, avec un calendrier de toutes les réinitialisations, l’écart habituel et chaque source. Gratuit, sans compte." },
+  de: { title: "Letzter Reset von Codex und Claude | Coderation", desc: "Sieh nach, wann Codex und Claude ihre Limits zuletzt aufgefüllt haben: mit Kalender aller Resets, üblichem Abstand und Quelle zu jedem Eintrag. Kostenlos und ohne Konto." }
+};
+const TOOLS_META = {
   zh: { title: "Coderation：免費開源的 AI 額度監控，支援 macOS、Windows、Linux", og: "Coderation：你每個月到底能用多少 AI？方案上限、重置與實測速度",
     desc: "Coderation 免費、開源，支援 macOS、Windows、Linux：Codex 與 Claude Code 額度、重置倒數，以及接下來該用哪個 agent。另有人工核對的 ChatGPT、Claude、Gemini、Grok 用量上限，每個數字都附來源。" },
   "zh-Hans": { title: "Coderation：免费开源的 AI 额度监控，支持 macOS、Windows、Linux", og: "Coderation：你每个月到底能用多少 AI？套餐上限、重置与实测速度",
@@ -268,56 +278,67 @@ const HOME_META = {
   de: { title: "Coderation: kostenloser Open-Source-Monitor für KI-Kontingente auf macOS, Windows und Linux", og: "Coderation: Wie viel KI kannst du pro Monat nutzen? Tariflimits, Resets und gemessenes Tempo",
     desc: "Coderation ist kostenlos, Open Source und läuft auf macOS, Windows und Linux: Codex- und Claude-Code-Kontingent, Countdown bis zum Reset und welcher Agent als Nächstes dran ist. Dazu von Hand geprüfte Limits für ChatGPT, Claude, Gemini und Grok, jede Zahl mit Quelle." }
 };
-const hreflangBlock = () => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}">`;
+// dir: where the English source lives; up: how that page writes the way back to the site root.
+const SOURCES = [
+  { dir: "", up: "", meta: HOME_META, footerOnly: true },
+  { dir: "tools/", up: "../", meta: TOOLS_META }
+];
+const hreflangBlock = (dir) => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}${dir}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}${dir}">`;
 const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;
-for (const L of LANGS.filter((l) => l.code !== "en")) {
-  const meta = HOME_META[L.code];
-  if (!meta) throw new Error("home meta missing for " + L.code);
+for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en")) {
+  const meta = src.meta[L.code];
+  // One level deeper than the English source: "" → "../", "../" → "../../".
+  const up = "../" + src.up;
+  const og = meta.og || meta.title;
+  if (!meta) throw new Error("meta missing for " + L.code + "/" + src.dir);
   const dictFile = L.code === "zh" ? "i18n.js" : `i18n-${L.code}.js`;
   const BASE_I18N = runBrowserScript("i18n.js").I18N;
   const DICT = { ...BASE_I18N.en, ...(L.code === "zh-Hans" ? BASE_I18N.zh : {}), ...(runBrowserScript(dictFile).I18N || {})[L.code] };
-  const src = readFileSync(join(root, "index.html"), "utf8");
-  const swap = (h, re, to) => { if (!re.test(h)) throw new Error(`${L.code} home: pattern not found ${re}`); return h.replace(re, to); };
-  const url = BASE + L.path;
-  let h = src;
+  const swap = (h, re, to) => { if (!re.test(h)) throw new Error(`${L.code}/${src.dir}: pattern not found ${re}`); return h.replace(re, to); };
+  const url = BASE + L.path + src.dir;
+  let h = readFileSync(join(root, src.dir, "index.html"), "utf8");
   h = swap(h, /<html lang="en">/, `<html lang="${L.html}">`);
   h = swap(h, /<title>[^<]*<\/title>/, `<title>${esc(meta.title)}</title>`);
   h = swap(h, /<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(meta.desc)}">`);
-  h = swap(h, /<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(meta.og)}">`);
+  h = swap(h, /<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(og)}">`);
   h = swap(h, /<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(meta.desc)}">`);
-  h = swap(h, /<meta name="twitter:title" content="[^"]*">/, `<meta name="twitter:title" content="${esc(meta.og)}">`);
+  h = swap(h, /<meta name="twitter:title" content="[^"]*">/, `<meta name="twitter:title" content="${esc(og)}">`);
   h = swap(h, /<meta name="twitter:description" content="[^"]*">/, `<meta name="twitter:description" content="${esc(meta.desc)}">`);
   h = swap(h, /<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${url}">`);
   h = swap(h, /<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${url}">`);
-  h = swap(h, HREFLANG_RE, hreflangBlock());
+  h = swap(h, HREFLANG_RE, hreflangBlock(src.dir));
   // Static text: apply the same strings app.js sets at runtime (textContent for data-i18n, alt/title attributes),
   // so the page reads in its language before JavaScript runs. Elements holding child markup are left for the runtime.
   h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n="([^"]+)"([^>]*)>([^<]*)<\/\1>/g, (m, tag, a1, key, a2, inner) =>
     DICT[key] == null ? m : `<${tag}${a1} data-i18n="${key}"${a2}>${esc(DICT[key])}</${tag}>`);
-  h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n-(alt|title)="([^"]+)"([^>]*)>/g, (m, tag, a1, attr, key, a2) => {
+  h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n-(alt|title|aria-label)="([^"]+)"([^>]*)>/g, (m, tag, a1, attr, key, a2) => {
     if (DICT[key] == null) return m;
     const set = (a) => (new RegExp(`\\s${attr}="[^"]*"`).test(a) ? a.replace(new RegExp(`\\s${attr}="[^"]*"`), ` ${attr}="${esc(DICT[key])}"`) : null);
     const a1n = set(a1), a2n = a1n === null ? set(a2) : null;
     return a1n !== null ? `<${tag}${a1n} data-i18n-${attr}="${key}"${a2}>` : a2n !== null ? `<${tag}${a1} data-i18n-${attr}="${key}"${a2n}>` : m;
   });
-  // The phone-only "copy link" button copies the English home page's install anchor; here it should copy this page's.
-  h = swap(h, /(data-copy-text=")[^"]*#install(")/, `$1${url}#install$2`);
+  // The phone-only "copy link" button copies the English page's install anchor; here it should copy this page's.
+  if (src.dir) h = swap(h, /(data-copy-text=")[^"]*#install(")/, `$1${url}#install$2`);
   // Language pickers show this language as selected.
   h = h.replace(/(<option value="[^"]+" lang="[^"]+") selected>/g, "$1>").replace(new RegExp(`(<option value="${L.code}" lang="[^"]+")>`, "g"), "$1 selected>");
-  h = h.replace(/(href|src)="assets\//g, '$1="../assets/');
+  h = h.replace(new RegExp(`(href|src)="${src.up}assets/`, "g"), `$1="${up}assets/`);
   // Load this language's dictionary up front (zh lives in i18n.js itself).
-  if (L.code !== "zh") h = swap(h, /(<script src="\.\.\/assets\/i18n\.js"><\/script>)/, `$1\n  <script src="../assets/i18n-${L.code}.js"></script>`);
+  if (L.code !== "zh") h = swap(h, new RegExp(`(<script src="${up}assets/i18n\\.js"></script>)`), `$1\n  <script src="${up}assets/i18n-${L.code}.js"></script>`);
   // Subpages exist only in en and zh: the others point at the English ones.
-  if (L.code !== "zh") h = h.replace(/href="(plans|models|resets)\//g, 'href="../$1/');
-  h = stampDates(h, DATES);
-  const dir = L.path.replace(/\/$/, "");
+  if (L.code !== "zh") h = h.replace(new RegExp(`href="${src.up}(plans|models|resets)/`, "g"), `href="${up}$1/`);
+  h = stampDates(h, DATES, src);
+  const dir = (L.path + src.dir).replace(/\/$/, "");
   mkdirSync(join(OUT, dir), { recursive: true });
   writeFileSync(join(OUT, dir, "index.html"), h);
   pages.push({ path: `${dir}/index.html`, lastmod: plans.lastReviewed });
 }
 
-// English home page: stamp the real dates into the static HTML (idempotent; app.js still updates them at runtime).
-writeFileSync(join(OUT, "index.html"), stampDates(readFileSync(join(root, "index.html"), "utf8"), DATES));
+// English sources: stamp the real dates into the static HTML (idempotent; app.js still updates the tools page at runtime).
+for (const src of SOURCES) {
+  mkdirSync(join(OUT, src.dir), { recursive: true });
+  writeFileSync(join(OUT, src.dir, "index.html"), stampDates(readFileSync(join(root, src.dir, "index.html"), "utf8"), DATES, src));
+}
+pages.push({ path: "tools/index.html", lastmod: plans.lastReviewed });
 
 const urls = [{ path: "", lastmod: plans.lastReviewed }, ...pages].map((p) => `  <url><loc>${BASE}${pretty(p.path)}</loc><lastmod>${p.lastmod}</lastmod></url>`).join("\n");
 writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);

@@ -61,7 +61,7 @@ columns, calculators; it fetches only `data/models.json` and `data/community.jso
 ## Sponsor, install box, ads (`assets/config.js`)
 
 - `sponsor.url`: GitHub Sponsors (or any `https://`) link used by the nav chip, the hero link, the support card, the footer and the community invite, and by the generated pages (read at build time). Empty, or anything that is not `https://`, hides every sponsor element. `sponsor.label` overrides the "Sponsor" text; empty = translated default. `.github/FUNDING.yml` drives the GitHub "Sponsor" button on the repo.
-- `install.commands` / `install.notesUrl` / `install.sourceUrl`: the Homebrew box in the hero and the community invite. index.html carries the same commands as a no-JS fallback (a test keeps them in sync). Copy includes installation and the launch/status command, joined with ` && ` (`;` in Windows PowerShell).
+- `install.commands` / `install.notesUrl` / `install.sourceUrl`: the Homebrew box in the hero and the community invite. tools/index.html carries the same commands as a no-JS fallback (a test keeps them in sync). Copy includes installation and the launch/status command, joined with ` && ` (`;` in Windows PowerShell).
 - `ads.enabled`: there are no placeholder boxes any more. One hidden slot (`#adTop`) appears only when this is `true`; add the network's hosts to the CSP in `_headers` and the meta tag in `index.html` first.
 - `affiliates.<provider>`: put an affiliate URL here to replace the official pricing link in "Get a plan". The disclosure line appears automatically and links get `rel="sponsored"`.
 
@@ -78,3 +78,9 @@ Light/dark follows the system. The nav button (auto → light → dark) and the 
 - OpenAI's pricing and help pages block automated reading, so ChatGPT plan rows and GPT-6.1 Sol API price are marked Reported.
 - Third-party benchmark scores are not republished: the calculator links to Artificial Analysis instead. Their website terms allow personal, non-commercial use only.
 - Vendors publish relative multiples, not message counts, so bars compare plans within one vendor only.
+
+## Home page and tools page
+
+- `index.html` is the home page: when Codex or Claude last reset. It uses `assets/home.css` and `assets/home.js` only.
+- `tools/index.html` is the previous home page (install box, plan table, changes, calculator, community, sources). `assets/app.js` and `assets/style.css` belong to it.
+- `scripts/build-pages.mjs` builds both in every language (`/ja/`, `/ja/tools/` …). Old addresses such as `/#install` and `/#community` are forwarded by `home.js`, so links in released apps keep working.

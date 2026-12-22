@@ -19,14 +19,16 @@ export function priceDates(models) {
   return { pricesChecked: !first ? "—" : first === last ? first : `${first} – ${last}`, pricesChanged: (models && models.pricesChanged) || "—" };
 }
 
-export function stampDates(html, { reviewed, compiled, pricesChecked, pricesChanged }) {
+// The home page shows only the footer date; the tools page shows all of them (a missing one is an error).
+export function stampDates(html, { reviewed, compiled, pricesChecked, pricesChanged }, { footerOnly = false } = {}) {
   const set = (h, tag, id, value) => {
     const re = new RegExp(`(<${tag} id="${id}">)[^<]*(</${tag}>)`);
     if (!re.test(h)) throw new Error(`stampDates: #${id} not found`);
     return h.replace(re, `$1${esc(value)}$2`);
   };
-  let h = set(html, "strong", "reviewed", reviewed);
-  h = set(h, "span", "footReviewed", reviewed);
+  let h = set(html, "span", "footReviewed", reviewed);
+  if (footerOnly) return h;
+  h = set(h, "strong", "reviewed", reviewed);
   h = set(h, "strong", "pricesChecked", pricesChecked);
   h = set(h, "strong", "pricesChanged", pricesChanged);
   return set(h, "strong", "comCompiled", compiled);

@@ -6,7 +6,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const run = (file) => { const w = {}; new Function("window", read("../assets/" + file))(w); return w; };
 const cfg = run("config.js").SITE_CONFIG;
 const S = run("community-state.js").AQW_STATE;
-const html = read("../index.html");
+const html = read("../tools/index.html");
 
 test("sponsor url is empty or https, and the page would use it as-is", () => {
   assert.equal(typeof cfg.sponsor, "object");
@@ -21,7 +21,7 @@ test("ads have no placeholder switch and are off unless explicitly enabled", () 
   assert.equal(typeof cfg.ads.enabled, "boolean");
 });
 
-test("install box commands come from config and match the static fallback in index.html", () => {
+test("install box commands come from config and match the static fallback in tools/index.html", () => {
   const cmds = cfg.install.commands;
   assert.ok(Array.isArray(cmds) && cmds.length >= 1);
   for (const c of cmds.slice(0, 2)) assert.match(c, /^brew /);

@@ -5,12 +5,12 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-html = (root / "index.html").read_text()
+html = (root / "tools/index.html").read_text()
 # A standalone document must allow its own bundled scripts and styles.
 html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", html)
-html = re.sub(r'<link rel="stylesheet" href="assets/style.css">',
+html = re.sub(r'<link rel="stylesheet" href="../assets/style.css">',
               lambda _: "<style>" + (root / "assets/style.css").read_text() + "</style>", html)
-html = re.sub(r'\s*<script src="assets/[^"/]+\.js"></script>', "", html)
+html = re.sub(r'\s*<script src="../assets/[^"/]+\.js"></script>', "", html)
 data = {f"data/{name}.json": json.loads((root / f"data/{name}.json").read_text())
         for name in ["plans", "models", "changes", "community", "community.sample", "resets"]}
 # Escaping < keeps text in a dataset from ending the script element.

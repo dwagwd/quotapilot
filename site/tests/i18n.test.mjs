@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const w = {}; new Function("window", read("../assets/i18n.js"))(w);
 const { en, zh } = w.I18N;
-const html = read("../index.html");
+const html = read("../tools/index.html") + read("../index.html");
 const app = read("../assets/app.js");
 
 test("en and zh have exactly the same keys and no empty strings", () => {
@@ -42,7 +42,7 @@ test("strings for removed features are gone", () => {
   }
 });
 
-test("every key used by index.html and app.js is defined", () => {
+test("every key used by the home page, the tools page and app.js is defined", () => {
   const used = [...html.matchAll(/data-i18n(?:-[a-z]+)?="([^"]+)"/g), ...app.matchAll(/\bt\("([^"]+)"\)/g)].map((m) => m[1]);
   assert.ok(used.length > 50);
   for (const k of used) assert.ok(k in en, k);

@@ -27,7 +27,7 @@ test("internal links resolve to real pages", () => {
       return (existsSync(f) && statSync(f).isFile()) || existsSync(f + ".html") || existsSync(join(f, "index.html"));
     });
     const pages = walk(out).map((f) => [relative(out, f), readFileSync(f, "utf8")]);
-    for (const name of ["index.html", "404.html"]) pages.push([name, readFileSync(join(site, name), "utf8")]);
+    for (const name of ["index.html", "tools/index.html", "404.html"]) pages.push([name, readFileSync(join(site, name), "utf8")]);
     const broken = [];
     for (const [page, html] of pages) {
       for (const m of html.matchAll(/(?:href|src)="([^"]*)"/g)) {

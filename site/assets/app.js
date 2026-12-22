@@ -49,7 +49,7 @@
   function providerById(id) { return state.plans.providers.find((p) => p.id === id); }
 
   // ---------- language ----------
-  // Every home page has its own address (/, /zh/, /ja/ …); the picker moves between them.
+  // This script runs the tools page (/tools/, /zh/tools/, /ja/tools/ …); the picker moves between those addresses.
   const LANGS = window.I18N_LANGS || [{ code: "en", path: "", html: "en", label: "English", locale: "en-US" }];
   const langInfo = (code) => LANGS.find((l) => l.code === code) || LANGS[0];
   const dateLocale = () => langInfo(state.lang).locale;
@@ -87,10 +87,10 @@
       try { localStorage.setItem("aqw-lang", next); } catch (e) { /* ignore */ }
       await loadDict(next);
       state.lang = I18N[next] ? next : "en";
-      // On the home pages the language is part of the address. Go to the real generated page for that language so its
-      // relative links (plans, models, resets, assets, install link) are correct under any base path, e.g. /quotapilot/.
-      if (fromPath || /^(index\.html)?$/.test(homePath())) {
-        const to = SITE_BASE.pathname + langInfo(state.lang).path;
+      // On the tools pages the language is part of the address. Go to the real generated page for that language so its
+      // relative links (plans, models, resets, assets, install link) are correct under any base path, e.g. /coderation/.
+      if (fromPath || /^tools\/(index\.html)?$/.test(homePath())) {
+        const to = SITE_BASE.pathname + langInfo(state.lang).path + "tools/";
         if (location.pathname !== to) {
           const qs = new URLSearchParams(location.search); qs.delete("lang");
           const rest = qs.toString();

@@ -26,16 +26,16 @@ test("priceDates gives the range of checks among pages that carry a listed price
 });
 
 test("stampDates is idempotent and escapes", () => {
-  const src = readFileSync(join(root, "index.html"), "utf8");
+  const src = readFileSync(join(root, "tools", "index.html"), "utf8");
   const once = stampDates(src, { reviewed: "2026-12-15", compiled: "2026-12-14 14:19 UTC" });
   assert.equal(stampDates(once, { reviewed: "2026-12-15", compiled: "2026-12-14 14:19 UTC" }), once);
   assert.equal(valueOf(stampDates(src, { reviewed: "<x>", compiled: "y" }), "strong", "reviewed"), "&lt;x&gt;");
 });
 
-test("built en and zh home pages carry real dates, no placeholder", () => {
+test("built en and zh tools pages carry real dates, no placeholder", () => {
   const out = mkdtempSync(join(tmpdir(), "aqw-build-"));
   execFileSync(process.execPath, [join(root, "scripts", "build-pages.mjs"), out, "--base", "https://example.test/"], { stdio: "pipe" });
-  for (const page of ["index.html", join("zh", "index.html")]) {
+  for (const page of [join("tools", "index.html"), join("zh", "tools", "index.html")]) {
     const html = readFileSync(join(out, page), "utf8");
     for (const [tag, id] of ids) {
       const v = valueOf(html, tag, id);
@@ -51,9 +51,9 @@ test("every page with prices shows both price dates, in every language it exists
   execFileSync(process.execPath, [join(root, "scripts", "build-pages.mjs"), out, "--base", "https://example.test/"], { stdio: "pipe" });
   const dates = priceDates(JSON.parse(readFileSync(join(root, "data", "models.json"), "utf8")));
   for (const lang of ["", "zh", "zh-hans", "ja", "ko", "es", "fr", "de"]) {
-    const html = readFileSync(join(out, lang, "index.html"), "utf8");
-    assert.equal(valueOf(html, "strong", "pricesChecked"), dates.pricesChecked, `home ${lang}`);
-    assert.equal(valueOf(html, "strong", "pricesChanged"), dates.pricesChanged, `home ${lang}`);
+    const html = readFileSync(join(out, lang, "tools", "index.html"), "utf8");
+    assert.equal(valueOf(html, "strong", "pricesChecked"), dates.pricesChecked, `tools ${lang}`);
+    assert.equal(valueOf(html, "strong", "pricesChanged"), dates.pricesChanged, `tools ${lang}`);
   }
   for (const [lang, checked, changed] of [["", "Prices last checked", "Prices last changed"], ["zh", "價格最後查證", "價格最後變動"]]) {
     for (const page of ["index.html", "llm-api-price-comparison.html"]) {
@@ -87,4 +87,11 @@ test("validate-data rejects missing, malformed, impossible and future price date
     }
   }
   assert.equal(run({ lastReviewed: "2099-01-01", pricesChanged: "2099-01-01" }).status, 1);
+});
+
+test("the home page carries the footer date only, and a tools page without its dates is an error", () => {
+  const home = readFileSync(join(root, "index.html"), "utf8");
+  const dates = { reviewed: "2026-12-15", compiled: "2026-12-14 14:19 UTC" };
+  assert.equal(valueOf(stampDates(home, dates, { footerOnly: true }), "span", "footReviewed"), "2026-12-15");
+  assert.throws(() => stampDates(home, dates), /#reviewed not found/);
 });

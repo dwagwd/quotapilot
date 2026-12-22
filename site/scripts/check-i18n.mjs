@@ -23,10 +23,12 @@ for (const code of langs.filter((c) => c !== "en")) {
   const empty = en.filter((k) => keys.has(k) && !String(d[k]).trim() && String(enDict[k]).trim());
   if (missing.length || extra.length || placeholders.length || empty.length) problems[code] = { missing, extra, placeholders, empty };
 }
-const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const html = ["index.html", "tools/index.html"].map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).join("\n");
 const app = read("app.js");
+// home.js adds the "home." prefix itself; some keys are picked by a condition inside t(…).
+const home = [...read("home.js").matchAll(/\bt\(([^)]*)/g)].flatMap((m) => [...m[1].split(", {")[0].matchAll(/"([A-Za-z]+)"/g)].map((k) => k[1])).filter((k) => k !== "official").map((k) => "home." + k);
 // data-i18n="key" sets text; data-i18n-title="key" etc. set attributes. t("key") is the runtime lookup in app.js.
-const used = [...html.matchAll(/data-i18n(?:-[a-z]+)?="([^"]+)"/g), ...app.matchAll(/\bt\("([^"]+)"\)/g)].map((m) => m[1]).filter((k) => !(k in enDict));
+const used = [...html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g), ...app.matchAll(/\bt\("([^"]+)"\)/g)].map((m) => m[1]).concat(home).filter((k) => !(k in enDict));
 if (used.length) problems.undefinedInHtml = used;
 if (Object.keys(problems).length) { console.error(JSON.stringify(problems, null, 2)); process.exit(1); }
 console.log(`OK: ${en.length} strings in ${langs.length} languages (${langs.join(", ")}).`);

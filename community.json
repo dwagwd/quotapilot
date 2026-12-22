@@ -1,13 +1,13 @@
 {
-  "generated": "2026-12-22T14:12:29.176Z",
+  "generated": "2026-12-22T23:13:00.905Z",
   "windowDays": 7,
   "eventWindowDays": 30,
   "minSamples": 3,
   "totals": {
-    "reports": 55,
+    "reports": 57,
     "reporters": 1,
     "established": 1,
-    "rejected": 0
+    "rejected": 3
   },
   "speed": [],
   "effortUsage": [],
@@ -24,17 +24,17 @@
       {
         "model": "claude-sonnet-5-5",
         "n": 1,
-        "median": 100
+        "median": 95
       },
       {
         "model": "claude-opus-5-5",
         "n": 1,
-        "median": 80
+        "median": 70
       },
       {
         "model": "gpt-6-luna",
         "n": 1,
-        "median": 50
+        "median": 45
       },
       {
         "model": "gpt-6-2-sol",

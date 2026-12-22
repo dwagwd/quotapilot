@@ -4,11 +4,9 @@
 
 Branch `claude/coderation-brand`, based on 83dff3e (origin/main, 0.10.2). Spec and pass marks: `docs/rename-reduced-scope.md`. Only the display name, images, docs and site change; identifiers of installed copies stay (`scripts/tests/test_kept_identifiers.py`). Both updaters accept release links under `dwagwd/quotapilot` and `dwagwd/coderation`.
 
-State on 2026-12-23: the first major Astra review (271615b) was FAIL with nine findings. Recheck round 1 (1241411, all gates green, Swift 849 tests, 1 skipped) was FAIL again: R02, R04, R06, R08 and R09 fixed; R01, R03, R05, R07, the pinned identifiers and two runbook checks incomplete; report `_reports/coderation/review-0.11.0-2.md` in the workspace root. The rest is fixed in the commit after 1241411 (list in `docs/WORKLOG.md`), not rechecked yet.
+State on 2026-12-23: the first major Astra review (271615b) was FAIL with nine findings. Recheck round 1 (1241411, all gates green, Swift 849 tests, 1 skipped) was FAIL again: R02, R04, R06, R08 and R09 fixed; R01, R03, R05, R07, the pinned identifiers and two runbook checks incomplete; report `_reports/coderation/review-0.11.0-2.md` in the workspace root. The rest is fixed in 7a88527 (all gates green, Swift 849 tests). Recheck round 2 (`review-0.11.0-3.md`) is CONDITIONAL PASS: pin two more identifiers (done in the next commit), GitHub CI green including the Windows installer tests, and the runbook gates.
 
-Next: `_cache/coderation-brand/gates/pipeline3.sh` (never between 04:30 and 05:10; the Mac restarts at 05:00) queues the full gates, Swift included, and starts recheck round 2 (`review-0.11.0-3.md`) only if they are all green. It never pushes. Read `pipeline.log` and `result.txt` beside it; a missing `result.txt` means the gates never ran. Round 2 is the last recheck: if it is not a PASS, the orchestrator rules on what is left instead of another fix round.
-
-Not verified yet: Swift tests after these fixes, recheck round 2, and GitHub CI, which is the first and only run of the C#, PowerShell and installer changes. Order after that: review PASS, push, CI green, release 0.11.0, confirm updates, rename the repository the same day with the checks in `docs/releasing.md`. npm publish needs the owner's separate yes.
+Next: pull request to main for CI, which is the first run of the C#, PowerShell and installer changes; when it is green, merge, release 0.11.0, confirm updates and rename the repository the same day, all as in `docs/releasing.md`. npm publish needs the owner's separate yes.
 
 The full rename with data migration (branch `claude/rename-coderation-2`) failed its fourth review and is abandoned; do not continue it.
 

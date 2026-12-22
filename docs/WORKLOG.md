@@ -157,3 +157,9 @@ Review: Astra recheck round 1, FAIL. R02, R04, R06, R08, R09 fixed; no new high 
 Fixed: R01 setup reads the uninstall entry before installing and removes old shortcuts only on an upgrade in the same folder; the Windows workflow now checks that a first install keeps a user's shortcut to the default program path. R03 install.sh checks everything after the first `/releases/tag/`; tests for sh and PowerShell. R05 the start-at-login command is parsed: one quoted absolute path with the tray's escapes, one Exec and one Name line. R07 the eight README notices say to quit and reopen the app and what to do with a source build. More identifiers pinned: DeepSeek key, state and history paths, tray assembly name, Homebrew paths, 13 environment variables. Runbook: exact version and release URL before and after the rename; saved keys on Linux.
 Tests: test_install_sh and test_kept_identifiers 27 run, 1 skipped, 0 failures; the two Swift files parse; ci.yml and desktop.yml parse as YAML. Not run: Swift tests on these fixes, full gates, PowerShell, installer, C# (CI only).
 Next: `pipeline3.sh` (full gates, then recheck round 2), then push, CI, release.
+
+## 2026-12-23 — 0.11.0: recheck round 2 CONDITIONAL PASS, condition closed (thread: coding project management)
+Gates at 7a88527 through the heavy-job lock: all green (Swift 849 tests, 1 skipped, 0 failures).
+Review: Astra recheck round 2 (`review-0.11.0-3.md`): R01, R03, R05, R07 and both runbook items fixed, no new high finding. Conditions: pin the Homebrew tap reference and the `/Cellar/quotapilot/` marker; GitHub CI green including the Windows installer tests; the runbook gates.
+Done: the tap reference and the Cellar marker are pinned in both apps, the uninstaller and install.sh. Only a test file and docs changed since 7a88527.
+Next: independent check of that one condition, pull request for CI, then release as in `docs/releasing.md`.

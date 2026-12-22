@@ -16,6 +16,10 @@ static class TestLog
     [System.Runtime.CompilerServices.ModuleInitializer] public static void Init() => TrayLog.UseFolder(Default);
 }
 
+/// <summary>Tests that read or set <see cref="TrayLog"/>'s shared folder and level. They run alone, because every settings model another test loads also sets the level.</summary>
+[CollectionDefinition("TrayLog", DisableParallelization = true)]
+public class TrayLogCollection;
+
 [Collection("TrayLog")]
 public class TrayLogTests : IDisposable
 {

@@ -163,3 +163,9 @@ Gates at 7a88527 through the heavy-job lock: all green (Swift 849 tests, 1 skipp
 Review: Astra recheck round 2 (`review-0.11.0-3.md`): R01, R03, R05, R07 and both runbook items fixed, no new high finding. Conditions: pin the Homebrew tap reference and the `/Cellar/quotapilot/` marker; GitHub CI green including the Windows installer tests; the runbook gates.
 Done: the tap reference and the Cellar marker are pinned in both apps, the uninstaller and install.sh. Only a test file and docs changed since 7a88527.
 Next: independent check of that one condition, pull request for CI, then release as in `docs/releasing.md`.
+
+## 2026-12-23 — 0.11.0: close-out review PASS, first CI run (thread: coding project management)
+Review: the independent check of the one open condition (`review-0.11.0-4.md`) is PASS.
+CI on pull request 5 at c4d0b92: Linux, Windows, the Windows tray with the installer tests, install-sh, site and collector green. Not green: the three macOS jobs were never given a runner by GitHub ("job was not acquired by Runner"), so nothing ran there; and one Linux tray test failed in one of two runs of the same commit.
+Cause of the test failure: `ParityRenderTests` loads a debug-level config, which sets the log level `TrayLogTests` reads, and the two ran at the same time. The race is in the tests, not the app. Fixed: the TrayLog test collection now runs alone.
+Next: CI all green on the new commit, then release as in `docs/releasing.md`.

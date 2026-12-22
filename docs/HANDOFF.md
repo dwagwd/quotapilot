@@ -1,5 +1,13 @@
 # Handoff
 
+## 0.11.0 (2026-12-22): shown as Coderation, repository renamed the same day
+
+Branch `claude/coderation-brand`, based on 83dff3e (origin/main, 0.10.2). Spec and pass marks: `docs/rename-reduced-scope.md`. Only the display name, images, docs and site change; identifiers of installed copies stay (`scripts/tests/test_kept_identifiers.py`). Both updaters accept release links under `dwagwd/quotapilot` and `dwagwd/coderation`.
+
+Not verified yet: full local gates (queued), major Astra review, GitHub CI (the only proof for the C# and installer changes). Order: review PASS, push, CI green, release 0.11.0, confirm updates, then rename the repository the same day with the checks in `docs/releasing.md`. npm publish needs the owner's separate yes.
+
+The full rename with data migration (branch `claude/rename-coderation-2`) failed its fourth review and is abandoned; do not continue it.
+
 ## 0.10.2 (2026-12-19): Windows fixes
 
 Always on top, language-switch crash and card clipping fixed (spec addendum in `docs/TRAY-ICON-SPEC.md`, tests in `WindowsFixesTests.cs`, 915/915 pass). Contains 0.10.1 too; 0.10.1 was never pushed to main. Waiting on: owner approval to push main + tag, independent review, then release steps in `docs/releasing.md`. Open risk: no native Windows high-DPI check yet.

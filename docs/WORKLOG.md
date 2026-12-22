@@ -137,3 +137,9 @@ Review: Astra round 1 FAIL (3 HIGH, 3 MEDIUM, 2 LOW); all 8 fixed; recheck round
 Tests: npm test 106/106; verify-browser.mjs (Chrome via Playwright) ALL PASSED; check-release.py passed; commit privacy scan 0 findings.
 Known issue AQW-06: `node scripts/build-pages.mjs` without an out-dir rewrites the tracked site/index.html date stamps. Restore locally with `git checkout site/index.html` after a local build. CI relies on the in-place build, so it was left as is.
 Next: push site-release to main (blocked by the auto-mode permission gate at the time of writing, waiting for the owner), then confirm CI and that the six language URLs return 200 on aiquotawatch.pages.dev.
+
+## 2026-12-22 — 0.11.0 reduced-scope Coderation rename (thread: coding project management)
+Done: display name, installer shortcuts, images, README x8, site x8, CHANGELOG update notice, version 0.11.0; Swift and C# updaters accept both repository names; test pinning kept identifiers. Commit d002140.
+Tests: check-release.py passed (555 files); tray strings up to date; kept-identifier test passed. Swift tests, site tests, collector tests and CI not run yet. C# tests cannot be compiled on this Mac.
+Decisions: the full rename with migration was dropped after its fourth failed review; bundle id, data folders, keys, command and asset names keep the old name. The repository is renamed on release day, after 0.11.0 is out.
+Next: full gates through the heavy-job lock, major Astra review against 83dff3e, then push, CI, release.

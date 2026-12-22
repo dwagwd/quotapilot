@@ -4,9 +4,11 @@
 
 Branch `claude/coderation-brand`, based on 83dff3e (origin/main, 0.10.2). Spec and pass marks: `docs/rename-reduced-scope.md`. Only the display name, images, docs and site change; identifiers of installed copies stay (`scripts/tests/test_kept_identifiers.py`). Both updaters accept release links under `dwagwd/quotapilot` and `dwagwd/coderation`.
 
-A detached script (`_cache/coderation-brand/gates/pipeline.sh` in the workspace root) queues the gates after 21:20 on 12-22 and, only if they are all green, starts the Astra review once Codex quota returns (23:35). It never pushes. To resume: read `pipeline.log` and `result.txt` beside it, then `_reports/coderation/review-0.11.0-1.md`. A missing `result.txt` means the gates never ran. The script stops if the branch changes after the gates.
+A detached script (`_cache/coderation-brand/gates/pipeline.sh` in the workspace root) queues the gates and, only if they are all green, starts the Astra review once Codex quota returns (23:35). It never pushes. To resume: read `pipeline.log` and `result.txt` beside it, then `_reports/coderation/review-0.11.0-1.md`. A missing `result.txt` means the gates never ran. The script stops if the branch changes after the gates.
 
-Not verified yet: full local gates (queued), major Astra review, GitHub CI (the only proof for the C# and installer changes). Order: review PASS, push, CI green, release 0.11.0, confirm updates, then rename the repository the same day with the checks in `docs/releasing.md`. npm publish needs the owner's separate yes.
+Gates at 3197e04: Swift 847 tests, site and collector green; one Python test failed because its fixture lacked the site-data guard added in a7cd2f2 (main CI is red for the same reason). Fixture fixed; the non-Swift gates are rerun, the Swift result is reused because no Swift file changed since.
+
+Not verified yet: that rerun, major Astra review, GitHub CI (the only proof for the C# and installer changes). Order: review PASS, push, CI green, release 0.11.0, confirm updates, then rename the repository the same day with the checks in `docs/releasing.md`. npm publish needs the owner's separate yes.
 
 The full rename with data migration (branch `claude/rename-coderation-2`) failed its fourth review and is abandoned; do not continue it.
 

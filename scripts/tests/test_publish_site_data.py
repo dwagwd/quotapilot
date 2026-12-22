@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "publish-site-data.sh"
+GUARD = SCRIPT.with_name("check-site-data-removals.mjs")
 
 
 def git(cwd, *args):
@@ -31,6 +32,7 @@ class PublishSiteDataTests(unittest.TestCase):
         git(self.repo, "remote", "add", "origin", self.bare)
         write(self.repo, "site/data/a.json", "{}\n")
         write(self.repo, "README.md", "one\n")
+        write(self.repo, "scripts/" + GUARD.name, GUARD.read_text())
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-m", "base")
         git(self.repo, "push", "origin", "main")
@@ -64,6 +66,21 @@ class PublishSiteDataTests(unittest.TestCase):
         result = self.run_script()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "1")
+
+    def test_removing_live_data_is_refused_unless_allowed(self):
+        os.remove(os.path.join(self.repo, "site/data/a.json"))
+        write(self.repo, "site/data/b.json", "{}\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-m", "data")
+
+        refused = self.run_script("--skip-validate")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("file site/data/a.json", refused.stderr)
+        self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "1")
+
+        allowed = self.run_script("--skip-validate", "--allow-removals")
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "2")
 
     def test_publishes_only_site_data(self):
         write(self.repo, "site/data/a.json", '{"v": 2}\n')

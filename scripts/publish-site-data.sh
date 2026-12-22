@@ -1,16 +1,19 @@
 #!/bin/bash
 # Publish only site/data/ from HEAD to origin/main, without pushing any other local commit.
-# Usage: scripts/publish-site-data.sh [--dry-run] [--skip-validate] [commit message]
+# Usage: scripts/publish-site-data.sh [--dry-run] [--skip-validate] [--allow-removals] [commit message]
+# Refuses to publish when a record on origin/main would disappear.
 set -euo pipefail
 
 DRY_RUN=0
 SKIP_VALIDATE=0
+ALLOW_REMOVALS=0
 MESSAGE=""
-usage() { echo "Usage: $0 [--dry-run] [--skip-validate] [commit message]" >&2; exit 2; }
+usage() { echo "Usage: $0 [--dry-run] [--skip-validate] [--allow-removals] [commit message]" >&2; exit 2; }
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --skip-validate) SKIP_VALIDATE=1 ;;
+    --allow-removals) ALLOW_REMOVALS=1 ;;
     -*) echo "Unknown option: $arg" >&2; usage ;;
     *) MESSAGE="$arg" ;;
   esac
@@ -56,6 +59,16 @@ if grep -v '^site/data/' <<<"$CHANGED" | grep -q .; then
   echo "Refusing to publish: paths outside site/data/ would change:" >&2
   grep -v '^site/data/' <<<"$CHANGED" >&2
   exit 1
+fi
+
+# A local branch that is behind origin/main must not wipe what is already live.
+if [ "$ALLOW_REMOVALS" = 1 ]; then
+  echo "Allowing removals (--allow-removals)."
+elif ! command -v node >/dev/null 2>&1; then
+  echo "node not found, cannot check for removed records; install Node.js." >&2
+  exit 1
+else
+  node "$TOPLEVEL/scripts/check-site-data-removals.mjs" origin/main "$TREE"
 fi
 
 # Validation reads the working tree, so it only counts when that matches HEAD.

@@ -33,7 +33,7 @@ final class CompanionShareTests: XCTestCase {
         let generic = try XCTUnwrap(CompanionShareContent.make(state([item("codex:primary", used: 1, mins: nil)], resets: reset), language: english()))
         XCTAssertEqual(generic.headline, "Codex quota reset"); XCTAssertEqual(generic.windowTag, "")
         XCTAssertEqual(weekly.wordmark, "Coderation")
-        XCTAssertEqual(weekly.address, "github.com/dwagwd/quotapilot", "the repository address the app already uses (ProjectLinks.repository)")
+        XCTAssertEqual(weekly.address, "github.com/dwagwd/coderation", "the repository address the app already uses (ProjectLinks.repository)")
         XCTAssertEqual(weekly.address, (ProjectLinks.repository.host ?? "") + ProjectLinks.repository.path)
     }
 

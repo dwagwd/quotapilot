@@ -4,8 +4,8 @@ import Foundation
 public enum ProjectLinks {
     public static let website = URL(string: "https://aiquotawatch.pages.dev/")!
     public static let community = URL(string: "https://aiquotawatch.pages.dev/#community")!
-    public static let repository = URL(string: "https://github.com/dwagwd/quotapilot")!
-    public static let newIssue = URL(string: "https://github.com/dwagwd/quotapilot/issues/new/choose")!
+    public static let repository = URL(string: "https://github.com/dwagwd/coderation")!
+    public static let newIssue = URL(string: "https://github.com/dwagwd/coderation/issues/new/choose")!
     /// Empty until a sponsor page exists; `scripts/set-sponsor.sh` fills it in together with the website and READMEs.
     static let sponsorAddress = ""
     /// The sponsor page, or nil while there is none. Only https addresses are used.

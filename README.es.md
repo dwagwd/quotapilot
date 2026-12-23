@@ -4,9 +4,9 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: sabe cuánta cuota de Codex y Claude Code te queda antes de llegar al límite."></p>
 
-> **¿Usas una versión anterior a la 0.11.0 (QuotaPilot)?** Actualiza ahora: las versiones antiguas dejarán de ver actualizaciones cuando este repositorio cambie de nombre. Si la app no muestra ninguna, [descarga la última versión](https://github.com/dwagwd/quotapilot/releases/latest); en macOS ejecuta `brew update && brew upgrade dwagwd/quotapilot/quotapilot`. Después cierra la app y vuelve a abrirla. Si la compilaste desde el código fuente, descarga el código nuevo y vuelve a compilarla.
+> **¿Usas una versión anterior a la 0.11.0 (QuotaPilot)?** Actualiza ahora: las versiones antiguas ya no ven actualizaciones porque este repositorio cambió de nombre el 23/12/2026. Si la app no muestra ninguna, [descarga la última versión](https://github.com/dwagwd/coderation/releases/latest); en macOS ejecuta `brew update && brew upgrade dwagwd/quotapilot/quotapilot`. Después cierra la app y vuelve a abrirla. Si la compilaste desde el código fuente, descarga el código nuevo y vuelve a compilarla.
 
-[![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
+[![Version](https://img.shields.io/github/v/tag/dwagwd/coderation?label=version)](https://github.com/dwagwd/coderation/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/coderation?style=social)](https://github.com/dwagwd/coderation/stargazers)
 
 **Sabe cuánta cuota de Codex y Claude Code te queda, cuándo se reinicia y qué agente usar después.** Gratis y de código abierto: tarjeta nativa en la barra de menús de macOS, app de bandeja para Windows y el comando `quotapilot` para macOS, Linux y Windows. Sin cuenta, sin telemetría.
 
@@ -24,13 +24,13 @@
 macOS y Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh
 ```
 
 Windows (PowerShell, sin permisos de administrador):
 
 ```powershell
-irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 ```
 
 Después ejecuta `quotapilot status`. En macOS, `quotapilot open --link` abre la app de la barra de menús; en Windows la app de bandeja se abre tras la instalación. La interfaz está disponible en español.

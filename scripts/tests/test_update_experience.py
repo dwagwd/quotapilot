@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LANGS = ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it"]
 KEYS = ["upd.auto", "upd.autoHelp", "upd.autoNotify", "upd.notes", "upd.progress", "upd.cancel", "upd.cancelled", "upd.restarting",
         "upd.retry", "upd.autoHelpNotifyOnly", "upd.autoLabelNotify", "upd.autoFailedNotify", "report.button", "report.help", "report.copied", "report.failed", "upd.updatedTo", "upd.updatedBody"]
-ISSUE_URL = "https://github.com/dwagwd/quotapilot/issues/new?template=bug_report.yml"
+ISSUE_URL = "https://github.com/dwagwd/coderation/issues/new?template=bug_report.yml"
 
 
 class UpdateExperienceTests(unittest.TestCase):

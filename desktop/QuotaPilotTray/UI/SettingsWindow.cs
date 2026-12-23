@@ -19,7 +19,7 @@ namespace QuotaPilotTray.UI;
 public sealed class SettingsWindow : Window
 {
     public const double WindowWidth = 520, WindowHeight = 640, ContentWidth = 452;
-    public const string ProvidersGuide = "https://github.com/dwagwd/quotapilot/blob/main/docs/providers.md";
+    public const string ProvidersGuide = "https://github.com/dwagwd/coderation/blob/main/docs/providers.md";
     static readonly string[] TabKeys = ["tab.general", "tab.card", "tab.agents", "tab.privacy", "tab.advanced"];
 
     readonly SettingsModel model;

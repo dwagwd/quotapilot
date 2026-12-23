@@ -5,7 +5,7 @@ set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Only for a GitHub runner: it changes system files." >&2; exit 2; }
 runs="${1:-200}"
 cd "$(dirname "$0")/.."
-work="$(mktemp -d)"
+work="$(mktemp -d)"; chmod 755 "$work"
 sudo apt-get update -qq && sudo apt-get install -y -qq nginx >/dev/null
 gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" > "$work/releases.json"
 docker run --rm -v "$PWD:/p" -w /p swift:6.2 swift build -c release --product quotapilot --static-swift-stdlib -Xswiftc -gnone 2>&1 | tail -3
@@ -24,11 +24,15 @@ serve() {
     403) answer='default_type application/json; return 403 "{\"message\":\"rate limit\"}";';;
     301) answer='default_type application/json; root /srv/api; if ($uri ~ ^/moved) { rewrite ^ /releases.json break; } if ($uri !~ ^/(moved|releases.json)) { return 301 https://api.github.com/moved; }';;
   esac
-  printf 'server { listen 443 ssl http2; server_name api.github.com; ssl_certificate /etc/nginx/c.pem; ssl_certificate_key /etc/nginx/k.pem; location / { %s } }\n' \
-    "$answer" | sudo tee /etc/nginx/sites-enabled/default >/dev/null
-  local n got want="$1"; [ "$1" = 403 ] || want=200
-  for n in 1 2 3 4 5; do sudo systemctl restart nginx && break; sudo pkill -x nginx || true; sleep 3; done
-  sleep 1; got="$(curl -sL -o /dev/null -w '%{http_code}' https://api.github.com/x)"
+  # Its own configuration and process: the runner's nginx service sometimes does not start.
+  printf 'worker_processes 1; pid %s/nginx.pid; error_log %s/nginx.log; events {} http { access_log off; server { listen 443 ssl http2; server_name api.github.com; ssl_certificate /etc/nginx/c.pem; ssl_certificate_key /etc/nginx/k.pem; location / { %s } } }\n' \
+    "$work" "$work" "$answer" > "$work/nginx.conf"
+  local n got want="$1" started=0; [ "$1" = 403 ] || want=200
+  sudo systemctl stop nginx apache2 >/dev/null 2>&1 || true
+  sudo pkill -x nginx || true
+  for n in 1 2 3 4 5; do sleep 2; if sudo nginx -c "$work/nginx.conf"; then started=1; break; fi; done
+  [ "$started" = 1 ] || { echo "the test server did not start; port 443:" >&2; sudo ss -ltnp 'sport = :443' >&2; exit 1; }
+  sleep 1; got="$(curl -sL -o /dev/null -w '%{http_code}' https://api.github.com/x)" || true
   [ "$got" = "$want" ] || { echo "the test server answers $got, not $want" >&2; exit 1; }
 }
 

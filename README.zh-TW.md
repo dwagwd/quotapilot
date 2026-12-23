@@ -4,9 +4,9 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation：在碰到上限之前，先知道 Codex 與 Claude Code 的額度。卡片顯示每個 agent 的剩餘額度與重置倒數。"></p>
 
-> **還在用 0.11.0 之前的版本（QuotaPilot）嗎？** 請現在更新：這個 repo 改名後，舊版會收不到更新。如果 App 沒有顯示更新，請[下載最新版本](https://github.com/dwagwd/quotapilot/releases/latest)；macOS 請執行 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`。然後結束並重新開啟 App。如果是從原始碼建置的，請取得新的原始碼並重新建置。
+> **還在用 0.11.0 之前的版本（QuotaPilot）嗎？** 請現在更新：這個 repo 已於 2026-12-23 改名，舊版收不到更新。如果 App 沒有顯示更新，請[下載最新版本](https://github.com/dwagwd/coderation/releases/latest)；macOS 請執行 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`。然後結束並重新開啟 App。如果是從原始碼建置的，請取得新的原始碼並重新建置。
 
-[![最新版本](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![授權：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![免費開源](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
+[![最新版本](https://img.shields.io/github/v/tag/dwagwd/coderation?label=version)](https://github.com/dwagwd/coderation/releases/latest) [![授權：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![免費開源](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/coderation?style=social)](https://github.com/dwagwd/coderation/stargazers)
 
 **知道 Codex 與 Claude Code 還剩多少額度、什麼時候重置、接下來該用哪一個。** 免費開源：原生 macOS 選單列小卡、Windows 工作列 App，以及可在 macOS、Linux、Windows 使用的 `quotapilot` 指令。不需要帳號，沒有遙測。
 
@@ -24,13 +24,13 @@
 macOS 與 Linux：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh
 ```
 
 Windows（PowerShell，不需要系統管理員權限）：
 
 ```powershell
-irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 ```
 
 接著執行 `quotapilot status`。在 macOS 上，`quotapilot open --link` 會啟動選單列 App；Windows 安裝完成後會自動啟動工作列 App。想用 Homebrew，或想先知道腳本做了什麼？請看[安裝細節](#安裝細節)。
@@ -75,7 +75,7 @@ irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
 **macOS 使用 Homebrew**（macOS 的一行指令實際執行的就是這些）：
 
 ```sh
-brew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot
+brew tap dwagwd/quotapilot https://github.com/dwagwd/coderation
 brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
@@ -164,7 +164,7 @@ quotapilot compare           # 把你的速度與方案額度跟社群中位數�
 quotapilot uninstall         # 列出，再移除 Coderation 建立的一切（設定、開機啟動、對其他工具的修改）
 ```
 
-在 macOS 上，Homebrew formula 會把 `quotapilot` 放進 `PATH`（工具位於 App 內的 `QuotaPilot.app/Contents/Helpers/quotapilot`）。在 Linux 與 Windows 上，請從[最新發行版](https://github.com/dwagwd/quotapilot/releases/latest)下載你的平台的壓縮檔（Linux x64 或 ARM64、Windows x64），並用附帶的 `.sha256` 檔驗證。在 Windows 上，可執行 `QuotaPilot-Setup-x64.exe`（只為你的使用者安裝，不需要系統管理員權限），或把 `quotapilot-windows-x64.zip` 解壓縮到單一資料夾並保持其結構：最上層是 `QuotaPilot.exe`（托盤 App）與授權檔，`quotapilot.exe` 與隨附的 DLL 在 `cli\` 內。要從原始碼編譯，請用 Swift 6.2 或更新版本執行 `swift build -c release --product quotapilot`（執行檔在 `.build/release/`）。
+在 macOS 上，Homebrew formula 會把 `quotapilot` 放進 `PATH`（工具位於 App 內的 `QuotaPilot.app/Contents/Helpers/quotapilot`）。在 Linux 與 Windows 上，請從[最新發行版](https://github.com/dwagwd/coderation/releases/latest)下載你的平台的壓縮檔（Linux x64 或 ARM64、Windows x64），並用附帶的 `.sha256` 檔驗證。在 Windows 上，可執行 `QuotaPilot-Setup-x64.exe`（只為你的使用者安裝，不需要系統管理員權限），或把 `quotapilot-windows-x64.zip` 解壓縮到單一資料夾並保持其結構：最上層是 `QuotaPilot.exe`（托盤 App）與授權檔，`quotapilot.exe` 與隨附的 DLL 在 `cli\` 內。要從原始碼編譯，請用 Swift 6.2 或更新版本執行 `swift build -c release --product quotapilot`（執行檔在 `.build/release/`）。
 
 [程式碼簽署政策](docs/code-signing-policy.md)
 
@@ -181,7 +181,7 @@ quotapilot uninstall         # 列出，再移除 Coderation 建立的一切（�
 **從原始碼：** 複製儲存庫：
 
 ```sh
-git clone https://github.com/dwagwd/quotapilot.git quotapilot
+git clone https://github.com/dwagwd/coderation.git quotapilot
 cd quotapilot
 ```
 
@@ -247,4 +247,4 @@ App 安裝在 `~/Applications/QuotaPilot.app`。再次開啟只會顯示現有�
 
 目前版本請看最上方的徽章；變更記錄在 [CHANGELOG.md](CHANGELOG.md)。維護者每天都在使用 Codex 與 Claude Code。Antigravity 與 Cursor 橋接是實驗性的，只用測試資料驗證過。CI 在 macOS 15、Linux x64 與 ARM64、Windows x64 上建置並測試；macOS 13 與 14、Intel Mac 與 Windows on ARM 應該也能運作，但 CI 沒有測試。見[驗證範圍](docs/validation.md)。
 
-如果 Coderation 對你有幫助，給顆星能讓更多人找到它。發現問題？[開一個 issue](https://github.com/dwagwd/quotapilot/issues/new/choose)（App 裡也有同樣的連結：選單 → 關於 Coderation → 回報問題…）。歡迎用[想法或意見回饋 issue](https://github.com/dwagwd/quotapilot/issues/new?template=feature_request.yml) 提出想法、問題與回饋。
+如果 Coderation 對你有幫助，給顆星能讓更多人找到它。發現問題？[開一個 issue](https://github.com/dwagwd/coderation/issues/new/choose)（App 裡也有同樣的連結：選單 → 關於 Coderation → 回報問題…）。歡迎用[想法或意見回饋 issue](https://github.com/dwagwd/coderation/issues/new?template=feature_request.yml) 提出想法、問題與回饋。

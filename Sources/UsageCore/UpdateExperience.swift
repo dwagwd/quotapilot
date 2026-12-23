@@ -76,5 +76,5 @@ public enum UpdatedNotice {
 /// "Report a problem": the diagnostics are copied to the clipboard and the repository's bug form is opened in the browser. Nothing is sent
 /// by QuotaPilot, and the address carries no personal data.
 public enum ReportProblem {
-    public static let issueURL = URL(string: "https://github.com/dwagwd/quotapilot/issues/new?template=bug_report.yml")!
+    public static let issueURL = URL(string: "https://github.com/dwagwd/coderation/issues/new?template=bug_report.yml")!
 }

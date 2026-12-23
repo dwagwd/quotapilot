@@ -169,3 +169,14 @@ Review: the independent check of the one open condition (`review-0.11.0-4.md`) i
 CI on pull request 5 at c4d0b92: Linux, Windows, the Windows tray with the installer tests, install-sh, site and collector green. Not green: the three macOS jobs were never given a runner by GitHub ("job was not acquired by Runner"), so nothing ran there; and one Linux tray test failed in one of two runs of the same commit.
 Cause of the test failure: `ParityRenderTests` loads a debug-level config, which sets the log level `TrayLogTests` reads, and the two ran at the same time. The race is in the tests, not the app. Fixed: the TrayLog test collection now runs alone.
 Next: CI all green on the new commit, then release as in `docs/releasing.md`.
+
+## 2026-12-23 — 0.11.0 released, repository renamed, 0.11.1 prepared (thread: coding project management)
+Released: v0.11.0 at 10:05 local with 13 files, checksums correct; Homebrew bottle and current model prices in 5d5bf0d on main.
+Upgrade from 0.10.2 before the rename (runs 51224906452 and 51244571888): Windows, macOS through Homebrew, Linux x64 and Linux ARM succeeded; settings, history and key kept.
+Rename: `dwagwd/quotapilot` became `dwagwd/coderation` at 12:18 local. Old web, release, API, raw and download addresses, checksums, git fetch, clone and push all still work.
+After the rename (runs 51245973213, 51245973926, 51245974008 and the last CI run on main, 51231014436): Windows upgrade, macOS upgrade through the old tap address, fresh Homebrew install from the new address, Linux x64 and ARM upgrades, the released tray's update check and download on Windows and Linux, and install.sh and install.ps1 from the old address (GitHub API reachable and blocked) succeeded; CI green on 29617f0 and on main. The website deploy has not been tried under the new name.
+Found: on Linux x64 `quotapilot update check` crashed in 782 of 1,200 runs of 0.11.0; the system library fails when a network session is closed. With one session for the life of the program: 0 of 1,200. Also, on macOS the first read of the saved key by the new version waited for 30 seconds in the test; most likely macOS asks for permission once after an upgrade.
+Failed: `linux-update-check` in run 51245974008, because its local test server did not start (cause not shown in the log); the app was not run. The test now starts its own server and prints what holds the port.
+0.11.1: the Linux fix, links to the new address, the README notice in the past tense, bottle addresses under both names. Tests so far: the 122 Python tests (1 skipped) and check-release passed; the full gates and review are still to run.
+Decision: the updaters keep asking the old API address, which redirects, and accept both names; the tap name stays. `site/` and `collector/` are not touched until the owner answers about the homepage.
+Next: full gates, major review, CI, release 0.11.1, then test 0.11.0 to 0.11.1.

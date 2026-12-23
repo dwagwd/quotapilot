@@ -6,7 +6,7 @@ Coderation runs on your Mac and has no account or server of its own for the app.
 
 ## Who runs this and how to reach us
 
-Coderation and the AI Quota Watch website are run by the Coderation maintainers, an open-source project hosted at [github.com/dwagwd/quotapilot](https://github.com/dwagwd/quotapilot). For a privacy question or request, [send a private report](https://github.com/dwagwd/quotapilot/security/advisories/new) (visible only to the maintainers) or open an issue without personal details. You do not need to contact anyone to delete what you shared: see "Deleting what you shared" below.
+Coderation and the AI Quota Watch website are run by the Coderation maintainers, an open-source project hosted at [github.com/dwagwd/coderation](https://github.com/dwagwd/coderation). For a privacy question or request, [send a private report](https://github.com/dwagwd/coderation/security/advisories/new) (visible only to the maintainers) or open an issue without personal details. You do not need to contact anyone to delete what you shared: see "Deleting what you shared" below.
 
 - **Where data is processed:** the website and the anonymous collector run on Cloudflare (Pages, D1; reports sent before 2026-11-14 stay in Workers KV until they expire), which stores and serves data from its global network, including outside your country. Cloudflare handles connections under [its own privacy policy](https://www.cloudflare.com/privacypolicy/).
 - **Why we process it:** shared reports are processed only because you chose to send them (you can withdraw by deleting them); cookie-free visit counts are kept to know whether the site is used and to protect the free service from overload.

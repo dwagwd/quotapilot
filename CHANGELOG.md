@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1
+
+- **Linux (x64): checking for updates no longer crashes.** The `quotapilot update check` command ended with an error in more than half of the runs, up to version 0.11.0. If yours does, install once with `curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh`.
+- The project page is now https://github.com/dwagwd/coderation. The links in the app, the share image and the README use the new address; the old one still leads there. **Versions before 0.11.0 no longer see updates:** download the newest version once from https://github.com/dwagwd/coderation/releases/latest (macOS with Homebrew: `brew update && brew upgrade dwagwd/quotapilot/quotapilot`).
+- Model prices are up to date with the website again.
+
 ## 0.11.0
 
 - **Please update now.** The project page is being renamed, and versions before 0.11.0 will stop seeing updates after that. If your app shows no update, download it here: https://github.com/dwagwd/quotapilot/releases/latest (macOS with Homebrew: `brew update && brew upgrade dwagwd/quotapilot/quotapilot`, then quit and reopen the app; if you built it from source, get the new source and build it again).

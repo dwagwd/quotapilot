@@ -17,7 +17,7 @@ public sealed record CompanionShareContent(CompanionMood Mood, CompanionShareKin
 {
     public const string WordmarkText = "Coderation";
     /// <summary>The public repository without the scheme (the address the app's own menu opens).</summary>
-    public const string RepositoryAddress = "github.com/dwagwd/quotapilot";
+    public const string RepositoryAddress = "github.com/dwagwd/coderation";
 
     /// <summary>Every string the renderer draws (the privacy test checks these).</summary>
     public IReadOnlyList<string> Strings => new[] { Headline, Pill, Wordmark, Address }.Where(s => s.Length > 0).ToList();

@@ -4,9 +4,9 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation : sachez combien de quota Codex et Claude Code il vous reste avant d’atteindre la limite."></p>
 
-> **Vous utilisez une version antérieure à la 0.11.0 (QuotaPilot) ?** Mettez à jour maintenant : les anciennes versions ne verront plus les mises à jour une fois ce dépôt renommé. Si l’app n’en affiche aucune, [téléchargez la dernière version](https://github.com/dwagwd/quotapilot/releases/latest) ; sur macOS, lancez `brew update && brew upgrade dwagwd/quotapilot/quotapilot`. Quittez ensuite l’app et rouvrez-la. Si vous l’avez compilée depuis les sources, récupérez les nouvelles sources et recompilez-la.
+> **Vous utilisez une version antérieure à la 0.11.0 (QuotaPilot) ?** Mettez à jour maintenant : les anciennes versions ne voient plus les mises à jour, car ce dépôt a été renommé le 23/12/2026. Si l’app n’en affiche aucune, [téléchargez la dernière version](https://github.com/dwagwd/coderation/releases/latest) ; sur macOS, lancez `brew update && brew upgrade dwagwd/quotapilot/quotapilot`. Quittez ensuite l’app et rouvrez-la. Si vous l’avez compilée depuis les sources, récupérez les nouvelles sources et recompilez-la.
 
-[![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
+[![Version](https://img.shields.io/github/v/tag/dwagwd/coderation?label=version)](https://github.com/dwagwd/coderation/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/coderation?style=social)](https://github.com/dwagwd/coderation/stargazers)
 
 **Sachez combien de quota Codex et Claude Code il vous reste, quand il se réinitialise et quel agent utiliser ensuite.** Gratuit et open source : carte native dans la barre des menus de macOS, app dans la zone de notification de Windows et commande `quotapilot` pour macOS, Linux et Windows. Sans compte, sans télémétrie.
 
@@ -24,13 +24,13 @@
 macOS et Linux :
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh
 ```
 
 Windows (PowerShell, sans droits administrateur) :
 
 ```powershell
-irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 ```
 
 Lancez ensuite `quotapilot status`. Sur macOS, `quotapilot open --link` ouvre l’app de la barre des menus ; sur Windows, l’app de la zone de notification démarre après l’installation. L’interface est disponible en français.

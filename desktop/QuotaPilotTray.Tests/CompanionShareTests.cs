@@ -32,7 +32,7 @@ public class CompanionShareTests
         Assert.Equal("Codex quota reset", generic.Headline);
         Assert.Equal("", generic.WindowTag);
         Assert.Equal("Coderation", weekly.Wordmark);
-        Assert.Equal("github.com/dwagwd/quotapilot", weekly.Address);
+        Assert.Equal("github.com/dwagwd/coderation", weekly.Address);
         Assert.Equal("Reset", hours.Pill);
     }
 
@@ -57,7 +57,7 @@ public class CompanionShareTests
         Assert.Equal("Codex 5h: limit reached", CompanionShareContent.Make(State([W("codex:primary", 40, reached: true)]), En)!.Headline);
         Assert.Null(CompanionShareContent.Make(State([]), En));
         Assert.Equal("Share image: Codex 5h: 72% left", cruising.AccessibilityLabel);
-        Assert.Equal(new[] { "Codex 5h: 72% left", "Coderation", "github.com/dwagwd/quotapilot" }, cruising.Strings);
+        Assert.Equal(new[] { "Codex 5h: 72% left", "Coderation", "github.com/dwagwd/coderation" }, cruising.Strings);
     }
 
     [Fact]

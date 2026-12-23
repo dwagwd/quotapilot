@@ -1,12 +1,18 @@
 # Handoff
 
+## 0.11.1 (2026-12-23): Linux crash fix, links to the renamed repository
+
+0.11.0 is released and the repository is `dwagwd/coderation` since 2026-12-23 12:18 local; never create a repository named `quotapilot` again, or the old addresses stop redirecting. Results: last entry of `docs/WORKLOG.md`. Branch `claude/coderation-brand` holds 0.11.1: `quotapilot update check` no longer crashes on Linux x64, visible links use the new address.
+
+Next: full gates, major review, CI green, release as in `docs/releasing.md`, then `upgrade-test.yml` and `windows-clean-test.yml` from v0.11.0 to v0.11.1. Waiting on the owner: keep or restore the renamed homepage (no `site/` changes until then; a push to main touching `site/` or `collector/` deploys), the branch protection's two check names that no longer exist, and npm publish.
+
 ## 0.11.0 (2026-12-22): shown as Coderation, repository renamed the same day
 
 Branch `claude/coderation-brand`, based on 83dff3e (origin/main, 0.10.2). Spec and pass marks: `docs/rename-reduced-scope.md`. Only the display name, images, docs and site change; identifiers of installed copies stay (`scripts/tests/test_kept_identifiers.py`). Both updaters accept release links under `dwagwd/quotapilot` and `dwagwd/coderation`.
 
 State on 2026-12-23: the first major Astra review (271615b) was FAIL with nine findings. Recheck round 1 (1241411, all gates green, Swift 849 tests, 1 skipped) was FAIL again: R02, R04, R06, R08 and R09 fixed; R01, R03, R05, R07, the pinned identifiers and two runbook checks incomplete; report `_reports/coderation/review-0.11.0-2.md` in the workspace root. The rest is fixed in 7a88527 (all gates green, Swift 849 tests). Recheck round 2 (`review-0.11.0-3.md`) is CONDITIONAL PASS: pin two more identifiers (done in the next commit), GitHub CI green including the Windows installer tests, and the runbook gates.
 
-Next: pull request to main for CI, which is the first run of the C#, PowerShell and installer changes; when it is green, merge, release 0.11.0, confirm updates and rename the repository the same day, all as in `docs/releasing.md`. npm publish needs the owner's separate yes.
+Done since: review PASS, merged, released and renamed.
 
 The full rename with data migration (branch `claude/rename-coderation-2`) failed its fourth review and is abandoned; do not continue it.
 

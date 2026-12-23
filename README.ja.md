@@ -4,9 +4,9 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation：上限に達する前に、Codex と Claude Code の残り枠を把握。カードには各 agent の残り枠とリセットまでのカウントダウンが表示されます。"></p>
 
-> **0.11.0 より前のバージョン（QuotaPilot）をお使いですか？** 今すぐ更新してください。このリポジトリの名前が変わると、古いバージョンには更新が表示されなくなります。アプリに更新が表示されない場合は、[最新バージョンをダウンロード](https://github.com/dwagwd/quotapilot/releases/latest)してください。macOS では `brew update && brew upgrade dwagwd/quotapilot/quotapilot` を実行してください。その後、アプリを終了して開き直してください。ソースからビルドした場合は、新しいソースを取得してビルドし直してください。
+> **0.11.0 より前のバージョン（QuotaPilot）をお使いですか？** 今すぐ更新してください。2026年12月23日にこのリポジトリの名前が変わったため、古いバージョンには更新が表示されません。アプリに更新が表示されない場合は、[最新バージョンをダウンロード](https://github.com/dwagwd/coderation/releases/latest)してください。macOS では `brew update && brew upgrade dwagwd/quotapilot/quotapilot` を実行してください。その後、アプリを終了して開き直してください。ソースからビルドした場合は、新しいソースを取得してビルドし直してください。
 
-[![最新バージョン](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![ライセンス：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![無料・オープンソース](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
+[![最新バージョン](https://img.shields.io/github/v/tag/dwagwd/coderation?label=version)](https://github.com/dwagwd/coderation/releases/latest) [![ライセンス：MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![無料・オープンソース](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/coderation?style=social)](https://github.com/dwagwd/coderation/stargazers)
 
 **Codex と Claude Code の残り枠、リセットの時刻、次に使うべき agent がひと目でわかります。** 無料のオープンソース：ネイティブの macOS メニューバーカード、Windows のタスクトレイ App、そして macOS・Linux・Windows で使える `quotapilot` コマンド。アカウント不要、テレメトリなし。
 
@@ -24,13 +24,13 @@
 macOS と Linux：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh
 ```
 
 Windows（PowerShell、管理者権限は不要）：
 
 ```powershell
-irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 ```
 
 続けて `quotapilot status` を実行します。macOS では `quotapilot open --link` でメニューバー App が起動します。Windows ではセットアップ後にタスクトレイ App が起動します。Homebrew を使いたい場合や、スクリプトの動作を先に知りたい場合は[インストールの詳細](#インストールの詳細)をご覧ください。
@@ -75,7 +75,7 @@ AI コーディングの使用量を見守る良いツールはほかにもあ�
 **macOS で Homebrew を使う**（macOS のワンライナーが実際に実行するのはこの内容です）：
 
 ```sh
-brew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot
+brew tap dwagwd/quotapilot https://github.com/dwagwd/coderation
 brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
@@ -164,7 +164,7 @@ quotapilot compare           # 自分の速度とプランの枠をコミュニ�
 quotapilot uninstall         # Coderation が作成したものをすべて一覧表示してから削除（設定、ログイン時の起動、他ツールへの変更）
 ```
 
-macOS では、Homebrew の formula が `quotapilot` を `PATH` に置きます（ツール本体は App 内の `QuotaPilot.app/Contents/Helpers/quotapilot` にあります）。Linux と Windows では、[最新リリース](https://github.com/dwagwd/quotapilot/releases/latest)からお使いのプラットフォーム用のアーカイブ（Linux x64 または ARM64、Windows x64）をダウンロードし、同梱の `.sha256` ファイルで検証してください。Windows では、`QuotaPilot-Setup-x64.exe`（自分のユーザーのみにインストール、管理者権限は不要）を実行するか、`quotapilot-windows-x64.zip` を構造を保ったまま 1 つのフォルダに展開します。最上位に `QuotaPilot.exe`（トレイ App）とライセンスファイルがあり、`quotapilot.exe` と同梱の DLL は `cli\` の中にあります。ソースからビルドするには、Swift 6.2 以降で `swift build -c release --product quotapilot` を実行します（実行ファイルは `.build/release/` にできます）。
+macOS では、Homebrew の formula が `quotapilot` を `PATH` に置きます（ツール本体は App 内の `QuotaPilot.app/Contents/Helpers/quotapilot` にあります）。Linux と Windows では、[最新リリース](https://github.com/dwagwd/coderation/releases/latest)からお使いのプラットフォーム用のアーカイブ（Linux x64 または ARM64、Windows x64）をダウンロードし、同梱の `.sha256` ファイルで検証してください。Windows では、`QuotaPilot-Setup-x64.exe`（自分のユーザーのみにインストール、管理者権限は不要）を実行するか、`quotapilot-windows-x64.zip` を構造を保ったまま 1 つのフォルダに展開します。最上位に `QuotaPilot.exe`（トレイ App）とライセンスファイルがあり、`quotapilot.exe` と同梱の DLL は `cli\` の中にあります。ソースからビルドするには、Swift 6.2 以降で `swift build -c release --product quotapilot` を実行します（実行ファイルは `.build/release/` にできます）。
 
 [コード署名ポリシー](docs/code-signing-policy.md)
 
@@ -181,7 +181,7 @@ Codex の枠を取得するには、`PATH` 上に Codex CLI が必要です。Cl
 **ソースから：** リポジトリをクローンします：
 
 ```sh
-git clone https://github.com/dwagwd/quotapilot.git quotapilot
+git clone https://github.com/dwagwd/coderation.git quotapilot
 cd quotapilot
 ```
 
@@ -247,4 +247,4 @@ token データがない、または未対応の場合は `—` と表示され�
 
 現在のバージョンは一番上のバッジを確認してください。変更履歴は [CHANGELOG.md](CHANGELOG.md) にあります。メンテナーは毎日 Codex と Claude Code を使っています。Antigravity と Cursor のブリッジは実験的で、テストデータでしか検証していません。CI は macOS 15、Linux x64 と ARM64、Windows x64 でビルドとテストを行います。macOS 13 と 14、Intel Mac、Windows on ARM も動作するはずですが、CI ではテストしていません。[検証の範囲](docs/validation.md)を参照してください。
 
-Coderation が役に立ったら、スターを付けていただけると、より多くの人に見つけてもらえます。問題を見つけたら、[issue を作成](https://github.com/dwagwd/quotapilot/issues/new/choose)してください（App の中にも同じリンクがあります：メニュー → Coderation について → 問題を報告…）。アイデア、質問、フィードバックは[アイデア／フィードバック用の issue](https://github.com/dwagwd/quotapilot/issues/new?template=feature_request.yml) からどうぞ。
+Coderation が役に立ったら、スターを付けていただけると、より多くの人に見つけてもらえます。問題を見つけたら、[issue を作成](https://github.com/dwagwd/coderation/issues/new/choose)してください（App の中にも同じリンクがあります：メニュー → Coderation について → 問題を報告…）。アイデア、質問、フィードバックは[アイデア／フィードバック用の issue](https://github.com/dwagwd/coderation/issues/new?template=feature_request.yml) からどうぞ。

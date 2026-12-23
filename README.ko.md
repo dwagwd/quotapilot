@@ -4,9 +4,9 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: 한도에 닿기 전에 Codex와 Claude Code의 남은 사용량을 확인하세요."></p>
 
-> **0.11.0 이전 버전(QuotaPilot)을 사용 중이신가요?** 지금 업데이트해 주세요. 이 저장소의 이름이 바뀌면 이전 버전에는 업데이트가 표시되지 않습니다. 앱에 업데이트가 보이지 않으면 [최신 버전을 다운로드](https://github.com/dwagwd/quotapilot/releases/latest)하세요. macOS에서는 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`를 실행하세요. 그런 다음 앱을 종료하고 다시 여세요. 소스에서 빌드했다면 새 소스를 받아 다시 빌드하세요.
+> **0.11.0 이전 버전(QuotaPilot)을 사용 중이신가요?** 지금 업데이트해 주세요. 2026년 12월 23일에 이 저장소의 이름이 바뀌어 이전 버전에는 업데이트가 표시되지 않습니다. 앱에 업데이트가 보이지 않으면 [최신 버전을 다운로드](https://github.com/dwagwd/coderation/releases/latest)하세요. macOS에서는 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`를 실행하세요. 그런 다음 앱을 종료하고 다시 여세요. 소스에서 빌드했다면 새 소스를 받아 다시 빌드하세요.
 
-[![Version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
+[![Version](https://img.shields.io/github/v/tag/dwagwd/coderation?label=version)](https://github.com/dwagwd/coderation/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Stars](https://img.shields.io/github/stars/dwagwd/coderation?style=social)](https://github.com/dwagwd/coderation/stargazers)
 
 **Codex와 Claude Code의 남은 사용량, 리셋 시각, 다음에 쓸 agent를 한눈에.** 무료 오픈 소스: macOS 메뉴 막대 카드, Windows 트레이 앱, 그리고 macOS·Linux·Windows에서 쓰는 `quotapilot` 명령. 계정 불필요, 텔레메트리 없음.
 
@@ -24,13 +24,13 @@
 macOS와 Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh
 ```
 
 Windows(PowerShell, 관리자 권한 불필요):
 
 ```powershell
-irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 ```
 
 그다음 `quotapilot status`를 실행하세요. macOS에서는 `quotapilot open --link`로 메뉴 막대 앱을 시작하고, Windows에서는 설치 후 트레이 앱이 시작됩니다. 앱 화면은 한국어를 지원합니다.

@@ -95,5 +95,5 @@ public static class UpdatedNotice
 /// <summary>"Report a problem": the diagnostics go to the clipboard and the repository's bug form opens in the browser. QuotaPilot sends nothing, and the address carries no personal data.</summary>
 public static class ReportProblem
 {
-    public const string IssueUrl = "https://github.com/dwagwd/quotapilot/issues/new?template=bug_report.yml";
+    public const string IssueUrl = "https://github.com/dwagwd/coderation/issues/new?template=bug_report.yml";
 }

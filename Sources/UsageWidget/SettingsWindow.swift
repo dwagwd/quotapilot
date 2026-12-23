@@ -836,7 +836,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         changed()
     }
     @objc private func connectionGuide() {
-        NSWorkspace.shared.open(URL(string: "https://github.com/dwagwd/quotapilot/blob/main/docs/providers.md")!)
+        NSWorkspace.shared.open(URL(string: "https://github.com/dwagwd/coderation/blob/main/docs/providers.md")!)
     }
     private func run(_ action: SettingsAction) {
         perform?(action)

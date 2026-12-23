@@ -53,8 +53,8 @@ jobs:
           (cd dist && shasum -a 256 "QuotaPilot-$VERSION-source.zip" > "QuotaPilot-$VERSION-source.zip.sha256")
           # The CHANGELOG section for this version, up to the next "## " heading.
           awk -v v="## $VERSION" '$0==v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > dist/notes.md
-          printf '\n\nInstall or update (macOS):\n\n```sh\nbrew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot\nbrew install dwagwd/quotapilot/quotapilot   # or: brew upgrade quotapilot\n```\n\nApple Silicon Macs on macOS 15 or later get a prebuilt package; other Macs build from source (about 2 minutes, needs the Xcode Command Line Tools).\n\nWindows: run `QuotaPilot-Setup-x64.exe` (per user, no administrator rights; it shows up in Settings > Apps, where Uninstall removes it completely) or use the zip. Any system: `quotapilot uninstall` removes the settings, history and connections Coderation created; the program itself is removed with Homebrew, the Windows uninstaller, or by deleting the files you unpacked.\n' >> dist/notes.md
-          printf '\n[Code signing policy](https://github.com/dwagwd/quotapilot/blob/main/docs/code-signing-policy.md)\n' >> dist/notes.md
+          printf '\n\nInstall or update (macOS):\n\n```sh\nbrew tap dwagwd/quotapilot https://github.com/dwagwd/coderation\nbrew install dwagwd/quotapilot/quotapilot   # or: brew upgrade quotapilot\n```\n\nApple Silicon Macs on macOS 15 or later get a prebuilt package; other Macs build from source (about 2 minutes, needs the Xcode Command Line Tools).\n\nWindows: run `QuotaPilot-Setup-x64.exe` (per user, no administrator rights; it shows up in Settings > Apps, where Uninstall removes it completely) or use the zip. Any system: `quotapilot uninstall` removes the settings, history and connections Coderation created; the program itself is removed with Homebrew, the Windows uninstaller, or by deleting the files you unpacked.\n' >> dist/notes.md
+          printf '\n[Code signing policy](https://github.com/dwagwd/coderation/blob/main/docs/code-signing-policy.md)\n' >> dist/notes.md
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}

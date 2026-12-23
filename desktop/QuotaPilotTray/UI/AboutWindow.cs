@@ -8,7 +8,7 @@ namespace QuotaPilotTray.UI;
 public sealed class AboutWindow : Window
 {
     public const string Website = "https://aiquotawatch.pages.dev/";
-    public const string GitHub = "https://github.com/dwagwd/quotapilot";
+    public const string GitHub = "https://github.com/dwagwd/coderation";
 
     public AboutWindow(Loc loc, string trayVersion, string? cliVersion)
     {

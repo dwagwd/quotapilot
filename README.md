@@ -4,9 +4,9 @@
 
 <p align="center"><img src="assets/social-preview.png" width="720" alt="Coderation: know your Codex and Claude Code quota before you hit the limit. The card shows the remaining quota and the reset countdown of each agent."></p>
 
-> **Using a version before 0.11.0 (QuotaPilot)?** Please update now: older versions stop seeing updates once this repository is renamed. If your app shows no update, [download the latest version](https://github.com/dwagwd/quotapilot/releases/latest); on macOS run `brew update && brew upgrade dwagwd/quotapilot/quotapilot`. Then quit and reopen the app. If you built it from source, get the new source and build it again.
+> **Using a version before 0.11.0 (QuotaPilot)?** Please update now: older versions no longer see updates, because this repository was renamed on 2026-12-23. If your app shows no update, [download the latest version](https://github.com/dwagwd/coderation/releases/latest); on macOS run `brew update && brew upgrade dwagwd/quotapilot/quotapilot`. Then quit and reopen the app. If you built it from source, get the new source and build it again.
 
-[![Latest version](https://img.shields.io/github/v/tag/dwagwd/quotapilot?label=version)](https://github.com/dwagwd/quotapilot/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/quotapilot?style=social)](https://github.com/dwagwd/quotapilot/stargazers)
+[![Latest version](https://img.shields.io/github/v/tag/dwagwd/coderation?label=version)](https://github.com/dwagwd/coderation/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Free and open source](https://img.shields.io/badge/free-open%20source-brightgreen) ![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-lightgrey) [![Stars](https://img.shields.io/github/stars/dwagwd/coderation?style=social)](https://github.com/dwagwd/coderation/stargazers)
 
 **Know how much Codex and Claude Code quota you have left, when it resets, and which agent to use next.** Free and open source: a native macOS menu bar card, a Windows tray app, and a `quotapilot` command for macOS, Linux and Windows. No account, no telemetry.
 
@@ -24,13 +24,13 @@
 macOS and Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh
 ```
 
 Windows (PowerShell, no administrator rights):
 
 ```powershell
-irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 ```
 
 Then run `quotapilot status`. On macOS, `quotapilot open --link` starts the menu bar app; on Windows the tray app starts after setup. Prefer Homebrew, or want to know what the scripts do first? See [Install details](#install-details).
@@ -75,7 +75,7 @@ Both one-line scripts look up the latest version number through `api.github.com`
 **macOS with Homebrew** (what the macOS one-liner runs):
 
 ```sh
-brew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot
+brew tap dwagwd/quotapilot https://github.com/dwagwd/coderation
 brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
@@ -163,7 +163,7 @@ quotapilot compare           # your speed and plan quota next to the community m
 quotapilot uninstall         # list, then remove everything Coderation created (settings, autostart, changes to other tools)
 ```
 
-On macOS the Homebrew formula puts `quotapilot` on `PATH` (the tool ships inside the app at `QuotaPilot.app/Contents/Helpers/quotapilot`). On Linux and Windows, download the archive for your platform (Linux x64 or ARM64, Windows x64) from the [latest release](https://github.com/dwagwd/quotapilot/releases/latest) and verify it against the accompanying `.sha256` file. On Windows, run `QuotaPilot-Setup-x64.exe` (installs for your user only, no administrator rights) or extract `quotapilot-windows-x64.zip` into one folder and keep its layout: `QuotaPilot.exe` (tray app) and the license files at the top, `quotapilot.exe` and the bundled DLLs in `cli\`. To build from source, run `swift build -c release --product quotapilot` with Swift 6.2 or later (binary in `.build/release/`).
+On macOS the Homebrew formula puts `quotapilot` on `PATH` (the tool ships inside the app at `QuotaPilot.app/Contents/Helpers/quotapilot`). On Linux and Windows, download the archive for your platform (Linux x64 or ARM64, Windows x64) from the [latest release](https://github.com/dwagwd/coderation/releases/latest) and verify it against the accompanying `.sha256` file. On Windows, run `QuotaPilot-Setup-x64.exe` (installs for your user only, no administrator rights) or extract `quotapilot-windows-x64.zip` into one folder and keep its layout: `QuotaPilot.exe` (tray app) and the license files at the top, `quotapilot.exe` and the bundled DLLs in `cli\`. To build from source, run `swift build -c release --product quotapilot` with Swift 6.2 or later (binary in `.build/release/`).
 
 [Code signing policy](docs/code-signing-policy.md)
 
@@ -181,7 +181,7 @@ Requirements: macOS 13+, Swift 5.9+ / Xcode Command Line Tools, Python 3 for tes
 **From source:** clone the repository:
 
 ```sh
-git clone https://github.com/dwagwd/quotapilot.git quotapilot
+git clone https://github.com/dwagwd/coderation.git quotapilot
 cd quotapilot
 ```
 
@@ -247,4 +247,4 @@ Every system has a complete uninstall that removes the program, its settings and
 
 The current version is on the badge at the top; changes are in [CHANGELOG.md](CHANGELOG.md). Codex and Claude Code are used daily by the maintainers. The Antigravity and Cursor bridges are experimental and tested with fixtures only. CI builds and tests on macOS 15, Linux x64 and ARM64, and Windows x64; macOS 13 and 14, Intel Macs and Windows on ARM should work but are not tested by CI. See [validation scope](docs/validation.md).
 
-If Coderation is useful to you, a star helps other people find it. Found a problem? [Open an issue](https://github.com/dwagwd/quotapilot/issues/new/choose) (the app has the same link: menu → About Coderation → Report a problem…). Ideas, questions and feedback are welcome as [an idea or feedback issue](https://github.com/dwagwd/quotapilot/issues/new?template=feature_request.yml).
+If Coderation is useful to you, a star helps other people find it. Found a problem? [Open an issue](https://github.com/dwagwd/coderation/issues/new/choose) (the app has the same link: menu → About Coderation → Report a problem…). Ideas, questions and feedback are welcome as [an idea or feedback issue](https://github.com/dwagwd/coderation/issues/new?template=feature_request.yml).

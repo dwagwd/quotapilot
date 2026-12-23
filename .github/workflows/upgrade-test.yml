@@ -14,7 +14,7 @@ on:
         required: true
   push:
     branches: [claude/coderation-brand]
-    paths: [.github/workflows/upgrade-test.yml, scripts/test-linux-update-check.sh, Sources/UsageCore/UpdateChannel.swift]
+    paths: [.github/workflows/upgrade-test.yml, scripts/test-linux-update-check.sh, scripts/update_check_answers.py, Sources/UsageCore/UpdateChannel.swift]
 
 permissions:
   contents: read
@@ -32,6 +32,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install a Secret Service
         run: sudo apt-get update -q && sudo apt-get install -yq gnome-keyring libsecret-tools dbus-x11
       - name: Upgrade with install.sh
@@ -69,18 +72,8 @@ jobs:
           "$q" deepseek key status --json | tee /dev/stderr | grep -q 5678
           test "$(secret-tool lookup service quotapilot account api-usage-openai)" = not-a-real-key-upgrade-test-000000001234
           echo "== the new version's update check"
-          # 0.11.0 and older often abort here on x64 (fixed in 0.11.1), and the GitHub API can be rate-limited on these machines: try again.
-          for n in $(seq 20); do
-            "$q" update check --json > "$RUNNER_TEMP/check.json" && break
-            echo "::warning::update check attempt $n failed"; sleep 5
-          done
-          cat "$RUNNER_TEMP/check.json"
-          python3 - "$RUNNER_TEMP/check.json" <<'PY'
-          import json, os, sys
-          d = json.load(open(sys.argv[1])); tag = os.environ["TAG"]
-          want = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{tag}"
-          assert d["latest"] == tag[1:] and d["url"] == want and not d["updateAvailable"], (d["latest"], d["url"], want)
-          PY
+          # The GitHub API can be rate-limited on these machines: try again then, but never after a crash (0.11.0 and older often crash on x64).
+          python3 "$GITHUB_WORKSPACE/scripts/update_check_answers.py" live "$q" "$TAG" "$GITHUB_REPOSITORY" 40 15
           echo "UPGRADE OK"
           SH
           dbus-run-session -- bash "$RUNNER_TEMP/test.sh"
@@ -91,7 +84,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: bash scripts/test-linux-update-check.sh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -186,6 +181,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Upgrade with Homebrew
         run: |
           set -euo pipefail
@@ -221,26 +219,24 @@ jobs:
           quotapilot history export --format csv | grep -q codex
           # The item must still be there. Reading it can ask for permission once after an upgrade: the build has no Developer ID, so macOS sees
           # a different program. Nobody can answer that here, so the read stops after 30 seconds and is reported, not failed.
-          security find-generic-password -s io.github.dwagwd.quotapilot.api-usage >/dev/null && echo "key still in the Keychain" || { echo "::error::the saved key is gone"; exit 1; }
+          security find-generic-password -s io.github.dwagwd.quotapilot.api-usage -a api-usage-openai >/dev/null && echo "key still in the Keychain" || { echo "::error::the saved key is gone"; exit 1; }
           codesign -dv "$(brew --prefix)/opt/quotapilot/QuotaPilot.app" 2>&1 | grep -i "signature\|TeamIdentifier" || true
-          perl -e 'alarm 30; exec @ARGV' quotapilot api-usage key status --json || echo "::warning::macOS asks for permission before the new version reads the key"
+          rc=0; perl -e 'alarm 30; exec @ARGV' quotapilot api-usage key status --json > "$RUNNER_TEMP/key.json" || rc=$?
+          case "$rc" in
+            0) python3 -c 'import json, sys; p = {x["id"]: x for x in json.load(open(sys.argv[1]))["providers"]}["openai"]; assert p["hasKey"] and p["masked"].endswith("1234"), p' "$RUNNER_TEMP/key.json"
+               echo "the new version reads the saved key";;
+            142) echo "::warning::macOS asks for permission before the new version reads the key";;   # stopped by the alarm
+            *) echo "::error::reading the key failed ($rc)"; exit 1;;
+          esac
           codesign --verify --deep "$(brew --prefix)/opt/quotapilot/QuotaPilot.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$(brew --prefix)/opt/quotapilot/QuotaPilot.app/Contents/Info.plist")" = Coderation
           echo "== fresh install on the current tap"
           brew uninstall --force quotapilot; brew untap dwagwd/quotapilot
           brew tap dwagwd/quotapilot "https://github.com/$GITHUB_REPOSITORY"; brew install dwagwd/quotapilot/quotapilot
           quotapilot version | grep -qF "${TAG#v}"
+          echo "== install.sh with a tap that has the new address"
+          sh "$GITHUB_WORKSPACE/install.sh"
           echo "== the new version's update check"
           # These machines share an address that often runs into the GitHub API's hourly limit (status 403): try again for up to 20 minutes.
-          for n in $(seq 20); do
-            quotapilot update check --json > "$RUNNER_TEMP/check.json" && grep -q '"latest"' "$RUNNER_TEMP/check.json" && break
-            echo "::warning::update check attempt $n failed"; sleep 60
-          done
-          cat "$RUNNER_TEMP/check.json"
-          python3 - "$RUNNER_TEMP/check.json" <<'PY'
-          import json, os, sys
-          d = json.load(open(sys.argv[1])); tag = os.environ["TAG"]
-          want = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{tag}"
-          assert d["latest"] == tag[1:] and d["url"] == want and not d["updateAvailable"], (d["latest"], d["url"], want)
-          PY
+          python3 "$GITHUB_WORKSPACE/scripts/update_check_answers.py" live "$(command -v quotapilot)" "$TAG" "$GITHUB_REPOSITORY" 20 60
           echo "UPGRADE OK"

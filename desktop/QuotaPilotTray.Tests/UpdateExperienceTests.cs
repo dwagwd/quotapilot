@@ -112,7 +112,7 @@ public class AutoUpdatePolicyTests
     {
         var uri = new Uri(ReportProblem.IssueUrl);
         Assert.Equal("https", uri.Scheme); Assert.Equal("github.com", uri.Host);
-        Assert.Equal("/dwagwd/quotapilot/issues/new", uri.AbsolutePath);
+        Assert.Equal("/dwagwd/coderation/issues/new", uri.AbsolutePath);
         Assert.Equal("?template=bug_report.yml", uri.Query);
         Assert.Equal("", uri.UserInfo); Assert.Equal("", uri.Fragment);
         Assert.DoesNotContain(Environment.UserName, ReportProblem.IssueUrl, StringComparison.OrdinalIgnoreCase);

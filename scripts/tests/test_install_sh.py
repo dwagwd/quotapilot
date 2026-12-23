@@ -280,12 +280,14 @@ class InstallShTests(unittest.TestCase):
         fake.mkdir()
         log = self.tmp / "brew.log"
         brew = fake / "brew"
-        brew.write_text(f"#!/bin/sh\necho \"$@\" >> '{log}'\n")
-        brew.chmod(0o755)
-        result = self.run_script(os_name="Darwin", path=f"{fake}:{os.environ['PATH']}")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(log.read_text().splitlines(),
-                         ["tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot", "install dwagwd/quotapilot/quotapilot"])
+        for tapped, expected in (("homebrew/core", ["tap", "tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot", "install dwagwd/quotapilot/quotapilot"]),
+                                 ("dwagwd/quotapilot", ["tap", "install dwagwd/quotapilot/quotapilot"])):   # an existing tap keeps its address
+            log.unlink(missing_ok=True)
+            brew.write_text(f"#!/bin/sh\necho \"$@\" >> '{log}'\n[ \"$*\" != tap ] || echo {tapped}\n")
+            brew.chmod(0o755)
+            result = self.run_script(os_name="Darwin", path=f"{fake}:{os.environ['PATH']}")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(log.read_text().splitlines(), expected)
 
 
 class ScriptHygieneTests(unittest.TestCase):

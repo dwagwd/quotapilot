@@ -138,7 +138,8 @@ install_macos() {
     exit 0
   fi
   say "Installing Coderation with Homebrew..."
-  brew tap dwagwd/quotapilot "$BREW_TAP_URL"
+  # A tap that exists stays as it is: Homebrew refuses to tap it again under the other of the repository's two names.
+  brew tap | grep -qx dwagwd/quotapilot || brew tap dwagwd/quotapilot "$BREW_TAP_URL"
   brew install dwagwd/quotapilot/quotapilot
   say "Done. Start the menu bar app with: quotapilot open --link"
 }

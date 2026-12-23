@@ -180,3 +180,10 @@ Failed: `linux-update-check` in run 51245974008, because its local test server d
 0.11.1: the Linux fix, links to the new address, the README notice in the past tense, bottle addresses under both names. Tests so far: the 122 Python tests (1 skipped) and check-release passed; the full gates and review are still to run.
 Decision: the updaters keep asking the old API address, which redirects, and accept both names; the tap name stays. `site/` and `collector/` are not touched until the owner answers about the homepage.
 Next: full gates, major review, CI, release 0.11.1, then test 0.11.0 to 0.11.1.
+
+## 2026-12-23 — 0.11.1: first major review CONDITIONAL PASS, findings fixed (thread: coding project management)
+Review: Astra on 943a777 (`review-0.11.1-1.md`), CONDITIONAL PASS, no critical or high finding. The Linux fix, both updaters, kept identifiers, README notices and version fields passed.
+Failed at 943a777: CI and the local gates, because one Swift and one C# test still expected the old address of the bug form. Both tests corrected.
+Fixed: R01 and R03 the answers of the update check are now judged by `scripts/update_check_answers.py`, which checks version, link and exit code and never retries a crash of 0.11.1 or later; R02 install.sh leaves an existing Homebrew tap alone (Homebrew refuses the same tap under the other address), and the release notes separate updating from a first install; R04 the macOS upgrade test checks the saved key's account and value; R05 uninstall commands in the READMEs use the new address; R06 checkout pinned in the upgrade test.
+Tests: 128 Python tests, 1 skipped, 0 failures. Not run yet on these changes: full gates, C#, Linux, macOS upgrade.
+Next: full gates and CI, recheck of these findings, then release.

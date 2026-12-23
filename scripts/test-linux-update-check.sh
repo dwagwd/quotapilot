@@ -38,14 +38,8 @@ serve() {
 
 failed=0
 for kind in 200 301 403; do
-  serve "$kind"; crashed=0; wrong=0
-  expect='"latest"'; [ "$kind" = 403 ] && expect='status(403)'
-  for _ in $(seq "$runs"); do
-    rc=0; timeout 30 "$work/quotapilot" update check --json > "$work/out" 2> "$work/err" || rc=$?
-    if [ "$rc" -ge 124 ]; then crashed=$((crashed+1)); cp "$work/err" "$work/crash"; elif ! grep -qF "$expect" "$work/out"; then wrong=$((wrong+1)); fi
-  done
-  echo "answer $kind: $crashed crashes, $wrong wrong answers in $runs runs"
-  [ "$crashed$wrong" = 00 ] || failed=1
+  serve "$kind"
+  python3 scripts/update_check_answers.py repeat "$work/quotapilot" "$work/releases.json" "$kind" "$runs" || failed=1
 done
-[ "$failed" = 0 ] || { head -c 500 "$work/crash" 2>/dev/null || true; exit 1; }
+[ "$failed" = 0 ] || exit 1
 echo "UPDATE CHECK OK"

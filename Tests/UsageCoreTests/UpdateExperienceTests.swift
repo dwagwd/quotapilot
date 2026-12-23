@@ -157,7 +157,7 @@ final class UpdateExperienceTests: XCTestCase {
     func testReportAddressIsTheBugFormWithoutPersonalData() throws {
         let url = ReportProblem.issueURL
         XCTAssertEqual(url.scheme, "https"); XCTAssertEqual(url.host, "github.com")
-        XCTAssertEqual(url.path, "/dwagwd/quotapilot/issues/new")
+        XCTAssertEqual(url.path, "/dwagwd/coderation/issues/new")
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         XCTAssertEqual(items.map(\.name), ["template"]); XCTAssertEqual(items.first?.value, "bug_report.yml")
         XCTAssertNil(url.user); XCTAssertNil(url.fragment)

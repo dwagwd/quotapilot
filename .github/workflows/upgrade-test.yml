@@ -96,6 +96,92 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # What installed copies and published instructions still use after the repository was renamed: the old address.
+  old-address:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || 'v0.11.0' }}
+          persist-credentials: false
+      - name: The released tray's own code finds and downloads the newest release
+        shell: bash
+        run: |
+          cat > desktop/QuotaPilotTray.Tests/LiveRenameTests.cs <<'CS'
+          using QuotaPilotTray.Core;
+          using Xunit;
+          public class LiveRenameTests
+          {
+              [Fact]
+              public async Task FindsAndDownloadsTheRelease()
+              {
+                  var tag = Environment.GetEnvironmentVariable("TAG")!;
+                  var repository = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY")!;
+                  UpdateResult? result = null;
+                  // The GitHub API may be rate-limited for this machine: try for up to 20 minutes.
+                  for (var n = 0; n < 20; n++)
+                  {
+                      result = await UpdateCheck.FetchAsync("stable");
+                      if (result.Completed) break;
+                      await Task.Delay(TimeSpan.FromMinutes(1));
+                  }
+                  Assert.True(result!.Completed);
+                  Assert.Equal(tag, result.Release!.Tag);
+                  Assert.Equal($"https://github.com/{repository}/releases/tag/{tag}", result.Release.PageUrl);
+                  foreach (var name in new[] { "QuotaPilot-Setup-x64.exe", "quotapilot-linux-x64.tar.gz" })
+                  {
+                      var asset = result.Release.Asset(name)!;
+                      Assert.StartsWith($"https://github.com/{repository}/releases/download/{tag}/", asset.Url);
+                      // The address of the API answer, and the one from before the rename.
+                      foreach (var url in new[] { asset.Url, $"https://github.com/dwagwd/quotapilot/releases/download/{tag}/{name}" })
+                      {
+                          var file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+                          var download = await new UpdateDownloader().DownloadFileAsync(url, tag, file, UpdateDownloader.MaxInstallerBytes);
+                          Assert.True(download.Ok, $"{url}: {download.Failure}");
+                          Assert.Equal(asset.Sha256, download.Sha256);
+                      }
+                  }
+              }
+          }
+          CS
+          dotnet test desktop/QuotaPilotTray.Tests -c Release --filter FullyQualifiedName~LiveRenameTests --logger "console;verbosity=normal"
+          echo "TRAY UPDATE OK"
+      - name: install.sh from the old address, with and without the GitHub API
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          for api in available blocked; do
+            [ "$api" = available ] || echo "127.0.0.1 api.github.com" | sudo tee -a /etc/hosts
+            rm -f ~/.local/bin/quotapilot
+            curl -fsSL https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.sh | sh
+            ~/.local/bin/quotapilot version | grep -qF "${TAG#v}"
+            echo "INSTALL OK: API $api"
+          done
+      - name: install.ps1 from the old address, with and without the GitHub API
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1D2C7A-3B9E-4C58-A5D1-7E4B2F90C3A8}_is1'
+          foreach ($api in 'available', 'blocked') {
+            if ($api -eq 'blocked') { Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`r`n127.0.0.1 api.github.com"; Clear-DnsClientCache }
+            irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1 | iex
+            $found = (Get-ItemProperty -LiteralPath $key).DisplayVersion
+            if ("v$found" -ne $env:TAG) { throw "installed $found, not $env:TAG" }
+            Get-Process | Where-Object { $_.ProcessName -like 'QuotaPilot*' } | Stop-Process -Force
+            & ([scriptblock]::Create((irm https://raw.githubusercontent.com/dwagwd/quotapilot/main/install.ps1))) -Uninstall
+            if (Test-Path -LiteralPath $key) { throw 'still installed after -Uninstall' }
+            Write-Host "INSTALL OK: API $api"
+          }
+
   macos:
     runs-on: macos-15
     timeout-minutes: 45
@@ -105,7 +191,8 @@ jobs:
           set -euo pipefail
           export HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
           state="$HOME/Library/Application Support/QuotaPilot"
-          brew tap dwagwd/quotapilot "https://github.com/$GITHUB_REPOSITORY"
+          # The address every tap made before the repository was renamed still has.
+          brew tap dwagwd/quotapilot https://github.com/dwagwd/quotapilot
           tap="$(brew --repository dwagwd/quotapilot)"
           # The tap as a user of the previous release has it: the last commit whose formula has that release and its bottle.
           old="$(git -C "$tap" log --format=%H -S"releases/download/$PREVIOUS_TAG\"" --reverse -- Formula/quotapilot.rb | head -n 1)"

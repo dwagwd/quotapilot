@@ -105,12 +105,12 @@ test("the static reset answer is the same wherever the page is built", () => {
 test("a reset for some plans says so, with its deadline, before and after it runs out", () => {
   const C = run("home-core.js").AQW_HOME, real = load("resets.json"), page = '<section class="k or" data-card="claude"><div class="live"></div></section>';
   const at = (now) => fillLatest(page, { C, dict, lang: "en", locale: "en", resets: real, now: new Date(now) });
-  assert.match(at("2026-12-24T00:00:00Z"), /some users a saved reset[^<]*<[\s\S]*Some users only\. Use it by December 25\. Confirmed by Anthropic\./);
-  assert.match(at("2026-12-25T08:00:00Z"), /Some users only\. The offer ended on December 25\./);
+  assert.match(at("2026-12-24T00:00:00Z"), /some users a saved reset[^<]*<[\s\S]*Some users only\. Use it by December 25 at 7:59 AM UTC\. Confirmed by Anthropic\./);
+  assert.match(at("2026-12-25T08:00:00Z"), /Some users only\. The offer ended on December 25 at 7:59 AM UTC\./);
   assert.match(at("2026-11-14T00:00:00Z"), /Some users only\. Confirmed by Anthropic\./, "the Duet preview");
   const w = {}; for (const f of ["i18n.js", ...LANGS.filter((l) => l !== "en" && l !== "zh").map((l) => `i18n-${l}.js`)]) new Function("window", read("../assets/" + f))(w);
   for (const l of LANGS) { const t = (k, v) => { let s = w.I18N[l]["home." + k]; for (const n in v) s = s.replace(`{${n}}`, v[n]); return s; };
-    for (const confidence of ["official", "tracker"]) { const p = C.lines({ kind: "banked", confidence, some: true, endDay: 1 }, t, l, "", "V", () => "D1").proof; assert.ok(p.includes(t("some")) && p.includes("D1"), l + " " + p); } }
+    for (const confidence of ["official", "tracker"]) { const p = C.lines({ kind: "banked", confidence, some: true, end: 1 }, t, l, "", "V", () => "D1").proof; assert.ok(p.includes(t("some")) && p.includes("D1"), l + " " + p); } }
   assert.ok(C.limited({ at: "2027-01-01T00:00:00Z", product: "Claude", text: { en: "Reset for affected users only." } }), "wording catches a record nobody has listed yet");
   assert.ok(!C.limited({ at: "2027-01-01T00:00:00Z", product: "Claude", text: { en: "Limits reset for all users." } }));
 });

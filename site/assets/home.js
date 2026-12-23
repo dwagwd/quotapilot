@@ -55,12 +55,13 @@
   const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
   const cards = [...document.querySelectorAll("[data-card]")];
   const listOf = (p) => (data ? C.past(data, p, new Date()) : []);
-  const lines = (r, date, v) => C.lines(r, t, L.html, date, v, fmt);
+  const lines = (r, date, v) => C.lines(r, t, L.html, date, v, C.moment(L.html));
   const proof = (r, v) => lines(r, "", v).proof;
 
   function draw() {
     if (data || failed) document.documentElement.classList.remove("wait");
     cards.forEach(drawCard);
+    atDeadline();
     if ($("#d").open) fillSheet($("#d").dataset.p);
   }
 
@@ -166,6 +167,13 @@
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("online", () => { if (!loadedAt) load(); });
   setInterval(refresh, STALE + 1000);
+  // The card stops saying "use it by" the moment the offer is over.
+  let due;
+  function atDeadline() {
+    clearTimeout(due);
+    const left = cards.map((c) => (listOf(c.dataset.card)[0] || {}).end - Date.now()).filter((ms) => ms > 0);
+    if (left.length) due = setTimeout(draw, Math.min(...left, 864e5) + 500); // a day at most: longer timers overflow
+  }
   (function midnight() { setTimeout(() => { draw(); midnight(); }, C.untilMidnight(new Date()) + 1000); })();
   draw();
   load();

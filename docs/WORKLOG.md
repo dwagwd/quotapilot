@@ -287,3 +287,8 @@ until when; equal prices tie after rounding far below a cent; price conditions s
 tries again; old addresses land near a tools link without scripts. `npm test` 142 run, 142 pass. `verify-browser.mjs` all passed.
 Phone LCP home 0.76-0.78 s, CLS 0 (live 0.96-1.13 s); ranking CLS 0.05 (live 0.19). Not pushed, not deployed.
 Next: re-check, then the owner decides about publishing.
+
+Re-check 1 of the card wall: CONDITIONAL PASS, 13 fixed, 2 partly. Then: deadlines show time and zone and the card changes by itself when
+the offer ends (CW-01); the home footer links to each section that moved, so old addresses land on the right link without scripts (CW-11).
+A zone name longer than "UTC" can add one line to the Claude card when data arrives; layout shift measured 0 to 0.002. 142/142 tests, 277
+browser checks passed.

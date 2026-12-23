@@ -41,7 +41,7 @@ export function homeCards({ dict, lang, locale, M, models, plans, dates }) {
       <section class="k dt"><h2>${t("calc.pricesChecked")}</h2><p class="n">${esc(checked.text)}</p><p>${esc(checked.year)}</p><p class="sm">${t("checkedD")}</p></section>
       <section class="k dt"><h2>${t("calc.pricesChanged")}</h2><p class="n">${esc(changed.text)}</p><p>${esc(changed.year)}</p><p class="sm">${t("changedD")}</p></section>
       <section class="k x2" id="plans">${link("plans/claude", t("planUse", { name: claude.name }))}<ul class="bars">${tiers.map((p) => `<li class="bar"><span>${esc(p.name)} $${Number(p.priceUsd)}</span>${bar("claude", p.multiple / most)}<b>${t("times", { n: Number(p.multiple) })}</b></li>`).join("")}</ul><p class="sm">${t("planD", { plan: base.name })}</p>${weekly.map((p) => `<p class="sm">${t("planWeek", { plan: p.name })}</p>`).join("")}</section>
-      <section class="k ap x2" id="app"><h2>${at("install", "quotapilot", "features", "glance", "hero", "sponsor")}${t("appTitle")}</h2><p>${t("dlD")}</p><a class="btn" href="tools/#install">${t("dl")}</a></section>
+      <section class="k ap x2" id="app"><h2>${at("install", "quotapilot", "hero", "sponsor")}${t("appTitle")}</h2><p>${t("dlD")}</p><a class="btn" href="tools/#install">${t("dl")}</a></section>
       `;
 }
 
@@ -62,7 +62,7 @@ export function fillLatest(html, { C, dict, lang, locale, resets, now }) {
     if (!last) return `${head}<p class="vh"></p><p class="n" aria-hidden="true"></p><p class="what"></p><p class="proof"></p></div>`;
     const day = Math.floor(Date.parse(last.at) / C.DAY) * C.DAY, dated = last.timeKnown === false;
     const f = (o) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "numeric", ...o }).format(day);
-    const long = f({ month: "long" }), text = C.lines(last, t, lang, dated ? "" : long, vendor, (d) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long", day: "numeric" }).format(d * C.DAY));
+    const long = f({ month: "long" }), text = C.lines(last, t, lang, dated ? "" : long, vendor, C.moment(locale, "UTC"));
     const utc = dated ? "" : "<noscript> (UTC)</noscript>";
     return `${head}<p class="vh">${esc(t(C.headline(last), { name, ago: t("on", { date: long }) }))}</p><p class="n word" aria-hidden="true"><small>${esc(f({ month: "short" }))}</small></p><p class="what">${esc(text.what)}${utc}</p><p class="proof">${esc(text.proof)}</p></div>`;
   });

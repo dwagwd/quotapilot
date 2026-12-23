@@ -58,7 +58,7 @@
       </section>
       <section class="k or" data-card="claude" aria-labelledby="t-claude">
         <div class="top"><h2 id="t-claude">Claude</h2><button class="info js" type="button" data-p="claude" aria-haspopup="dialog" aria-label="Claude: What we know" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11.2v5M12 7.8v.1"/></svg></button></div>
-        <div class="live" aria-live="polite" aria-atomic="true"><p class="vh">Claude gave some users a saved reset on December 21.</p><p class="n word" aria-hidden="true"><small>Dec 21</small></p><p class="what">December 21. Reset saved to use later<noscript> (UTC)</noscript></p><p class="proof">Some users only. Use it by December 25. Confirmed by Anthropic.</p></div>
+        <div class="live" aria-live="polite" aria-atomic="true"><p class="vh">Claude gave some users a saved reset on December 21.</p><p class="n word" aria-hidden="true"><small>Dec 21</small></p><p class="what">December 21. Reset saved to use later<noscript> (UTC)</noscript></p><p class="proof">Some users only. Use it by December 25 at 7:59 AM UTC. Confirmed by Anthropic.</p></div>
         <noscript><p><a href="resets/claude" data-i18n="home.latest">Latest resets</a></p></noscript>
       </section>
       <!-- cards:start (scripts/home-cards.mjs) -->
@@ -68,19 +68,24 @@
       <section class="k dt"><h2>Prices last checked</h2><p class="n">Dec 22 – 23</p><p>2026</p><p class="sm">Each maker’s price page is checked on its own day.</p></section>
       <section class="k dt"><h2>Prices last changed</h2><p class="n">Dec 23</p><p>2026</p><p class="sm">The last time a listed price changed.</p></section>
       <section class="k x2" id="plans"><h2><a class="cover" href="plans/claude">What each Claude plan gives you</a></h2><ul class="bars"><li class="bar"><span>Pro $20</span><svg class="track" aria-hidden="true"><rect class="p-claude" width="10.0%" height="10" rx="5"/></svg><b>1×</b></li><li class="bar"><span>Max $100</span><svg class="track" aria-hidden="true"><rect class="p-claude" width="50.0%" height="10" rx="5"/></svg><b>5×</b></li><li class="bar"><span>Ultra $200</span><svg class="track" aria-hidden="true"><rect class="p-claude" width="100.0%" height="10" rx="5"/></svg><b>10×</b></li></ul><p class="sm">Usage compared with Pro</p><p class="sm">Ultra: weekly usage</p></section>
-      <section class="k ap x2" id="app"><h2><span id="install"></span><span id="quotapilot"></span><span id="features"></span><span id="glance"></span><span id="hero"></span><span id="sponsor"></span>Your own limits, on your desktop</h2><p>Free and open source. macOS, Windows and Linux.</p><a class="btn" href="tools/#install">Free download</a></section>
+      <section class="k ap x2" id="app"><h2><span id="install"></span><span id="quotapilot"></span><span id="hero"></span><span id="sponsor"></span>Your own limits, on your desktop</h2><p>Free and open source. macOS, Windows and Linux.</p><a class="btn" href="tools/#install">Free download</a></section>
       <!-- cards:end -->
     </div>
   </main>
   <footer class="wrap foot">
     <a href="https://github.com/dwagwd/quotapilot" rel="noopener">GitHub</a>
-    <a href="tools/#sources" data-i18n="nav.sources">Sources</a>
+    <a href="tools/#features" id="features" data-i18n="feat.title">What Coderation does</a><span id="glance"></span>
+    <a href="tools/#calculator" id="calculator" data-i18n="calc.title">API cost calculator</a>
+    <a href="tools/#community" id="community" data-i18n="com.title">Community radar</a>
+    <a href="tools/#report" id="report" data-i18n="rep.title">Report a data point</a>
+    <a href="tools/#changes" id="changes" data-i18n="changes.title">What changed</a>
+    <a href="tools/#partners" id="partners" data-i18n="partners.title">Get a plan</a>
+    <a href="tools/#sources" id="sources" data-i18n="nav.sources">Sources</a>
     <a href="https://github.com/dwagwd/quotapilot/blob/main/PRIVACY.md" rel="noopener" data-i18n="foot.privacy">Privacy</a>
     <a href="https://github.com/dwagwd/quotapilot/issues/new/choose" rel="noopener" data-i18n="foot.report">Report a problem</a>
     <label class="js"><span data-i18n="foot.language">Language</span><select data-lang-select><option value="en" lang="en" selected>English</option><option value="zh" lang="zh-Hant">繁體中文</option><option value="zh-Hans" lang="zh-Hans">简体中文</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="es" lang="es">Español</option><option value="fr" lang="fr">Français</option><option value="de" lang="de">Deutsch</option></select></label>
     <label class="js"><span id="themeSelectLabel" data-i18n="theme.label">Theme</span><select id="themeSelect"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-    <noscript><a href="tools/" data-i18n="home.toolsT">More tools</a></noscript>
-    <p class="legal"><span id="community"></span><span id="report"></span><span id="changes"></span><span id="calculator"></span><span id="partners"></span><span id="sources"></span><span data-i18n="foot.text">Independent tracker, not affiliated with OpenAI, Anthropic, Google or xAI. Data as of</span> <span id="footReviewed">2026-12-23</span></p>
+    <p class="legal"><span data-i18n="foot.text">Independent tracker, not affiliated with OpenAI, Anthropic, Google or xAI. Data as of</span> <span id="footReviewed">2026-12-23</span></p>
   </footer>
   <dialog id="d" aria-labelledby="dh"><h2 id="dh"></h2><p class="sec sub" id="dd"></p><p id="dt"></p><p class="sec sub" id="dn" hidden></p><p><a class="txt" id="ds" target="_blank" rel="noopener" data-i18n="home.open">Open the source</a></p><dl class="stats num" id="f"></dl><h3 data-i18n="home.latest">Latest resets</h3><ul class="list" id="l"></ul><p><a class="txt" id="all" href="resets/codex">All Codex resets</a></p><button class="btn" type="button" id="close" data-i18n="home.done">Done</button></dialog>
   <script src="assets/config.js"></script>

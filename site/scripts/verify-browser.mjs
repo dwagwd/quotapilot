@@ -148,7 +148,8 @@ for (const prefix of ["", "/quotapilot"]) {
   await n.goto(`${origin}/`); ok(/\$\d/.test(await n.locator("main").innerText()) && (await n.locator(".dt .n").allInnerTexts()).every((t) => /\d/.test(t)), "no JavaScript: home shows price and dates");
   ok((await n.locator(".live .n").allInnerTexts()).every((t) => /\d/.test(t)) && /UTC/.test(await n.locator(".live").first().innerText()), "no JavaScript: home shows the date of the latest resets");
   const MOVED = ["install", "quotapilot", "features", "glance", "plans", "community", "report", "changes", "calculator", "partners", "sources", "resets", "hero", "sponsor"];
-  for (const id of MOVED) { await n.goto(`${origin}/#${id}`); await n.waitForTimeout(60); const near = await n.evaluate((x) => { const e = document.getElementById(x), h = innerHeight; if (!e) return "missing"; const seen = [...document.querySelectorAll('a[href*="tools"]')].some((k) => { const r = k.getBoundingClientRect(); return r.height && r.top < h && r.bottom > 0; }); return e.id === x && seen ? "" : "no tools link on screen"; }, id); ok(!near, `no JavaScript: old address /#${id} ${near}`); }
+  const LAND = { install: "tools/#install", quotapilot: "tools/#install", hero: "tools/#install", sponsor: "tools/#install", glance: "tools/#features", plans: "plans/claude", resets: "resets/codex" };
+  for (const id of MOVED) { await n.goto(`${origin}/`); await n.goto(`${origin}/#${id}`); await n.waitForTimeout(60); const want = LAND[id] || `tools/#${id}`; const near = await n.evaluate(([x, w]) => { const e = document.getElementById(x); if (!e) return "missing"; return [...document.querySelectorAll(`a[href="${w}"]`)].some((k) => { const r = k.getBoundingClientRect(); return r.height && r.top < innerHeight && r.bottom > 0; }) ? "" : `no link to ${w} on screen`; }, [id, want]); ok(!near, `no JavaScript: old address /#${id} ${near}`); }
   await nojs.close();
   { const q = await browser.newPage(); await q.goto(`${origin}/#install`); await q.waitForURL("**/tools/#install", { timeout: 5000 }).catch(() => {}); ok(q.url().endsWith("/tools/#install"), `old address /#install opens the tools page (${q.url().replace(origin, "")})`); await q.close(); }
   { // The answer already on the page survives a failed load, and the page asks again once the connection is back.
@@ -165,6 +166,11 @@ for (const prefix of ["", "/quotapilot"]) {
     const now = await q.locator("[data-card=claude] .n").innerText(); await first.fulfill({ contentType: "application/json", body: body(iso(9)) }).catch(() => {}); await q.waitForTimeout(150);
     ok(n2 >= 2 && await q.locator("[data-card=claude] .n").innerText() === now, `a request that hangs is dropped and asked again (${n2} requests)`); await q.close();
   }
+  { // An open page stops saying "use it by" when the offer ends, without being touched.
+    const q = await browser.newPage({ timezoneId: "Asia/Taipei" }); await q.clock.install({ time: new Date("2026-12-25T07:58:00Z") }); await q.goto(`${origin}/`); await q.clock.runFor(2000); await q.waitForSelector("#g i");
+    const line = () => q.locator("[data-card=claude] .proof").innerText(), before = await line(); await q.clock.runFor(70e3); const after = await line();
+    ok(/Use it by December 25 at 3:59.PM GMT\+8/.test(before) && /ended on December 25/.test(after), `deadline: "${before}" becomes "${after}"`); await q.close();
+  }
   { // The details sheet: focus goes in, Escape closes it, focus comes back.
     const q = await browser.newPage(); await q.goto(`${origin}/`); await q.waitForSelector("#g i"); const b = q.locator("button.info[data-p=claude]"); await b.focus(); await q.keyboard.press("Enter");
     const open = await q.evaluate(() => { const d = document.querySelector("dialog[open]"); return !!d && d.contains(document.activeElement); }); await q.keyboard.press("Escape");
@@ -176,7 +182,9 @@ for (const prefix of ["", "/quotapilot"]) {
     await q.route("**/data/resets.json", async (r) => { await gate; await r.continue(); });
     await q.goto(`${origin}/${l}`); const size = () => q.evaluate(() => [...document.querySelectorAll("[data-card]")].map((e) => e.offsetHeight).join());
     const before = await size(), first = await q.locator("[data-card=chatgpt] .n").innerText(); go(); await q.waitForSelector("#g i"); const after = await size();
-    ok(/\d/.test(first) && before === after, `/${l}@${w}: cards keep their size when the data arrives (${before} -> ${after})`); await q.close();
+    // One line of text may be added: a deadline names the visitor's own zone, which can be longer than "UTC".
+    const grew = after.split(",").map((h, i) => h - before.split(",")[i]);
+    ok(/\d/.test(first) && grew.every((h) => h >= -1 && h <= 23), `/${l}@${w}: cards keep their size, give or take one line, when the data arrives (${before} -> ${after})`); await q.close();
   }
   s.close();
 }

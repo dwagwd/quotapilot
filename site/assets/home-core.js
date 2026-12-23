@@ -53,23 +53,25 @@
   function past(data, provider, now, utc) {
     const day = (d) => (utc ? Math.floor(d.getTime() / DAY) : localDay(d)), today = day(now);
     return data.filter((r) => r.provider === provider)
-      .map((r) => { const end = USE_BY[r.at]; return Object.assign({}, r, { day: utc ? day(new Date(r.at)) : dayOf(r), some: limited(r) }, end ? { endDay: day(new Date(end)), ended: Date.parse(end) < now.getTime() } : {}); })
+      .map((r) => { const end = USE_BY[r.at]; return Object.assign({}, r, { day: utc ? day(new Date(r.at)) : dayOf(r), some: limited(r) }, end ? { end: Date.parse(end), ended: Date.parse(end) <= now.getTime() } : {}); })
       .filter((r) => (r.timeKnown === false ? r.day <= today : Date.parse(r.at) <= now.getTime()))
       .sort((a, b) => b.day - a.day || Date.parse(b.at) - Date.parse(a.at));
   }
   // Which headline is true for a reset: reported ones never read as fact, limited ones never read as everyone's.
   const headline = (r) => (r.kind === "banked" ? "banked" : "full") + (r.confidence !== "official" ? "Rep" : r.some ? "Some" : "");
+  // "December 25 at 3:59 PM GMT+8": the zone is part of it, because a deadline without one can be read hours wrong.
+  const moment = (lang, timeZone) => { const f = new Intl.DateTimeFormat(lang, { timeZone, month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }); return (ms) => f.format(ms).replace(/\[(.+?)\]/, "$1"); }; // zh-Hant puts the zone in brackets
   // The two lines under a reset's date. t: home text by short key; date: the day written out, or "" when it is already the headline;
-  // write: turns a day number into a date. Who got it and until when belong to the answer, so they are never left to the details.
+  // write: turns a moment into a date with its time and zone. Who got it and until when belong to the answer, so they are never left to the details.
   function lines(r, t, lang, date, vendor, write) {
     const wide = /^(zh|ja)/.test(lang), stop = wide ? "。" : ". ";
     return {
       what: (date ? date + stop : "") + t(r.kind === "banked" ? "kBanked" : "kFull"),
-      proof: [r.some ? t("some") + stop.trim() : "", r.endDay != null ? t(r.ended ? "ended" : "useBy", { date: write(r.endDay) }) : "", t(r.confidence === "official" ? "ok" : "rep", { v: vendor })].filter(Boolean).join(wide ? "" : " ")
+      proof: [r.some ? t("some") + stop.trim() : "", r.end ? t(r.ended ? "ended" : "useBy", { date: write(r.end) }) : "", t(r.confidence === "official" ? "ok" : "rep", { v: vendor })].filter(Boolean).join(wide ? "" : " ")
     };
   }
   // Milliseconds until the visitor's next midnight.
   const untilMidnight = (now) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
 
-  root.AQW_HOME = { DAY, MOVED, destination, localDay, dayOf, limited, read, past, headline, lines, untilMidnight };
+  root.AQW_HOME = { moment, DAY, MOVED, destination, localDay, dayOf, limited, read, past, headline, lines, untilMidnight };
 })(typeof window !== "undefined" ? window : globalThis);

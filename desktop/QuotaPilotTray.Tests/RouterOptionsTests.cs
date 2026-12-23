@@ -99,4 +99,40 @@ public class RouterOptionsTests
             Assert.NotEqual("set.router.noQuotaNote", loc["set.router.noQuotaNote"]);
         }
     }
+
+    [Fact]
+    public void BothGrokBuildProductsAreToldApartInEveryLanguageAndList()
+    {
+        var both = Plain() with { Router = new RouterInfo("codex", null,
+            [new("codex", "Codex", true, true), new("cursor", AgentCatalog.DisplayName("cursor"), true, true), new("grok", AgentCatalog.DisplayName("grok"), true, true)]) };
+        foreach (var lang in new[] { "en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de", "pt-BR", "it" })
+        {
+            var loc = new Loc(lang);
+            foreach (var status in new[] { both, Plain() })   // detected, and saved but not detected
+            {
+                string Mode(string id) => RouterOptions.ModeChoices(loc, status, "prefer:" + id).Single(c => c.Value == "prefer:" + id).Label;
+                string Rule(string id) => RouterOptions.RuleChoices(loc, status, id).Single(c => c.Value == id).Label;
+                foreach (var label in new Func<string, string>[] { Mode, Rule })
+                {
+                    Assert.Contains("Grok Build", label("cursor")); Assert.DoesNotContain("TUI", label("cursor"));
+                    Assert.Contains("Grok Build TUI", label("grok"));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TraySettingsAndRulesSavedBy0_11_1Load()
+    {
+        // The command line's output and the tray's own file as 0.11.1 wrote them.
+        var c = CliConfig.Parse("mode: prefer:cursor\nrule web: cursor\nrule review: grok\nrule plan: gemini\nrule implement: auto\n")!;
+        Assert.Equal("prefer:cursor", c.Mode); Assert.Equal("cursor", c.RuleFor("web")); Assert.Equal("grok", c.RuleFor("review"));
+        var path = Path.Combine(Path.GetTempPath(), "tray-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(path, "{\"PinnedProvider\":\"cursor\"}");
+            Assert.Equal("cursor", TraySettings.Load(path).PinnedProvider);
+        }
+        finally { File.Delete(path); }
+    }
 }

@@ -221,3 +221,12 @@ Next: full gates, review, CI, release.
 - The upgrade test now goes from 0.11.0 to 0.11.1 by default.
 - Tests: `./scripts/check.sh` exit 0: 858 Swift tests (1 skipped, 0 failures), 128 Python, collector 115 and site 61 passed. Tray tests: 950 passed, 0 failed. Two earlier runs failed on one new test only, because its settings left other agents' readings switched off; the test setup was corrected, not the program.
 - Next: recheck of these findings, CI on the branch, release.
+
+## 2026-12-23 (night) — 0.11.2: recheck, last condition (thread: coding project management)
+
+- Recheck by Astra (`review-0.11.2-2.md`): 8 of 9 fixed, no new finding, CONDITIONAL PASS. Condition (R08): prove compatibility with files really written by 0.11.1, both ways, and both names in every localized router list.
+- Done: `scripts/check-old-data.sh` run with the published 0.11.1 command line (from its bottle, checksum compared) and this version: same quota numbers, mode and rules in both directions, "OLD DATA OK". The files 0.11.1 wrote are now fixtures (`Tests/Fixtures/before-grok-build`) for new Swift tests; new tray tests cover both names, detected and not detected, in ten languages. The settings types have not changed since v0.11.1.
+- The merge of main had kept the 0.11.1 bottle under version 0.11.2 in the formula; removed.
+- Not run on this Mac: the new unit tests (the external disk is kept free for another job this evening). GitHub CI runs them.
+- 0.11.1 upgrade tests (from 0.11.0) passed on Windows, macOS and Linux x64/arm64.
+- Next: CI, second and last recheck, release.

@@ -312,25 +312,30 @@ public struct UpdateCheckResult: Equatable {
 public enum UpdateFetcher {
     public enum Failure: Error, Equatable { case network(String), status(Int), unreadable }
 
-    public static func fetch(timeout: Double = 20, url: URL = ReleaseFeed.url) -> Result<[ReleaseInfo], Failure> {
+    /// Kept for the life of the process and never invalidated: on Linux x64, Foundation often aborts the program while it tears a session down
+    /// ("_MultiHandle deallocated with non-zero retain count"), which ended about half of all `quotapilot update check` runs without an answer.
+    private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCredentialStorage = nil; config.urlCache = nil
-        let session = URLSession(configuration: config)
+        return URLSession(configuration: config)
+    }()
+
+    public static func fetch(timeout: Double = 20, url: URL = ReleaseFeed.url) -> Result<[ReleaseInfo], Failure> {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("QuotaPilot", forHTTPHeaderField: "User-Agent")
         let done = DispatchSemaphore(value: 0)
         var result: Result<[ReleaseInfo], Failure> = .failure(.network("no answer"))
-        session.dataTask(with: request) { data, response, error in
+        let task = session.dataTask(with: request) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if let error { result = .failure(.network(error.localizedDescription)) }
             else if status != 200 { result = .failure(.status(status)) }
             else if let data, data.count <= ReleaseFeed.maxBytes, (try? JSONSerialization.jsonObject(with: data)) != nil { result = .success(ReleaseFeed.parse(data)) }
             else { result = .failure(.unreadable) }
             done.signal()
-        }.resume()
-        _ = done.wait(timeout: .now() + timeout + 5)
-        session.invalidateAndCancel()
+        }
+        task.resume()
+        if done.wait(timeout: .now() + timeout + 5) == .timedOut { task.cancel(); return .failure(.network("no answer")) }
         return result
     }
 }

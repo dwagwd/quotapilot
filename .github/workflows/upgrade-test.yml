@@ -14,7 +14,7 @@ on:
         required: true
   push:
     branches: [claude/coderation-brand]
-    paths: [.github/workflows/upgrade-test.yml]
+    paths: [.github/workflows/upgrade-test.yml, scripts/test-linux-update-check.sh, Sources/UsageCore/UpdateChannel.swift]
 
 permissions:
   contents: read
@@ -69,7 +69,12 @@ jobs:
           "$q" deepseek key status --json | tee /dev/stderr | grep -q 5678
           test "$(secret-tool lookup service quotapilot account api-usage-openai)" = not-a-real-key-upgrade-test-000000001234
           echo "== the new version's update check"
-          "$q" update check --json | tee "$RUNNER_TEMP/check.json"
+          # 0.11.0 and older often abort here on x64 (fixed in 0.11.1), and the GitHub API can be rate-limited on these machines: try again.
+          for n in $(seq 20); do
+            "$q" update check --json > "$RUNNER_TEMP/check.json" && break
+            echo "::warning::update check attempt $n failed"; sleep 5
+          done
+          cat "$RUNNER_TEMP/check.json"
           python3 - "$RUNNER_TEMP/check.json" <<'PY'
           import json, os, sys
           d = json.load(open(sys.argv[1])); tag = os.environ["TAG"]
@@ -79,6 +84,17 @@ jobs:
           echo "UPGRADE OK"
           SH
           dbus-run-session -- bash "$RUNNER_TEMP/test.sh"
+
+  # The update check of this source, 200 times per kind of answer, against a local copy of the API: on Linux x64, Foundation aborted the
+  # program in more than half of the runs up to 0.11.0.
+  linux-update-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/test-linux-update-check.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   macos:
     runs-on: macos-15
@@ -116,8 +132,11 @@ jobs:
           diff <(sed 's/QuotaPilot/Coderation/g' "$RUNNER_TEMP/config-before.txt") <(sed 's/QuotaPilot/Coderation/g' "$RUNNER_TEMP/config-after.txt")
           grep -qF '"used":42' "$state/usage-history.jsonl"
           quotapilot history export --format csv | grep -q codex
-          security find-generic-password -s quotapilot -a api-usage-openai >/dev/null && echo "key still in the Keychain"
-          perl -e 'alarm 30; exec @ARGV' quotapilot api-usage key status --json || echo "::warning::the new version could not read the key without a prompt"
+          # The item must still be there. Reading it can ask for permission once after an upgrade: the build has no Developer ID, so macOS sees
+          # a different program. Nobody can answer that here, so the read stops after 30 seconds and is reported, not failed.
+          security find-generic-password -s io.github.dwagwd.quotapilot.api-usage >/dev/null && echo "key still in the Keychain" || { echo "::error::the saved key is gone"; exit 1; }
+          codesign -dv "$(brew --prefix)/opt/quotapilot/QuotaPilot.app" 2>&1 | grep -i "signature\|TeamIdentifier" || true
+          perl -e 'alarm 30; exec @ARGV' quotapilot api-usage key status --json || echo "::warning::macOS asks for permission before the new version reads the key"
           codesign --verify --deep "$(brew --prefix)/opt/quotapilot/QuotaPilot.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$(brew --prefix)/opt/quotapilot/QuotaPilot.app/Contents/Info.plist")" = Coderation
           echo "== the new version's update check"
@@ -129,7 +148,7 @@ jobs:
           assert d["latest"] == tag[1:] and d["url"] == want and not d["updateAvailable"], (d["latest"], d["url"], want)
           PY
           echo "== fresh install on the current tap"
-          brew uninstall quotapilot; brew untap dwagwd/quotapilot
+          brew uninstall --force quotapilot; brew untap dwagwd/quotapilot
           brew tap dwagwd/quotapilot "https://github.com/$GITHUB_REPOSITORY"; brew install dwagwd/quotapilot/quotapilot
           quotapilot version | grep -qF "${TAG#v}"
           echo "UPGRADE OK"

@@ -270,3 +270,8 @@ script refuses a `pricesChanged` that is not a real day, is after the last revie
 (real calendar dates, none in the future), F6 (row order no longer counts as a price change, same model rule in generator and site),
 F7 (exact dates on all 8 homepages and the four other pages; app.js and the build use the same function, compared by a test), F8.
 F4, the scheduled job's script copy, follows the merge. Script tests 137 run, OK (1 skipped); site `npm test` 119 pass, 0 fail.
+
+Recheck of 350c2ea (`review-dates-2.md`): CONDITIONAL PASS, only F4 open. GitHub checks green on 350c2ea, pushed to main 2026-12-24 01:13 (Taipei),
+site deployed. Live check in Chrome: right dates on the homepage in 8 languages and on the ranking and price comparison pages (en, zh) at 390 and
+1100 px, no page errors; the Japanese homepage scrolls 4 px sideways at 390 px, with or without the dates line. F4 done: the scheduled
+job's script copy equals main's, dry run "site data already live", its instructions allow the price table. `npm publish --dry-run` passed.

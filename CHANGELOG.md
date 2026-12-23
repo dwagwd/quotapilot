@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.3
+
+- **The command line needs far less memory on macOS.** With a lot of Codex or Claude Code history, `quotapilot stats` over several days could use several gigabytes while it read the session logs. It now frees each piece as soon as it has been read. The numbers it shows are the same.
+
 ## 0.11.2
 
 - **Cursor is now shown as Grok Build**, its name since 30 November 2026, in the app, the command line and the documentation. Pins, rules, history, saved readings and the collector script keep working as they are. An app installed under the new name is detected too.

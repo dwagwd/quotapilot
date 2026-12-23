@@ -82,8 +82,6 @@ quotapilot open --link
 
 **改名前にインストール済みの場合**は、`brew tap` の行を省略してください。Homebrew は同じ tap を新しいアドレスで追加し直すことを拒否しますが、既存の tap はそのまま使えます。更新は `brew update && brew upgrade dwagwd/quotapilot/quotapilot` で行います。
 
-**改名前にインストール済みの場合**は、`brew tap` の行を省略してください。Homebrew は同じ tap を新しいアドレスで追加し直すことを拒否しますが、既存の tap はそのまま使えます。更新は `brew update && brew upgrade dwagwd/quotapilot/quotapilot` で行います。
-
 macOS 15 以降の Apple Silicon Mac では、Homebrew がビルド済みのパッケージを直接インストールするので、数秒で完了します。それ以外の Mac ではソースからビルドします（約 2 分、Xcode Command Line Tools が必要）。`quotapilot open --link` はメニューバー App を起動し、`~/Applications` にリンクを作成して、App をそのフォルダに表示させます（Finder にはファイル名の QuotaPilot と表示されます）。以後の更新は `brew upgrade quotapilot` で行うほか、App の「設定 → 一般 → アップデート」や `quotapilot update check` コマンドで確認できます（`quotapilot config update-channel latest` を設定すると、プレリリース版も対象になります）。Windows のインストーラー版のトレイは「今すぐ更新」で自分自身を更新できます。Linux と Windows：[コマンドラインツールを入手する](#cli)。
 
 ## Coderation を使う理由

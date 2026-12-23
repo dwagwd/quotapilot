@@ -194,8 +194,6 @@ Fixed: README in English, Japanese, Simplified and Traditional Chinese now tell 
 Tests on 30cb801: `check.sh` exit 0; GitHub CI, Desktop (940 tray tests on each system) and Upgrade test green, including 600 of 600 right answers of the Linux update check.
 Next: last recheck of R02, then release 0.11.1.
 
-## 2026-12-23 — 0.11.1: recheck of 30cb801, last condition (thread: coding project management)
-Recheck (`review-0.11.1-2.md`): R01, R03 to R06 fixed; R02 partial, because four READMEs gave the `brew tap` line without saying that an existing tap must be left alone. CONDITIONAL PASS with that one condition.
-Fixed: README in English, Japanese, Simplified and Traditional Chinese now tell existing users to skip that line and how to update.
-Tests on 30cb801: `check.sh` exit 0; GitHub CI, Desktop (940 tray tests on each system) and Upgrade test green, including 600 of 600 right answers of the Linux update check.
-Next: last recheck of R02, then release 0.11.1.
+## 2026-12-23 — 0.11.1: last recheck PASS (thread: coding project management)
+Recheck (`review-0.11.1-3.md`): R02 fixed, no new finding, PASS. That commit held the new README paragraph and the log entry above twice (the edit script ran twice); the copies were removed afterwards, no other change.
+Next: tag, pin the formula, full gates, push, release.

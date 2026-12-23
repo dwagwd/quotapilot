@@ -82,8 +82,6 @@ quotapilot open --link
 
 **改名前就已安装？** 请跳过 `brew tap` 那一行：Homebrew 不允许用新地址重复添加同一个 tap，原有的 tap 可以继续使用。更新请运行 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`。
 
-**改名前就已安装？** 请跳过 `brew tap` 那一行：Homebrew 不允许用新地址重复添加同一个 tap，原有的 tap 可以继续使用。更新请运行 `brew update && brew upgrade dwagwd/quotapilot/quotapilot`。
-
 Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 会直接安装预编译的软件包，几秒完成。其他 Mac 会从源代码编译（约两分钟，需要 Xcode Command Line Tools）。`quotapilot open --link` 会启动菜单栏 App，并在 `~/Applications` 创建链接，让 App 出现在该文件夹（Finder 会显示它的文件名 QuotaPilot）。之后用 `brew upgrade quotapilot` 更新，也可以在 App 的「设置 → 一般 → 更新」或用命令 `quotapilot update check` 检查（`quotapilot config update-channel latest` 会一并提供预发行版）。Windows 安装程序版的托盘可用「立即更新」自行更新。Linux 与 Windows：[获取命令行工具](#cli)。
 
 ## 为什么用 Coderation

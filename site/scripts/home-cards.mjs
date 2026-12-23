@@ -45,3 +45,20 @@ export function fillCards(html, cards) {
   if (a < 0 || b < a) throw new Error("home page: card markers not found");
   return html.slice(0, a + START.length) + cards + html.slice(b);
 }
+
+// The latest reset of each provider as a plain date, so it can be read at first paint and without JavaScript, and the card does not grow
+// when the data arrives. home.js turns the date into "4 days ago" in the visitor's own time zone; until then the day is the UTC one.
+const VENDOR = { chatgpt: ["Codex", "OpenAI"], claude: ["Claude", "Anthropic"] };
+export function fillLatest(html, { C, dict, lang, locale, resets, now }) {
+  const t = (k, v) => { let s = dict["home." + k]; if (s == null) throw new Error("home text missing: " + k); for (const n in v || {}) s = s.split(`{${n}}`).join(v[n]); return s; };
+  const list = C.read(resets);
+  return html.replace(/(<section class="k [^"]*" data-card="(\w+)"[\s\S]*?<div class="live"[^>]*>)[\s\S]*?<\/div>/g, (m, head, p) => {
+    const [name, vendor] = VENDOR[p], last = C.past(list, p, now)[0];
+    if (!last) return `${head}<p class="vh"></p><p class="n" aria-hidden="true"></p><p class="what"></p><p class="proof"></p></div>`;
+    const day = Math.floor(Date.parse(last.at) / C.DAY) * C.DAY, dated = last.timeKnown === false;
+    const f = (o) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "numeric", ...o }).format(day);
+    const long = f({ month: "long" }), text = C.lines(last, t, lang, dated ? "" : long, vendor);
+    const utc = dated ? "" : "<noscript> (UTC)</noscript>";
+    return `${head}<p class="vh">${esc(t(C.headline(last), { name, ago: t("on", { date: long }) }))}</p><p class="n word" aria-hidden="true"><small>${esc(f({ month: "short" }))}</small></p><p class="what">${esc(text.what)}${utc}</p><p class="proof">${esc(text.proof)}</p></div>`;
+  });
+}

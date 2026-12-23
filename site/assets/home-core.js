@@ -53,8 +53,16 @@
   }
   // Which headline is true for a reset: reported ones never read as fact, limited ones never read as everyone's.
   const headline = (r) => (r.kind === "banked" ? "banked" : "full") + (r.confidence !== "official" ? "Rep" : r.some ? "Some" : "");
+  // The two lines under a reset's date. t: home text by short key; date: the day written out, or "" when it is already the headline.
+  function lines(r, t, lang, date, vendor) {
+    const wide = /^(zh|ja)/.test(lang), stop = wide ? "。" : ". ";
+    return {
+      what: (date ? date + stop : "") + t(r.kind === "banked" ? "kBanked" : "kFull"),
+      proof: t(r.confidence === "official" ? "ok" : "rep", { v: vendor }) + (r.some && r.confidence !== "official" ? (wide ? "" : " ") + t("some") + stop.trim() : "")
+    };
+  }
   // Milliseconds until the visitor's next midnight.
   const untilMidnight = (now) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
 
-  root.AQW_HOME = { DAY, MOVED, destination, localDay, dayOf, limited, read, past, headline, untilMidnight };
+  root.AQW_HOME = { DAY, MOVED, destination, localDay, dayOf, limited, read, past, headline, lines, untilMidnight };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -144,7 +144,17 @@ for (const prefix of ["", "/quotapilot"]) {
   const nojs = await browser.newContext({ javaScriptEnabled: false }); const n = await nojs.newPage();
   await n.goto(`${origin}/models/`); ok(await n.locator("#rankBody tr").count() === all && (await n.locator(".dt .n").allInnerTexts()).every((t) => /\d/.test(t)), "no JavaScript: ranking and dates readable");
   await n.goto(`${origin}/`); ok(/\$\d/.test(await n.locator("main").innerText()) && (await n.locator(".dt .n").allInnerTexts()).every((t) => /\d/.test(t)), "no JavaScript: home shows price and dates");
-  await nojs.close(); s.close();
+  ok((await n.locator(".live .n").allInnerTexts()).every((t) => /\d/.test(t)) && /UTC/.test(await n.locator(".live").first().innerText()), "no JavaScript: home shows the date of the latest resets");
+  await nojs.close();
+  // The date written into the page takes the same room as the live answer, so nothing below moves when the data arrives.
+  for (const l of ["", "zh/", "zh-hans/", "ja/", "ko/", "es/", "fr/", "de/"]) for (const w of [360, 390, 768, 1280]) {
+    const q = await browser.newPage({ viewport: { width: w, height: 900 } }); let go; const gate = new Promise((r) => { go = r; });
+    await q.route("**/data/resets.json", async (r) => { await gate; await r.continue(); });
+    await q.goto(`${origin}/${l}`); const size = () => q.evaluate(() => [...document.querySelectorAll("[data-card]")].map((e) => e.offsetHeight).join());
+    const before = await size(), first = await q.locator("[data-card=chatgpt] .n").innerText(); go(); await q.waitForSelector("#g i"); const after = await size();
+    ok(/\d/.test(first) && before === after, `/${l}@${w}: cards keep their size when the data arrives (${before} -> ${after})`); await q.close();
+  }
+  s.close();
 }
 await browser.close();
 console.log(fail ? `FAILED: ${fail}` : "ALL PASSED");

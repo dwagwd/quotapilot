@@ -55,7 +55,8 @@
   const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
   const cards = [...document.querySelectorAll("[data-card]")];
   const listOf = (p) => (data ? C.past(data, p, new Date()) : []);
-  const proof = (r, v) => t(r.confidence === "official" ? "ok" : "rep", { v }) + (r.some && r.confidence !== "official" ? (stop === "。" ? "" : " ") + t("some") + stop.trim() : "");
+  const lines = (r, date, v) => C.lines(r, t, L.html, date, v);
+  const proof = (r, v) => lines(r, "", v).proof;
 
   function draw() {
     if (data || failed) document.documentElement.classList.remove("wait");
@@ -68,6 +69,8 @@
     const at = (s) => card.querySelector(s), big = at(".n");
     at(".info").hidden = !list.length;
     if (p === "chatgpt") calendar(list, name, today);
+    // Until the data is here, the date written into the page by home-cards.mjs stays.
+    if (!data && !failed && big.textContent) return;
     if (!list.length) {
       put(at(".vh"), "");
       put(big, "");
@@ -81,8 +84,9 @@
     put(at(".vh"), t(C.headline(last), { name, ago: dated ? t("on", { date: fmt(last.day) }) : ago(n) }));
     if (big.textContent !== parts.map((x) => x.value).join("")) big.replaceChildren(...parts.map((x) => (x.type === "literal" ? el("small", "", x.value) : document.createTextNode(x.value))));
     big.classList.toggle("word", parts.every((x) => x.type === "literal"));
-    put(at(".what"), (dated ? "" : fmt(last.day) + stop) + t(last.kind === "banked" ? "kBanked" : "kFull"));
-    put(at(".proof"), proof(last, v));
+    const text = lines(last, dated ? "" : fmt(last.day), v);
+    put(at(".what"), text.what);
+    put(at(".proof"), text.proof);
   }
 
   function calendar(list, name, today) {

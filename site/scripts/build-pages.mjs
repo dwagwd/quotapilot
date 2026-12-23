@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modelsPages } from "./models-pages.mjs";
 import { datesFrom, stampDates } from "./stamp-dates.mjs";
-import { fillCards, homeCards } from "./home-cards.mjs";
+import { fillCards, fillLatest, homeCards } from "./home-cards.mjs";
 import { dictOf as textOf, runScripts } from "./site-text.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -297,8 +297,9 @@ const SOURCES = [
   { dir: "tools/", up: "../", meta: TOOLS_META }
 ];
 const MODELS_CORE = runBrowserScript("models-core.js").AQW_MODELS;
+const HOME_CORE = runBrowserScript("home-core.js").AQW_HOME;
 const dictOf = (L) => textOf(root, L.code);
-const withCards = (h, L, src) => src.dir ? h : fillCards(h, homeCards({ dict: dictOf(L), locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES }));
+const withCards = (h, L, src) => src.dir ? h : fillLatest(fillCards(h, homeCards({ dict: dictOf(L), locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES })), { C: HOME_CORE, dict: dictOf(L), lang: L.html, locale: L.locale, resets, now: new Date() });
 const hreflangBlock = (dir) => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}${dir}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}${dir}">`;
 const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;
 for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en")) {

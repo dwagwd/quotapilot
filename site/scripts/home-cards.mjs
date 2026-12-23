@@ -1,0 +1,47 @@
+// The price, plan and download cards on the home page, written into the static HTML between two markers, so readers without
+// JavaScript and crawlers see real numbers. build-pages.mjs calls this once per language; running it again gives the same page.
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const START = "<!-- cards:start (scripts/home-cards.mjs) -->", END = "<!-- cards:end -->";
+
+// Models with a price, cheapest first by the same blended price as the ranking page.
+export const priced = (M, models) => M.cloudRows(models, {}).filter((r) => r.blended != null).sort((a, b) => a.blended - b.blended || (a.name < b.name ? -1 : 1));
+export const cheapest = (rows) => rows.filter((r) => r.blended === rows[0].blended);
+// The cheapest model of every maker, one each.
+export const perMaker = (rows) => rows.filter((r, i) => rows.findIndex((x) => x.provider === r.provider) === i);
+
+// "2026-12-22 – 2026-12-23" (stamp-dates.mjs) as a short date in the reader's language, and the year on its own.
+export function shortDate(value, locale) {
+  const [a, b] = value.split(" – "), day = (s) => new Date(s + "T00:00:00Z");
+  if (isNaN(day(a))) return { text: value, year: "" };
+  const f = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
+  const y = new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: "UTC" });
+  return { text: b ? f.formatRange(day(a), day(b)) : f.format(day(a)), year: b && b.slice(0, 4) !== a.slice(0, 4) ? `${y.format(day(a))} – ${y.format(day(b))}` : y.format(day(b || a)) };
+}
+
+const bar = (provider, share) => `<svg class="track" aria-hidden="true"><rect class="p-${esc(provider)}" width="${Math.min(100, Math.max(2.5, share * 100)).toFixed(1)}%" height="10" rx="5"/></svg>`;
+
+export function homeCards({ dict, locale, M, models, plans, dates }) {
+  const t = (k, v) => { let s = dict[k.includes(".") ? k : "home." + k]; if (s == null) throw new Error("home card text missing: " + k); for (const n in v || {}) s = s.split(`{${n}}`).join(v[n]); return esc(s); };
+  const rows = priced(M, models), low = cheapest(rows), makers = perMaker(rows), top = Math.max(...makers.map((r) => r.blended));
+  const claude = plans.providers.find((p) => p.id === "claude");
+  const tiers = claude.plans.filter((p) => p.priceUsd && p.multiple), most = Math.max(...tiers.map((p) => p.multiple));
+  const checked = shortDate(dates.pricesChecked, locale), changed = shortDate(dates.pricesChanged, locale);
+  const link = (href, text) => `<h2><a class="cover" href="${href}">${text}</a></h2>`;
+  const meter = (name, left, tone) => `<u><svg class="track" aria-hidden="true"><rect class="${tone}" width="${left}%" height="8" rx="4"/></svg></u><span>${left}%</span>`;
+  const line = (who, win, left, time, tone = "ok") => `<div class="wr"><b>${who}</b><span>${t(win)}</span>${meter(who, left, tone)}<span class="r">${time}</span></div>`;
+  return `
+      <section class="k">${link("models/", t("cheap"))}<p class="n">${M.usd(low[0].blended)}</p><p>${low.map((r) => esc(r.name)).join("<br>")}</p><p class="sm">${t("cheapD")}</p></section>
+      <a class="k nv x2" href="tools/#install" aria-label="${t("hero.shotAlt")}"><div class="wt"><b>${t("allSvc")}</b><span>${t("mock")}</span></div>${line("Claude", "h5", 62, "4h 42m")}${line("", "week", 86, "4d 15h")}${line("Codex", "week", 29, "2d 3h", "low")}</a>
+      <section class="k x2">${link("models/llm-api-price-comparison", t("makers"))}<ul class="bars">${makers.map((r) => `<li class="bar"><span><i class="dot p-${esc(r.provider)}"></i>${esc(r.name)}</span>${bar(r.provider, r.blended / top)}<b>${M.usd(r.blended)}</b></li>`).join("")}</ul><p class="sm">${t("cheapD")}</p></section>
+      <section class="k dt"><h2>${t("calc.pricesChecked")}</h2><p class="n">${esc(checked.text)}</p><p>${esc(checked.year)}</p><p class="sm">${t("checkedD")}</p></section>
+      <section class="k dt"><h2>${t("calc.pricesChanged")}</h2><p class="n">${esc(changed.text)}</p><p>${esc(changed.year)}</p><p class="sm">${t("changedD")}</p></section>
+      <section class="k x2">${link("plans/claude", t("planUse", { name: claude.name }))}<ul class="bars">${tiers.map((p) => `<li class="bar"><span>${esc(p.name)} $${p.priceUsd}</span>${bar("claude", p.multiple / most)}<b>${t("times", { n: p.multiple })}</b></li>`).join("")}</ul><p class="sm">${t("planD", { plan: tiers[0].name })}</p></section>
+      <section class="k ap x2" id="app"><h2>${t("appTitle")}</h2><p>${t("dlD")}</p><a class="btn" href="tools/#install">${t("dl")}</a></section>
+      `;
+}
+
+export function fillCards(html, cards) {
+  const a = html.indexOf(START), b = html.indexOf(END);
+  if (a < 0 || b < a) throw new Error("home page: card markers not found");
+  return html.slice(0, a + START.length) + cards + html.slice(b);
+}

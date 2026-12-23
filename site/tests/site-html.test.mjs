@@ -194,15 +194,16 @@ test("generated pages: same CSP rules, theme scripts, sponsor from config and pr
 });
 
 test("home page: the elements home.js needs, both pickers, and theme.js before the stylesheet", () => {
-  for (const id of ["h", "s", "siOk", "siRep", "why", "d", "dh", "dt", "dn", "ds", "close", "l", "g", "ch", "f", "all", "app", "menu", "footReviewed", "themeSelect", "themeSelectLabel"]) {
+  for (const id of ["d", "dh", "dd", "dt", "dn", "ds", "close", "l", "g", "f", "all", "app", "menu", "footReviewed", "themeSelect", "themeSelectLabel"]) {
     assert.match(home, new RegExp(`id="${id}"`), id);
   }
   assert.match(home, /<select data-lang-select>/);
   assert.equal((home.match(/data-p="(chatgpt|claude)"/g) || []).length, 2);
   assert.ok(home.indexOf('src="assets/theme.js"') > 0 && home.indexOf('src="assets/theme.js"') < home.indexOf('href="assets/home.css"'));
   assert.match(home, /href="tools\/#install"/);
-  assert.match(home, /<noscript>.*href="resets\/codex".*href="tools\/#install"/);
-  assert.match(home, /aria-live="polite" aria-atomic="true">\s*<h1 id="h"/);
+  for (const slug of ["codex", "claude"]) assert.match(home, new RegExp(`<noscript>.*href="resets/${slug}"`));
+  assert.equal((home.match(/aria-live="polite" aria-atomic="true"><p class="vh">/g) || []).length, 2);
+  assert.equal((home.match(/<h1/g) || []).length, 1);
   assert.ok(home.indexOf("home-core.js") > 0 && home.indexOf("home-core.js") < home.indexOf("assets/home.js"));
 });
 

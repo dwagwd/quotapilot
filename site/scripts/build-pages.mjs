@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modelsPages } from "./models-pages.mjs";
 import { datesFrom, stampDates } from "./stamp-dates.mjs";
+import { fillCards, homeCards } from "./home-cards.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2);
@@ -283,6 +284,12 @@ const SOURCES = [
   { dir: "", up: "", meta: HOME_META, footerOnly: true },
   { dir: "tools/", up: "../", meta: TOOLS_META }
 ];
+const MODELS_CORE = runBrowserScript("models-core.js").AQW_MODELS;
+const dictOf = (L) => {
+  const base = runBrowserScript("i18n.js").I18N;
+  return { ...base.en, ...(L.code === "zh-Hans" ? base.zh : {}), ...(L.code === "en" || L.code === "zh" ? base[L.code] : (runBrowserScript(`i18n-${L.code}.js`).I18N || {})[L.code]) };
+};
+const withCards = (h, L, src) => src.dir ? h : fillCards(h, homeCards({ dict: dictOf(L), locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES }));
 const hreflangBlock = (dir) => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}${dir}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}${dir}">`;
 const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;
 for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en")) {
@@ -291,12 +298,10 @@ for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en"))
   const up = "../" + src.up;
   const og = meta.og || meta.title;
   if (!meta) throw new Error("meta missing for " + L.code + "/" + src.dir);
-  const dictFile = L.code === "zh" ? "i18n.js" : `i18n-${L.code}.js`;
-  const BASE_I18N = runBrowserScript("i18n.js").I18N;
-  const DICT = { ...BASE_I18N.en, ...(L.code === "zh-Hans" ? BASE_I18N.zh : {}), ...(runBrowserScript(dictFile).I18N || {})[L.code] };
+  const DICT = dictOf(L);
   const swap = (h, re, to) => { if (!re.test(h)) throw new Error(`${L.code}/${src.dir}: pattern not found ${re}`); return h.replace(re, to); };
   const url = BASE + L.path + src.dir;
-  let h = readFileSync(join(root, src.dir, "index.html"), "utf8");
+  let h = withCards(readFileSync(join(root, src.dir, "index.html"), "utf8"), L, src);
   h = swap(h, /<html lang="en">/, `<html lang="${L.html}">`);
   h = swap(h, /<title>[^<]*<\/title>/, `<title>${esc(meta.title)}</title>`);
   h = swap(h, /<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(meta.desc)}">`);
@@ -336,7 +341,7 @@ for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en"))
 // English sources: stamp the real dates into the static HTML (idempotent; app.js still updates the tools page at runtime).
 for (const src of SOURCES) {
   mkdirSync(join(OUT, src.dir), { recursive: true });
-  writeFileSync(join(OUT, src.dir, "index.html"), stampDates(readFileSync(join(root, src.dir, "index.html"), "utf8"), DATES, src));
+  writeFileSync(join(OUT, src.dir, "index.html"), stampDates(withCards(readFileSync(join(root, src.dir, "index.html"), "utf8"), LANGS[0], src), DATES, src));
 }
 pages.push({ path: "tools/index.html", lastmod: plans.lastReviewed });
 

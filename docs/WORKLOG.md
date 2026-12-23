@@ -275,3 +275,14 @@ Recheck of 350c2ea (`review-dates-2.md`): CONDITIONAL PASS, only F4 open. GitHub
 site deployed. Live check in Chrome: right dates on the homepage in 8 languages and on the ranking and price comparison pages (en, zh) at 390 and
 1100 px, no page errors; the Japanese homepage scrolls 4 px sideways at 390 px, with or without the dates line. F4 done: the scheduled
 job's script copy equals main's, dry run "site data already live", its instructions allow the price table. `npm publish --dry-run` passed.
+
+## 2026-12-24 — 0.11.3: log reading without filling the memory (branch `claude/release-0.11.3`)
+
+- Released 0.11.2 measured first: `stats --hours 168` over the real logs peaked at 4.34 GB. Only the reading part of 03ad802 (usage monitor branch) taken over.
+- Fixed copy of the logs (8.1 GB of Claude Code files, 186 MB of Codex files from the last 8 days), release builds, peak memory footprint:
+  0.11.2 4.37 to 4.38 GB in five runs, 0.11.3 0.10 to 0.14 GB in eleven. Output of the first pair identical byte for byte (later pairs differ because the 168 hours move on).
+- Time, each run right after a run of the new version (same files cached): 0.11.2 53, 48 and 65 s; 0.11.3 48, 43 and 49 s. CPU time equal (42 to 46 s).
+  The first comparison, without that care, gave 46 to 64 s against 68 to 70 s: the 4 GB of 0.11.2 pushed the cached files out before the next run.
+- `ScanMemoryTests`: passes with the fix; without it fails with 132 MiB kept (limit 48); with only the later-read path unfixed fails with 105 MiB kept.
+- `scripts/check.sh` exit 0 at the code of 0.11.3. GitHub on the first commit of the branch: CI and Desktop green.
+- Next: major review, release.

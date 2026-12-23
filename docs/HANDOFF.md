@@ -1,5 +1,9 @@
 # Handoff
 
+## 0.11.3 (in preparation, branch `claude/release-0.11.3`)
+
+Only the memory fix for reading agent logs on macOS; spec `docs/SPEC-0.11.3-memory.md`, results in the last entry of `docs/WORKLOG.md`. Next: major review, then release as in `docs/releasing.md`, bottle, upgrade tests from 0.11.2. 0.12.0 (usage monitor) has not passed its review and is not part of this.
+
 ## Owner decisions of 2026-12-23, npm launcher and price table
 
 On main and live since 2026-12-24 (350c2ea). No app version.

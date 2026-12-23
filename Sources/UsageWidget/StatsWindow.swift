@@ -36,8 +36,7 @@ struct StatsView: View {
     private var l: L10n { L10n(model.language) }
 
     private func providerName(_ id: String) -> String {
-        ["codex": "Codex", "claude": "Claude", "deepseek": "DeepSeek", "kimi": "Kimi", "glm": "GLM", "qwen": "Qwen",
-         "minimax": "MiniMax", "gemini": "Gemini", "grok": "Grok Build TUI", "gpt": "GPT"][id] ?? id
+        AgentCatalog.displayName(id)
     }
 
     var body: some View {
@@ -231,7 +230,7 @@ struct StatsView: View {
     }
 
     private func quotaLine(_ id: String, since: Double) -> Text {
-        let title = model.store.windowTitles[id] ?? id
+        let title = model.store.shownTitle(windowID: id)
         guard let rate = model.store.quotaConsumptionPerHour(windowID: id, since: since) else {
             return Text(title + "  ·  " + l.text("collecting")).font(.caption).foregroundColor(.secondary)
         }
@@ -247,7 +246,7 @@ struct StatsView: View {
             ForEach(ids, id: \.self) { id in
                 ForEach(model.store.quotaSeries(windowID: id, since: since), id: \.t) { sample in
                     LineMark(x: .value("Time", Date(timeIntervalSince1970: sample.t)), y: .value("Used %", sample.used))
-                        .foregroundStyle(by: .value("Window", model.store.windowTitles[id] ?? id))
+                        .foregroundStyle(by: .value("Window", model.store.shownTitle(windowID: id)))
                 }
             }
         }

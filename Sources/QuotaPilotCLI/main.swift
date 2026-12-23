@@ -225,14 +225,17 @@ func reportText(_ report: UsageReport) -> [String] {
         lines.append("Cache hit rate \(l.percent(rate))" + (report.cacheSavingsUSD > 0 ? " · saves ≈ \(l.usd(report.cacheSavingsUSD)) versus no cache" : ""))
     }
     lines.append("Where the tokens went: " + report.categories.map { "\(l.categoryName($0.kind)) \(l.percent($0.share))" }.joined(separator: " · "))
+    let agentNames = report.providers.map { ($0.provider == "local" ? "Local" : providerName($0.provider)) + ($0.hasUnpriced ? " +" : "") }
+    let modelNames = report.models.map { l.modelName($0) + ($0.provider == "local" ? "" : " (" + providerName($0.provider) + ")") }
+    let nameWidth = TextColumn.width(agentNames + modelNames, minimum: 34)
     func text(_ line: UsageReport.Line, _ name: String) -> String {
-        "  " + name.padding(toLength: 34, withPad: " ", startingAt: 0) + l.percent(line.share).padding(toLength: 6, withPad: " ", startingAt: 0)
+        "  " + TextColumn.pad(name, to: nameWidth) + l.percent(line.share).padding(toLength: 6, withPad: " ", startingAt: 0)
             + l.costText(line).padding(toLength: 11, withPad: " ", startingAt: 0) + "\(line.calls) calls"
     }
     lines.append("By agent")
-    for line in report.providers { lines.append(text(line, (line.provider == "local" ? "Local" : providerName(line.provider)) + (line.hasUnpriced ? " +" : ""))) }
+    for (line, name) in zip(report.providers, agentNames) { lines.append(text(line, name)) }
     lines.append("By model")
-    for line in report.models { lines.append(text(line, l.modelName(line) + (line.provider == "local" ? "" : " (" + providerName(line.provider) + ")"))) }
+    for (line, name) in zip(report.models, modelNames) { lines.append(text(line, name)) }
     return lines
 }
 
@@ -240,8 +243,7 @@ func reportText(_ report: UsageReport) -> [String] {
 
 let l = L10n(.english)
 func providerName(_ id: String) -> String {
-    ["codex": "Codex", "claude": "Claude", "gemini": "Gemini", "grok": "Grok Build TUI", "antigravity": "Antigravity", "cursor": "Grok Build",
-     "deepseek": "DeepSeek", "kimi": "Kimi", "glm": "GLM", "qwen": "Qwen"][id] ?? id
+    AgentCatalog.displayName(id)
 }
 func shortWindow(_ minutes: Int?) -> String {
     guard let m = minutes, m > 0 else { return "?" }
@@ -558,8 +560,10 @@ func renderText(_ snapshot: Snapshot) -> String {
     var lines: [String] = []
     let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd HH:mm"
     lines.append("Coderation · " + formatter.string(from: Date(timeIntervalSince1970: snapshot.now)))
-    for group in groups(snapshot.windows, settings: snapshot.settings, now: snapshot.now) {
-        let name = (group.first?.name ?? "").padding(toLength: 8, withPad: " ", startingAt: 0)
+    let shown = groups(snapshot.windows, settings: snapshot.settings, now: snapshot.now)
+    let nameWidth = TextColumn.width(shown.map { $0.first?.name ?? "" }, minimum: 8)
+    for group in shown {
+        let name = TextColumn.pad(group.first?.name ?? "", to: nameWidth)
         lines.append(name + group.map { item in
             let value = item.valueText(l, display: snapshot.settings.quotaDisplayMode, long: true) ?? "—"
             let stale = item.isBridgeStale(now: snapshot.now) || !item.bridgeRoutingVerified
@@ -1311,8 +1315,9 @@ case "stats":
     } else {
         print("Tokens in the last \(hoursLabel(hours)): \(l.compact(total.total)) · ≈\(l.compact(total.total / hours))/h · ≈\(l.compact(total.total / hours / 3600))/s")
         print("  " + breakdownText(total))
+        let nameWidth = TextColumn.width(summary.keys.map(providerName), minimum: 9)
         for (provider, usage) in summary.sorted(by: { $0.value.total > $1.value.total }) {
-            print(providerName(provider).padding(toLength: 9, withPad: " ", startingAt: 0) + l.compact(usage.total) + "  " + breakdownText(usage))
+            print(TextColumn.pad(providerName(provider), to: nameWidth) + l.compact(usage.total) + "  " + breakdownText(usage))
         }
         for line in reportText(report) { print(line) }
         for line in speedText() { print("Output speed  " + line) }

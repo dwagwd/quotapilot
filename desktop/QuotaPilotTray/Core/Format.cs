@@ -90,7 +90,7 @@ public static class Format
     public static string AgentName(string? agent, Loc loc)
     {
         if (string.IsNullOrEmpty(agent)) return "";
-        return loc.Has("agent." + agent) ? loc["agent." + agent] : char.ToUpperInvariant(agent[0]) + agent[1..];
+        return loc.Has("agent." + agent) ? loc["agent." + agent] : AgentCatalog.DisplayName(agent);
     }
 
     /// <summary>The window closest to its limit (a reached limit wins; ties go to the earlier reset).</summary>
@@ -130,8 +130,8 @@ public static class Format
         var (w, estimate) = HeadlineWindow(snapshot, pinned);
         if (w is null)
             return estimate is null ? loc["tip.none"] : loc.Format("tip.lineNoReset", estimate.Name, QuotaDisplayFormat.PercentText(snapshot.Display, estimate.UsedPercent, loc, estimate: true, isLong: true));
-        var name = AgentName(w.Name.ToLowerInvariant(), loc);
-        if (name.Length == 0) name = w.Name;
+        // A window named like an agent's id gets the agent's name; any other name is shown as it was given.
+        var name = AgentCatalog.Names.ContainsKey(w.Name.ToLowerInvariant()) ? AgentName(w.Name.ToLowerInvariant(), loc) : w.Name;
         var percent = QuotaDisplayFormat.PercentText(snapshot.Display, w.LimitReached ? 100 : w.UsedPercent, loc, isLong: true);
         var countdown = Countdown(w.ResetsAt, now, loc);
         return countdown is null ? loc.Format("tip.lineNoReset", name, percent) : loc.Format("tip.line", name, percent, countdown);

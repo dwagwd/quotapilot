@@ -22,25 +22,25 @@ public sealed record CompanionShareContent(CompanionMood Mood, CompanionShareKin
     /// <summary>Every string the renderer draws (the privacy test checks these).</summary>
     public IReadOnlyList<string> Strings => new[] { Headline, Pill, Wordmark, Address }.Where(s => s.Length > 0).ToList();
 
-    static readonly Dictionary<string, string> AgentNames = new()
-    {
-        ["codex"] = "Codex", ["claude"] = "Claude", ["antigravity"] = "Antigravity", ["cursor"] = "Grok Build", ["grok"] = "Grok Build TUI",
-    };
-
     /// <summary>Space-separated words of a headline, an agent's name counting as one ("Grok Build の週間使用枠…" is unspaced text like
     /// "Codex の週間使用枠…"; the Swift renderer does the same).</summary>
     public static int WordCount(string text)
     {
-        foreach (var name in AgentNames.Values.Where(n => n.Contains(' ')).OrderByDescending(n => n.Length))
+        foreach (var name in AgentCatalog.Names.Values.Where(n => n.Contains(' ')).OrderByDescending(n => n.Length))
             text = text.Replace(name, name.Replace(" ", ""), StringComparison.Ordinal);
         return text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
     }
+
+    /// <summary>True for text in a script that separates words with spaces and has three or more of them: only such a headline may wrap before it has
+    /// been shrunk to its smallest size. Chinese and Japanese (any kana or ideograph) never count, whatever spaces stand around a colon or a name.</summary>
+    public static bool IsSpaced(string text) =>
+        !text.Any(c => c is (>= '\u3040' and <= '\u30FF') or (>= '\u3400' and <= '\u4DBF') or (>= '\u4E00' and <= '\u9FFF')) && WordCount(text) >= 3;
 
     /// <summary>Fixed display names of the agents (never a window's own, free-text name); empty for an id of no known agent.</summary>
     public static string AgentName(string? windowId)
     {
         var id = windowId is null ? "" : CompanionAgents.AgentId(windowId);
-        return AgentNames.TryGetValue(id, out var name) ? name : "";
+        return AgentCatalog.Names.TryGetValue(id, out var name) ? name : "";
     }
 
     /// <summary>The content for <paramref name="state"/>; null when there is nothing to share (no fresh reading: <c>unknown</c>, or a model-only bucket or Grok's session usage).

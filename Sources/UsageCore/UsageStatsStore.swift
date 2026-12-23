@@ -146,6 +146,9 @@ public struct UsageStatsStore: Codable {
         backfilledFiles = files
     }
 
+    /// The title of a quota window as it is shown: titles saved before a product was renamed get its present name, the stored text stays.
+    public func shownTitle(windowID: String) -> String { AgentCatalog.currentWindowName(windowTitles[windowID] ?? windowID, windowID: windowID) }
+
     public mutating func finishQuotaBackfill(at time: Double) { quotaBackfilledAt = time }
 
     /// Records a quota reading at most every ten minutes per window, or sooner when the value or reset changes.

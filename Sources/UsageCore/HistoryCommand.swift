@@ -311,8 +311,10 @@ public enum HistoryCommand {
             return lines.joined(separator: "\n") + "\n"
         }
         if !data.forecasts.isEmpty { lines.append("") ; lines.append("Windows") }
-        for f in data.forecasts {
-            let label = (f.agent + " " + (HistoryWindows.label(f.durationMins) ?? "?")).padding(toLength: 14, withPad: " ", startingAt: 0)
+        let labels = data.forecasts.map { AgentCatalog.displayName($0.agent) + " " + (HistoryWindows.label($0.durationMins) ?? "?") }
+        let labelWidth = TextColumn.width(labels, minimum: 14)
+        for (f, name) in zip(data.forecasts, labels) {
+            let label = TextColumn.pad(name, to: labelWidth)
             var parts = ["used " + String(format: "%.0f%%", f.usedPercent)]
             if f.status != "fresh" { parts.append(f.status == "reset" ? "reset time passed" : "last sample \(ago(data.now - f.observedAt)) ago") }
             if let rate = f.ratePerHour { parts.append(String(format: "pace %.1f%%/h", rate) + " (" + f.rateBasis.rawValue + ")") }

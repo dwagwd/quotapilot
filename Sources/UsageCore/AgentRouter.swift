@@ -96,6 +96,13 @@ public struct RoutableAgent: Equatable {
     public let hasQuota: Bool
 }
 
+/// Columns of the text output: a cell is padded, never cut, so a long name ("Grok Build TUI") keeps every letter and a gap after it.
+public enum TextColumn {
+    /// The column width for `cells`: at least `minimum`, and room for the longest cell plus a gap.
+    public static func width(_ cells: [String], minimum: Int, gap: Int = 1) -> Int { max(minimum, (cells.map(\.count).max() ?? 0) + gap) }
+    public static func pad(_ cell: String, to width: Int) -> String { cell + String(repeating: " ", count: max(1, width - cell.count)) }
+}
+
 public enum AgentCatalog {
     public static let names: [String: String] = [
         "codex": "Codex", "claude": "Claude", "gemini": "Gemini", "grok": "Grok Build TUI", "antigravity": "Antigravity", "cursor": "Grok Build",

@@ -99,6 +99,15 @@ public enum CompanionShareRenderer {
         headline.draw(in: context, x: textLeft, top: cursor, align: align)
     }
 
+    /// True for text in a script that separates words with spaces and has three or more of them: only such a headline may wrap before it has been
+    /// shrunk to its smallest size. Chinese and Japanese (any kana or ideograph) never count, whatever spaces stand around a colon or a name.
+    static func isSpaced(_ text: String) -> Bool {
+        if text.unicodeScalars.contains(where: { (0x3040...0x30FF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) || (0x4E00...0x9FFF).contains($0.value) }) { return false }
+        let oneWordNames = AgentCatalog.names.values.filter { $0.contains(" ") }.sorted { $0.count > $1.count }
+            .reduce(text) { $0.replacingOccurrences(of: $1, with: $1.replacingOccurrences(of: " ", with: "")) }
+        return oneWordNames.split(separator: " ").count >= 3
+    }
+
     /// The headline block exactly as `draw` lays it out (for the layout test).
     static func headlineBlock(_ text: String, format: CompanionShareFormat) -> Block {
         let wide = format == .wide
@@ -173,9 +182,7 @@ public enum CompanionShareRenderer {
                 }
                 // A headline with few spaces (Chinese, Japanese) is shrunk to a single line when it can be, rather than wrapped inside a word.
                 // An agent's name counts as one word, so "Grok Build の週間使用枠…" is as unspaced as "Codex の週間使用枠…".
-                let oneWordNames = AgentCatalog.names.values.filter { $0.contains(" ") }.sorted { $0.count > $1.count }
-                    .reduce(text) { $0.replacingOccurrences(of: $1, with: $1.replacingOccurrences(of: " ", with: "")) }
-                let spaced = oneWordNames.split(separator: " ").count >= 3
+                let spaced = CompanionShareRenderer.isSpaced(text)
                 if (built.count <= maxLines && (built.count == 1 || spaced)) || size <= minSize {
                     if built.count > maxLines {
                         // Still too long at the smallest size: keep what fits and end the last line with an ellipsis.

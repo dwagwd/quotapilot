@@ -46,6 +46,20 @@ public class RouterOptionsTests
         Assert.Equal(new RouterChoice("cursor", "Grok Build (not detected)"), RouterOptions.RuleChoices(En, Multi(), "cursor")[^1]);
     }
 
+    [Theory]
+    [InlineData("cursor", "Grok Build")]
+    [InlineData("grok", "Grok Build TUI")]
+    [InlineData("gemini", "Gemini")]
+    [InlineData("deepseek", "DeepSeek")]
+    [InlineData("kimi", "Kimi")]
+    [InlineData("qwen", "Qwen")]
+    [InlineData("somethingnew", "Somethingnew")]
+    public void StoredAgentIsNeverShownAsAnotherAgent(string id, string name)
+    {
+        Assert.Equal(new RouterChoice(id, name + " (not detected)"), RouterOptions.RuleChoices(En, Plain(), id)[^1]);
+        Assert.Equal(new RouterChoice("prefer:" + id, name + " (not detected)"), RouterOptions.ModeChoices(En, Plain(), "prefer:" + id)[^1]);
+    }
+
     [Fact]
     public void OlderCliOrNoStatusOffersCodexAndClaude()
     {

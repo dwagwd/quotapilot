@@ -694,7 +694,7 @@ final class UsageHistoryTests: XCTestCase {
         XCTAssertTrue(emptyJSON.stdout.contains("quotapilot.history/1"))
         seedHistory()
         let text = HistoryCommand.run(["--by", "task"], files: files, now: now, environment: noEnv).stdout
-        XCTAssertTrue(text.contains("codex 5h"), text)
+        XCTAssertTrue(text.contains("Codex 5h"), text)
         XCTAssertTrue(text.contains("builder"), text)
         XCTAssertTrue(text.contains("pace"), text)
     }

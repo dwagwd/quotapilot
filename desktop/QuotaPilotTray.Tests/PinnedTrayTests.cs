@@ -32,6 +32,23 @@ public class PinnedTrayTests
     }
 
     [Fact]
+    public void RenamedAgentHasItsNewNameInTheTooltipAndTheSuggestionInEveryLanguage()
+    {
+        var s = Snap(null, W("cursor:spend:primary", "Grok Build", 61), W("grok:session", "Grok Build TUI", 5)) with { Router = new RouterInfo("cursor", null) };
+        foreach (var language in new[] { "en", "zh-Hant", "zh-Hans", "ja", "ko", "es", "fr", "de" })
+        {
+            var loc = new Loc(language);
+            Assert.StartsWith("Grok Build ", Format.Tooltip(s, Now, loc, "cursor"));   // a pin saved before the rename
+            Assert.StartsWith("Grok Build TUI ", Format.Tooltip(s, Now, loc, "grok"));
+            Assert.Equal("Grok Build", Format.AgentName("cursor", loc));
+            Assert.Equal("Grok Build TUI", Format.AgentName("grok", loc));
+            Assert.EndsWith(": Grok Build", CardModel.From(s, Now, loc).RouterLine);
+        }
+        // A bucket's own name keeps the capitals it came with.
+        Assert.StartsWith("GPT-5 Spark ", Format.Tooltip(Snap(null, W("codex_spark:primary", "GPT-5 Spark", 50)), Now, En));
+    }
+
+    [Fact]
     public void NoPinKeepsTheTightestOfAll()
     {
         var s = Snap(null, Codex, Claude);

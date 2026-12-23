@@ -20,8 +20,8 @@ permissions:
   contents: read
 
 env:
-  TAG: ${{ inputs.tag || 'v0.11.0' }}
-  PREVIOUS_TAG: ${{ inputs.previous_tag || 'v0.10.2' }}
+  TAG: ${{ inputs.tag || 'v0.11.1' }}
+  PREVIOUS_TAG: ${{ inputs.previous_tag || 'v0.11.0' }}
 
 jobs:
   linux:
@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.tag || 'v0.11.0' }}
+          ref: ${{ inputs.tag || 'v0.11.1' }}
           persist-credentials: false
       - name: The released tray's own code finds and downloads the newest release
         shell: bash

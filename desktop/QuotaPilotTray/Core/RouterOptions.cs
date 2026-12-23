@@ -29,7 +29,7 @@ public static class RouterOptions
             : [new RoutableAgent("codex", "Codex", true, true), new RoutableAgent("claude", "Claude", true, true)];
 
     static string Name(string id, StatusSnapshot? status) =>
-        Agents(status).FirstOrDefault(a => a.Id == id)?.Name ?? (CompanionShareContent.AgentName(id) is { Length: > 0 } known ? known : id.Length == 0 ? id : char.ToUpperInvariant(id[0]) + id[1..]);
+        Agents(status).FirstOrDefault(a => a.Id == id)?.Name ?? AgentCatalog.DisplayName(id);
 
     static string Missing(Loc loc, string id, StatusSnapshot? status) => loc["set.router.notDetected"].Replace("{0}", Name(id, status));
 

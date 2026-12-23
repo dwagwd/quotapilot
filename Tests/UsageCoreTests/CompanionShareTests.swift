@@ -243,12 +243,16 @@ final class CompanionShareTests: XCTestCase {
             let l = L10n(language)
             let spaced = ![WidgetLanguage.japanese, .zhHant, .zhHans].contains(language)
             for id in agents {
-                for (mins, used, reached, resetNow) in [(10080, 1.0, false, true), (300, 1.0, false, true), (nil as Int?, 1.0, false, true), (300, 28.0, false, false), (300, 40.0, true, false)] {
+                for (mins, used, reached, resetNow) in [(10080, 1.0, false, true), (300, 1.0, false, true), (nil as Int?, 1.0, false, true), (300, 0.0, false, true), (300, 0.0, false, false), (300, 28.0, false, false), (300, 40.0, true, false)] {
                     let resets = resetNow ? [CompanionReset(windowID: id, at: now - 10)] : []
                     let headline = try XCTUnwrap(CompanionShareContent.make(state([item(id, used: used, mins: mins, reached: reached)], resets: resets), language: l)).headline
                     for format in CompanionShareFormat.allCases {
                         let block = CompanionShareRenderer.headlineBlock(headline, format: format)
                         let lines = block.lineStrings
+                        if !spaced, lines.count > 1 {
+                            // Chinese and Japanese: more than one line only when even the smallest size is too wide for one.
+                            XCTAssertGreaterThan(CompanionShareRenderer.lineWidth(headline, size: format == .wide ? 34 : 40), block.width, "\(language) \(format): wrapped although one line fits: \(lines)")
+                        }
                         XCTAssertEqual(lines.joined().replacingOccurrences(of: " ", with: ""), headline.replacingOccurrences(of: " ", with: ""), "\(language) \(format) \(headline): the lines are the headline")
                         XCTAssertLessThanOrEqual(lines.count, 3, "\(language) \(format) \(headline)")
                         let ns = headline as NSString
@@ -283,7 +287,7 @@ final class CompanionShareTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(checked, 10 * 4 * 5 * 2)
+        XCTAssertEqual(checked, 10 * 4 * 7 * 2)
     }
 
     func testLongAndCJKHeadlinesStayInsideTheCard() throws {
@@ -318,13 +322,17 @@ final class CompanionShareTests: XCTestCase {
 
     /// `quotapilot companion --share` in a closed environment: a temporary state folder holding a fresh Claude status-line reading that
     /// carries an account e-mail, no Codex (an explicit dead path, so there is no fallback to the apps), a minimal PATH and a deadline.
-    private func runCLI(_ arguments: [String], withClaudeReading: Bool, timeout: TimeInterval = 40, emptyHome: Bool = false, in home: URL) throws -> (out: String, err: String, status: Int32) {
+    private func runCLI(_ arguments: [String], withClaudeReading: Bool, timeout: TimeInterval = 40, emptyHome: Bool = false, bridges: Bool = false, in home: URL) throws -> (out: String, err: String, status: Int32) {
         let cli = Bundle(for: CompanionShareTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("quotapilot")
         guard FileManager.default.isExecutableFile(atPath: cli.path) else { throw XCTSkip("quotapilot binary not built next to the tests") }
         let state = Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": home.path])
         try FileManager.default.createDirectory(at: state.appendingPathComponent("providers", isDirectory: true), withIntermediateDirectories: true)
         // emptyHome: nothing at all is written, not even settings, so the run is the first start on a new machine.
-        if !emptyHome { try Data(#"{"agentLogs":false,"claudeDesktop":false}"#.utf8).write(to: state.appendingPathComponent("cli-config.json")) }
+        if !emptyHome {
+            var settings = WidgetSettings(); settings.agentLogs = false; settings.claudeDesktop = false
+            if bridges { settings.options.bridges = true }
+            try JSONEncoder().encode(settings).write(to: state.appendingPathComponent("cli-config.json"))
+        }
         let claude = state.appendingPathComponent("providers/claude.json")
         if withClaudeReading {
             let t = Date().timeIntervalSince1970
@@ -348,6 +356,27 @@ final class CompanionShareTests: XCTestCase {
         if group.wait(timeout: .now() + timeout) == .timedOut { process.terminate(); XCTFail("quotapilot \(arguments.joined(separator: " ")) did not finish in \(timeout) s") }
         process.waitUntilExit()
         return (String(decoding: outData, as: UTF8.self), String(decoding: errData, as: UTF8.self), process.terminationStatus)
+    }
+
+    func testChineseAndJapaneseHeadlinesAreNeverTreatedAsSpaced() {
+        for text in ["Grok Build : 残り 100%", "Grok Build 每週 : 剩下 100%", "Grok Build 每周 : 剩余 100%"] { XCTAssertFalse(CompanionShareRenderer.isSpaced(text), text) }
+        for text in ["Grok Build TUI weekly quota reset", "Grok Build 주간 한도 초기화"] { XCTAssertTrue(CompanionShareRenderer.isSpaced(text), text) }
+    }
+
+    func testStatusTextShowsWholeAgentNames() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("status-names-\(UUID().uuidString)")
+        let providers = Portable.stateDirectory(environment: ["QUOTAPILOT_HOME": home.path]).appendingPathComponent("providers", isDirectory: true)
+        try FileManager.default.createDirectory(at: providers, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        // A reading written by an earlier release, under the old name.
+        let t = Date().timeIntervalSince1970
+        try Data("""
+        {"provider":"cursor","account":"a","updatedAt":\(t),"limits":{"rateLimitsByLimitId":{"cursor:spend":{"limitId":"cursor:spend","limitName":"Cursor","primary":{"usedPercent":25}}}}}
+        """.utf8).write(to: providers.appendingPathComponent("cursor.json"))
+        let out = try runCLI(["status"], withClaudeReading: true, bridges: true, in: home).out
+        XCTAssertTrue(out.contains("Grok Build "), out)
+        XCTAssertFalse(out.contains("Cursor"), out)
+        XCTAssertEqual(out.split(separator: "\n").filter { $0.hasPrefix("Grok Build ") }.count, 1, out)
     }
 
     func testStatusJSONEmitsNoUnrecognisedPlanText() throws {

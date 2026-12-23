@@ -41,7 +41,7 @@ public sealed class ShareImageControl : Control
     /// spaces (Chinese, Japanese) is shrunk to a single line when it can be. (The macOS orphan-word fix is not ported.)</summary>
     static FormattedText Fit(string text, double maxSize, double minSize, int maxLines, IBrush brush, double width, TextAlignment align)
     {
-        var spaced = CompanionShareContent.WordCount(text) >= 3;
+        var spaced = CompanionShareContent.IsSpaced(text);
         var size = maxSize;
         while (true)
         {

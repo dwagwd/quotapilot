@@ -212,3 +212,12 @@ Next: full gates, review, CI, release.
 - `./scripts/check.sh` exit 0 before the version bump: 852 Swift tests (1 skipped, 0 failures), 128 Python tests, collector 115 and site 61 passed. Tray tests on this Mac: 941 passed, 0 failed. The Agents settings page was looked at in Traditional Chinese (tray).
 - Version set to 0.11.2; the formula revision is a placeholder until the tag exists.
 - Next: independent release review, GitHub CI, merge the 0.11.1 bottle commit from main, release.
+
+## 2026-12-23 (night) — 0.11.2: fixes for the first release review (thread: coding project management)
+
+- Review by Astra on dd95b20 (`review-0.11.2-1.md`): FAIL, one high, six medium and two low findings.
+- Fixed: R01 and R04 one exact-id name table in the tray for router lists, card, tooltip and share image (an undetected Gemini rule was shown as Codex); R02 command line columns are as wide as the longest name and never cut it; R03 the Mac app asks the shared catalog; R05 stored statistics and history show the new name, files and JSON ids unchanged; R06 and R09 Chinese and Japanese share headlines shrink to one line before they may wrap; R07 `PRIVACY.md` and `docs/validation.md`; R08 tests for all of these.
+- Kept on purpose: "Grok CLI" in `ContributionReport.swift`, the label the website expects.
+- The upgrade test now goes from 0.11.0 to 0.11.1 by default.
+- Tests: `./scripts/check.sh` exit 0: 858 Swift tests (1 skipped, 0 failures), 128 Python, collector 115 and site 61 passed. Tray tests: 950 passed, 0 failed. Two earlier runs failed on one new test only, because its settings left other agents' readings switched off; the test setup was corrected, not the program.
+- Next: recheck of these findings, CI on the branch, release.

@@ -150,6 +150,15 @@ public class CompanionShareTests
     }
 
     [Fact]
+    public void ChineseAndJapaneseHeadlinesAreNeverTreatedAsSpaced()
+    {
+        Assert.False(CompanionShareContent.IsSpaced("Grok Build : 残り 100%"));
+        Assert.False(CompanionShareContent.IsSpaced("Grok Build 每週 : 剩下 100%"));
+        Assert.True(CompanionShareContent.IsSpaced("Grok Build TUI weekly quota reset"));
+        Assert.True(CompanionShareContent.IsSpaced("Grok Build 주간 한도 초기화"));
+    }
+
+    [Fact]
     public void AgentNamesComeOnlyFromTheWindowIdPrefix()
     {
         Assert.Equal("Codex", CompanionShareContent.AgentName("codex:primary"));

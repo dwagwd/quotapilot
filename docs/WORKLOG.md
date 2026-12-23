@@ -241,3 +241,5 @@ CI on 480d4be: all green (run 51325995202: macOS, Linux x64 and arm64, Windows, 
 - CI on the tagged commit 77bda9d (run 51333358576) green on macOS, Linux x64/arm64, Windows and install-sh. Release workflow 51343889769 green; main CI 51343889418 and Desktop 51343889607 green. Release public with 13 files.
 - `check.sh` was not run on this Mac for the pin commit: the shared job queue was held (swap above its limit), so the job was withdrawn. The macOS CI job runs the same script on the tagged commit; the pin changes one formula line, and `scripts/check-release.py` passed on it here. The same holds for the bottle commit; the bottle's SHA-256 was compared with the downloaded file.
 - Next: upgrade tests 0.11.1 to 0.11.2.
+
+Upgrade tests 0.11.1 to 0.11.2, all green: run 51356418883 (macOS, Linux x64/arm64, Linux update check, old repository address on Ubuntu and Windows) and run 51356425457 (Windows clean test with upgrade). CI on main at the bottle commit green (51356417708). Temporary probe branch and worktrees removed. Waiting for the owner: website, branch protection rule, npm publish.

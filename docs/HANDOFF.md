@@ -2,7 +2,7 @@
 
 ## 0.11.2 (2026-12-23): Cursor shown as Grok Build
 
-Released 2026-12-23 22:12 (Taipei) with its Homebrew bottle, under the standing release rule: third release review PASS (9 of 9 fixed), GitHub checks green on the tagged commit. Spec and pass marks: `docs/SPEC-0.11.2-grok-build.md`. Only shown names changed: `cursor` is "Grok Build", `grok` is "Grok Build TUI"; ids, files and the API address stay. Next: results of the upgrade tests from 0.11.1 (`docs/WORKLOG.md`). The website is unchanged and waits for the owner.
+Released 2026-12-23 22:12 (Taipei) with its Homebrew bottle, under the standing release rule: third release review PASS (9 of 9 fixed), GitHub checks green on the tagged commit. Spec and pass marks: `docs/SPEC-0.11.2-grok-build.md`. Only shown names changed: `cursor` is "Grok Build", `grok` is "Grok Build TUI"; ids, files and the API address stay. Upgrade tests from 0.11.1 passed on Windows, macOS and Linux (`docs/WORKLOG.md`). Open: the installed Grok Build app name, its data folder and the TUI 2.0 log format are not confirmed from an official source or a real account; `scripts/gen-prices.py` is not part of the daily data job. The website is unchanged and waits for the owner.
 
 ## 0.11.1 (2026-12-23): Linux crash fix, links to the renamed repository
 

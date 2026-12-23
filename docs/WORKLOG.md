@@ -292,3 +292,5 @@ Re-check 1 of the card wall: CONDITIONAL PASS, 13 fixed, 2 partly. Then: deadlin
 the offer ends (CW-01); the home footer links to each section that moved, so old addresses land on the right link without scripts (CW-11).
 A zone name longer than "UTC" can add one line to the Claude card when data arrives; layout shift measured 0 to 0.002. 142/142 tests, 277
 browser checks passed.
+
+Re-check 2 (final) at 0ba8c7e: PASS, all 15 findings fixed. Not pushed, not deployed. Next: the owner decides whether to publish.

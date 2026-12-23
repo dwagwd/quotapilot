@@ -7,7 +7,7 @@ Branch `claude/site-card-wall`, from origin/main 350c2ea, local only. The owner 
 - Done: the home page in 8 languages. `site/scripts/home-cards.mjs` writes the price, date, plan and download cards into the HTML between two markers; `home.js` fills the two reset cards. The old home content lives at `/tools/`.
 - Done: ranking and price pages as cards in 8 languages; major review 1 said FAIL (3 high, 8 medium, 4 low), all 15 findings answered. Report: workspace root `_reports/coderation-card-wall-2026-12-24/review-astra.md`.
 - When a reset is only for some plans or runs out, add its time to `LIMITED_AT` or `USE_BY` in `site/assets/home-core.js` (a wording check catches the common cases).
-- Next: re-check of the 15 fixes, then ask the owner whether to publish.
+- Final re-check (0ba8c7e) PASS, no open conditions. Next: the owner decides whether to publish; nothing is pushed or deployed.
 
 ## Owner decisions of 2026-12-23, npm launcher and price table
 

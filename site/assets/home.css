@@ -466,7 +466,8 @@ dialog{border:0;border-radius:28px;max-width:480px;width:calc(100% - 32px);paddi
 @media(max-width:360px){h1{font-size:2rem}}
 [hidden]{display:none!important}.mark-arc{stroke:var(--ds-accent-text)}
 :lang(zh) h1{word-break:keep-all;overflow-wrap:anywhere}.foot a{min-width:44px}.shot img{height:auto}
-h1,h2,.row b,.btn{overflow-wrap:anywhere}:lang(de) :is(h1,h2){hyphens:auto}
+h1,h2,.row b,.btn{overflow-wrap:anywhere}:lang(de) :is(h1,h2){hyphens:auto;-webkit-hyphenate-limit-before:6;-webkit-hyphenate-limit-after:5;hyphenate-limit-chars:12 6 5}
+@media(max-width:799px){:lang(ja) h1{font-size:1.9rem}}
 .stats,.row{flex-wrap:wrap}.stats div,.row div{min-width:0}
 
 /* While the reset data loads: hold the space it usually needs, so the page does not jump. */
@@ -476,7 +477,7 @@ h1,h2,.row b,.btn{overflow-wrap:anywhere}:lang(de) :is(h1,h2){hyphens:auto}
 .wait .hero .list { min-height: 312px; }
 .wait .cal { min-height: 421px; }
 @media (max-width: 799px) {
-  .wait:lang(ja) h1 { min-height: 5lh; }
+  .wait:lang(de) h1 { min-height: 4lh; }
   .wait .state { min-height: 2lh; }
   .wait .act { min-height: 102px; align-content: flex-start; }
   .wait .cal { min-height: 447px; }

@@ -80,6 +80,10 @@ brew install dwagwd/quotapilot/quotapilot
 quotapilot open --link
 ```
 
+**Already installed before the rename?** Skip the `brew tap` line, because Homebrew refuses to add the same tap again under the new address; your existing tap keeps working. Update with `brew update && brew upgrade dwagwd/quotapilot/quotapilot`.
+
+**Already installed before the rename?** Skip the `brew tap` line, because Homebrew refuses to add the same tap again under the new address; your existing tap keeps working. Update with `brew update && brew upgrade dwagwd/quotapilot/quotapilot`.
+
 On Apple Silicon Macs with macOS 15 or later, Homebrew installs a prebuilt package in a few seconds. On other Macs it builds Coderation from source (about two minutes, needs the Xcode Command Line Tools). `quotapilot open --link` starts the menu bar app and adds a link in `~/Applications`, so the app is listed in that folder; Finder shows its file name, QuotaPilot. Update with `brew upgrade quotapilot`, or check from the app (Settings → General → Updates) or the command line (`quotapilot update check`; `quotapilot config update-channel latest` also offers pre-releases). On Windows, the installer copy of the tray can update itself with **Update now**. Linux and Windows: [get the command-line tool](#windows-and-linux-the-quotapilot-cli).
 
 ## Why Coderation

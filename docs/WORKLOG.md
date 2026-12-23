@@ -187,3 +187,15 @@ Failed at 943a777: CI and the local gates, because one Swift and one C# test sti
 Fixed: R01 and R03 the answers of the update check are now judged by `scripts/update_check_answers.py`, which checks version, link and exit code and never retries a crash of 0.11.1 or later; R02 install.sh leaves an existing Homebrew tap alone (Homebrew refuses the same tap under the other address), and the release notes separate updating from a first install; R04 the macOS upgrade test checks the saved key's account and value; R05 uninstall commands in the READMEs use the new address; R06 checkout pinned in the upgrade test.
 Tests: 128 Python tests, 1 skipped, 0 failures. Not run yet on these changes: full gates, C#, Linux, macOS upgrade.
 Next: full gates and CI, recheck of these findings, then release.
+
+## 2026-12-23 — 0.11.1: recheck of 30cb801, last condition (thread: coding project management)
+Recheck (`review-0.11.1-2.md`): R01, R03 to R06 fixed; R02 partial, because four READMEs gave the `brew tap` line without saying that an existing tap must be left alone. CONDITIONAL PASS with that one condition.
+Fixed: README in English, Japanese, Simplified and Traditional Chinese now tell existing users to skip that line and how to update.
+Tests on 30cb801: `check.sh` exit 0; GitHub CI, Desktop (940 tray tests on each system) and Upgrade test green, including 600 of 600 right answers of the Linux update check.
+Next: last recheck of R02, then release 0.11.1.
+
+## 2026-12-23 — 0.11.1: recheck of 30cb801, last condition (thread: coding project management)
+Recheck (`review-0.11.1-2.md`): R01, R03 to R06 fixed; R02 partial, because four READMEs gave the `brew tap` line without saying that an existing tap must be left alone. CONDITIONAL PASS with that one condition.
+Fixed: README in English, Japanese, Simplified and Traditional Chinese now tell existing users to skip that line and how to update.
+Tests on 30cb801: `check.sh` exit 0; GitHub CI, Desktop (940 tray tests on each system) and Upgrade test green, including 600 of 600 right answers of the Linux update check.
+Next: last recheck of R02, then release 0.11.1.

@@ -1,0 +1,135 @@
+# Upgrade check of a published release on clean macOS and Linux machines: the previous release is installed the way a user does it, gets
+# settings, a history line and a (fake) saved key, is upgraded, and everything must still be there. Windows: windows-clean-test.yml.
+# It uses this repository's current name, so run it again after a rename.
+name: Upgrade test
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release to upgrade to"
+        required: true
+      previous_tag:
+        description: "Published release to upgrade from"
+        required: true
+  push:
+    branches: [claude/coderation-brand]
+    paths: [.github/workflows/upgrade-test.yml]
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || 'v0.11.0' }}
+  PREVIOUS_TAG: ${{ inputs.previous_tag || 'v0.10.2' }}
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Install a Secret Service
+        run: sudo apt-get update -q && sudo apt-get install -yq gnome-keyring libsecret-tools dbus-x11
+      - name: Upgrade with install.sh
+        run: |
+          cat > "$RUNNER_TEMP/test.sh" <<'SH'
+          set -euo pipefail
+          printf '\n' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+          case "$(uname -m)" in x86_64) arch=x64;; *) arch=arm64;; esac
+          bin="$HOME/.local/bin"; q="$bin/quotapilot"; state="$HOME/.local/state/quotapilot"
+          mkdir -p "$bin" "$RUNNER_TEMP/old"; cd "$RUNNER_TEMP/old"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIOUS_TAG"
+          curl -fsSLO "$base/quotapilot-linux-$arch.tar.gz"; curl -fsSLO "$base/SHA256SUMS.txt"
+          sha256sum -c --ignore-missing SHA256SUMS.txt
+          tar xzf "quotapilot-linux-$arch.tar.gz"
+          install -m 755 "$(find . -type f -name quotapilot | head -n 1)" "$q"
+          "$q" version | tee /dev/stderr | grep -qF "${PREVIOUS_TAG#v}"
+          "$q" config mode preferClaude; "$q" config rule review claude; "$q" config reset-notify off
+          printf 'not-a-real-key-upgrade-test-000000001234' | "$q" api-usage key set openai --stdin
+          printf 'not-a-real-key-upgrade-test-000000005678' | "$q" deepseek key set --stdin
+          now=$(date +%s)
+          for r in "1200 10" "600 42"; do
+            echo '{"agent":"codex","dur":300,"k":"q","name":"5h","reset":'$((now+9000))',"t":'$((now-${r% *}))',"used":'${r#* }',"v":1,"win":"300"}'
+          done >> "$state/usage-history.jsonl"
+          "$q" config show > "$RUNNER_TEMP/config-before.txt"
+          echo "== the previous version's update check"; "$q" update check --json || true
+          echo "== upgrade"
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh" | sh
+          "$q" version | tee /dev/stderr | grep -qF "${TAG#v}"
+          "$q" config show > "$RUNNER_TEMP/config-after.txt"
+          diff <(sed 's/QuotaPilot/Coderation/g' "$RUNNER_TEMP/config-before.txt") <(sed 's/QuotaPilot/Coderation/g' "$RUNNER_TEMP/config-after.txt")
+          "$q" status >/dev/null || true
+          grep -qF '"used":42' "$state/usage-history.jsonl"
+          "$q" history export --format csv | grep -q codex
+          "$q" api-usage key status --json | tee /dev/stderr | grep -q 1234
+          "$q" deepseek key status --json | tee /dev/stderr | grep -q 5678
+          test "$(secret-tool lookup service quotapilot account api-usage-openai)" = not-a-real-key-upgrade-test-000000001234
+          echo "== the new version's update check"
+          "$q" update check --json | tee "$RUNNER_TEMP/check.json"
+          python3 - "$RUNNER_TEMP/check.json" <<'PY'
+          import json, os, sys
+          d = json.load(open(sys.argv[1])); tag = os.environ["TAG"]
+          want = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{tag}"
+          assert d["latest"] == tag[1:] and d["url"] == want and not d["updateAvailable"], (d["latest"], d["url"], want)
+          PY
+          echo "UPGRADE OK"
+          SH
+          dbus-run-session -- bash "$RUNNER_TEMP/test.sh"
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Upgrade with Homebrew
+        run: |
+          set -euo pipefail
+          export HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          state="$HOME/Library/Application Support/QuotaPilot"
+          brew tap dwagwd/quotapilot "https://github.com/$GITHUB_REPOSITORY"
+          tap="$(brew --repository dwagwd/quotapilot)"
+          # The tap as a user of the previous release has it: the last commit whose formula has that release and its bottle.
+          old="$(git -C "$tap" log --format=%H -S"releases/download/$PREVIOUS_TAG\"" --reverse -- Formula/quotapilot.rb | head -n 1)"
+          branch="$(git -C "$tap" rev-parse --abbrev-ref HEAD)"
+          git -C "$tap" reset -q --hard "$old"
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install dwagwd/quotapilot/quotapilot
+          quotapilot version | tee /dev/stderr | grep -qF "${PREVIOUS_TAG#v}"
+          quotapilot config mode preferClaude; quotapilot config rule review claude; quotapilot config reset-notify off
+          mkdir -p "$state"
+          now=$(date +%s)
+          for r in "1200 10" "600 42"; do
+            echo '{"agent":"codex","dur":300,"k":"q","name":"5h","reset":'$((now+9000))',"t":'$((now-${r% *}))',"used":'${r#* }',"v":1,"win":"300"}'
+          done >> "$state/usage-history.jsonl"
+          printf 'not-a-real-key-upgrade-test-000000001234' | quotapilot api-usage key set openai --stdin
+          quotapilot config show > "$RUNNER_TEMP/config-before.txt"
+          echo "== the previous version's update check"; quotapilot update check --json || true
+          echo "== upgrade"
+          brew update
+          test "$(git -C "$tap" rev-parse HEAD)" = "$(git -C "$tap" rev-parse "origin/$branch")"
+          brew upgrade dwagwd/quotapilot/quotapilot 2>&1 | tee "$RUNNER_TEMP/upgrade.txt"
+          grep -q "Pouring" "$RUNNER_TEMP/upgrade.txt"
+          quotapilot version | tee /dev/stderr | grep -qF "${TAG#v}"
+          quotapilot config show > "$RUNNER_TEMP/config-after.txt"
+          diff <(sed 's/QuotaPilot/Coderation/g' "$RUNNER_TEMP/config-before.txt") <(sed 's/QuotaPilot/Coderation/g' "$RUNNER_TEMP/config-after.txt")
+          grep -qF '"used":42' "$state/usage-history.jsonl"
+          quotapilot history export --format csv | grep -q codex
+          security find-generic-password -s quotapilot -a api-usage-openai >/dev/null && echo "key still in the Keychain"
+          perl -e 'alarm 30; exec @ARGV' quotapilot api-usage key status --json || echo "::warning::the new version could not read the key without a prompt"
+          codesign --verify --deep "$(brew --prefix)/opt/quotapilot/QuotaPilot.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$(brew --prefix)/opt/quotapilot/QuotaPilot.app/Contents/Info.plist")" = Coderation
+          echo "== the new version's update check"
+          quotapilot update check --json | tee "$RUNNER_TEMP/check.json"
+          python3 - "$RUNNER_TEMP/check.json" <<'PY'
+          import json, os, sys
+          d = json.load(open(sys.argv[1])); tag = os.environ["TAG"]
+          want = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{tag}"
+          assert d["latest"] == tag[1:] and d["url"] == want and not d["updateAvailable"], (d["latest"], d["url"], want)
+          PY
+          echo "== fresh install on the current tap"
+          brew uninstall quotapilot; brew untap dwagwd/quotapilot
+          brew tap dwagwd/quotapilot "https://github.com/$GITHUB_REPOSITORY"; brew install dwagwd/quotapilot/quotapilot
+          quotapilot version | grep -qF "${TAG#v}"
+          echo "UPGRADE OK"

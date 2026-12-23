@@ -232,3 +232,5 @@ Next: full gates, review, CI, release.
 - Next: CI, second and last recheck, release.
 
 CI on a90b41d failed, in the new tests only: two fixtures had names git ignores and were missing, and one test used the macOS-only renderer without a platform guard. Fixtures renamed, guard added. Tray tests passed on Windows and Linux.
+
+CI on 480d4be: all green (run 51325995202: macOS, Linux x64 and arm64, Windows, install-sh), with the new compatibility tests. The tray tests last ran on a90b41d (run 51322140177, Windows and Linux, green); nothing under `desktop/` changed after it.

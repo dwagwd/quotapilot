@@ -264,3 +264,9 @@ Review of 82f3569 (`_reports/coderation/review-npm-1.md`, workspace root): CONDI
 - Tests: `python3 -m unittest discover -s scripts/tests` 133 run, OK (1 skipped); site `npm test` 116 pass, 0 fail,
   298 strings in 8 languages; homepage opened in Chrome in 8 languages at 390 and 1100 px, no sideways scroll, no page errors.
 - Next: review, the owner looks at the screenshots, then it goes live. The app shows the same two dates in 0.12.0.
+
+Review of 9bc8a4f (`_reports/coderation/review-dates-1.md`, workspace root): CONDITIONAL PASS, 8 findings. Fixed: F1 (the publish
+script refuses a `pricesChanged` that is not a real day, is after the last review or differs from the table), F2 and F3 (tests), F5
+(real calendar dates, none in the future), F6 (row order no longer counts as a price change, same model rule in generator and site),
+F7 (exact dates on all 8 homepages and the four other pages; app.js and the build use the same function, compared by a test), F8.
+F4, the scheduled job's script copy, follows the merge. Script tests 137 run, OK (1 skipped); site `npm test` 119 pass, 0 fail.

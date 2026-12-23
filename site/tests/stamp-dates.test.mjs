@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { cpSync, readFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ test("datesFrom uses the oldest lastReviewed and formats community.generated", (
 
 test("priceDates gives the range of checks among pages that carry a listed price", () => {
   const models = { pricesChanged: "2026-12-01", sources: { a: { checked: "2026-12-20" }, b: { checked: "2026-12-18" }, unused: { checked: "2026-01-01" } },
-    models: [{ input: 1, priceSrc: "a" }, { input: 2, priceSrc: "b" }, { priceSrc: "unused" }] };
+    models: [{ input: 1, output: 1, priceSrc: "a" }, { input: 2, output: 2, priceSrc: "b" }, { priceSrc: "unused" }] };
   assert.deepEqual(priceDates(models), { pricesChecked: "2026-12-18 – 2026-12-20", pricesChanged: "2026-12-01" });
   models.sources.a.checked = "2026-12-18";
   assert.equal(priceDates(models).pricesChecked, "2026-12-18");
@@ -44,4 +44,47 @@ test("built en and zh home pages carry real dates, no placeholder", () => {
     assert.match(valueOf(html, "strong", "reviewed"), /^\d{4}-\d{2}-\d{2}$/);
     assert.match(valueOf(html, "strong", "comCompiled"), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
   }
+});
+
+test("every page with prices shows both price dates, in every language it exists in", () => {
+  const out = mkdtempSync(join(tmpdir(), "aqw-build-"));
+  execFileSync(process.execPath, [join(root, "scripts", "build-pages.mjs"), out, "--base", "https://example.test/"], { stdio: "pipe" });
+  const dates = priceDates(JSON.parse(readFileSync(join(root, "data", "models.json"), "utf8")));
+  for (const lang of ["", "zh", "zh-hans", "ja", "ko", "es", "fr", "de"]) {
+    const html = readFileSync(join(out, lang, "index.html"), "utf8");
+    assert.equal(valueOf(html, "strong", "pricesChecked"), dates.pricesChecked, `home ${lang}`);
+    assert.equal(valueOf(html, "strong", "pricesChanged"), dates.pricesChanged, `home ${lang}`);
+  }
+  for (const [lang, checked, changed] of [["", "Prices last checked", "Prices last changed"], ["zh", "價格最後查證", "價格最後變動"]]) {
+    for (const page of ["index.html", "llm-api-price-comparison.html"]) {
+      const html = readFileSync(join(out, lang, "models", page), "utf8");
+      assert.ok(html.includes(`${checked} <strong>${dates.pricesChecked}</strong> · ${changed} <strong>${dates.pricesChanged}</strong>`), `${lang} ${page}`);
+    }
+  }
+});
+
+test("app.js uses the same price date rule as the static build", () => {
+  const app = readFileSync(join(root, "assets", "app.js"), "utf8");
+  const inApp = (app.match(/ {2}function priceDates[\s\S]*?\n {2}\}/) || [""])[0].replace(/^ {2}/gm, "");
+  assert.equal(inApp, priceDates.toString());
+  for (const id of ["pricesChecked", "pricesChanged"]) assert.ok(app.includes(`$("#${id}").textContent = dates.${id};`), id);
+});
+
+test("validate-data rejects missing, malformed, impossible and future price dates", () => {
+  const dir = join(mkdtempSync(join(tmpdir(), "aqw-data-")), "data");
+  cpSync(join(root, "data"), dir, { recursive: true });
+  const file = join(dir, "models.json"), good = JSON.parse(readFileSync(file, "utf8"));
+  const run = (change) => {
+    writeFileSync(file, JSON.stringify({ ...good, ...change }));
+    return spawnSync(process.execPath, [join(root, "scripts", "validate-data.mjs"), dir], { encoding: "utf8" });
+  };
+  assert.equal(run({}).status, 0);
+  for (const bad of [undefined, "x", "2026-13-45", "2026-02-30", "2099-01-01"]) {
+    for (const key of ["pricesChanged", "lastReviewed"]) {
+      const r = run({ [key]: bad });
+      assert.equal(r.status, 1, `${key} ${bad}`);
+      assert.match(r.stderr, new RegExp(`${key} must be a date`));
+    }
+  }
+  assert.equal(run({ lastReviewed: "2099-01-01", pricesChanged: "2099-01-01" }).status, 1);
 });

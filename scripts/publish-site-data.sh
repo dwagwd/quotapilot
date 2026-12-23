@@ -49,7 +49,7 @@ TREE="$(git write-tree)"
 # The app and CLI use a table generated from models.json. Rebuild it with the generator that is live on main,
 # never the local one, and add it only when a price changed (a new review date alone changes nothing).
 PRICES="Sources/UsageCore/ModelPrices.generated.swift"
-prices_only() { grep -v -e '^// USD per million tokens, ' -e '^    static let reviewed = ' -e '^    static let changed = ' "$1"; }
+prices_only() { grep -v -e '^// USD per million tokens, ' -e '^    static let reviewed = ' -e '^    static let changed = ' "$1" | sort; }
 if git cat-file -e "origin/main:scripts/gen-prices.py" 2>/dev/null && git cat-file -e "origin/main:$PRICES" 2>/dev/null; then
   if ! command -v python3 >/dev/null 2>&1; then
     echo "python3 not found, cannot rebuild the app's price table; install Python 3." >&2
@@ -79,16 +79,27 @@ if git cat-file -e "origin/main:scripts/gen-prices.py" 2>/dev/null && git cat-fi
     BLOB="$(git hash-object -w "$GEN/$PRICES")"
     git update-index --cacheinfo "100644,$BLOB,$PRICES"
     TREE="$(git write-tree)"
+    cp "$GEN/$PRICES" "$WORK/live.swift"
     echo "Prices changed: the app's price table is included."
   fi
-  # The generator also keeps pricesChanged in models.json; nothing else in that file may differ from HEAD.
-  if ! git show "$TREE:site/data/models.json" | cmp -s - "$GEN/site/data/models.json"; then
-    git show "$TREE:site/data/models.json" >"$WORK/head-models.json"
-    python3 - "$WORK/head-models.json" "$GEN/site/data/models.json" <<'PY'
-import json, sys
-old, new = (json.load(open(p, encoding="utf-8")) for p in sys.argv[1:])
-old.pop("pricesChanged", None), new.pop("pricesChanged", None)
-sys.exit(0 if old == new else "Refusing to publish: the generator changed the site data.")
+  # The generator also keeps pricesChanged in models.json: a real day, not after the last review, and the same one as
+  # in the table that will be live. Nothing else in that file may differ from HEAD.
+  git show "$TREE:site/data/models.json" >"$WORK/head-models.json"
+  if ! cmp -s "$WORK/head-models.json" "$GEN/site/data/models.json"; then
+    python3 - "$WORK/head-models.json" "$GEN/site/data/models.json" "$WORK/live.swift" <<'PY'
+import datetime, json, re, sys
+old, new = (json.load(open(p, encoding="utf-8")) for p in sys.argv[1:3])
+table = re.search(r'static let changed = "(.*)"', open(sys.argv[3], encoding="utf-8").read())
+day = new.pop("pricesChanged", None)
+old.pop("pricesChanged", None)
+if old != new:
+    sys.exit("Refusing to publish: the generator changed the site data.")
+try:
+    good = datetime.date.fromisoformat(day).isoformat() == day and day <= new["lastReviewed"]
+except (TypeError, ValueError):
+    good = False
+if not good or (table and table.group(1) != day):
+    sys.exit("Refusing to publish: bad pricesChanged %r." % (day,))
 PY
     BLOB="$(git hash-object -w "$GEN/site/data/models.json")"
     git update-index --cacheinfo "100644,$BLOB,site/data/models.json"

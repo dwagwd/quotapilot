@@ -169,6 +169,36 @@ class PublishSiteDataTests(unittest.TestCase):
             self.assertIn("unexpected content", result.stderr)
         self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "3")
 
+    def test_bad_changes_by_the_generator_to_the_site_data_are_refused(self):
+        self.seed_prices()
+        write_data = "SOURCE.write_text(with_changed(source, day)"
+        self.assertIn(write_data, GENERATOR.read_text())
+        cases = [("SOURCE.write_text(with_changed(source, %r)" % day, "bad pricesChanged")
+                 for day in ("2099-01-01", "x", "2026-13-45", "2025-12-31")]
+        cases.append((write_data + '.replace("m-1", "m-2")', "changed the site data"))
+        for number, (bad, message) in enumerate(cases):
+            write(self.repo, "scripts/gen-prices.py", GENERATOR.read_text().replace(write_data, bad))
+            git(self.repo, "add", "-A")
+            git(self.repo, "commit", "-m", "bad generator")
+            git(self.repo, "push", "origin", "main")
+            before = git(self.bare, "rev-parse", "main")
+            for price in (1, 3):  # a date-only check and a price change
+                result = self.publish_models(models(price, "2026-01-%02d" % (number + 2)))
+                self.assertNotEqual(result.returncode, 0, bad)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(git(self.bare, "rev-parse", "main"), before)
+            git(self.repo, "reset", "--hard", "origin/main")
+
+    def test_another_order_of_models_is_not_a_price_change(self):
+        self.seed_prices()
+        two = lambda day, ids: json.dumps({"lastReviewed": day, "models": [{"id": i, "input": 1, "output": 2} for i in ids]}) + "\n"
+        self.publish_models(two("2026-01-02", ["m-1", "m-2"]))
+        self.assertEqual(self.live_changed(), "2026-01-02")
+        result = self.publish_models(two("2026-01-03", ["m-2", "m-1"]))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changed(), ["site/data/models.json"])
+        self.assertEqual(self.live_changed(), "2026-01-02")
+
     def test_a_stale_table_on_main_is_repaired(self):
         self.seed_prices()
         write(self.repo, "site/data/models.json", models(5))

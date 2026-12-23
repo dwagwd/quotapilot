@@ -32,7 +32,8 @@ def plain(pattern, value, what):
 
 
 def price_rows(text):
-    return [line for line in text.splitlines() if line.startswith("        ModelPrice(")]
+    """Sorted, so listing the same models in another order is not a price change."""
+    return sorted(line for line in text.splitlines() if line.startswith("        ModelPrice("))
 
 
 def with_changed(source, day):

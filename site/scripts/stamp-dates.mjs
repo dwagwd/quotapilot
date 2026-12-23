@@ -12,9 +12,9 @@ export function datesFrom({ plans, changes, resets, models, community }) {
 
 // Price dates: when the vendor pages behind the listed prices were checked (oldest – newest when they differ, so one
 // fresh page never hides an old one), and the day a price last changed
-// (pricesChanged, kept by scripts/gen-prices.py). app.js has the same rule.
+// (pricesChanged, kept by scripts/gen-prices.py). app.js carries the same function; a test compares them.
 export function priceDates(models) {
-  const used = ((models && models.models) || []).filter((m) => m.input != null).map((m) => models.sources[m.priceSrc]?.checked).filter(Boolean).sort();
+  const used = ((models && models.models) || []).filter((m) => m.input != null && m.output != null).map((m) => (models.sources[m.priceSrc] || {}).checked).filter(Boolean).sort();
   const [first, last] = [used[0], used[used.length - 1]];
   return { pricesChecked: !first ? "—" : first === last ? first : `${first} – ${last}`, pricesChanged: (models && models.pricesChanged) || "—" };
 }

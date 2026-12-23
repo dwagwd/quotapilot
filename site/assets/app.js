@@ -39,6 +39,12 @@
     const d = digits != null ? digits : v >= 100 ? 0 : v >= 1 ? 2 : 3;
     return "$" + v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
+  // The same function as in scripts/stamp-dates.mjs, which writes these dates into the static page.
+  function priceDates(models) {
+    const used = ((models && models.models) || []).filter((m) => m.input != null && m.output != null).map((m) => (models.sources[m.priceSrc] || {}).checked).filter(Boolean).sort();
+    const [first, last] = [used[0], used[used.length - 1]];
+    return { pricesChecked: !first ? "—" : first === last ? first : `${first} – ${last}`, pricesChanged: (models && models.pricesChanged) || "—" };
+  }
   function host(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; } }
   function providerById(id) { return state.plans.providers.find((p) => p.id === id); }
 
@@ -371,11 +377,9 @@
   function renderCalc() {
     const inp = readInputs();
     const rows = sortRows(computeRows());
-    // Same rule as priceDates() in scripts/stamp-dates.mjs.
-    const checks = state.models.models.filter((m) => m.input != null).map((m) => (state.models.sources[m.priceSrc] || {}).checked).filter(Boolean).sort();
-    const first = checks[0], last = checks[checks.length - 1];
-    $("#pricesChecked").textContent = !first ? "—" : first === last ? first : `${first} – ${last}`;
-    $("#pricesChanged").textContent = state.models.pricesChanged || "—";
+    const dates = priceDates(state.models);
+    $("#pricesChecked").textContent = dates.pricesChecked;
+    $("#pricesChanged").textContent = dates.pricesChanged;
     const cheap = best(rows, "monthly", true), dear = best(rows, "monthly"), unpriced = rows.filter((r) => r.monthly == null);
     const tokens = (inp.inTok + inp.outTok) * inp.req * inp.days;
     const kpi = (label, name, val) => `<div class="kpi"><span class="kpi-label">${label}</span><strong>${name}</strong><span class="kpi-val">${val || ""}</span></div>`;

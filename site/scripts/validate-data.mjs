@@ -1,10 +1,14 @@
 // Checks that every number on the site carries a source and a date.
-// Run: node scripts/validate-data.mjs
+// Run: node scripts/validate-data.mjs [data directory]
 import { readFileSync } from "node:fs";
-const load = (f) => JSON.parse(readFileSync(new URL("../data/" + f, import.meta.url)));
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+const dir = process.argv[2] || fileURLToPath(new URL("../data", import.meta.url));
+const load = (f) => JSON.parse(readFileSync(join(dir, f)));
 const plans = load("plans.json"), models = load("models.json"), changes = load("changes.json"), resets = load("resets.json");
 const errors = [];
-const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
+const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "") && !isNaN(new Date(d)) && new Date(d).toISOString().slice(0, 10) === d;
+const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10); // the reviewer's day can be ahead of UTC
 const isUrl = (u) => /^https:\/\//.test(u || "");
 const providers = new Set(plans.providers.map((p) => p.id));
 
@@ -21,6 +25,7 @@ for (const p of plans.providers) for (const pl of [...p.plans, ...(p.subproducts
 for (const [k, s] of Object.entries(models.sources)) {
   if (!isUrl(s.url) || !isDate(s.checked)) errors.push(`source ${k}: needs url + checked date`);
 }
+if (!isDate(models.lastReviewed) || models.lastReviewed > tomorrow) errors.push("models.json: lastReviewed must be a date that is not in the future");
 // Written by scripts/gen-prices.py; the site shows it as the day a price last changed.
 if (!isDate(models.pricesChanged) || models.pricesChanged > models.lastReviewed) errors.push("models.json: pricesChanged must be a date no later than lastReviewed (run python3 scripts/gen-prices.py)");
 for (const m of models.models) {

@@ -205,3 +205,10 @@ Not confirmed: the file name of the installed app, and the log format of the ter
 Decision: 0.11.1 is released first and does not wait for this. Its release commits are ready and wait for the owner's approval to push.
 Tests: new ones added in Swift, C# and Python; full gates not run yet at the time of this entry.
 Next: full gates, review, CI, release.
+
+## 2026-12-23 (evening) — 0.11.2: share image headline fix, version bump, sent to review
+
+- The full checks found one real layout fault: with the two-word name "Grok Build", a Japanese share-image headline was wrapped inside a word. An agent's name now counts as one word (Swift renderer and tray renderer).
+- `./scripts/check.sh` exit 0 before the version bump: 852 Swift tests (1 skipped, 0 failures), 128 Python tests, collector 115 and site 61 passed. Tray tests on this Mac: 941 passed, 0 failed. The Agents settings page was looked at in Traditional Chinese (tray).
+- Version set to 0.11.2; the formula revision is a placeholder until the tag exists.
+- Next: independent release review, GitHub CI, merge the 0.11.1 bottle commit from main, release.

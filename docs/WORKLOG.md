@@ -234,3 +234,10 @@ Next: full gates, review, CI, release.
 CI on a90b41d failed, in the new tests only: two fixtures had names git ignores and were missing, and one test used the macOS-only renderer without a platform guard. Fixtures renamed, guard added. Tray tests passed on Windows and Linux.
 
 CI on 480d4be: all green (run 51325995202: macOS, Linux x64 and arm64, Windows, install-sh), with the new compatibility tests. The tray tests last ran on a90b41d (run 51322140177, Windows and Linux, green); nothing under `desktop/` changed after it.
+
+## 2026-12-23 (night) — 0.11.2 released (thread: coding project management)
+
+- Last recheck by Astra (`review-0.11.2-3.md`): PASS, 9 of 9 fixed, nothing new.
+- CI on the tagged commit 77bda9d (run 51333358576) green on macOS, Linux x64/arm64, Windows and install-sh. Release workflow 51343889769 green; main CI 51343889418 and Desktop 51343889607 green. Release public with 13 files.
+- `check.sh` was not run on this Mac for the pin commit: the shared job queue was held (swap above its limit), so the job was withdrawn. The macOS CI job runs the same script on the tagged commit; the pin changes one formula line, and `scripts/check-release.py` passed on it here. The same holds for the bottle commit; the bottle's SHA-256 was compared with the downloaded file.
+- Next: upgrade tests 0.11.1 to 0.11.2.

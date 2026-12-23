@@ -2,7 +2,7 @@
 
 ## 0.11.2 (2026-12-23): Cursor shown as Grok Build
 
-Branch `claude/grok-build-rename`, on top of the 0.11.1 release commits; local only. Spec and pass marks: `docs/SPEC-0.11.2-grok-build.md`. Only shown names change: `cursor` is "Grok Build", `grok` is "Grok Build TUI"; ids, files and the API address stay. First release review: FAIL with 9 findings, all fixed with tests; local gates green. Next: recheck, CI on the branch, release, bottle, upgrade tests.
+Released 2026-12-23 22:12 (Taipei) with its Homebrew bottle, under the standing release rule: third release review PASS (9 of 9 fixed), GitHub checks green on the tagged commit. Spec and pass marks: `docs/SPEC-0.11.2-grok-build.md`. Only shown names changed: `cursor` is "Grok Build", `grok` is "Grok Build TUI"; ids, files and the API address stay. Next: results of the upgrade tests from 0.11.1 (`docs/WORKLOG.md`). The website is unchanged and waits for the owner.
 
 ## 0.11.1 (2026-12-23): Linux crash fix, links to the renamed repository
 

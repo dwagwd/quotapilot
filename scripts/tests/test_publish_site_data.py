@@ -104,6 +104,12 @@ class PublishSiteDataTests(unittest.TestCase):
         git(self.repo, "commit", "-m", "data")
         return self.run_script("--skip-validate")
 
+    def live_changed(self):
+        table = git(self.bare, "show", "main:" + PRICES)
+        data = json.loads(git(self.bare, "show", "main:site/data/models.json"))
+        self.assertIn('static let changed = "%s"' % data["pricesChanged"], table)
+        return data["pricesChanged"]
+
     def changed(self):
         return git(self.bare, "diff", "--name-only", "main~1", "main").splitlines()
 
@@ -116,12 +122,21 @@ class PublishSiteDataTests(unittest.TestCase):
         table = git(self.bare, "show", "main:" + PRICES)
         self.assertIn('ModelPrice(id: "m-1", input: 3.0, output: 2.0),', table)
         self.assertIn("2026-01-02", table)
+        self.assertEqual(self.live_changed(), "2026-01-02")
+        # The local file never had pricesChanged. A later check with the same price keeps the day of the change.
+        result = self.publish_models(models(3, "2026-01-05"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changed(), ["site/data/models.json"])
+        self.assertEqual(self.live_changed(), "2026-01-02")
 
     def test_new_review_date_alone_leaves_the_app_table(self):
         self.seed_prices()
         result = self.publish_models(models(1, "2026-01-02"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.changed(), ["site/data/models.json"])
+        self.assertEqual(self.live_changed(), "2026-01-01")
+        again = self.run_script("--skip-validate")
+        self.assertIn("already live", again.stdout)
 
     HOSTILE = (
         models(3, model='x", input: 1, output: 1), evil('),
@@ -142,7 +157,8 @@ class PublishSiteDataTests(unittest.TestCase):
 
     def test_the_script_checks_the_table_even_if_the_generator_does_not(self):
         self.seed_prices()
-        lax = GENERATOR.read_text().replace("if not isinstance(value, str) or", "if False and")
+        lax = GENERATOR.read_text().replace("if not isinstance(value, str) or", "if False and").replace("if json.loads(source) != data:", "if False:")
+        lax = lax.replace("""day = re.search(r'static let changed = "(.*)"', text).group(1)""", 'day = "2026-01-02"')
         write(self.repo, "scripts/gen-prices.py", lax)
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-m", "lax")
@@ -161,7 +177,7 @@ class PublishSiteDataTests(unittest.TestCase):
         git(self.repo, "push", "origin", "main")
         result = self.run_script("--skip-validate")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.changed(), [PRICES])
+        self.assertEqual(self.changed(), [PRICES, "site/data/models.json"])
 
     def test_publishes_only_site_data(self):
         write(self.repo, "site/data/a.json", '{"v": 2}\n')

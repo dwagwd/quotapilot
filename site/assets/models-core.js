@@ -56,7 +56,7 @@
       pricesSource: "Source", pricesChecked: "checked", pricesFaqQ1: "Which API model is cheapest?", pricesFaqA1: "{name} at {price} per million tokens blended (3 input : 1 output) is the cheapest listed here.", pricesFaqQ2: "What is a blended price?", pricesFaqA2: "The price of one million tokens when three of every four are input and one is output, at list price and without cache discounts.", pricesFaqQ3: "Do cached tokens cost less?", pricesFaqA3: "Yes. Models with a cache-read price charge that lower price for input tokens served from the prompt cache.",
       pricesWritePrice: "Cache write $/1M",
       linkRanking: "Full ranking and calculator", linkChips: "Local LLM speed by Mac chip", linkPrices: "LLM API price comparison",
-      checked: "Prices checked", dataAsOf: "Community data generated", noscript: "The table works without JavaScript; filters and calculators need it."
+      lastChecked: "Prices last checked", lastChanged: "Prices last changed", checked: "Prices checked", dataAsOf: "Community data generated", noscript: "The table works without JavaScript; filters and calculators need it."
     },
     zh: {
       title: "LLM 排行榜：各模型 API 價格、速度與費用",
@@ -100,7 +100,7 @@
       pricesSource: "來源", pricesChecked: "查證於", pricesFaqQ1: "哪個 API 模型最便宜？", pricesFaqA1: "這裡列出的模型中，{name} 的混合價（3 輸入：1 輸出）每百萬 token {price} 最便宜。", pricesFaqQ2: "什麼是混合價？", pricesFaqA2: "每 4 個 token 中有 3 個輸入、1 個輸出時，一百萬 token 的牌價，不含快取折扣。", pricesFaqQ3: "快取的 token 比較便宜嗎？", pricesFaqA3: "是。有快取讀取價的模型，由提示快取提供的輸入 token 會用這個較低的價格計費。",
       pricesWritePrice: "快取寫入 $/百萬",
       linkRanking: "完整排行與計算器", linkChips: "各款 Mac 晶片的本機 LLM 速度", linkPrices: "LLM API 價格比較",
-      checked: "價格查證於", dataAsOf: "社群資料產生於", noscript: "表格不需要 JavaScript 就能閱讀；篩選與計算器需要。"
+      lastChecked: "價格最後查證", lastChanged: "價格最後變動", checked: "價格查證於", dataAsOf: "社群資料產生於", noscript: "表格不需要 JavaScript 就能閱讀；篩選與計算器需要。"
     }
   };
 

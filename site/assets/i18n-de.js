@@ -250,6 +250,8 @@ window.I18N["de"] = {
   "changes.sub": "Änderungen bei Kontingent und Preis, neueste zuerst. Grün heißt mehr für die Nutzer, Rot heißt weniger oder teurer.",
   "changes.all": "Alle",
   "changes.upcoming": "Anstehend",
+  "calc.pricesChecked": "Preise zuletzt geprüft",
+  "calc.pricesChanged": "Preise zuletzt geändert",
   "calc.bench": "Der Preis ist nur die halbe Wahrheit. Unabhängige Benchmarks zu Intelligenz und Geschwindigkeit finden Sie bei",
   "col.ctx": "Kontextfenster",
   "kpi.dearest": "Am teuersten",

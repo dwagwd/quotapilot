@@ -250,6 +250,8 @@ window.I18N["zh-Hans"] = {
   "changes.sub": "额度与价格变动，由新到旧。绿色代表用户拿到更多，红色代表变少或变贵。",
   "changes.all": "全部",
   "changes.upcoming": "即将生效",
+  "calc.pricesChecked": "价格最后查证",
+  "calc.pricesChanged": "价格最后变动",
   "calc.bench": "价格只是一半。独立的智力与速度评测请见",
   "col.ctx": "上下文长度",
   "kpi.dearest": "最贵",

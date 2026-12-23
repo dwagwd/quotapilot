@@ -250,6 +250,8 @@ window.I18N["fr"] = {
   "changes.sub": "Changements de quota et de prix, du plus récent au plus ancien. Le vert signifie plus pour les utilisateurs, le rouge moins ou plus cher.",
   "changes.all": "Tout",
   "changes.upcoming": "À venir",
+  "calc.pricesChecked": "Dernière vérification des prix",
+  "calc.pricesChanged": "Dernier changement de prix",
   "calc.bench": "Le prix n'est que la moitié du tableau. Pour des benchmarks indépendants d'intelligence et de vitesse, voir",
   "col.ctx": "Fenêtre de contexte",
   "kpi.dearest": "Le plus cher",

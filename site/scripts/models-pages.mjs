@@ -3,6 +3,7 @@
 // (assets/models-core.js); assets/models-page.js adds filters, sorting and the calculators on top. Without JavaScript the tables still read.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { priceDates } from "./stamp-dates.mjs";
 
 export function loadCore(root) {
   const w = {};
@@ -21,6 +22,8 @@ export function modelsPages({ lang, root, models, community, base }) {
   const cloud = rows.filter((r) => r.kind === "cloud"), local = rows.filter((r) => r.kind === "local");
   const generated = community && community.generated ? String(community.generated).slice(0, 10) : null;
   const sourceLine = Object.values(models.sources || {}).map((s) => `<a href="${esc(s.url)}" rel="noopener">${esc(s.name)}</a> (${esc(t.pricesChecked)} ${esc(s.checked)})`).join(" · ");
+  const dates = priceDates(models);
+  const datesLine = `<p class="fine">${esc(t.lastChecked)} <strong>${esc(dates.pricesChecked)}</strong> · ${esc(t.lastChanged)} <strong>${esc(dates.pricesChanged)}</strong></p>`;
   const crumbs = (name, path) => ({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
     { "@type": "ListItem", position: 1, name: "AI Quota Watch", item: base + prefix },
     ...(path ? [{ "@type": "ListItem", position: 2, name: t.linkRanking, item: `${base}${prefix}models/` }, { "@type": "ListItem", position: 3, name, item: `${base}${prefix}${path}` }]
@@ -77,6 +80,7 @@ export function modelsPages({ lang, root, models, community, base }) {
 <p class="lede">${esc(t.intro)}</p>
 <noscript><p class="fine">${esc(t.noscript)}</p></noscript>
 ${tools}
+${datesLine}
 <div class="table-scroll" tabindex="0"><table class="models rank-table" id="rankTable"><thead>${M.headerHtml(lang)}</thead><tbody id="rankBody">${ordered.map((r) => M.rowHtml(r, lang)).join("")}</tbody></table></div>
 <p class="fine">${esc(t.blendNote)}</p><p class="fine">${esc(t.speedNote)}</p><p class="fine">${esc(t.smartNote)}</p>
 <p class="fine">${esc(t.checked)}: ${sourceLine}${generated ? ` · ${esc(t.dataAsOf)} ${esc(generated)}` : ""}</p>
@@ -113,6 +117,7 @@ ${links}`;
   const faq = cheapest ? [[t.pricesFaqQ1, M.fill(t.pricesFaqA1, { name: cheapest.name, price: M.usd(cheapest.blended) })], [t.pricesFaqQ2, t.pricesFaqA2], [t.pricesFaqQ3, t.pricesFaqA3]] : [];
   const pricesBody = `<p class="crumbs"><a href="./">${esc(t.linkRanking)}</a> › ${esc(t.linkPrices)}</p>
 <h1>${esc(t.pricesH1)}</h1><p class="lede">${esc(t.pricesIntro)}</p>
+${datesLine}
 <div class="table-scroll" tabindex="0"><table class="models"><thead><tr><th scope="col">${esc(t.cModel)}</th><th scope="col">${esc(t.fProvider)}</th><th scope="col" class="num">${esc(t.cInput)}</th><th scope="col" class="num">${esc(t.cOutput)}</th><th scope="col" class="num">${esc(t.cCache)}</th><th scope="col" class="num">${esc(t.pricesWritePrice)}</th><th scope="col" class="num">${esc(t.cBlended)}</th><th scope="col" class="num">${esc(t.cContext)}</th><th scope="col">${esc(t.pricesSource)}</th></tr></thead><tbody>${byPrice.map(priceRow).join("")}</tbody></table></div>
 <p class="fine">${esc(t.blendNote)}</p><p class="fine">${esc(t.checked)}: ${sourceLine}</p>
 ${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("")}

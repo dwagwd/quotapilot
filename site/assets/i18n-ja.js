@@ -250,6 +250,8 @@ window.I18N["ja"] = {
   "changes.sub": "上限と価格の変更を新しい順に表示します。緑はユーザーに有利、赤は減少または値上げです。",
   "changes.all": "すべて",
   "changes.upcoming": "今後の予定",
+  "calc.pricesChecked": "価格の最終確認日",
+  "calc.pricesChanged": "価格の最終変更日",
   "calc.bench": "価格は全体の半分にすぎません。独立機関による知能・速度のベンチマークは次をご覧ください：",
   "col.ctx": "コンテキストウィンドウ",
   "kpi.dearest": "最も高い",

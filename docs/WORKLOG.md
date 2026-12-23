@@ -252,3 +252,15 @@ Upgrade tests 0.11.1 to 0.11.2, all green: run 51356418883 (macOS, Linux x64/arm
 - Not done: npm publish, change of the scheduled job.
 
 Review of 82f3569 (`_reports/coderation/review-npm-1.md`, workspace root): CONDITIONAL PASS, 15 findings. Fixed: R-01 to R-04, R-06, R-08, R-09, R-11 to R-14; R-10 gives a clear message; R-15 by a weekly run (a release made by a workflow cannot trigger another). R-05 rejected: the macOS CI job runs all of `scripts/tests` through `check.sh`. R-07: ids stay limited, the generator names the offending one. `validate-data.mjs` left alone, a change under `site/` would deploy. Launcher suite 33 of 33, script tests 133 (1 skipped). First run of `npm.yml` green on Linux x64/arm64, Windows and macOS with the real 0.11.2 files. On 2026-12-23 the owner agreed that the daily push may carry the price table.
+
+## 2026-12-24 — price dates on the site (branch `claude/price-dates`, not live)
+
+- The owner asked for an update date next to the model prices. Two dates, kept apart: "last checked" (when the vendor
+  pages behind the listed prices were read, as a range when they differ) and "last changed" (when a listed price or the
+  model list last moved). Shown under the homepage calculator in 8 languages, and on the ranking and price comparison
+  pages (en and zh, the only languages those pages exist in).
+- `gen-prices.py` keeps `changed` in the Swift table and `pricesChanged` in `models.json`, and moves them only when a
+  price row moves. `publish-site-data.sh` ignores date-only differences, so a daily check alone never pushes the table.
+- Tests: `python3 -m unittest discover -s scripts/tests` 133 run, OK (1 skipped); site `npm test` 116 pass, 0 fail,
+  298 strings in 8 languages; homepage opened in Chrome in 8 languages at 390 and 1100 px, no sideways scroll, no page errors.
+- Next: review, the owner looks at the screenshots, then it goes live. The app shows the same two dates in 0.12.0.

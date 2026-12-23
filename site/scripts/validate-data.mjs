@@ -21,6 +21,8 @@ for (const p of plans.providers) for (const pl of [...p.plans, ...(p.subproducts
 for (const [k, s] of Object.entries(models.sources)) {
   if (!isUrl(s.url) || !isDate(s.checked)) errors.push(`source ${k}: needs url + checked date`);
 }
+// Written by scripts/gen-prices.py; the site shows it as the day a price last changed.
+if (!isDate(models.pricesChanged) || models.pricesChanged > models.lastReviewed) errors.push("models.json: pricesChanged must be a date no later than lastReviewed (run python3 scripts/gen-prices.py)");
 for (const m of models.models) {
   if (!providers.has(m.provider)) errors.push(`${m.id}: unknown provider`);
   // Benchmark scores are not republished here (third-party terms); only vendor list prices and context sizes.

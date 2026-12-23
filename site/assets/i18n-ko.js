@@ -250,6 +250,8 @@ window.I18N["ko"] = {
   "changes.sub": "한도와 가격 변경을 최신순으로 보여 줍니다. 초록색은 사용자에게 유리하고, 빨간색은 줄었거나 비싸졌다는 뜻입니다.",
   "changes.all": "전체",
   "changes.upcoming": "예정",
+  "calc.pricesChecked": "가격 최종 확인일",
+  "calc.pricesChanged": "가격 최종 변경일",
   "calc.bench": "가격은 절반일 뿐입니다. 독립적인 지능·속도 벤치마크는 다음을 참고하세요:",
   "col.ctx": "컨텍스트 윈도우",
   "kpi.dearest": "가장 비쌈",

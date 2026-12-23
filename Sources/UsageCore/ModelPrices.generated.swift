@@ -2,6 +2,7 @@
 // USD per million tokens, vendor list prices. Reviewed 2026-12-23.
 extension ModelPrices {
     static let reviewed = "2026-12-23"
+    static let changed = "2026-12-23"
     static let entries: [ModelPrice] = [
         ModelPrice(id: "gemini-4-carbon", input: 4.0, output: 20.0, cacheRead: 0.2),
         ModelPrice(id: "claude-opus-5-6", input: 4.0, output: 20.0, cacheRead: 0.2, cacheWrite: 5.0),

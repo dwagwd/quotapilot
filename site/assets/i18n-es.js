@@ -250,6 +250,8 @@ window.I18N["es"] = {
   "changes.sub": "Cambios de cuota y de precio, los más recientes primero. Verde significa que los usuarios reciben más; rojo, que reciben menos o que cuesta más.",
   "changes.all": "Todos",
   "changes.upcoming": "Próximos",
+  "calc.pricesChecked": "Última comprobación de precios",
+  "calc.pricesChanged": "Último cambio de precio",
   "calc.bench": "El precio es solo la mitad de la historia. Para benchmarks independientes de inteligencia y velocidad, consulta",
   "col.ctx": "Ventana de contexto",
   "kpi.dearest": "Más caro",

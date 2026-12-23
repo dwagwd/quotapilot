@@ -371,6 +371,11 @@
   function renderCalc() {
     const inp = readInputs();
     const rows = sortRows(computeRows());
+    // Same rule as priceDates() in scripts/stamp-dates.mjs.
+    const checks = state.models.models.filter((m) => m.input != null).map((m) => (state.models.sources[m.priceSrc] || {}).checked).filter(Boolean).sort();
+    const first = checks[0], last = checks[checks.length - 1];
+    $("#pricesChecked").textContent = !first ? "—" : first === last ? first : `${first} – ${last}`;
+    $("#pricesChanged").textContent = state.models.pricesChanged || "—";
     const cheap = best(rows, "monthly", true), dear = best(rows, "monthly"), unpriced = rows.filter((r) => r.monthly == null);
     const tokens = (inp.inTok + inp.outTok) * inp.req * inp.days;
     const kpi = (label, name, val) => `<div class="kpi"><span class="kpi-label">${label}</span><strong>${name}</strong><span class="kpi-val">${val || ""}</span></div>`;

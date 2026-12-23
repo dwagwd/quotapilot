@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -7,6 +8,12 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "publish-site-data.sh"
 GUARD = SCRIPT.with_name("check-site-data-removals.mjs")
+GENERATOR = SCRIPT.with_name("gen-prices.py")
+PRICES = "Sources/UsageCore/ModelPrices.generated.swift"
+
+
+def models(price, reviewed="2026-01-01", model="m-1"):
+    return json.dumps({"lastReviewed": reviewed, "models": [{"id": model, "input": price, "output": 2}]}) + "\n"
 
 
 def git(cwd, *args):
@@ -80,6 +87,49 @@ class PublishSiteDataTests(unittest.TestCase):
 
         allowed = self.run_script("--skip-validate", "--allow-removals")
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "2")
+
+    def seed_prices(self):
+        write(self.repo, "scripts/gen-prices.py", GENERATOR.read_text())
+        write(self.repo, "site/data/models.json", models(1))
+        write(self.repo, PRICES, "")
+        subprocess.run(["python3", "scripts/gen-prices.py"], cwd=self.repo, check=True)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-m", "prices")
+        git(self.repo, "push", "origin", "main")
+
+    def publish_models(self, text):
+        write(self.repo, "site/data/models.json", text)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-m", "data")
+        return self.run_script("--skip-validate")
+
+    def changed(self):
+        return git(self.bare, "diff", "--name-only", "main~1", "main").splitlines()
+
+    def test_changed_price_updates_the_app_table_in_the_same_commit(self):
+        self.seed_prices()
+        write(self.repo, "scripts/gen-prices.py", "raise SystemExit('the local generator must not run')\n")
+        result = self.publish_models(models(3, "2026-01-02"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changed(), [PRICES, "site/data/models.json"])
+        table = git(self.bare, "show", "main:" + PRICES)
+        self.assertIn('ModelPrice(id: "m-1", input: 3.0, output: 2.0),', table)
+        self.assertIn("2026-01-02", table)
+
+    def test_new_review_date_alone_leaves_the_app_table(self):
+        self.seed_prices()
+        result = self.publish_models(models(1, "2026-01-02"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changed(), ["site/data/models.json"])
+
+    def test_code_in_the_data_never_reaches_the_app_source(self):
+        self.seed_prices()
+        for text in (models(3, model='x", input: 1, output: 1), evil('), models(3, reviewed='2026-01-02"; let x = "'),
+                     models(3, reviewed="2026-01-02\nlet x = 1")):
+            result = self.publish_models(text)
+            self.assertNotEqual(result.returncode, 0, text)
+            self.assertIn("unexpected content", result.stderr)
         self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "2")
 
     def test_publishes_only_site_data(self):

@@ -35,3 +35,4 @@ settings.json.usage-widget-backup-*
 bin/
 obj/
 TestResults/
+!packaging/npm/bin/

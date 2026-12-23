@@ -1,0 +1,13 @@
+{
+  "name": "coderation",
+  "version": "0.1.0",
+  "description": "See how much of your AI coding plans is left (Codex, Claude Code, Grok Build and more) from the terminal: npx coderation",
+  "bin": { "coderation": "bin/coderation.js" },
+  "files": ["bin/coderation.js", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/dwagwd/coderation.git", "directory": "packaging/npm" },
+  "bugs": "https://github.com/dwagwd/coderation/issues",
+  "homepage": "https://github.com/dwagwd/coderation",
+  "keywords": ["codex", "claude", "quota", "usage", "cli", "ai"]
+}

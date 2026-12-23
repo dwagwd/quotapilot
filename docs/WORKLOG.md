@@ -243,3 +243,10 @@ CI on 480d4be: all green (run 51325995202: macOS, Linux x64 and arm64, Windows, 
 - Next: upgrade tests 0.11.1 to 0.11.2.
 
 Upgrade tests 0.11.1 to 0.11.2, all green: run 51356418883 (macOS, Linux x64/arm64, Linux update check, old repository address on Ubuntu and Windows) and run 51356425457 (Windows clean test with upgrade). CI on main at the bottle commit green (51356417708). Temporary probe branch and worktrees removed. Waiting for the owner: website, branch protection rule, npm publish.
+
+## 2026-12-24 — npm launcher and price table (thread: coding project management)
+
+- Owner decided on 2026-12-23: required checks replaced by existing ones (done, read back), renamed homepage stays, npm package may be published.
+- Launcher brought over from `claude/npx-launcher`: new name and repository address; the newest release is looked up once a day (before, the first download was used forever). `node packaging/npm/test/verify.js`: 25 passed, 0 failed. New workflow `npm.yml` runs the packed package against the real release.
+- `publish-site-data.sh` rebuilds the app's price table when a price changed. Script tests 14 of 14; also tried with the real data against a throwaway local remote: only the two expected files changed.
+- Not done: npm publish, change of the scheduled job.

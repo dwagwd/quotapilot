@@ -1,0 +1,62 @@
+# Checks the npm launcher (npx coderation): the local suite, then the packed package against the real newest release.
+name: npm launcher
+on:
+  push:
+    paths: ["packaging/npm/**", ".github/workflows/npm.yml"]
+  pull_request:
+    paths: ["packaging/npm/**", ".github/workflows/npm.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 18
+      - run: node packaging/npm/test/verify.js
+  real:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Run the packed package through npx in an empty folder
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          want="$(gh release view --repo dwagwd/coderation --json tagName --jq .tagName)"
+          mkdir "$RUNNER_TEMP/pack" "$RUNNER_TEMP/empty"
+          (cd packaging/npm && npm pack --silent)
+          mv packaging/npm/coderation-*.tgz "$RUNNER_TEMP/pack/coderation.tgz"
+          cd "$RUNNER_TEMP/empty"
+          run() { npx --yes --package ../pack/coderation.tgz coderation "$@"; }
+          if [ "$RUNNER_OS" = macOS ]; then
+            code=0; out="$(run --version 2>&1)" || code=$?
+            echo "$out"
+            [ "$code" = 1 ]
+            grep -q "brew tap dwagwd/quotapilot https://github.com/dwagwd/coderation" <<<"$out"
+            exit 0
+          fi
+          first="$(run --version)"; echo "$first"
+          grep -qF "${want#v}" <<<"$first"
+          second="$(run --version 2>"$RUNNER_TEMP/second.err")"
+          [ "$first" = "$second" ]
+          if grep -q Downloading "$RUNNER_TEMP/second.err"; then echo "downloaded twice"; exit 1; fi
+          code=0; run no-such-command || code=$?
+          [ "$code" != 0 ]

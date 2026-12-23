@@ -10,7 +10,7 @@
 
 **Codex와 Claude Code의 남은 사용량, 리셋 시각, 다음에 쓸 agent를 한눈에.** 무료 오픈 소스: macOS 메뉴 막대 카드, Windows 트레이 앱, 그리고 macOS·Linux·Windows에서 쓰는 `quotapilot` 명령. 계정 불필요, 텔레메트리 없음.
 
-- **모든 한도를 한눈에.** Codex와 Claude Code의 5시간·주간 한도를 남은 비율과 리셋 카운트다운으로 보여 줍니다. Antigravity, Cursor Teams, Gemini CLI, Grok CLI도 추가할 수 있습니다.
+- **모든 한도를 한눈에.** Codex와 Claude Code의 5시간·주간 한도를 남은 비율과 리셋 카운트다운으로 보여 줍니다. Antigravity, Grok Build Teams, Gemini CLI, Grok Build TUI도 추가할 수 있습니다.
 - **속도 예측과 알림.** 시간당 소모 속도, 리셋 시점의 예상 잔량, 다 쓰기 전 알림, 그리고 한도가 리셋되는 순간의 알림.
 - **모델별 예산.** 공유 Codex 한도를 모델마다 얼마나 썼는지, 앞으로 몇 턴 정도 남았는지 보여 줍니다(0.10.0 신기능).
 - **여유 있는 agent로 전환.** 라우터가 한도가 남은 agent를 알려 줍니다(`quotapilot route review`).
@@ -39,4 +39,4 @@ irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 
 [웹사이트](https://aiquotawatch.pages.dev/ko/) · [개인정보](PRIVACY.md) · [MIT 라이선스](LICENSE)
 
-비공식 커뮤니티 프로젝트이며 OpenAI, Anthropic, Google, Cursor와 제휴하거나 승인받지 않았습니다.
+비공식 커뮤니티 프로젝트이며 OpenAI, Anthropic, Google, xAI와 제휴하거나 승인받지 않았습니다.

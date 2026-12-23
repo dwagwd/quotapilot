@@ -10,7 +10,7 @@ Version 0.10.0 is tested locally on Apple Silicon macOS and by CI on macOS 15, L
 
 The card has been exercised for blank-space dragging, quota selection, collapse/expand, the settings gear, RGB validation and colors, three concurrent Codex/Spark windows, energy saving, persistence across restart, and the Japanese, English, and Chinese interfaces. New task and diagnostic labels are translated in English and Chinese and use English fallbacks in the other interface languages; the new task and usage-event menu flows still need manual visual review.
 
-Codex quota and reset values were compared with the local app-server response. Claude Code, Antigravity CLI, and Cursor adapters are tested with sanitized fixtures; live accounts for these three providers have not been configured or verified. The provider guide explains this distinction.
+Codex quota and reset values were compared with the local app-server response. Claude Code, Antigravity CLI, and Grok Build (formerly Cursor) adapters are tested with sanitized fixtures; live accounts for these three providers have not been configured or verified. The provider guide explains this distinction.
 
 Real sleep, physical monitor removal, cross-full-screen-Space behavior, Intel hardware, and every minimum-supported OS combination have not been exhaustively tested. Sleep/resume transport and multi-monitor geometry have deterministic coverage. Hosted CI results are recorded separately from local checks.
 

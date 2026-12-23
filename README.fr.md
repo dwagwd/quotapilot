@@ -10,7 +10,7 @@
 
 **Sachez combien de quota Codex et Claude Code il vous reste, quand il se réinitialise et quel agent utiliser ensuite.** Gratuit et open source : carte native dans la barre des menus de macOS, app dans la zone de notification de Windows et commande `quotapilot` pour macOS, Linux et Windows. Sans compte, sans télémétrie.
 
-- **Toutes les limites d’un coup d’œil.** Les quotas de 5 heures et hebdomadaires de Codex et Claude Code, avec le pourcentage restant et le compte à rebours avant réinitialisation. Ajoutez aussi Antigravity, Cursor Teams, Gemini CLI et Grok CLI.
+- **Toutes les limites d’un coup d’œil.** Les quotas de 5 heures et hebdomadaires de Codex et Claude Code, avec le pourcentage restant et le compte à rebours avant réinitialisation. Ajoutez aussi Antigravity, Grok Build Teams, Gemini CLI et Grok Build TUI.
 - **Prévision du rythme et alertes.** Consommation par heure, ce qui restera à la réinitialisation, une alerte avant d’être à court et une autre quand le quota se réinitialise.
 - **Budget par modèle.** La part du quota Codex partagé utilisée par chaque modèle et le nombre approximatif de tours restants (nouveau dans 0.10.0).
 - **Passez à l’agent qui a de la marge.** Le routeur indique quel agent a encore du quota (`quotapilot route review`).
@@ -39,4 +39,4 @@ La documentation complète (Homebrew, liste des fonctions, désinstallation) se 
 
 [Site web](https://aiquotawatch.pages.dev/fr/) · [Confidentialité](PRIVACY.md) · [Licence MIT](LICENSE)
 
-Projet communautaire non officiel, ni affilié à OpenAI, Anthropic, Google ou Cursor, ni approuvé par eux.
+Projet communautaire non officiel, ni affilié à OpenAI, Anthropic, Google ou xAI, ni approuvé par eux.

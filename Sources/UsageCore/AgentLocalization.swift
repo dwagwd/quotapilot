@@ -125,7 +125,7 @@ let agentFallbackTranslations: [String: [String: String]] = [
     "notInstalled": ["en": "not installed", "zh-Hant": "未安裝", "zh-Hans": "未安装"],
     "agentTokensAuto": ["en": "tokens: automatic from local logs", "zh-Hant": "Token：自動讀取本機紀錄", "zh-Hans": "Token：自动读取本地记录"],
     "agentQuotaBridge": ["en": "5h/7d quota", "zh-Hant": "5 小時／7 天額度", "zh-Hans": "5 小时／7 天额度"],
-    "cursorNote": ["en": "Cursor: personal plans have no official usage API; Teams admins can run scripts/cursor-collector.py.", "zh-Hant": "Cursor：個人方案沒有官方用量 API；Teams 管理員可執行 scripts/cursor-collector.py。", "zh-Hans": "Cursor：个人方案没有官方用量 API；Teams 管理员可运行 scripts/cursor-collector.py。"],
+    "cursorNote": ["en": "Grok Build (formerly Cursor): personal plans have no official usage API; Teams admins can run scripts/cursor-collector.py.", "zh-Hant": "Grok Build（原 Cursor）：個人方案沒有官方用量 API；Teams 管理員可執行 scripts/cursor-collector.py。", "zh-Hans": "Grok Build（原 Cursor）：个人方案没有官方用量 API；Teams 管理员可运行 scripts/cursor-collector.py。"],
     "deepSeekNote": ["en": "DeepSeek: balance via API key (stored in Keychain); tokens appear automatically when Claude Code uses DeepSeek models.", "zh-Hant": "DeepSeek：以 API 金鑰讀取餘額（存於鑰匙圈）；Claude Code 使用 DeepSeek 模型時 Token 會自動計入。", "zh-Hans": "DeepSeek：以 API 密钥读取余额（存于钥匙串）；Claude Code 使用 DeepSeek 模型时 Token 会自动计入。"],
     "connectClaude": ["en": "Connect Claude Code quota", "zh-Hant": "連接 Claude Code 額度", "zh-Hans": "连接 Claude Code 额度"],
     "connectAntigravity": ["en": "Connect Antigravity quota", "zh-Hant": "連接 Antigravity 額度", "zh-Hans": "连接 Antigravity 额度"],

@@ -98,12 +98,18 @@ public struct RoutableAgent: Equatable {
 
 public enum AgentCatalog {
     public static let names: [String: String] = [
-        "codex": "Codex", "claude": "Claude", "gemini": "Gemini", "grok": "Grok", "antigravity": "Antigravity", "cursor": "Cursor",
+        "codex": "Codex", "claude": "Claude", "gemini": "Gemini", "grok": "Grok Build TUI", "antigravity": "Antigravity", "cursor": "Grok Build",
         "deepseek": "DeepSeek", "kimi": "Kimi", "glm": "GLM", "qwen": "Qwen", "minimax": "MiniMax", "gpt": "GPT"]
     public static func displayName(_ id: String) -> String {
         if let known = names[id] { return known }
         if id.hasPrefix("local:") || id.hasPrefix("local-") { return String(id.dropFirst(6)) }
         return id.prefix(1).uppercased() + id.dropFirst()
+    }
+    /// A window name as it is shown. Cursor became Grok Build on 2026-11-30; the id stays `cursor`, and readings and history written before
+    /// that still hold the old name, so it is replaced when shown and the stored files are left alone.
+    public static func currentWindowName(_ name: String, windowID: String) -> String {
+        guard windowID.hasPrefix("cursor:"), name == "Cursor" || name.hasPrefix("Cursor ") else { return name }
+        return displayName("cursor") + name.dropFirst("Cursor".count)
     }
     /// Ids the command line accepts for `config rule <task> <id>` and the lists offer: exactly the catalog.
     public static var knownIDs: [String] { names.keys.sorted() }
@@ -117,14 +123,14 @@ public enum AgentCatalog {
     /// back and forth with the token-log lookback, so this is what "detected" means for agents without quota windows.
     private static let installMarkers: [String: [String]] = [
         "gemini": [".gemini"], "grok": [".grok"], "antigravity": [".gemini/antigravity-cli"],
-        "cursor": ["Applications/Cursor.app", ".cursor"], "claude": [".claude"], "codex": [".codex"]]
-    private static let absoluteMarkers: [String: [String]] = ["cursor": ["/Applications/Cursor.app"]]
+        "cursor": ["Applications/Grok Build.app", "Applications/Cursor.app", ".cursor"], "claude": [".claude"], "codex": [".codex"]]
+    private static let absoluteMarkers: [String: [String]] = ["cursor": ["/Applications/Grok Build.app", "/Applications/Cursor.app"]]
 
     /// Agents found installed on this machine, by marker folders only (no log reading). Same rule on macOS and in the CLI.
     public static func installedAgents(home: String, environment: [String: String] = ProcessInfo.processInfo.environment,
                                        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Set<String> {
         var found = Set<String>()
-        // Grok Build's documented GROK_HOME override moves its folder.
+        // The Grok Build TUI's documented GROK_HOME override moves its folder.
         if let custom = environment["GROK_HOME"], !custom.isEmpty, exists(custom) { found.insert("grok") }
         for (id, markers) in installMarkers where markers.contains(where: { exists(home + "/" + $0) }) { found.insert(id) }
         for (id, paths) in absoluteMarkers where paths.contains(where: exists) { found.insert(id) }
@@ -135,7 +141,7 @@ public enum AgentCatalog {
 /// Chooses which agent should take delegated work. Every window counts (5-hour and weekly), the tightest one
 /// decides an agent's headroom, and a window that resets within `soonSeconds` counts as replenished unless it is
 /// already exhausted (work routed now cannot use quota that has not come back yet).
-/// Any agent that has quota windows takes part (Codex, Claude, Antigravity, Cursor, ...); agents without quota data
+/// Any agent that has quota windows takes part (Codex, Claude, Antigravity, Grok Build, ...); agents without quota data
 /// are routable only when a rule or the "first" mode names them.
 public enum AgentRouter {
     public static let minimumHeadroom: Double = 10

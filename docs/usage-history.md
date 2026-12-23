@@ -10,7 +10,7 @@ Everything stays on the computer. Nothing in the history is shared, and `quotapi
 
 | Where | What records |
 | --- | --- |
-| macOS app | each Codex reading, each bridge snapshot (Claude status line, Antigravity, Cursor), each log scan |
+| macOS app | each Codex reading, each bridge snapshot (Claude status line, Antigravity, Grok Build), each log scan |
 | `quotapilot status`, `watch`, `route`, `record` | the same, once per run (`watch`: every cycle) |
 | Windows and Linux tray | it polls `quotapilot status --json`, which records |
 

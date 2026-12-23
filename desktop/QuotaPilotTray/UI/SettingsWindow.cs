@@ -377,7 +377,7 @@ public sealed class SettingsWindow : Window
     string windowListKey = "";
 
     static readonly string[] PinOptions = CardOptions.Pins;
-    static readonly Dictionary<string, string> ProviderNames = new() { ["codex"] = "Codex", ["claude"] = "Claude", ["antigravity"] = "Antigravity", ["cursor"] = "Cursor" };
+    static readonly Dictionary<string, string> ProviderNames = new() { ["codex"] = "Codex", ["claude"] = "Claude", ["antigravity"] = "Antigravity", ["cursor"] = "Grok Build" };
 
     Control CardPage()
     {

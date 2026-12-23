@@ -10,7 +10,7 @@
 
 **Know how much Codex and Claude Code quota you have left, when it resets, and which agent to use next.** Free and open source: a native macOS menu bar card, a Windows tray app, and a `quotapilot` command for macOS, Linux and Windows. No account, no telemetry.
 
-- **Every limit at a glance.** The 5-hour and weekly windows of Codex and Claude Code, with percentage left and reset countdown, plus optional Antigravity, Cursor Teams, Gemini CLI and Grok CLI.
+- **Every limit at a glance.** The 5-hour and weekly windows of Codex and Claude Code, with percentage left and reset countdown, plus optional Antigravity, Grok Build Teams, Gemini CLI and Grok Build TUI.
 - **Pace forecast and alerts.** Burn rate per hour, where you will be at reset, an alert before you run out, and a notification the moment a quota resets.
 - **Budget by model.** How much of the shared Codex window each model used, and about how many more turns are left ([new in 0.10.0](CHANGELOG.md)).
 - **Switch to the agent that has room.** A router that names the agent with quota left, for you or your scripts (`quotapilot route review`).
@@ -41,7 +41,7 @@ Then run `quotapilot status`. On macOS, `quotapilot open --link` starts the menu
 
 [All features](docs/features.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthropic, Google, or Cursor. Product names belong to their respective owners.
+Unofficial community project. Not affiliated with or endorsed by OpenAI, Anthropic, Google, or xAI. Product names belong to their respective owners.
 
 ## How it compares
 
@@ -99,7 +99,7 @@ AI assistants can now build a small quota widget from a prompt. Coderation is a 
 - **No extra account.** No Coderation account or API key, and Codex quota works without a Claude account. It uses your own Codex CLI for Codex, and Claude Code's own status line for Claude quota. Coderation never reads or sends your Claude login or token (or any other subscription login token).
 - **Open source, MIT.** You can read every line that touches your login, and every release ships SHA-256 checksums.
 - **Kept working.** Tested in CI on every code change on macOS, Linux x64, Linux ARM64 and Windows x64.
-- **Built for switching agents.** Codex and Claude Code side by side, with a router that tells you which one has room. Optional Antigravity quota, token or spend tracking for Gemini CLI, Grok CLI and Cursor Teams, and local models on macOS and Linux ([provider support](docs/providers.md)).
+- **Built for switching agents.** Codex and Claude Code side by side, with a router that tells you which one has room. Optional Antigravity quota, token or spend tracking for Gemini CLI, Grok Build TUI and Grok Build Teams, and local models on macOS and Linux ([provider support](docs/providers.md)).
 
 ## Where each provider's data comes from
 
@@ -111,8 +111,8 @@ Coderation never reads or sends your Claude login or token (or any other subscri
 | Claude | Claude Code's status line (`rate_limits`), plus local logs for token estimates | Nothing |
 | Claude (desktop app, estimate) | The Claude desktop app's own `plan-usage-history.json` (read only: timestamps and the two plan percentages), plus local Claude Code logs; shown as "≈ estimate", never used for routing or alerts | Nothing |
 | Antigravity | Its status line, through the optional bridge | Nothing |
-| Gemini CLI, Grok CLI | Local logs only (token counts) | Nothing |
-| Cursor | The official Team Admin API with your admin key and member email (`scripts/cursor-collector.py`, opt-in) | The key goes only to `api.cursor.com` |
+| Gemini CLI, Grok Build TUI | Local logs only (token counts) | Nothing |
+| Grok Build (formerly Cursor) | The official Team Admin API with your admin key and member email (`scripts/cursor-collector.py`, opt-in) | The key goes only to `api.cursor.com` |
 | DeepSeek | The official balance API with your key (Keychain, or a key found in Claude Code's settings after you agree) | The key goes only to `api.deepseek.com` |
 | OpenAI and Anthropic API usage | The official admin usage APIs with a separate admin key (off by default) | The key goes only to the provider's own host |
 | Local models | Your own local servers (Ollama, LM Studio, llama.cpp, oMLX) | Nothing |
@@ -121,7 +121,7 @@ Coderation never reads or sends your Claude login or token (or any other subscri
 
 **See your quota**
 - Plan quota per 5-hour and weekly window for Codex and Claude Code, with remaining percentage and reset countdown.
-- Optional quota from Antigravity, Cursor Teams and a DeepSeek balance; token usage from Gemini CLI and Grok CLI. [Provider support](docs/providers.md)
+- Optional quota from Antigravity, Grok Build Teams and a DeepSeek balance; token usage from Gemini CLI and Grok Build TUI. [Provider support](docs/providers.md)
 - A draggable card that collapses to a small capsule, in Detailed, Compact or Bars style, with up to five quotas at once.
 
 **Know before it runs out**
@@ -247,6 +247,6 @@ Every system has a complete uninstall that removes the program, its settings and
 
 ## Status
 
-The current version is on the badge at the top; changes are in [CHANGELOG.md](CHANGELOG.md). Codex and Claude Code are used daily by the maintainers. The Antigravity and Cursor bridges are experimental and tested with fixtures only. CI builds and tests on macOS 15, Linux x64 and ARM64, and Windows x64; macOS 13 and 14, Intel Macs and Windows on ARM should work but are not tested by CI. See [validation scope](docs/validation.md).
+The current version is on the badge at the top; changes are in [CHANGELOG.md](CHANGELOG.md). Codex and Claude Code are used daily by the maintainers. The Antigravity and Grok Build bridges are experimental and tested with fixtures only. CI builds and tests on macOS 15, Linux x64 and ARM64, and Windows x64; macOS 13 and 14, Intel Macs and Windows on ARM should work but are not tested by CI. See [validation scope](docs/validation.md).
 
 If Coderation is useful to you, a star helps other people find it. Found a problem? [Open an issue](https://github.com/dwagwd/coderation/issues/new/choose) (the app has the same link: menu → About Coderation → Report a problem…). Ideas, questions and feedback are welcome as [an idea or feedback issue](https://github.com/dwagwd/coderation/issues/new?template=feature_request.yml).

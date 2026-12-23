@@ -95,6 +95,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(a['limits']['rateLimitsByLimitId']['cursor:spend']['primary']['usedPercent'], 25)
         self.assertIsNone(a['limits']['rateLimitsByLimitId']['cursor:spend']['primary']['resetsAt'])
         data['subscriptionCycleStart'] = 200
+        self.assertEqual(a['limits']['rateLimitsByLimitId']['cursor:spend']['limitName'], 'Grok Build · on-demand spend cap')
         self.assertNotEqual(a['account'], b.normalize('cursor', data, identity='a@example.invalid')['account'])
         with self.assertRaises(ValueError): b.normalize('cursor', data, identity='missing@example.invalid')
         data['teamMemberSpend'][0]['spendCents'] = 25000

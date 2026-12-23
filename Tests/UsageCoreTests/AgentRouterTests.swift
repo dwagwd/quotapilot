@@ -258,6 +258,35 @@ final class AgentRouterTests: XCTestCase {
         XCTAssertEqual(pick.agent, "gemini"); XCTAssertEqual(pick.reason, "rule")
     }
 
+    func testRenamedAppIsDetectedUnderEitherName() {
+        func found(_ present: Set<String>) -> Bool { AgentCatalog.installedAgents(home: "/h", exists: { present.contains($0) }).contains("cursor") }
+        for path in ["/Applications/Grok Build.app", "/h/Applications/Grok Build.app", "/Applications/Cursor.app", "/h/Applications/Cursor.app", "/h/.cursor"] {
+            XCTAssertTrue(found([path]), path)
+        }
+        XCTAssertTrue(found(["/Applications/Grok Build.app", "/Applications/Cursor.app"]))
+        XCTAssertFalse(found([])); XCTAssertFalse(found(["/h/.grok"]), "the terminal program is its own agent")
+    }
+
+    func testReadingStoredBeforeTheRenameShowsTheNewName() throws {
+        for (stored, shown) in [("Cursor · on-demand spend cap", "Grok Build · on-demand spend cap"), ("Cursor", "Grok Build"),
+                                ("Grok Build · on-demand spend cap", "Grok Build · on-demand spend cap"), ("Cursors", "Cursors")] {
+            let json = """
+            {"provider":"cursor","account":"a","updatedAt":100,"limits":{"rateLimitsByLimitId":{"cursor:spend":{"limitId":"cursor:spend","limitName":"\(stored)","primary":{"usedPercent":25}}}}}
+            """
+            let snapshot = try JSONDecoder().decode(ProviderSnapshot.self, from: Data(json.utf8))
+            XCTAssertTrue(snapshot.isValid(now: 101, expectedProvider: "cursor"))
+            let window = try XCTUnwrap(snapshot.windows().first)
+            XCTAssertEqual(window.name, shown); XCTAssertEqual(window.id, "cursor:spend:primary")
+            XCTAssertEqual(window.window.usedPercent, 25); XCTAssertEqual(window.observedAt, 100)
+        }
+        XCTAssertEqual(AgentCatalog.currentWindowName("Cursor", windowID: "claude:x"), "Cursor", "only the renamed product's own windows")
+    }
+
+    func testRenamedProductAndItsTerminalProgramHaveDifferentNames() {
+        XCTAssertEqual(AgentCatalog.displayName("cursor"), "Grok Build"); XCTAssertEqual(AgentCatalog.displayName("grok"), "Grok Build TUI")
+        XCTAssertEqual(Companion.agentName("cursor:spend:primary"), "Grok Build"); XCTAssertEqual(Companion.agentName("grok:x"), "Grok Build TUI")
+    }
+
     func testRuleLowQuotaFallbackFollowsTheMode() {
         let items = [item("codex:primary", used: 20), item("claude:five_hour:primary", used: 60), item("cursor:primary", used: 99)]
         let pick = AgentRouter.assign(.web, rules: [.web: "cursor"], preference: .prefer("claude"), items: items, now: 0, known: ["cursor"])

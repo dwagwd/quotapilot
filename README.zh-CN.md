@@ -10,7 +10,7 @@
 
 **知道 Codex 与 Claude Code 还剩多少额度、什么时候重置、接下来该用哪一个。** 免费开源：原生 macOS 菜单栏小卡片、Windows 任务栏 App，以及可在 macOS、Linux、Windows 使用的 `quotapilot` 命令。不需要账号，没有遥测。
 
-- **所有上限一眼看完。** Codex 与 Claude Code 的 5 小时与每周额度，显示剩余百分比与重置倒计时；也可加入 Antigravity、Cursor Teams、Gemini CLI、Grok CLI。
+- **所有上限一眼看完。** Codex 与 Claude Code 的 5 小时与每周额度，显示剩余百分比与重置倒计时；也可加入 Antigravity、Grok Build Teams、Gemini CLI、Grok Build TUI。
 - **速度预测与提醒。** 每小时消耗速度、重置时会剩多少、快用完前先提醒，额度重置的那一刻也会通知。
 - **按模型分配预算。** 看共享的 Codex 额度被每个模型用了多少，大约还能再跑几轮（[0.10.0 新功能](CHANGELOG.md)）。
 - **切换到还有额度的 agent。** 路由功能会指出哪个 agent 还有额度，你或你的脚本都能用（`quotapilot route review`）。
@@ -41,7 +41,7 @@ irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 
 [完整功能](docs/features.md) · [隐私](PRIVACY.md) · [参与贡献](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 
-非官方社区项目，与 OpenAI、Anthropic、Google、Cursor 无隶属或背书关系。产品名称属于各自的所有者。
+非官方社区项目，与 OpenAI、Anthropic、Google、xAI 无隶属或背书关系。产品名称属于各自的所有者。
 
 ## 和其他工具比较
 
@@ -99,7 +99,7 @@ Apple Silicon 且 macOS 15 以上的 Mac，Homebrew 会直接安装预编译的�
 - **不用另外注册账号。** 不需要 Coderation 账号或 API 密钥，看 Codex 额度也不需要 Claude 账号。它使用你自己的 Codex CLI 获取 Codex 额度，用 Claude Code 自己的状态栏获取 Claude 额度。Coderation 绝不读取或发送你的 Claude 登录或 token（也不碰任何其他订阅登录 token）。
 - **开源，MIT 许可证。** 每一行碰到登录信息的程序都能检查，每次发布都附 SHA-256 校验码。
 - **持续可用。** 每次程序更改都在 macOS、Linux x64、Linux ARM64、Windows x64 上跑 CI 测试。
-- **为切换 agent 而设计。** Codex 与 Claude Code 并排显示，并用路由器告诉你哪一个还有额度。可选 Antigravity 额度、Gemini CLI／Grok CLI／Cursor Teams 的 token 或花费统计，以及 macOS 与 Linux 上的本机模型（[支持的服务](docs/providers.md)）。
+- **为切换 agent 而设计。** Codex 与 Claude Code 并排显示，并用路由器告诉你哪一个还有额度。可选 Antigravity 额度、Gemini CLI／Grok Build TUI／Grok Build Teams 的 token 或花费统计，以及 macOS 与 Linux 上的本机模型（[支持的服务](docs/providers.md)）。
 
 ## 各 provider 的数据从哪里来
 
@@ -111,8 +111,8 @@ Coderation 绝不读取或发送你的 Claude 登录或 token（也不碰任何�
 | Claude | Claude Code 的状态栏（`rate_limits`），加上本机记录用于 token 估算 | 无 |
 | Claude（桌面版，估算） | Claude 桌面版自己的 `plan-usage-history.json`（只读时间戳与两个方案百分比），加上本机 Claude Code 记录；显示为「≈ 估算」，不用于路由或提醒 | 无 |
 | Antigravity | 它的状态栏，透过可选的桥接 | 无 |
-| Gemini CLI、Grok CLI | 只读本机记录（token 数量） | 无 |
-| Cursor | 官方 Team Admin API，使用你的管理员密钥与成员电子邮件（`scripts/cursor-collector.py`，可选） | 密钥只会送到 `api.cursor.com` |
+| Gemini CLI、Grok Build TUI | 只读本机记录（token 数量） | 无 |
+| Grok Build（原 Cursor） | 官方 Team Admin API，使用你的管理员密钥与成员电子邮件（`scripts/cursor-collector.py`，可选） | 密钥只会送到 `api.cursor.com` |
 | DeepSeek | 官方余额 API，使用你的密钥（Keychain，或你同意后取自 Claude Code 设置中的密钥） | 密钥只会送到 `api.deepseek.com` |
 | OpenAI 与 Anthropic API 用量 | 官方管理用量 API，使用另外的管理员密钥（默认关闭） | 密钥只会送到该 provider 自己的主机 |
 | 本机模型 | 你自己的本机服务器（Ollama、LM Studio、llama.cpp、oMLX） | 无 |
@@ -121,7 +121,7 @@ Coderation 绝不读取或发送你的 Claude 登录或 token（也不碰任何�
 
 **看额度**
 - Codex 与 Claude Code 每个 5 小时与每周窗口的方案额度、剩余百分比与重置倒数。
-- 可选：Antigravity、Cursor Teams 额度与 DeepSeek 余额；Gemini CLI 与 Grok CLI 的 token 用量。[支持的服务](docs/providers.md)
+- 可选：Antigravity、Grok Build Teams 额度与 DeepSeek 余额；Gemini CLI 与 Grok Build TUI 的 token 用量。[支持的服务](docs/providers.md)
 - 可拖动的小卡片，可折叠成小胶囊，有详细、精简、进度条三种样式，最多同时显示五个额度。
 
 **用完之前先知道**
@@ -247,6 +247,6 @@ App 安装在 `~/Applications/QuotaPilot.app`。再次打开只会显示现有�
 
 ## 状态
 
-目前版本请看最上方的徽章；更改记录在 [CHANGELOG.md](CHANGELOG.md)。维护者每天都在使用 Codex 与 Claude Code。Antigravity 与 Cursor 桥接是实验性的，只用测试数据验证过。CI 在 macOS 15、Linux x64 与 ARM64、Windows x64 上构建并测试；macOS 13 与 14、Intel Mac 与 Windows on ARM 应该也能运作，但 CI 没有测试。见[验证范围](docs/validation.md)。
+目前版本请看最上方的徽章；更改记录在 [CHANGELOG.md](CHANGELOG.md)。维护者每天都在使用 Codex 与 Claude Code。Antigravity 与 Grok Build 桥接是实验性的，只用测试数据验证过。CI 在 macOS 15、Linux x64 与 ARM64、Windows x64 上构建并测试；macOS 13 与 14、Intel Mac 与 Windows on ARM 应该也能运作，但 CI 没有测试。见[验证范围](docs/validation.md)。
 
 如果 Coderation 对你有帮助，给颗星能让更多人找到它。发现问题？[提一个 issue](https://github.com/dwagwd/coderation/issues/new/choose)（App 里也有同样的链接：菜单 → 关于 Coderation → 报告问题…）。欢迎用[想法或意见反馈 issue](https://github.com/dwagwd/coderation/issues/new?template=feature_request.yml) 提出想法、问题与反馈。

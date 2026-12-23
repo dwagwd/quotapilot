@@ -1,7 +1,7 @@
 import Foundation
 
 /// The other agents' quota windows that their status-line bridges wrote (`providers/<agent>.json` in the state folder): Antigravity and
-/// Cursor. Claude has its own reader (`ClaudeStatusLine`). Same checks as the macOS app: size cap, valid snapshot for that provider, every
+/// Grok Build (id `cursor`, its name until 2026-11-30). Claude has its own reader (`ClaudeStatusLine`). Same checks as the macOS app: size cap, valid snapshot for that provider, every
 /// window id prefixed with the agent. Windows past their reset are dropped, and a window that names no reset is dropped after six hours
 /// (the status line only runs while the agent is in use, so an old file says nothing about now).
 public enum BridgeSnapshots {

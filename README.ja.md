@@ -10,7 +10,7 @@
 
 **Codex と Claude Code の残り枠、リセットの時刻、次に使うべき agent がひと目でわかります。** 無料のオープンソース：ネイティブの macOS メニューバーカード、Windows のタスクトレイ App、そして macOS・Linux・Windows で使える `quotapilot` コマンド。アカウント不要、テレメトリなし。
 
-- **すべての上限をひと目で。** Codex と Claude Code の 5 時間枠と週間枠を、残りの割合とリセットまでのカウントダウン付きで表示。Antigravity、Cursor Teams、Gemini CLI、Grok CLI も追加できます。
+- **すべての上限をひと目で。** Codex と Claude Code の 5 時間枠と週間枠を、残りの割合とリセットまでのカウントダウン付きで表示。Antigravity、Grok Build Teams、Gemini CLI、Grok Build TUI も追加できます。
 - **ペース予測と通知。** 1 時間あたりの消費ペース、リセット時点の残り、使い切る前の通知、そして枠がリセットされた瞬間の通知。
 - **モデル別の予算。** 共有の Codex 枠を各モデルがどれだけ使ったか、あと何ターンほど使えるかを表示します（[0.10.0 の新機能](CHANGELOG.md)）。
 - **枠が残っている agent に切り替え。** ルーターが枠の残っている agent を示します。あなたにもスクリプトにも使えます（`quotapilot route review`）。
@@ -41,7 +41,7 @@ irm https://raw.githubusercontent.com/dwagwd/coderation/main/install.ps1 | iex
 
 [機能一覧](docs/features.md) · [プライバシー](PRIVACY.md) · [コントリビュート](CONTRIBUTING.md) · [MIT ライセンス](LICENSE)
 
-非公式のコミュニティプロジェクトであり、OpenAI、Anthropic、Google、Cursor とは提携しておらず、承認も受けていません。製品名はそれぞれの所有者に帰属します。
+非公式のコミュニティプロジェクトであり、OpenAI、Anthropic、Google、xAI とは提携しておらず、承認も受けていません。製品名はそれぞれの所有者に帰属します。
 
 ## ほかのツールとの比較
 
@@ -99,7 +99,7 @@ macOS 15 以降の Apple Silicon Mac では、Homebrew がビルド済みのパ�
 - **別のアカウント登録は不要。** Coderation のアカウントも API キーも不要で、Codex の枠を見るのに Claude アカウントも要りません。Codex の枠はあなた自身の Codex CLI から、Claude の枠は Claude Code 自身のステータスラインから取得します。Coderation が Claude のログインや token を読み取ったり送信したりすることは一切ありません（ほかのサブスクリプションのログイン token にも触れません）。
 - **オープンソース、MIT ライセンス。** ログイン情報に触れるコードはすべて確認でき、リリースごとに SHA-256 のチェックサムが付きます。
 - **継続して動作。** コードを変更するたびに、macOS、Linux x64、Linux ARM64、Windows x64 で CI テストを実行します。
-- **agent の切り替えを前提に設計。** Codex と Claude Code を並べて表示し、ルーターがどちらに枠が残っているかを教えます。任意で Antigravity の枠、Gemini CLI／Grok CLI／Cursor Teams の token や費用の集計、macOS と Linux のローカルモデルにも対応します（[対応サービス](docs/providers.md)）。
+- **agent の切り替えを前提に設計。** Codex と Claude Code を並べて表示し、ルーターがどちらに枠が残っているかを教えます。任意で Antigravity の枠、Gemini CLI／Grok Build TUI／Grok Build Teams の token や費用の集計、macOS と Linux のローカルモデルにも対応します（[対応サービス](docs/providers.md)）。
 
 ## 各 provider のデータの出どころ
 
@@ -111,8 +111,8 @@ Coderation が Claude のログインや token を読み取ったり送信した
 | Claude | Claude Code のステータスライン（`rate_limits`）と、token 推定用のローカルログ | なし |
 | Claude（デスクトップ版、推定） | Claude デスクトップ版自身の `plan-usage-history.json`（タイムスタンプと 2 つのプランのパーセントだけを読み取り）と、ローカルの Claude Code ログ。「≈ 推定」と表示され、ルーティングや通知には使いません | なし |
 | Antigravity | そのステータスライン（任意のブリッジ経由） | なし |
-| Gemini CLI、Grok CLI | ローカルのログのみ（token 数） | なし |
-| Cursor | 公式の Team Admin API。あなたの管理者キーとメンバーのメールアドレスを使用（`scripts/cursor-collector.py`、任意） | キーは `api.cursor.com` にだけ送られます |
+| Gemini CLI、Grok Build TUI | ローカルのログのみ（token 数） | なし |
+| Grok Build（旧 Cursor） | 公式の Team Admin API。あなたの管理者キーとメンバーのメールアドレスを使用（`scripts/cursor-collector.py`、任意） | キーは `api.cursor.com` にだけ送られます |
 | DeepSeek | 公式の残高 API。あなたのキーを使用（Keychain、または同意のうえ Claude Code の設定にあるキー） | キーは `api.deepseek.com` にだけ送られます |
 | OpenAI と Anthropic の API 使用量 | 公式の管理用使用量 API。別の管理者キーを使用（初期状態ではオフ） | キーはその provider 自身のホストにだけ送られます |
 | ローカルモデル | あなた自身のローカルサーバー（Ollama、LM Studio、llama.cpp、oMLX） | なし |
@@ -121,7 +121,7 @@ Coderation が Claude のログインや token を読み取ったり送信した
 
 **枠を見る**
 - Codex と Claude Code の 5 時間枠・週次枠それぞれについて、プランの枠、残りのパーセント、リセットまでのカウントダウンを表示します。
-- 任意：Antigravity、Cursor Teams の枠と DeepSeek の残高、Gemini CLI と Grok CLI の token 使用量。[対応サービス](docs/providers.md)
+- 任意：Antigravity、Grok Build Teams の枠と DeepSeek の残高、Gemini CLI と Grok Build TUI の token 使用量。[対応サービス](docs/providers.md)
 - ドラッグで動かせるカード。小さなカプセルに折りたたむことができ、詳細・コンパクト・プログレスバーの 3 つのスタイルがあり、最大 5 つの枠を同時に表示できます。
 
 **使い切る前に知る**
@@ -247,6 +247,6 @@ token データがない、または未対応の場合は `—` と表示され�
 
 ## 状況
 
-現在のバージョンは一番上のバッジを確認してください。変更履歴は [CHANGELOG.md](CHANGELOG.md) にあります。メンテナーは毎日 Codex と Claude Code を使っています。Antigravity と Cursor のブリッジは実験的で、テストデータでしか検証していません。CI は macOS 15、Linux x64 と ARM64、Windows x64 でビルドとテストを行います。macOS 13 と 14、Intel Mac、Windows on ARM も動作するはずですが、CI ではテストしていません。[検証の範囲](docs/validation.md)を参照してください。
+現在のバージョンは一番上のバッジを確認してください。変更履歴は [CHANGELOG.md](CHANGELOG.md) にあります。メンテナーは毎日 Codex と Claude Code を使っています。Antigravity と Grok Build のブリッジは実験的で、テストデータでしか検証していません。CI は macOS 15、Linux x64 と ARM64、Windows x64 でビルドとテストを行います。macOS 13 と 14、Intel Mac、Windows on ARM も動作するはずですが、CI ではテストしていません。[検証の範囲](docs/validation.md)を参照してください。
 
 Coderation が役に立ったら、スターを付けていただけると、より多くの人に見つけてもらえます。問題を見つけたら、[issue を作成](https://github.com/dwagwd/coderation/issues/new/choose)してください（App の中にも同じリンクがあります：メニュー → Coderation について → 問題を報告…）。アイデア、質問、フィードバックは[アイデア／フィードバック用の issue](https://github.com/dwagwd/coderation/issues/new?template=feature_request.yml) からどうぞ。

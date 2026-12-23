@@ -1,6 +1,6 @@
 # Connecting other coding agents
 
-**Fastest path:** open the menu bar icon → **Connect agents…**. It shows what is detected and connects Claude Code or Antigravity quota with one click (the bridge scripts ship inside the app), or stores a DeepSeek API key for the balance. Token usage for Codex, Claude Code, Gemini CLI and Grok CLI needs no setup: it is read from local session logs (see the All agents row). When Claude Code is pointed at DeepSeek, Kimi, GLM or Qwen through an Anthropic-compatible endpoint, its tokens are attributed to that model family.
+**Fastest path:** open the menu bar icon → **Connect agents…**. It shows what is detected and connects Claude Code or Antigravity quota with one click (the bridge scripts ship inside the app), or stores a DeepSeek API key for the balance. Token usage for Codex, Claude Code, Gemini CLI and Grok Build TUI needs no setup: it is read from local session logs (see the All agents row). When Claude Code is pointed at DeepSeek, Kimi, GLM or Qwen through an Anthropic-compatible endpoint, its tokens are attributed to that model family.
 
 All integrations are optional. Enable **Import other agents** in the gear menu after setup. A provider appears when its first valid snapshot arrives. Select it from the card title or add it to the multiple-quota list. No quotas are combined across providers.
 
@@ -11,8 +11,8 @@ All integrations are optional. Enable **Import other agents** in the gear menu a
 | Claude desktop app (supplement) | The app's own `plan-usage-history.json` plus local Claude Code logs | Approximate five-hour and seven-day percentages, always labelled as an estimate | The Claude desktop app; see [Claude desktop app usage](#claude-desktop-app-usage-estimate) |
 | Antigravity CLI | Official status-line JSON bridge | Model/bucket quotas from `quota` | CLI status-line support; active CLI session. IDE-only installation is not enough |
 | Gemini CLI | Local chat recordings (`~/.gemini/tmp/*/chats/*.jsonl`) | Tokens (input, cache, output, thoughts) and output speed per model | Token usage only; Gemini app plan quota is not exposed to local tools |
-| Grok Build (`grok`, [xai-org/grok-build](https://github.com/xai-org/grok-build)) | Local unified log (`$GROK_HOME/logs/unified.jsonl`, else `~/.grok/logs/unified.jsonl`) | Tokens (prompt, cache, completion, reasoning) | Token usage only, display only (never routing). The log has no model name or request start, so no per-model speed. See [Grok Build](#grok-build-what-it-writes-locally) |
-| Cursor Teams | Official Team Admin API collector | On-demand spend as a percentage of the enforced per-user spending cap | Team Admin API key and exact member email. **Not personal plan quota or included usage** |
+| Grok Build TUI (`grok`, [xai-org/grok-build](https://github.com/xai-org/grok-build)) | Local unified log (`$GROK_HOME/logs/unified.jsonl`, else `~/.grok/logs/unified.jsonl`) | Tokens (prompt, cache, completion, reasoning) | Token usage only, display only (never routing). The log has no model name or request start, so no per-model speed. See [Grok Build TUI](#grok-build-tui-what-it-writes-locally) |
+| Grok Build Teams (formerly Cursor, id `cursor`) | Official Team Admin API collector | On-demand spend as a percentage of the enforced per-user spending cap | Team Admin API key and exact member email. **Not personal plan quota or included usage** |
 
 Claude and Antigravity integrations are event-driven. The card can retain a past observation for reference. Routing requires a verified reading at most five minutes old and a reset window that is still open. When an explicit task rule names a quota-based agent with no current reading, the router falls back to an eligible agent. Token-only agents can still be named in a task rule.
 
@@ -20,17 +20,17 @@ Claude and Antigravity integrations are event-driven. The card can retain a past
 
 **Which Antigravity?** The bridge works with the Antigravity **CLI**, whose settings live in `~/.gemini/antigravity-cli/settings.json` (`%USERPROFILE%\.gemini\antigravity-cli\settings.json` on Windows). The Antigravity **desktop app** keeps its data in `~/.gemini/antigravity` and `~/.gemini/config` and has no status-line hook, so Coderation cannot read its quota; `quotapilot doctor` says "desktop app found, but it has no status-line usage hook" and nothing is written to those folders.
 
-**Check what is connected:** `quotapilot doctor` and `quotapilot doctor --json` show the Claude Code and Antigravity bridge status, observation time, and whether the CLI was found on PATH. The Grok Build line checks for its local token log and reports its file modification time when available. The Grok account allowance and reset are available in Grok's `/usage` panel or dashboard. A Claude Desktop estimate appears separately, and Doctor reports when the match between the Code and Desktop accounts is unverified.
+**Check what is connected:** `quotapilot doctor` and `quotapilot doctor --json` show the Claude Code and Antigravity bridge status, observation time, and whether the CLI was found on PATH. The Grok Build TUI line checks for its local token log and reports its file modification time when available. The Grok Build TUI account allowance and reset are available in Grok's `/usage` panel or dashboard. A Claude Desktop estimate appears separately, and Doctor reports when the match between the Code and Desktop accounts is unverified.
 
-## Grok Build: what it writes locally
+## Grok Build TUI: what it writes locally
 
-Checked 2026-12-06 against the open-source tree (`xai-org/grok-build`, `SOURCE_REV` 559751f) and its user guide. Only files Grok Build writes for itself are read; nothing is started and no login, token or network call is involved.
+Checked 2026-12-06 against the open-source tree (`xai-org/grok-build`, `SOURCE_REV` 559751f) and its user guide. That tree predates TUI 2.0, and the log of TUI 2.0 has not been checked with a real installation: if its format changed, tokens from it may be missing. Only files the Grok Build TUI writes for itself are read; nothing is started and no login, token or network call is involved.
 
-- **Used: `logs/unified.jsonl`** in the Grok home (`$GROK_HOME` when set and not empty, else `~/.grok`). One JSON object per line (`ts`, `src`, `pid`, `ver`, `lvl`, `sid`, `msg`, `ctx`). Each model call writes a `shell.turn.inference_done` line whose `ctx` has `prompt_tokens` (the whole prompt, cache hits included), `cached_prompt_tokens`, `completion_tokens` and `reasoning_tokens` (any of them null when the call reported no usage; such a call counts for nothing). Coderation counts uncached input, cache reads, output and reasoning from those lines, once per `sid` + `loop_index` + `ts`. The file is capped at 5 MiB and trimmed by Grok Build itself, so the token history it holds is the recent part only: the 24-hour card is complete, a 7- or 30-day statistic can be short for a heavy Grok user.
-- **Not read: `sessions/<encoded-cwd>/<session-id>/usage.json`.** This is Grok Build's durable per-session record (`grok usage <session-id>` prints it): session and per-turn `inputTokens`, `outputTokens`, `cachedReadTokens`, `cacheCreationTokens`, `reasoningTokens`, `modelCalls`, a cost in USD ticks (10^10 per dollar) and per-model rows. It would add model names, cost and longer history, but a forked session copies its parent's file and a finished turn can be folded into an earlier row, and the same call would also be counted by the unified log. Counting both without double counting needs a reconciliation step that is not built yet.
+- **Used: `logs/unified.jsonl`** in the Grok home (`$GROK_HOME` when set and not empty, else `~/.grok`). One JSON object per line (`ts`, `src`, `pid`, `ver`, `lvl`, `sid`, `msg`, `ctx`). Each model call writes a `shell.turn.inference_done` line whose `ctx` has `prompt_tokens` (the whole prompt, cache hits included), `cached_prompt_tokens`, `completion_tokens` and `reasoning_tokens` (any of them null when the call reported no usage; such a call counts for nothing). Coderation counts uncached input, cache reads, output and reasoning from those lines, once per `sid` + `loop_index` + `ts`. The file is capped at 5 MiB and trimmed by Grok Build TUI itself, so the token history it holds is the recent part only: the 24-hour card is complete, a 7- or 30-day statistic can be short for a heavy Grok user.
+- **Not read: `sessions/<encoded-cwd>/<session-id>/usage.json`.** This is Grok Build TUI's durable per-session record (`grok usage <session-id>` prints it): session and per-turn `inputTokens`, `outputTokens`, `cachedReadTokens`, `cacheCreationTokens`, `reasoningTokens`, `modelCalls`, a cost in USD ticks (10^10 per dollar) and per-model rows. It would add model names, cost and longer history, but a forked session copies its parent's file and a finished turn can be folded into an earlier row, and the same call would also be counted by the unified log. Counting both without double counting needs a reconciliation step that is not built yet.
 - **No limits or quota are written locally.** The credit balance and usage limit are fetched from the account when you open `/usage` in the TUI or the Grok dashboard. Coderation therefore shows Grok tokens only, never a percentage or a reset time, and the router never uses Grok.
 - **Other files** (`summary.json`, `updates.jsonl`, `chat_history.jsonl`, `signals.json`, `plan.json`) hold the conversation and session signals; they are never opened.
-- **Doctor:** `quotapilot doctor` reports `cliNotOnPath`, `waitingForLog` or `logFound` for Grok Build from the `grok` program on PATH and the existence and modification time of `unified.jsonl` (nothing is started and the log is not read). The macOS Settings and the tray read the same report.
+- **Doctor:** `quotapilot doctor` reports `cliNotOnPath`, `waitingForLog` or `logFound` for Grok Build TUI from the `grok` program on PATH and the existence and modification time of `unified.jsonl` (nothing is started and the log is not read). The macOS Settings and the tray read the same report.
 
 ## Claude desktop app usage (estimate)
 
@@ -68,7 +68,9 @@ Claude's documented status-line quota payload has no guaranteed account identity
 
 To remove a bridge, restore the timestamped `settings.json.usage-widget-backup-*` file in `~/.claude/` or `~/.gemini/antigravity-cli/`, or manually restore only the previous `statusLine` setting if you have made later unrelated changes. Disable imports in widget settings. Then remove the provider snapshot and copied bridge files if desired.
 
-## Cursor Teams
+## Grok Build Teams (formerly Cursor)
+
+Cursor was renamed to Grok Build on 2026-11-30 ([announcement](https://forum.cursor.com/raw/179623)). Coderation shows the new name. The id `cursor`, the script name, the saved reading `cursor.json`, pins, rules and history are unchanged, and so is the address the Team Admin API answers on. The terminal program `grok` is a separate entry, **Grok Build TUI** (id `grok`). An app installed as `Grok Build.app` or `Cursor.app` is detected; the new file name is our assumption, not something the vendor documents.
 
 ```sh
 python3 scripts/cursor-collector.py --watch
@@ -78,7 +80,7 @@ The terminal asks for your exact team member email and **Team Admin API key**. T
 
 The calculation is `spendCents / (effectivePerUserLimitDollars × 100) × 100`. Included usage is excluded. A changed cap or billing-cycle start resets the baseline. No cap yields an unknown percentage. Values beyond the enforced cap are labeled “exceeded” with an unavailable percentage rather than clamped to a fictitious exact value. The endpoint does not provide a reset timestamp, so the card reports it as unknown. We do not infer a reset from calendar months.
 
-For Cursor, individual plan monitoring, per-model shared-plan quota attribution, and Antigravity IDE-only monitoring are **not supported** in this version. No browser-cookie extraction, credential scraping, or undocumented private endpoint is used.
+For Grok Build (formerly Cursor), individual plan monitoring, per-model shared-plan quota attribution, and Antigravity IDE-only monitoring are **not supported** in this version. No browser-cookie extraction, credential scraping, or undocumented private endpoint is used.
 
 ## Budget by model (Codex)
 
@@ -112,7 +114,7 @@ quotapilot budget --json          # schema quotapilot.budget/1 (docs/usage-histo
 - Both windows apply: the plan-limits page says a call needs room in the 5-hour and the weekly window. Each window's *remaining credits* and *turns* are for that window alone; the real number is the smaller one.
 - "Turns" and "tokens" are projections from recent use of each model; real use varies with prompt size, caching and reasoning. They are not a promise.
 - Token history that stops (for example when macOS refuses the log folder) makes the split miss recent use; the output says so, and `quotapilot doctor` reports whether recent token use is missing from the history and how old the calibration is; it cannot tell why the logs stopped.
-- Not covered: **Grok Build** (the logs have tokens only and Grok writes no local allowance or reset; see above), **Claude Code** (Anthropic publishes no plan rate card; history attribution only weights models by API list-price ratios, labelled as such), and **Antigravity** (it already reports per-model buckets itself).
+- Not covered: **Grok Build TUI** (the logs have tokens only and Grok writes no local allowance or reset; see above), **Claude Code** (Anthropic publishes no plan rate card; history attribution only weights models by API list-price ratios, labelled as such), and **Antigravity** (it already reports per-model buckets itself).
 
 ## Logs on an external disk
 
@@ -126,9 +128,9 @@ Snapshots are restricted to `claude.json`, `antigravity.json`, and `cursor.json`
 
 - [Claude Code status line fields](https://code.claude.com/docs/en/statusline)
 - [Antigravity CLI status-line fields](https://antigravity.google/docs/cli/statusline/)
-- [Cursor Team Admin API](https://cursor.com/docs/account/teams/admin-api)
+- [Grok Build Team Admin API](https://docs.grok.com/build/agents-window/account/teams/admin-api)
 
-Adapters are covered by sanitized contract fixtures. Live account verification has been completed for Codex; Claude, Antigravity, and Cursor require an actual configured account for live acceptance testing. Documentation and API schemas can change independently of this project.
+Adapters are covered by sanitized contract fixtures. Live account verification has been completed for Codex; Claude, Antigravity, and Grok Build Teams require an actual configured account for live acceptance testing. Documentation and API schemas can change independently of this project.
 
 ## Local models (Ollama, LM Studio, llama.cpp, oMLX, Strata)
 

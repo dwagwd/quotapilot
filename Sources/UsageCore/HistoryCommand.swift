@@ -234,7 +234,7 @@ public enum HistoryCommand {
         forecast["elapsedShare"] = f.elapsedShare.map { round($0, 1000) } ?? null
         forecast["evenBurnPercent"] = f.evenBurnPercent.map { round($0) } ?? null
         forecast["aheadOfEvenBurn"] = f.aheadOfEvenBurn.map { round($0) } ?? null
-        return ["agent": f.agent, "windowId": f.windowID, "name": f.windowName ?? null, "durationMins": f.durationMins ?? null,
+        return ["agent": f.agent, "windowId": f.windowID, "name": f.windowName.map { AgentCatalog.currentWindowName($0, windowID: f.windowID) } ?? null, "durationMins": f.durationMins ?? null,
                 "label": HistoryWindows.label(f.durationMins) ?? null, "observedAt": f.observedAt, "usedPercent": round(f.usedPercent),
                 "resetsAt": f.resetsAt ?? null, "status": f.status, "ratePerHour": f.ratePerHour.map { round($0) } ?? null,
                 "rateBasis": f.rateBasis.rawValue, "cycleAveragePerHour": f.cycleAveragePerHour.map { round($0) } ?? null,

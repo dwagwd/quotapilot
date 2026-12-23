@@ -39,9 +39,11 @@ public class RouterOptionsTests
     public void StoredAgentThatIsNotDetectedStaysVisibleAndUnchanged()
     {
         var mode = RouterOptions.ModeChoices(En, Multi(), "prefer:grok");
-        Assert.Equal(new RouterChoice("prefer:grok", "Grok (not detected)"), mode[^1]);
+        Assert.Equal(new RouterChoice("prefer:grok", "Grok Build TUI (not detected)"), mode[^1]);
         var rule = RouterOptions.RuleChoices(En, Multi(), "grok");
-        Assert.Equal(new RouterChoice("grok", "Grok (not detected)"), rule[^1]);
+        Assert.Equal(new RouterChoice("grok", "Grok Build TUI (not detected)"), rule[^1]);
+        // A rule saved for Cursor keeps its id and shows the product's new name.
+        Assert.Equal(new RouterChoice("cursor", "Grok Build (not detected)"), RouterOptions.RuleChoices(En, Multi(), "cursor")[^1]);
     }
 
     [Fact]

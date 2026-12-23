@@ -10,7 +10,7 @@
 
 **Wissen, wie viel Codex- und Claude-Code-Kontingent übrig ist, wann es zurückgesetzt wird und welcher Agent als Nächstes dran ist.** Kostenlos und Open Source: native Karte in der macOS-Menüleiste, Taskleisten-App für Windows und der Befehl `quotapilot` für macOS, Linux und Windows. Kein Konto, keine Telemetrie.
 
-- **Alle Limits auf einen Blick.** Die 5-Stunden- und Wochenkontingente von Codex und Claude Code mit verbleibendem Anteil und Countdown bis zum Zurücksetzen. Optional auch Antigravity, Cursor Teams, Gemini CLI und Grok CLI.
+- **Alle Limits auf einen Blick.** Die 5-Stunden- und Wochenkontingente von Codex und Claude Code mit verbleibendem Anteil und Countdown bis zum Zurücksetzen. Optional auch Antigravity, Grok Build Teams, Gemini CLI und Grok Build TUI.
 - **Tempoprognose und Hinweise.** Verbrauch pro Stunde, was beim Zurücksetzen übrig sein wird, ein Hinweis, bevor es knapp wird, und einer, sobald das Kontingent zurückgesetzt ist.
 - **Budget nach Modell.** Wie viel des gemeinsamen Codex-Kontingents jedes Modell verbraucht hat und wie viele Runden ungefähr noch bleiben (neu in 0.10.0).
 - **Zum Agenten mit Spielraum wechseln.** Der Router zeigt, welcher Agent noch Kontingent hat (`quotapilot route review`).
@@ -39,4 +39,4 @@ Die vollständige Dokumentation (Homebrew, Funktionsliste, Deinstallation) steht
 
 [Website](https://aiquotawatch.pages.dev/de/) · [Datenschutz](PRIVACY.md) · [MIT-Lizenz](LICENSE)
 
-Inoffizielles Community-Projekt, weder mit OpenAI, Anthropic, Google oder Cursor verbunden noch von ihnen unterstützt.
+Inoffizielles Community-Projekt, weder mit OpenAI, Anthropic, Google oder xAI verbunden noch von ihnen unterstützt.

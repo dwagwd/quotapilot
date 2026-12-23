@@ -54,9 +54,6 @@ enum AgentDetection {
     static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     static var claudeInstalled: Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(".claude").path) }
     static var antigravityInstalled: Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(".gemini/antigravity-cli").path) }
-    static var cursorInstalled: Bool {
-        ["/Applications/Cursor.app", home.appendingPathComponent("Applications/Cursor.app").path].contains { FileManager.default.fileExists(atPath: $0) }
-    }
 
     static func bridgeInstalled(_ provider: String) -> Bool {
         let settings = home.appendingPathComponent(provider == "claude" ? ".claude/settings.json" : ".gemini/antigravity-cli/settings.json")

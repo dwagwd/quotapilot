@@ -10,7 +10,7 @@
 
 **Sabe cuánta cuota de Codex y Claude Code te queda, cuándo se reinicia y qué agente usar después.** Gratis y de código abierto: tarjeta nativa en la barra de menús de macOS, app de bandeja para Windows y el comando `quotapilot` para macOS, Linux y Windows. Sin cuenta, sin telemetría.
 
-- **Todos los límites de un vistazo.** Las cuotas de 5 horas y semanales de Codex y Claude Code, con porcentaje restante y cuenta atrás hasta el reinicio. También Antigravity, Cursor Teams, Gemini CLI y Grok CLI.
+- **Todos los límites de un vistazo.** Las cuotas de 5 horas y semanales de Codex y Claude Code, con porcentaje restante y cuenta atrás hasta el reinicio. También Antigravity, Grok Build Teams, Gemini CLI y Grok Build TUI.
 - **Previsión de ritmo y avisos.** Consumo por hora, cuánto te quedará al reiniciar, un aviso antes de quedarte sin cuota y otro cuando la cuota se reinicia.
 - **Presupuesto por modelo.** Cuánto de la cuota compartida de Codex usó cada modelo y cuántos turnos te quedan, aproximadamente (nuevo en 0.10.0).
 - **Cambia al agente con margen.** El enrutador indica qué agente aún tiene cuota (`quotapilot route review`).
@@ -39,4 +39,4 @@ La documentación completa (Homebrew, lista de funciones, desinstalación) está
 
 [Sitio web](https://aiquotawatch.pages.dev/es/) · [Privacidad](PRIVACY.md) · [Licencia MIT](LICENSE)
 
-Proyecto comunitario no oficial, sin relación con OpenAI, Anthropic, Google ni Cursor ni respaldado por ellos.
+Proyecto comunitario no oficial, sin relación con OpenAI, Anthropic, Google ni xAI ni respaldado por ellos.

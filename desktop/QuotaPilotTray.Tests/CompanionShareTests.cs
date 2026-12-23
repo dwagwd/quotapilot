@@ -132,7 +132,7 @@ public class CompanionShareTests
                 foreach (var fragment in new[] { "@", "token", "spark", "gpt", "plan", "~", "acct", home })
                     Assert.False(text.Contains(fragment, StringComparison.OrdinalIgnoreCase), $"{language} {label}: \"{fragment}\" in {text}");
                 // Only a fixed agent name, a short tag, a whole percent, the wordmark and the address are ever drawn.
-                Assert.Contains(new[] { "Codex", "Claude", "Antigravity", "Cursor" }, name => content.Headline.Contains(name));
+                Assert.Contains(new[] { "Codex", "Claude", "Antigravity", "Grok Build" }, name => content.Headline.Contains(name));
                 Assert.Equal(content.Address, content.Strings.Last());
                 Assert.Equal("Coderation", content.Wordmark);
                 checkedCount++;
@@ -147,8 +147,8 @@ public class CompanionShareTests
         Assert.Equal("Codex", CompanionShareContent.AgentName("codex:primary"));
         Assert.Equal("Codex", CompanionShareContent.AgentName("codex_spark:primary"));
         Assert.Equal("Claude", CompanionShareContent.AgentName("claude:five_hour:primary"));
-        Assert.Equal("Cursor", CompanionShareContent.AgentName("cursor:monthly"));
-        Assert.Equal("Grok", CompanionShareContent.AgentName("grok:session"));
+        Assert.Equal("Grok Build", CompanionShareContent.AgentName("cursor:monthly"));
+        Assert.Equal("Grok Build TUI", CompanionShareContent.AgentName("grok:session"));
         Assert.Equal("", CompanionShareContent.AgentName(""));
         Assert.Equal("", CompanionShareContent.AgentName(null));
     }

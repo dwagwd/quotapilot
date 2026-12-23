@@ -81,7 +81,7 @@ public static class Companion
     /// <summary>Fixed display names of the agents (never a window's own, provider-supplied name; the Swift <c>Companion.agentName</c>).</summary>
     public static string AgentName(string windowId) => CompanionAgents.AgentId(windowId) switch
     {
-        "codex" => "Codex", "claude" => "Claude", "antigravity" => "Antigravity", "cursor" => "Cursor", "grok" => "Grok", _ => "",
+        "codex" => "Codex", "claude" => "Claude", "antigravity" => "Antigravity", "cursor" => "Grok Build", "grok" => "Grok Build TUI", _ => "",
     };
 
     /// <summary>The tracker keys a window as <c>id|account</c>; resets are matched on the plain window id.</summary>

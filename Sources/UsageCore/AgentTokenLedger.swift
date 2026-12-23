@@ -159,7 +159,7 @@ extension AgentLogParser {
                                model: ModelIdentity.normalize(object["model"] as? String))
     }
 
-    /// Grok CLI unified log (`~/.grok/logs/unified.jsonl`): `shell.turn.inference_done` lines with
+    /// Grok Build TUI unified log (`~/.grok/logs/unified.jsonl`): `shell.turn.inference_done` lines with
     /// `ctx` {prompt_tokens (includes cached), cached_prompt_tokens, completion_tokens, reasoning_tokens}.
     public static func grokEvent(_ line: String) -> AgentTokenEvent? {
         guard line.hasBytes("inference_done"),
@@ -277,7 +277,7 @@ public final class AgentLogScanner {
         self.sources = sources; self.isCancelled = isCancelled
     }
 
-    /// Grok Build keeps its data in `$GROK_HOME` when that is set and not empty (documented override), else in `~/.grok`.
+    /// The Grok Build TUI keeps its data in `$GROK_HOME` when that is set and not empty (documented override), else in `~/.grok`.
     public static func grokHome(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
         if let custom = environment["GROK_HOME"], !custom.isEmpty { return URL(fileURLWithPath: custom, isDirectory: true) }
         return home.appendingPathComponent(".grok", isDirectory: true)

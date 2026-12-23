@@ -240,7 +240,7 @@ func reportText(_ report: UsageReport) -> [String] {
 
 let l = L10n(.english)
 func providerName(_ id: String) -> String {
-    ["codex": "Codex", "claude": "Claude", "gemini": "Gemini", "grok": "Grok", "antigravity": "Antigravity", "cursor": "Cursor",
+    ["codex": "Codex", "claude": "Claude", "gemini": "Gemini", "grok": "Grok Build TUI", "antigravity": "Antigravity", "cursor": "Grok Build",
      "deepseek": "DeepSeek", "kimi": "Kimi", "glm": "GLM", "qwen": "Qwen"][id] ?? id
 }
 func shortWindow(_ minutes: Int?) -> String {
@@ -294,7 +294,7 @@ func collect(tokenHours: Double, includeTokens: Bool = true, moodOnly: Bool = fa
     let codex = fetchCodexWindows()
     if let error = codex.error { errors["codex"] = error }
     let claude = fetchClaudeWindows()
-    // Antigravity and Cursor windows come from their status-line bridges, and only while "Import other agents' usage" is on (as on macOS).
+    // Antigravity and Grok Build (id `cursor`) windows come from their status-line bridges, and only while "Import other agents' usage" is on (as on macOS).
     let imported = settings.options.bridges ? BridgeSnapshots.windows(now: Date().timeIntervalSince1970).flatMap(\.windows) : []
     var snapshot = Snapshot(windows: codex.windows + claude.windows + imported, errors: errors, claudeUpdatedAt: claude.updatedAt,
                             claudeState: moodOnly ? .notInstalled : AgentDetectionCLI.claudeState(hasReading: claude.updatedAt != nil, settings: settings, now: Date().timeIntervalSince1970),
@@ -1054,7 +1054,7 @@ USAGE
   quotapilot deepseek key <set --stdin | delete | status [--json]>
                                              DeepSeek balance from DeepSeek's own balance API; the key goes to the system secret store only
   quotapilot config <bridges|auto-connect> <on|off>
-                                             Import Antigravity/Cursor usage from their status-line bridges; connect detected agents by itself
+                                             Import Antigravity/Grok Build usage from their status-line bridges; connect detected agents by itself
   quotapilot update check [--channel stable|latest] [--json]
                                              Is there a newer release? One request to the GitHub releases API; prints how to
                                              update this install (nothing is downloaded or changed). Exit 1 if the check failed.

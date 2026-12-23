@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read Cursor's official Team Admin API; keep the key only in this process's memory."""
+"""Read the official Team Admin API of Grok Build (formerly Cursor); keep the key only in this process's memory."""
 import argparse
 import base64
 import getpass
@@ -29,13 +29,13 @@ def main():
     parser.add_argument("--watch", action="store_true", help="Continue every 120 seconds; Ctrl-C stops")
     args = parser.parse_args()
     email = input("Exact team member email: ").strip()
-    key = getpass.getpass("Cursor Team Admin API key (not saved): ").strip()
+    key = getpass.getpass("Grok Build (formerly Cursor) Team Admin API key (not saved): ").strip()
     delay = 120
     while True:
         try:
-            write_snapshot(collect(key, email)); print("Cursor spending snapshot updated."); delay = 120
+            write_snapshot(collect(key, email)); print("Grok Build spending snapshot updated."); delay = 120
         except Exception:
-            print("Cursor unavailable; check the admin key, member email, and network.")
+            print("Grok Build unavailable; check the admin key, member email, and network.")
             delay = min(300, delay * 2)
         if not args.watch:
             break

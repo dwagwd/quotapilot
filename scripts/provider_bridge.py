@@ -97,12 +97,12 @@ def normalize(provider, data, now=None, identity=None):
         # Only exact member matches, never the first fuzzy search result.
         matches = [m for m in data.get("teamMemberSpend", []) if m.get("email") == identity]
         if len(matches) != 1:
-            raise ValueError("Cursor member not found uniquely")
+            raise ValueError("Grok Build team member not found uniquely")
         member = matches[0]
         limit = number(member.get("effectivePerUserLimitDollars"))
         spent = number(member.get("spendCents"))
         used = spent / limit if limit and limit > 0 and spent is not None else None
-        name = "Cursor · on-demand spend cap" + (" (exceeded)" if used is not None and used > 100 else "")
+        name = "Grok Build · on-demand spend cap" + (" (exceeded)" if used is not None and used > 100 else "")
         # Spend can pass the cap; show it as full instead of dropping the reading.
         add("spend", name, min(used, 100) if used is not None and used >= 0 else used)
         # Billing cycle and cap changes invalidate rate history, without inventing a reset date.
@@ -142,7 +142,7 @@ def write_snapshot(snapshot, directory=SUPPORT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("provider", choices=PROVIDERS)
-    parser.add_argument("--member-email", help="Exact Cursor team member email")
+    parser.add_argument("--member-email", help="Exact Grok Build (formerly Cursor) team member email")
     args = parser.parse_args()
     raw = sys.stdin.buffer.read(262145)
     if len(raw) > 262144:
@@ -152,7 +152,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # the Windows console code page cannot print the separators
     write_snapshot(snapshot)
     values = [b["primary"]["usedPercent"] for b in snapshot["limits"]["rateLimitsByLimitId"].values()]
-    print(args.provider.capitalize() + " · " + " / ".join("—" if v is None else f"{v:.0f}%" for v in values))
+    print({"cursor": "Grok Build"}.get(args.provider, args.provider.capitalize()) + " · " + " / ".join("—" if v is None else f"{v:.0f}%" for v in values))
 
 if __name__ == "__main__":
     try:

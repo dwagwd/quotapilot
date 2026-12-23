@@ -24,7 +24,7 @@ public sealed record CompanionShareContent(CompanionMood Mood, CompanionShareKin
 
     static readonly Dictionary<string, string> AgentNames = new()
     {
-        ["codex"] = "Codex", ["claude"] = "Claude", ["antigravity"] = "Antigravity", ["cursor"] = "Cursor", ["grok"] = "Grok",
+        ["codex"] = "Codex", ["claude"] = "Claude", ["antigravity"] = "Antigravity", ["cursor"] = "Grok Build", ["grok"] = "Grok Build TUI",
     };
 
     /// <summary>Fixed display names of the agents (never a window's own, free-text name); empty for an id of no known agent.</summary>

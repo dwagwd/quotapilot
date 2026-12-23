@@ -355,7 +355,7 @@ public enum UsageHistoryStore {
     }
 }
 
-/// A quota window reading to record. `time` is when the provider's own reading was taken (for the Claude, Antigravity and Cursor
+/// A quota window reading to record. `time` is when the provider's own reading was taken (for the Claude, Antigravity and Grok Build
 /// bridge files that is the snapshot time, not now), so re-reading an old snapshot adds nothing.
 public struct HistoryQuotaObservation: Equatable {
     public let time: Double

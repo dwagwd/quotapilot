@@ -197,3 +197,11 @@ Next: last recheck of R02, then release 0.11.1.
 ## 2026-12-23 — 0.11.1: last recheck PASS (thread: coding project management)
 Recheck (`review-0.11.1-3.md`): R02 fixed, no new finding, PASS. That commit held the new README paragraph and the log entry above twice (the edit script ran twice); the copies were removed afterwards, no other change.
 Next: tag, pin the formula, full gates, push, release.
+
+## 2026-12-23 — 0.11.2: Cursor shown as Grok Build (thread: coding project management)
+Asked by the owner. The names, the Team Admin API, plans and data folders were checked with official pages first (links in `docs/SPEC-0.11.2-grok-build.md`).
+Done: new names in the macOS app, command line, tray, collector and documentation; readings and history stored under the old name are shown under the new one without rewriting files; the app is detected under both names. `site/` not touched.
+Not confirmed: the file name of the installed app, and the log format of the terminal program's version 2.0 (stated in `docs/providers.md`).
+Decision: 0.11.1 is released first and does not wait for this. Its release commits are ready and wait for the owner's approval to push.
+Tests: new ones added in Swift, C# and Python; full gates not run yet at the time of this entry.
+Next: full gates, review, CI, release.

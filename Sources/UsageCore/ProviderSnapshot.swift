@@ -16,7 +16,9 @@ public struct ProviderSnapshot: Codable {
 
     public func windows() -> [WindowItem] {
         limits.windows().map { item in
-            var observation = item
+            // The bridge file may have been written by a collector from before the rename to Grok Build.
+            var observation = WindowItem(id: item.id, name: AgentCatalog.currentWindowName(item.name, windowID: item.id), window: item.window,
+                                         planType: item.planType, limitReached: item.limitReached, isEstimate: item.isEstimate)
             observation.observedAt = updatedAt
             observation.bridgeRoutingVerified = routingVerified
             return observation

@@ -1397,7 +1397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     private func providerName(_ id: String) -> String {
         ["codex": "Codex", "claude": "Claude", "deepseek": "DeepSeek", "kimi": "Kimi", "glm": "GLM", "qwen": "Qwen",
-         "minimax": "MiniMax", "gemini": "Gemini", "grok": "Grok", "gpt": "GPT"][id] ?? id
+         "minimax": "MiniMax", "gemini": "Gemini", "grok": "Grok Build TUI", "gpt": "GPT"][id] ?? id
     }
 
     private func breakdownText(_ b: TokenBreakdown) -> String {
@@ -2838,7 +2838,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     private func usageEventDescription(_ event: UsageLedgerEvent) -> String {
-        let subject = event.windowName ?? event.windowID ?? sourceTitle(event.sourceID)
+        let subject = event.windowName.map { AgentCatalog.currentWindowName($0, windowID: event.windowID ?? "") } ?? event.windowID ?? sourceTitle(event.sourceID)
         let transition = "\(eventValue(event.previousValue, sourceID: event.sourceID)) → \(eventValue(event.currentValue, sourceID: event.sourceID))"
         switch event.kind {
         case .checkpoint:

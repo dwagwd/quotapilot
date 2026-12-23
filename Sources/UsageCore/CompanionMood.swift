@@ -59,7 +59,7 @@ public enum Companion {
     /// Fixed display names of the agents (never a window's own, provider-supplied name; QP-A-4). Empty for an id of no known agent.
     public static func agentName(windowID: String?) -> String {
         let id = windowID.map { AgentRouter.agentID(windowID: $0) } ?? ""
-        return ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Cursor", "grok": "Grok"][id] ?? ""
+        return ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Grok Build", "grok": "Grok Build TUI"][id] ?? ""
     }
 
     /// The window ids that are part of the product: an agent, then a known slot. Anything else (a limit id a provider chose, a model-only bucket)
@@ -84,7 +84,7 @@ public enum Companion {
     /// The words a window's name may be made of for output: product and agent names, the model words every family shares, and the words
     /// that describe a window. A name with any other word (a project or deployment name a provider put there) is replaced by the agent's
     /// fixed name.
-    private static let nameWords: Set<String> = Set(["codex", "claude", "antigravity", "cursor", "grok", "gemini", "gpt", "spark", "desktop", "app", "estimate",
+    private static let nameWords: Set<String> = Set(["codex", "claude", "antigravity", "cursor", "grok", "build", "tui", "gemini", "gpt", "spark", "desktop", "app", "estimate",
         "weekly", "week", "daily", "day", "hour", "hours", "window", "limit", "session", "primary", "secondary", "plus", "pro", "team", "free",
         "five", "seven", "opus", "sonnet", "haiku", "flash", "lite", "ultra", "thinking", "code", "fast", "heavy", "mini", "nano", "max", "preview",
         "turbo", "latest", "astra", "sol", "terra", "luna", "and", "of", "the"])

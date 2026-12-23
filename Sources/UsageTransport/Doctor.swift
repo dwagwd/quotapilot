@@ -94,7 +94,7 @@ public struct DoctorReport {
         let geminiHome = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".gemini", isDirectory: true)
         let antigravityCLIHome = geminiHome.appendingPathComponent("antigravity-cli", isDirectory: true)
         let antigravityDesktopData = geminiHome.appendingPathComponent("antigravity", isDirectory: true)
-        // `bridges` ("Import other agents' usage") switches the Antigravity and Cursor imports; Claude Code's status-line reading is
+        // `bridges` ("Import other agents' usage") switches the Antigravity and Grok Build imports; Claude Code's status-line reading is
         // always collected, so its source is never "disabled" by that setting.
         func bridge(_ provider: String, _ binary: String, snapshot: ProviderSnapshot?, enabled bridgeEnabled: Bool, agentHome: URL) -> UsageSourceCheck {
             let hasFile = manager.fileExists(atPath: snapshots.appendingPathComponent(provider + ".json").path)
@@ -116,7 +116,7 @@ public struct DoctorReport {
             return UsageSourceCheck(id: provider, kind: "planQuota", state: state, enabled: bridgeEnabled,
                                     executableOnPath: hasProgram, fileExists: hasFile, observedAt: snapshot.flatMap { $0.windows().isEmpty ? nil : $0.updatedAt })
         }
-        // Grok Build's own log (`$GROK_HOME`, else `~/.grok`): the `shell.turn.inference_done` lines hold the token counts. Presence checks only.
+        // The Grok Build TUI's own log (`$GROK_HOME`, else `~/.grok`): the `shell.turn.inference_done` lines hold the token counts. Presence checks only.
         let grokLog = AgentLogScanner.grokHome(home: URL(fileURLWithPath: home, isDirectory: true), environment: environment)
             .appendingPathComponent("logs/unified.jsonl")
         let grokFile = Portable.status(grokLog.path)?.isRegular == true
@@ -227,7 +227,7 @@ public struct DoctorReport {
             for c in desktop.searched { lines.append("  \(c.exists ? "found  " : "missing") \(shown(c.path))") }
             lines.append("")
         }
-        let titles = ["claude": "Claude Code plan quota", "antigravity": "Antigravity CLI plan quota", "grok": "Grok Build session tokens"]
+        let titles = ["claude": "Claude Code plan quota", "antigravity": "Antigravity CLI plan quota", "grok": "Grok Build TUI session tokens"]
         let states = ["disabled": "off", "bridgeUpdateRequired": "reconnect to update the bridge",
                       "stale": "stale observation", "freshQuota": "fresh quota", "amountOnly": "remaining amount only",
                       "noUsableQuota": "no active quota windows", "invalidSnapshot": "snapshot unreadable or invalid",
@@ -245,7 +245,7 @@ public struct DoctorReport {
             lines.append("  Claude Code and Claude Desktop account match: unverified.")
         }
         if usageSources.contains(where: { $0.id == "grok" }) {
-            lines.append("  Grok account allowance and resets: see /usage or the Grok dashboard.")
+            lines.append("  Grok Build TUI account allowance and resets: see /usage or the Grok dashboard.")
         }
         if !usageSources.isEmpty { lines.append("") }
         for status in scanStatuses {

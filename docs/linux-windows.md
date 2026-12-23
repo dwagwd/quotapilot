@@ -24,7 +24,7 @@ The CLI does everything except draw a desktop card:
 |---|---|---|
 | Codex quota per window | yes | yes (`status`, `watch`) |
 | Claude quota | yes, from Claude Code's status line (no login read) | yes, the same: once the status-line bridge is connected (`python3 scripts/setup-provider.py claude`) |
-| Tokens and speed from Codex, Claude Code, Gemini CLI, Grok CLI logs | yes | yes (`stats`) |
+| Tokens and speed from Codex, Claude Code, Gemini CLI, Grok Build TUI logs | yes | yes (`stats`) |
 | Which agent has room | yes | yes (`route review`) |
 | Anonymous sharing with preview and delete | yes | yes (`share`, `share --forget`) |
 | Compare with the community | statistics window | `compare`, and after `share` |

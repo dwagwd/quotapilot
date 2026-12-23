@@ -433,7 +433,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         let perAgent = popup(windowsPerAgentMenu, WindowsPerAgent.allCases.map { l.text($0 == .all ? "windowsPerAgentAll" : "windowsPerAgentTightest") },
                              selected: WindowsPerAgent.allCases.firstIndex(of: settings.windowsPerAgentMode) ?? 0,
                              width: max(150, WindowsPerAgent.allCases.map { (l.text($0 == .all ? "windowsPerAgentAll" : "windowsPerAgentTightest") as NSString).size(withAttributes: [.font: NSFont.menuFont(ofSize: 0)]).width }.max()! + 44))
-        let names = ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Cursor"]
+        let names = ["codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "cursor": "Grok Build"]
         let pin = popup(pinMenu, pinOptions.map { $0.isEmpty ? l.text("pinNone") : l.text("pinFirst") + " " + names[$0, default: $0] },
                         selected: pinOptions.firstIndex(of: settings.pinnedProviders?.first ?? "") ?? 0, width: 150)
 

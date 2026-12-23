@@ -1,5 +1,9 @@
 # Handoff
 
+## 0.11.2 (2026-12-23): Cursor shown as Grok Build
+
+Branch `claude/grok-build-rename`, on top of the 0.11.1 release commits; local only. Spec and pass marks: `docs/SPEC-0.11.2-grok-build.md`. Only shown names change: `cursor` is "Grok Build", `grok` is "Grok Build TUI"; ids, files and the API address stay. Next: full gates, independent review, CI, screenshots, version bump, release after 0.11.1.
+
 ## 0.11.1 (2026-12-23): Linux crash fix, links to the renamed repository
 
 0.11.0 is released and the repository is `dwagwd/coderation` since 2026-12-23 12:18 local; never create a repository named `quotapilot` again, or the old addresses stop redirecting. Results: last entry of `docs/WORKLOG.md`. Branch `claude/coderation-brand` holds 0.11.1: `quotapilot update check` no longer crashes on Linux x64, visible links use the new address.

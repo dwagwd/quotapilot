@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.2
+
+- **Cursor is now shown as Grok Build**, its name since 30 November 2026, in the app, the command line and the documentation. Pins, rules, history, saved readings and the collector script keep working as they are. An app installed under the new name is detected too.
+- **The terminal program `grok` is now shown as Grok Build TUI**, so the two are never mixed up.
+
 ## 0.11.1
 
 - **Linux (x64): checking for updates no longer crashes.** The `quotapilot update check` command ended with an error in more than half of the runs, up to version 0.11.0. If yours does, install once with `curl -fsSL https://raw.githubusercontent.com/dwagwd/coderation/main/install.sh | sh`.

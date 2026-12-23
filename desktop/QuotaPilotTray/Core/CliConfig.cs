@@ -23,7 +23,7 @@ public sealed record CliConfig(bool AgentLogs, string Mode, IReadOnlyDictionary<
     public bool ResetNotify { get; init; } = true;
     /// <summary>Local log detail (<c>log-level: debug</c>); normal when the CLI does not know the setting.</summary>
     public string LogLevel { get; init; } = "normal";
-    /// <summary>Import Antigravity/Cursor usage from their status-line bridges (<c>bridges: on</c>); off when the CLI does not know it.</summary>
+    /// <summary>Import Antigravity/Grok Build usage from their status-line bridges (<c>bridges: on</c>); off when the CLI does not know it.</summary>
     public bool Bridges { get; init; }
     /// <summary>The CLI's own switch for connecting detected agents (<c>auto-connect: on</c>). The tray also needs the person's consent, see <c>TraySettings.AutoConnectConsent</c>.</summary>
     public bool AutoConnect { get; init; }

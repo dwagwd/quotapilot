@@ -157,7 +157,7 @@ final class CompanionShareTests: XCTestCase {
                     XCTAssertFalse(text.localizedCaseInsensitiveContains(fragment), "\(code) \(label): \"\(fragment)\" in \(text)")
                 }
                 // Only a fixed agent name, a short tag, a whole percent, the wordmark and the address are ever drawn.
-                XCTAssertTrue(["Codex", "Claude", "Antigravity", "Cursor"].contains { content.headline.contains($0) }, "\(code) \(label): \(content.headline)")
+                XCTAssertTrue(["Codex", "Claude", "Antigravity", "Grok Build"].contains { content.headline.contains($0) }, "\(code) \(label): \(content.headline)")
                 XCTAssertEqual(content.strings.last, content.address); XCTAssertEqual(content.wordmark, "Coderation")
                 checked += 1
             }

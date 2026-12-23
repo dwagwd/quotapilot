@@ -40,7 +40,7 @@ let featureTranslations: [String: [String: String]] = [
         "sourceCodexTokens": ["en": "Codex account token counter", "zh-Hant": "Codex 帳號 Token 計數", "zh-Hans": "Codex 账号 Token 计数"],
         "sourceClaude": ["en": "Claude status-line bridge", "zh-Hant": "Claude status-line 橋接", "zh-Hans": "Claude status-line 桥接"],
         "sourceAntigravity": ["en": "Antigravity status-line bridge", "zh-Hant": "Antigravity status-line 橋接", "zh-Hans": "Antigravity status-line 桥接"],
-        "sourceCursor": ["en": "Cursor usage bridge", "zh-Hant": "Cursor 用量橋接", "zh-Hans": "Cursor 用量桥接"],
+        "sourceCursor": ["en": "Grok Build usage bridge", "zh-Hant": "Grok Build 用量橋接", "zh-Hans": "Grok Build 用量桥接"],
         "sourceUsageEventLedger": ["en": "Local usage event ledger", "zh-Hant": "本機用量事件帳本", "zh-Hans": "本地用量事件账本"],
         "usageEventHistory": ["en": "Usage event history…", "zh-Hant": "用量事件紀錄…", "zh-Hans": "用量事件记录…"],
         "exportUsageEvents": ["en": "Export usage events…", "zh-Hant": "匯出用量事件…", "zh-Hans": "导出用量事件…"],

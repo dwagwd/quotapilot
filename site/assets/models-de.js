@@ -105,7 +105,7 @@
     pricesDesc: "Eingabe-, Ausgabe- und Cache-Preise pro Million Tokens für GPT-, Claude-, Gemini- und Grok-Modelle, mit Kontextlänge und der offiziellen Seite zu jedem Preis.",
     pricesH1: "Preisvergleich",
     pricesFaqQ1: "Welches API-Modell ist am günstigsten?",
-    pricesFaqA1: "Am günstigsten in dieser Liste ist {name} mit einem Mischpreis von {price} pro Million Tokens (3 Eingabe : 1 Ausgabe).",
+    pricesFaqA1: "Niedrigster Mischpreis in dieser Liste (3 Eingabe : 1 Ausgabe): {name}, {price} pro Million Tokens.",
     pricesFaqQ2: "Was ist ein Mischpreis?",
     pricesFaqA2: "Der Preis für eine Million Tokens, wenn drei von vier Eingabe und einer Ausgabe ist, zum Listenpreis und ohne Cache-Rabatte.",
     pricesFaqQ3: "Kosten Tokens aus dem Cache weniger?",

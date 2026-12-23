@@ -32,8 +32,12 @@
 
   // Resets that reached only part of the subscribers, from the wording of the source. A preview has a product name of its own.
   const EVERYONE = ["Codex", "Claude", "Codex + ChatGPT Work"];
-  const LIMITED_AT = ["2026-06-19T02:50:28Z", "2026-04-16T20:02:04Z", "2026-09-04T20:08:45Z"];
-  const limited = (r) => LIMITED_AT.includes(r.at) || (!!r.product && !EVERYONE.includes(r.product));
+  // Reviewed by hand; the wording check catches later records until somebody adds them here.
+  const LIMITED_AT = ["2026-06-19T02:50:28Z", "2026-04-16T20:02:04Z", "2026-09-04T20:08:45Z", "2026-11-09T19:04:19Z", "2026-11-24T18:43:00Z", "2026-12-21T19:45:12Z"];
+  const LIMITED_TEXT = /\b(affected (users|subscribers)|some (users|subscribers)|waitlist|started before|business teams)\b/i;
+  const limited = (r) => LIMITED_AT.includes(r.at) || (!!r.product && !EVERYONE.includes(r.product)) || LIMITED_TEXT.test(r.text.en);
+  // Saved resets that run out, by the time of the reset they belong to (the deadline is in the source's text).
+  const USE_BY = { "2026-12-21T19:45:12Z": "2026-12-25T07:59:00Z", "2026-11-10T21:59:58Z": "2026-12-10T22:00:00Z" };
 
   const valid = (r) => !!r && typeof r === "object" && (r.provider === "chatgpt" || r.provider === "claude") && Number.isFinite(Date.parse(r.at)) && !!r.text && typeof r.text.en === "string";
   // The usable records of a loaded file. Throws when the file is not reset data at all.
@@ -45,20 +49,23 @@
   }
   // One provider's resets that have happened, newest first. A timed one counts from its moment on;
   // a date-only one from the start of that date where the visitor is, so headline, list and calendar always agree.
-  function past(data, provider, now) {
-    const today = localDay(now);
-    return data.filter((r) => r.provider === provider).map((r) => Object.assign({}, r, { day: dayOf(r), some: limited(r) }))
+  // utc: count days in UTC, so a page built anywhere in the world comes out the same.
+  function past(data, provider, now, utc) {
+    const day = (d) => (utc ? Math.floor(d.getTime() / DAY) : localDay(d)), today = day(now);
+    return data.filter((r) => r.provider === provider)
+      .map((r) => { const end = USE_BY[r.at]; return Object.assign({}, r, { day: utc ? day(new Date(r.at)) : dayOf(r), some: limited(r) }, end ? { endDay: day(new Date(end)), ended: Date.parse(end) < now.getTime() } : {}); })
       .filter((r) => (r.timeKnown === false ? r.day <= today : Date.parse(r.at) <= now.getTime()))
       .sort((a, b) => b.day - a.day || Date.parse(b.at) - Date.parse(a.at));
   }
   // Which headline is true for a reset: reported ones never read as fact, limited ones never read as everyone's.
   const headline = (r) => (r.kind === "banked" ? "banked" : "full") + (r.confidence !== "official" ? "Rep" : r.some ? "Some" : "");
-  // The two lines under a reset's date. t: home text by short key; date: the day written out, or "" when it is already the headline.
-  function lines(r, t, lang, date, vendor) {
+  // The two lines under a reset's date. t: home text by short key; date: the day written out, or "" when it is already the headline;
+  // write: turns a day number into a date. Who got it and until when belong to the answer, so they are never left to the details.
+  function lines(r, t, lang, date, vendor, write) {
     const wide = /^(zh|ja)/.test(lang), stop = wide ? "。" : ". ";
     return {
       what: (date ? date + stop : "") + t(r.kind === "banked" ? "kBanked" : "kFull"),
-      proof: t(r.confidence === "official" ? "ok" : "rep", { v: vendor }) + (r.some && r.confidence !== "official" ? (wide ? "" : " ") + t("some") + stop.trim() : "")
+      proof: [r.some ? t("some") + stop.trim() : "", r.endDay != null ? t(r.ended ? "ended" : "useBy", { date: write(r.endDay) }) : "", t(r.confidence === "official" ? "ok" : "rep", { v: vendor })].filter(Boolean).join(wide ? "" : " ")
     };
   }
   // Milliseconds until the visitor's next midnight.

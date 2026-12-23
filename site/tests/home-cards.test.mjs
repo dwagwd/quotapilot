@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cheapest, fillCards, fillLatest, homeCards, perMaker, priced, shortDate } from "../scripts/home-cards.mjs";
+import { loadCore, modelsPages } from "../scripts/models-pages.mjs";
+import { cheapest, condition, fillCards, fillLatest, homeCards, perMaker, priced, shortDate } from "../scripts/home-cards.mjs";
 import { datesFrom } from "../scripts/stamp-dates.mjs";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -17,8 +18,7 @@ test("home cards: every model tied for the lowest blended price is named, and ea
   for (const r of rows) assert.ok(r.blended >= rows[0].blended);
   for (const r of cheapest(rows)) assert.ok(html.includes(r.name), r.name);
   const makers = perMaker(rows);
-  assert.equal(new Set(makers.map((r) => r.provider)).size, makers.length);
-  assert.equal(makers.length, new Set(rows.map((r) => r.provider)).size);
+  assert.deepEqual(new Set(makers.map((r) => r.provider)), new Set(rows.map((r) => r.provider)));
   for (const r of makers) assert.ok(html.includes(`<b>${M.usd(r.blended)}</b>`), r.name);
 });
 
@@ -57,4 +57,60 @@ test("the latest reset is written into the page as a plain date, never in the fu
   assert.match(claude, /<small>Dec 21<\/small>/); assert.match(claude, /<p class="what">Reset saved to use later<\/p>/); assert.match(claude, /Confirmed by Anthropic/);
   assert.equal(fillLatest(out, o), out);
   assert.match(fillLatest(page, { ...o, resets: { resets: [] } }), /<p class="n" aria-hidden="true"><\/p>/);
+});
+
+const siteRoot = new URL("..", import.meta.url).pathname.replace(/%20/g, " "), LANGS = ["en", "zh", "zh-Hans", "ja", "ko", "es", "fr", "de"];
+const community = load("community.json");
+
+test("equal prices tie even when floating point disagrees, in every place that names the cheapest", () => {
+  const add = (name, provider, input, output) => ({ id: name.toLowerCase().replace(/\W/g, "-"), name, provider, input, output, context: "—", priceSrc: provider === "claude" ? "anthropic" : "openai" });
+  const data = { ...models, models: [...models.models, add("Tie One", "claude", 0.15, 0.35), add("Near Miss", "chatgpt", 0.101, 0.5)] };
+  assert.deepEqual(cheapest(priced(M, data)).map((r) => r.name).sort(), ["Claude Haiku 5.5", "GPT-6 Luna", "Tie One"]);
+  assert.equal(M.usd(M.blended({ input: 0.101, output: 0.5 })), "$0.20", "the near miss reads the same but is not a tie");
+  assert.ok(perMaker(priced(M, data)).some((r) => r.name === "Tie One"), "a tie within one maker keeps both");
+  const pages = modelsPages({ lang: "en", root: siteRoot, models: data, community, base: "https://example.test/" });
+  const rank = pages[0].body.split("</section>")[0], faq = JSON.stringify(pages[2].jsonLd);
+  for (const text of [make({ models: data }).split("</section>")[0], rank, faq]) { assert.match(text, /Tie One/); assert.match(text, /GPT-6 Luna/); assert.doesNotMatch(text, /Near Miss/); }
+  assert.equal(M.usd(0.075), "$0.08");
+});
+
+test("a price that only holds under a condition says so next to the price, in every language", () => {
+  const core = loadCore(siteRoot), row = priced(core, models).find((r) => r.id === "claude-haiku-5-5");
+  for (const lang of LANGS) {
+    const note = condition(core, row, lang); assert.match(note, /100k/, lang);
+    const pages = modelsPages({ lang, root: siteRoot, models, community, base: "https://example.test/" });
+    assert.ok(pages[0].body.split("</section>")[0].includes(note), lang + " ranking");
+    assert.ok(pages[2].body.split("</section>")[0].includes(note) && JSON.stringify(pages[2].jsonLd).includes(note), lang + " prices and FAQ");
+  }
+  assert.equal(condition(core, { priceNote: { en: "Was $1 until 2026-01-01" } }, "en"), "", "a former price is not a condition");
+});
+
+test("plan card: the baseline is the 1x plan in any order, weekly multiples say so, and a broken price is left out", () => {
+  const swap = (f) => ({ ...plans, providers: plans.providers.map((p) => (p.id === "claude" ? { ...p, plans: f(p.plans) } : p)) });
+  assert.equal(make({ plans: swap((l) => [...l].reverse()) }), make());
+  assert.match(make(), /Usage compared with Pro/); assert.match(make(), /Ultra: weekly usage/);
+  const bad = make({ plans: swap((l) => l.map((p) => (p.name === "Max" ? { ...p, priceUsd: "<b>1</b>" } : p))) });
+  assert.doesNotMatch(bad, /<b>1<\/b>|NaN/);
+});
+
+test("the static reset answer is the same wherever the page is built", () => {
+  const w = run("home-core.js"), page = '<section class="k or" data-card="claude"><div class="live"></div></section>', was = process.env.TZ;
+  const resets = { resets: [{ provider: "claude", at: "2026-12-25T00:00:00Z", timeKnown: false, kind: "full", confidence: "official", text: { en: "x" } }, { provider: "claude", at: "2026-12-21T23:30:00Z", kind: "full", confidence: "official", text: { en: "x" } }] };
+  try {
+    const out = ["UTC", "Asia/Taipei", "America/Los_Angeles", "Pacific/Kiritimati"].map((tz) => { process.env.TZ = tz; return fillLatest(page, { C: w.AQW_HOME, dict, lang: "en", locale: "en", resets, now: new Date("2026-12-24T16:45:00Z") }); });
+    assert.equal(new Set(out).size, 1); assert.match(out[0], /Dec 21/);
+  } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
+});
+
+test("a reset for some plans says so, with its deadline, before and after it runs out", () => {
+  const C = run("home-core.js").AQW_HOME, real = load("resets.json"), page = '<section class="k or" data-card="claude"><div class="live"></div></section>';
+  const at = (now) => fillLatest(page, { C, dict, lang: "en", locale: "en", resets: real, now: new Date(now) });
+  assert.match(at("2026-12-24T00:00:00Z"), /some users a saved reset[^<]*<[\s\S]*Some users only\. Use it by December 25\. Confirmed by Anthropic\./);
+  assert.match(at("2026-12-25T08:00:00Z"), /Some users only\. The offer ended on December 25\./);
+  assert.match(at("2026-11-14T00:00:00Z"), /Some users only\. Confirmed by Anthropic\./, "the Duet preview");
+  const w = {}; for (const f of ["i18n.js", ...LANGS.filter((l) => l !== "en" && l !== "zh").map((l) => `i18n-${l}.js`)]) new Function("window", read("../assets/" + f))(w);
+  for (const l of LANGS) { const t = (k, v) => { let s = w.I18N[l]["home." + k]; for (const n in v) s = s.replace(`{${n}}`, v[n]); return s; };
+    for (const confidence of ["official", "tracker"]) { const p = C.lines({ kind: "banked", confidence, some: true, endDay: 1 }, t, l, "", "V", () => "D1").proof; assert.ok(p.includes(t("some")) && p.includes("D1"), l + " " + p); } }
+  assert.ok(C.limited({ at: "2027-01-01T00:00:00Z", product: "Claude", text: { en: "Reset for affected users only." } }), "wording catches a record nobody has listed yet");
+  assert.ok(!C.limited({ at: "2027-01-01T00:00:00Z", product: "Claude", text: { en: "Limits reset for all users." } }));
 });

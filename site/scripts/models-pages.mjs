@@ -1,7 +1,7 @@
 // The /models/ pages: the ranking with its calculators, "local LLM speed by Mac chip" and "LLM API price comparison", in every site
 // language, as cards. Static HTML built from data/models.json and data/community.json with the same code the browser uses
 // (assets/models-core.js); assets/models-page.js adds filters, sorting and the calculators on top. Without JavaScript the tables still read.
-import { cheapest, priced, shortDate } from "./home-cards.mjs";
+import { cheapest, condition, priced, shortDate } from "./home-cards.mjs";
 import { dictOf, languageOf, loadCore } from "./site-text.mjs";
 import { priceDates } from "./stamp-dates.mjs";
 
@@ -25,12 +25,13 @@ export function modelsPages({ lang, root, models, community, base }) {
   const datesLine = `<p class="fine">${esc(t.lastChecked)} <strong>${esc(dates.pricesChecked)}</strong> · ${esc(t.lastChanged)} <strong>${esc(dates.pricesChanged)}</strong></p>`;
   const source = (s) => `<a class="txt" href="${esc(s.url)}" rel="noopener">${esc(t.official)}</a>`;
   const crumbs = (name, path) => ({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
-    { "@type": "ListItem", position: 1, name: "AI Quota Watch", item: base + prefix },
+    { "@type": "ListItem", position: 1, name: "Coderation", item: base + prefix },
     ...(path ? [{ "@type": "ListItem", position: 2, name: t.linkRanking, item: `${base}${prefix}models/` }, { "@type": "ListItem", position: 3, name, item: `${base}${prefix}${path}` }]
       : [{ "@type": "ListItem", position: 2, name, item: `${base}${prefix}models/` }]) ] });
   const linkCard = (href, title, text) => `<section class="k x2"><h2><a class="cover" href="${href}">${esc(title)}</a></h2><p>${esc(text)}</p></section>`;
   const LINKS = { rank: ["./", t.linkRanking, t.desc], chips: ["local-llm-speed-by-mac-chip", t.linkChips, t.chipsDesc], prices: ["llm-api-price-comparison", t.linkPrices, t.pricesDesc] };
   const links = (...names) => `<div class="w low">${names.map((n) => linkCard(...LINKS[n])).join("")}</div>`;
+  const conditions = (list) => list.filter((r) => condition(M, r, lang)).map((r) => `<p class="sm">${esc(r.name)}: ${esc(condition(M, r, lang))}</p>`).join("");
   const pages = [];
 
   // ---- the ranking ----
@@ -85,7 +86,7 @@ export function modelsPages({ lang, root, models, community, base }) {
   const hide = M.emptyColumns(rows), view = { hide, top: cloudPrices.length ? cloudPrices.at(-1).blended : 0 };
   const mainBody = `<h1>${esc(t.h1)}</h1>
 <div class="w">
-${best.length ? `<section class="k x2 gr"><h2>${esc(dict["home.cheap"])}</h2><p class="n">${M.usd(best[0].blended)}</p><p class="who">${best.map((r) => esc(r.name)).join("<br>")}</p><p class="sm">${esc(dict["home.cheapD"])}</p></section>` : ""}
+${best.length ? `<section class="k x2 gr"><h2>${esc(dict["home.cheap"])}</h2><p class="n">${M.usd(best[0].blended)}</p><p class="who">${best.map((r) => esc(r.name)).join("<br>")}</p><p class="sm">${esc(dict["home.cheapD"])}</p>${conditions(best)}</section>` : ""}
 ${dateCards}
 <section class="k x4"><h2>${esc(t.tableH)}</h2>
 <noscript><p>${esc(t.noscript)}</p></noscript>
@@ -129,7 +130,7 @@ ${links("rank", "prices")}`;
   const byPrice = M.defaultOrder(cloud);
   const lowCard = (title, field) => {
     const low = Math.min(...byPrice.filter((r) => r[field] != null).map((r) => r[field]));
-    return `<section class="k"><h2>${esc(title)}</h2><p class="n">${M.usd(low)}</p><p>${byPrice.filter((r) => r[field] === low).map((r) => esc(r.name)).join("<br>")}</p></section>`;
+    return `<section class="k"><h2>${esc(title)}</h2><p class="n">${M.usd(low)}</p><p>${byPrice.filter((r) => r[field] === low).map((r) => esc(r.name)).join("<br>")}</p>${conditions(byPrice.filter((r) => r[field] === low))}</section>`;
   };
   const table = (heads, body) => `<div class="table-scroll" tabindex="0"><table class="models"><thead><tr>${heads.map((h, i) => `<th scope="col"${i ? ' class="num"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
   const cell = (v) => `<td class="num">${v == null ? esc(t.none) : M.usd(v)}</td>`;
@@ -142,7 +143,7 @@ ${table([t.cModel, t.cInput, t.cOutput, t.cBlended], list.map((r) => `<tr><th sc
 ${from.map((s) => `<p class="from">${esc(M.fill(t.checkedOn, { d: s.checked }))} ${source(s)}</p>`).join("")}</section>`;
   };
   const first = byPrice.find((r) => r.blended != null), tied = first ? byPrice.filter((r) => r.blended === first.blended) : [];
-  const names = new Intl.ListFormat(L.locale, { type: "conjunction" }).format(tied.map((r) => r.name));
+  const names = new Intl.ListFormat(L.locale, { type: "conjunction" }).format(tied.map((r) => r.name + (condition(M, r, lang) ? ` (${condition(M, r, lang)})` : "")));
   const faq = first ? [[t.pricesFaqQ1, M.fill(t.pricesFaqA1, { name: names, price: M.usd(first.blended) })], [t.pricesFaqQ2, t.pricesFaqA2], [t.pricesFaqQ3, t.pricesFaqA3]] : [];
   const pricesBody = `<h1>${esc(t.pricesH1)}</h1><p class="lede">${esc(t.pricesSub)}</p>
 <div class="w small">

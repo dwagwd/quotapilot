@@ -105,7 +105,7 @@
     pricesDesc: "Prix d’entrée, de sortie et de cache par million de tokens des modèles GPT, Claude, Gemini et Grok, avec la taille de contexte et la page officielle de chaque prix.",
     pricesH1: "Comparatif des prix",
     pricesFaqQ1: "Quel modèle d’API est le moins cher ?",
-    pricesFaqA1: "Le moins cher de cette liste est {name}, à {price} par million de tokens en prix mixte (3 en entrée : 1 en sortie).",
+    pricesFaqA1: "Prix mixte le plus bas de cette liste (3 en entrée : 1 en sortie) : {name}, à {price} par million de tokens.",
     pricesFaqQ2: "Qu’est-ce qu’un prix mixte ?",
     pricesFaqA2: "Le prix d’un million de tokens quand trois sur quatre sont en entrée et un en sortie, au tarif public et sans remise de cache.",
     pricesFaqQ3: "Les tokens en cache coûtent-ils moins cher ?",

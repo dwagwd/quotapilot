@@ -105,7 +105,7 @@
     pricesDesc: "GPT、Claude、Gemini 与 Grok 模型每百万 token 的输入、输出与缓存价格，附上下文长度与每个价格的官方来源页。",
     pricesH1: "价格比较",
     pricesFaqQ1: "哪个 API 模型最便宜？",
-    pricesFaqA1: "这里列出的模型中最便宜的是 {name}，混合价为每百万 token {price}（输入 3：输出 1）。",
+    pricesFaqA1: "这里列出的混合价（3 输入：1 输出）最低为每百万 token {price}：{name}。",
     pricesFaqQ2: "什么是混合价？",
     pricesFaqA2: "每 4 个 token 中有 3 个输入、1 个输出时，一百万 token 的价格，按官方牌价计算，不含缓存折扣。",
     pricesFaqQ3: "缓存的 token 比较便宜吗？",

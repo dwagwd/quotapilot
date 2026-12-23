@@ -55,7 +55,7 @@
   const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
   const cards = [...document.querySelectorAll("[data-card]")];
   const listOf = (p) => (data ? C.past(data, p, new Date()) : []);
-  const lines = (r, date, v) => C.lines(r, t, L.html, date, v);
+  const lines = (r, date, v) => C.lines(r, t, L.html, date, v, fmt);
   const proof = (r, v) => lines(r, "", v).proof;
 
   function draw() {
@@ -69,8 +69,13 @@
     const at = (s) => card.querySelector(s), big = at(".n");
     at(".info").hidden = !list.length;
     if (p === "chatgpt") calendar(list, name, today);
-    // Until the data is here, the date written into the page by home-cards.mjs stays.
-    if (!data && !failed && big.textContent) return;
+    // Until the data is here, the date written into the page by home-cards.mjs stays. If loading fails it is still the last known answer.
+    if (!data && big.textContent) {
+      const note = at(".stale");
+      if (failed && !note) at(".live").append(el("p", "stale", t("fail")));
+      return;
+    }
+    if (at(".stale")) at(".stale").remove();
     if (!list.length) {
       put(at(".vh"), "");
       put(big, "");
@@ -146,16 +151,20 @@
   $("#d").addEventListener("click", (e) => { if (e.target === $("#d")) $("#d").close(); });
 
   // ---------- loading ----------
-  const STALE = 10 * 60e3;
+  const STALE = 10 * 60e3, PATIENCE = 15e3;
+  let turn = 0;
   function load() {
+    const mine = ++turn, stopper = new AbortController(), timer = setTimeout(() => stopper.abort(), PATIENCE);
     loadedAt = Date.now();
-    return fetch(new URL("data/resets.json", BASE)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then((j) => { data = C.read(j); failed = false; }).catch(() => { failed = !data; }) // a failed refresh keeps what is already shown
-      .then(draw);
+    return fetch(new URL("data/resets.json", BASE), { signal: stopper.signal }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((j) => { const next = C.read(j); if (mine === turn) { data = next; failed = false; } }) // only the newest request may answer
+      .catch(() => { if (mine === turn) { failed = !data; loadedAt = 0; setTimeout(() => { if (!loadedAt) refresh(); }, 30e3); } }) // a failed refresh keeps what is shown and is tried again soon
+      .then(() => { clearTimeout(timer); if (mine === turn) draw(); });
   }
   // A page left open stays right: new data when it is looked at again, and a new "today" at midnight.
   const refresh = () => { if (document.hidden) return; if (Date.now() - loadedAt > STALE) load(); else draw(); };
   document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("online", () => { if (!loadedAt) load(); });
   setInterval(refresh, STALE + 1000);
   (function midnight() { setTimeout(() => { draw(); midnight(); }, C.untilMidnight(new Date()) + 1000); })();
   draw();

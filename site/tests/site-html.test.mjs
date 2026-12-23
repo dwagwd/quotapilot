@@ -209,9 +209,10 @@ test("home page: the elements home.js needs, both pickers, and theme.js before t
 
 test("addresses that pointed at sections of the old home still reach the tools page", () => {
   const js = read("../assets/home-core.js");
-  for (const id of ["resets", "hero", "sponsor", "install", "quotapilot", "community", "calculator", "sources", "plans", "changes"]) {
+  const built = home.replace(/<script[\s\S]*?<\/script>/g, "");
+  for (const id of ["install", "quotapilot", "features", "glance", "plans", "community", "report", "changes", "calculator", "partners", "sources", "resets", "hero", "sponsor"]) {
     assert.ok(js.includes(`"${id}"`), `${id} is redirected`);
     assert.match(html, new RegExp(`id="${id}"`), `${id} exists on the tools page`);
-    assert.doesNotMatch(home, new RegExp(`id="${id}"`), `${id} is not also on the home page`);
+    assert.equal(built.split(`id="${id}"`).length, 2, `${id} has one place to land on the home page when scripts are off`);
   }
 });

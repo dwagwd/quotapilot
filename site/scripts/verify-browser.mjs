@@ -131,6 +131,8 @@ for (const prefix of ["", "/quotapilot"]) {
     // The committed community file is empty; the live one fills this list, where a long Japanese unit once widened the page.
     await p.evaluate(() => { const li = '<li><span class="com-name">Claude Max 20x · 5h</span><span class="com-bar"></span><span class="com-val">≈4,400,000 <small>トークン／ウィンドウ · n=1</small></span></li>'; const ul = document.createElement("ul"); ul.className = "com-list"; ul.innerHTML = li; document.querySelector("#community").append(ul); });
     for (const w of [360, 390, 768, 1280]) { await p.setViewportSize({ width: w, height: 900 }); const o = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(o <= 0, `/${l}tools/@${w}: no sideways scroll (${o})`); }
+    const tiny = await p.evaluate(() => [...new Set([...document.querySelectorAll("body *")].filter((e) => e.checkVisibility() && [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && !e.closest("svg") && parseFloat(getComputedStyle(e).fontSize) < 12).map((e) => e.className || e.tagName))]);
+    ok(!tiny.length, `/${l}tools/: no text under 12px (${tiny.slice(0, 6).join(", ")})`);
     await p.close();
   }
   const p = await browser.newPage({ viewport: { width: 1280, height: 900 } }); await p.goto(`${origin}/ja/models/`); await p.waitForSelector("#calc:not([hidden])");
@@ -145,7 +147,29 @@ for (const prefix of ["", "/quotapilot"]) {
   await n.goto(`${origin}/models/`); ok(await n.locator("#rankBody tr").count() === all && (await n.locator(".dt .n").allInnerTexts()).every((t) => /\d/.test(t)), "no JavaScript: ranking and dates readable");
   await n.goto(`${origin}/`); ok(/\$\d/.test(await n.locator("main").innerText()) && (await n.locator(".dt .n").allInnerTexts()).every((t) => /\d/.test(t)), "no JavaScript: home shows price and dates");
   ok((await n.locator(".live .n").allInnerTexts()).every((t) => /\d/.test(t)) && /UTC/.test(await n.locator(".live").first().innerText()), "no JavaScript: home shows the date of the latest resets");
+  const MOVED = ["install", "quotapilot", "features", "glance", "plans", "community", "report", "changes", "calculator", "partners", "sources", "resets", "hero", "sponsor"];
+  for (const id of MOVED) { await n.goto(`${origin}/#${id}`); await n.waitForTimeout(60); const near = await n.evaluate((x) => { const e = document.getElementById(x), h = innerHeight; if (!e) return "missing"; const seen = [...document.querySelectorAll('a[href*="tools"]')].some((k) => { const r = k.getBoundingClientRect(); return r.height && r.top < h && r.bottom > 0; }); return e.id === x && seen ? "" : "no tools link on screen"; }, id); ok(!near, `no JavaScript: old address /#${id} ${near}`); }
   await nojs.close();
+  { const q = await browser.newPage(); await q.goto(`${origin}/#install`); await q.waitForURL("**/tools/#install", { timeout: 5000 }).catch(() => {}); ok(q.url().endsWith("/tools/#install"), `old address /#install opens the tools page (${q.url().replace(origin, "")})`); await q.close(); }
+  { // The answer already on the page survives a failed load, and the page asks again once the connection is back.
+    const q = await browser.newPage(); let down = true; await q.route("**/data/resets.json", (r) => (down ? r.abort() : r.continue()));
+    await q.goto(`${origin}/`); await q.waitForSelector(".stale"); const texts = await q.locator(".live").allInnerTexts();
+    ok(texts.length === 2 && texts.every((t) => /\d/.test(t)) && await q.locator(".stale").count() === 2, "failed load: dates stay, with a note");
+    down = false; await q.evaluate(() => window.dispatchEvent(new Event("online"))); await q.waitForSelector("#g i"); ok(await q.locator(".stale").count() === 0, "back online: loads again and drops the note"); await q.close();
+  }
+  { // A slow old answer must not replace a newer one.
+    const q = await browser.newPage(); await q.clock.install(); let first, n2 = 0; const body = (at) => JSON.stringify({ resets: [{ provider: "claude", at, kind: "full", confidence: "official", text: { en: "x" }, url: "https://example.com/" }, { provider: "chatgpt", at, kind: "full", confidence: "official", text: { en: "x" }, url: "https://example.com/" }] });
+    const iso = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 19) + "Z";
+    await q.route("**/data/resets.json", (r) => { if (!n2++) first = r; else return r.fulfill({ contentType: "application/json", body: body(iso(3)) }); });
+    await q.goto(`${origin}/`); await q.clock.runFor(16e3); await q.evaluate(() => window.dispatchEvent(new Event("online"))); await q.waitForSelector("#g i");
+    const now = await q.locator("[data-card=claude] .n").innerText(); await first.fulfill({ contentType: "application/json", body: body(iso(9)) }).catch(() => {}); await q.waitForTimeout(150);
+    ok(n2 >= 2 && await q.locator("[data-card=claude] .n").innerText() === now, `a request that hangs is dropped and asked again (${n2} requests)`); await q.close();
+  }
+  { // The details sheet: focus goes in, Escape closes it, focus comes back.
+    const q = await browser.newPage(); await q.goto(`${origin}/`); await q.waitForSelector("#g i"); const b = q.locator("button.info[data-p=claude]"); await b.focus(); await q.keyboard.press("Enter");
+    const open = await q.evaluate(() => { const d = document.querySelector("dialog[open]"); return !!d && d.contains(document.activeElement); }); await q.keyboard.press("Escape");
+    ok(open && await q.evaluate(() => !document.querySelector("dialog[open]") && document.activeElement?.dataset.p === "claude"), "details sheet: focus in, Escape closes, focus back"); await q.close();
+  }
   // The date written into the page takes the same room as the live answer, so nothing below moves when the data arrives.
   for (const l of ["", "zh/", "zh-hans/", "ja/", "ko/", "es/", "fr/", "de/"]) for (const w of [360, 390, 768, 1280]) {
     const q = await browser.newPage({ viewport: { width: w, height: 900 } }); let go; const gate = new Promise((r) => { go = r; });

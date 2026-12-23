@@ -105,7 +105,7 @@
     pricesDesc: "Precios de entrada, salida y caché por millón de tokens de los modelos GPT, Claude, Gemini y Grok, con la longitud de contexto y la página oficial de cada precio.",
     pricesH1: "Comparación de precios",
     pricesFaqQ1: "¿Qué modelo de API es el más barato?",
-    pricesFaqA1: "El más barato de esta lista es {name}, a {price} por millón de tokens de precio combinado (3 de entrada : 1 de salida).",
+    pricesFaqA1: "Precio combinado más bajo de esta lista (3 de entrada : 1 de salida): {name}, a {price} por millón de tokens.",
     pricesFaqQ2: "¿Qué es un precio combinado?",
     pricesFaqA2: "El precio de un millón de tokens cuando tres de cada cuatro son de entrada y uno de salida, a precio de tarifa y sin descuentos de caché.",
     pricesFaqQ3: "¿Cuestan menos los tokens en caché?",

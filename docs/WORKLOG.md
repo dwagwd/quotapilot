@@ -278,3 +278,12 @@ at build time in each language. Decision: the price bars show the cheapest model
 no upkeep. Site `npm test`: 135 run, 135 pass. Screenshots at 1280 and 390 px, light and dark, zh and en: no sideways scroll, no page
 errors. Not yet run: `verify-browser.mjs`, contrast, 200% text, speed, the other six languages in a browser.
 Next: ranking and price pages.
+
+## 2026-12-24: website card wall, all pages and review fixes
+
+Ranking and price pages are cards in 8 languages. Major review 1: FAIL, 3 high, 8 medium, 4 low. All fixed except part of CW-03: factual
+compatibility text ("macOS 13+", Mac chip speeds) stays, written as an exception in the spec. Reset cards now say who got the reset and
+until when; equal prices tie after rounding far below a cent; price conditions stand next to the price; a failed load keeps the date and
+tries again; old addresses land near a tools link without scripts. `npm test` 142 run, 142 pass. `verify-browser.mjs` all passed.
+Phone LCP home 0.76-0.78 s, CLS 0 (live 0.96-1.13 s); ranking CLS 0.05 (live 0.19). Not pushed, not deployed.
+Next: re-check, then the owner decides about publishing.

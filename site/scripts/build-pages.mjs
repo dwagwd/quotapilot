@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { modelsPages } from "./models-pages.mjs";
+import { loadCore, modelsPages } from "./models-pages.mjs";
 import { datesFrom, stampDates } from "./stamp-dates.mjs";
 import { fillCards, fillLatest, homeCards } from "./home-cards.mjs";
 import { dictOf as textOf, runScripts } from "./site-text.mjs";
@@ -21,6 +21,8 @@ const plans = load("plans.json"), changes = load("changes.json"), resets = load(
 const DATES = datesFrom({ plans, changes, resets, models, community });
 
 // Sponsor link comes from the same config the home page uses (assets/config.js); empty or non-https = no sponsor link.
+// "<" is escaped so no name in the data can close the script element.
+const jsonLdText = (j) => JSON.stringify(j).replace(/</g, "\\u003c");
 const runBrowserScript = (file) => runScripts(root, file);
 const SITE_CONFIG = runBrowserScript("config.js").SITE_CONFIG || {};
 const SPONSOR = runBrowserScript("community-state.js").AQW_STATE.sponsorHref(SITE_CONFIG);
@@ -141,7 +143,7 @@ function page({ lang, path, title, description, body, alt, jsonLd, lastmod, scri
 <meta property="og:image" content="${BASE}assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="${up}assets/style.css">
-${[].concat(jsonLd || []).map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join("\n")}
+${[].concat(jsonLd || []).map((j) => `<script type="application/ld+json">${jsonLdText(j)}</script>`).join("\n")}
 </head>
 <body>
 <header class="topbar"><div class="wrap topbar-inner">
@@ -296,10 +298,10 @@ const SOURCES = [
   { dir: "", up: "", meta: HOME_META, footerOnly: true },
   { dir: "tools/", up: "../", meta: TOOLS_META }
 ];
-const MODELS_CORE = runBrowserScript("models-core.js").AQW_MODELS;
+const MODELS_CORE = loadCore(root);
 const HOME_CORE = runBrowserScript("home-core.js").AQW_HOME;
 const dictOf = (L) => textOf(root, L.code);
-const withCards = (h, L, src) => src.dir ? h : fillLatest(fillCards(h, homeCards({ dict: dictOf(L), locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES })), { C: HOME_CORE, dict: dictOf(L), lang: L.html, locale: L.locale, resets, now: new Date() });
+const withCards = (h, L, src) => src.dir ? h : fillLatest(fillCards(h, homeCards({ dict: dictOf(L), lang: L.code, locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES })), { C: HOME_CORE, dict: dictOf(L), lang: L.html, locale: L.locale, resets, now: new Date() });
 const hreflangBlock = (dir) => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}${dir}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}${dir}">`;
 const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;
 for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en")) {
@@ -373,7 +375,7 @@ function cardPage(L, { path, dir, nav, title, description, body, jsonLd, lastmod
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="${url}">
   ${hreflangBlock(dir)}
-  ${jsonLd.map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join("\n  ")}
+  ${jsonLd.map((j) => `<script type="application/ld+json">${jsonLdText(j)}</script>`).join("\n  ")}
   <script src="${up}assets/theme.js"></script>
   <link rel="stylesheet" href="${up}assets/home.css">
 </head>

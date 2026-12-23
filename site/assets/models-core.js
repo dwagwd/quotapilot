@@ -53,7 +53,7 @@
       chipsPrelimNote: "Rounded to the nearest 5 tok/s; not yet a published row.", chipsAsOf: "Community data generated {d}.",
       pricesTitle: "LLM API price comparison", pricesDesc: "Input, output and cached-input prices per million tokens for GPT, Claude, Gemini and Grok models, with context length and the vendor page each price comes from.",
       pricesH1: "Price comparison", 
-      pricesFaqQ1: "Which API model is cheapest?", pricesFaqA1: "{name} at {price} per million tokens blended (3 input : 1 output) is the cheapest listed here.", pricesFaqQ2: "What is a blended price?", pricesFaqA2: "The price of one million tokens when three of every four are input and one is output, at list price and without cache discounts.", pricesFaqQ3: "Do cached tokens cost less?", pricesFaqA3: "Yes. Models with a cache-read price charge that lower price for input tokens served from the prompt cache.",
+      pricesFaqQ1: "Which API model is cheapest?", pricesFaqA1: "Lowest blended price listed here (3 input : 1 output): {name}, at {price} per million tokens.", pricesFaqQ2: "What is a blended price?", pricesFaqA2: "The price of one million tokens when three of every four are input and one is output, at list price and without cache discounts.", pricesFaqQ3: "Do cached tokens cost less?", pricesFaqA3: "Yes. Models with a cache-read price charge that lower price for input tokens served from the prompt cache.",
       pricesWritePrice: "Cache write",
       linkRanking: "Full ranking and calculator", linkChips: "Local LLM speed by Mac chip", linkPrices: "LLM API price comparison",
       lastChecked: "Prices last checked", lastChanged: "Prices last changed", dataAsOf: "Community data generated",
@@ -99,7 +99,7 @@
       chipsPrelimNote: "取整到最接近的 5 tok/s；尚未成為正式公布的一列。", chipsAsOf: "社群資料產生於 {d}。",
       pricesTitle: "LLM API 價格比較", pricesDesc: "GPT、Claude、Gemini、Grok 模型每百萬 token 的輸入、輸出與快取輸入價格，附上下文長度與每個價格的官方來源頁。",
       pricesH1: "價格比較", 
-      pricesFaqQ1: "哪個 API 模型最便宜？", pricesFaqA1: "這裡列出的模型中，{name} 的混合價（3 輸入：1 輸出）每百萬 token {price} 最便宜。", pricesFaqQ2: "什麼是混合價？", pricesFaqA2: "每 4 個 token 中有 3 個輸入、1 個輸出時，一百萬 token 的牌價，不含快取折扣。", pricesFaqQ3: "快取的 token 比較便宜嗎？", pricesFaqA3: "是。有快取讀取價的模型，由提示快取提供的輸入 token 會用這個較低的價格計費。",
+      pricesFaqQ1: "哪個 API 模型最便宜？", pricesFaqA1: "這裡列出的混合價（3 輸入：1 輸出）最低為每百萬 token {price}：{name}。", pricesFaqQ2: "什麼是混合價？", pricesFaqA2: "每 4 個 token 中有 3 個輸入、1 個輸出時，一百萬 token 的牌價，不含快取折扣。", pricesFaqQ3: "快取的 token 比較便宜嗎？", pricesFaqA3: "是。有快取讀取價的模型，由提示快取提供的輸入 token 會用這個較低的價格計費。",
       pricesWritePrice: "快取寫入",
       linkRanking: "完整排行與計算器", linkChips: "各款 Mac 晶片的本機 LLM 速度", linkPrices: "LLM API 價格比較",
       lastChecked: "價格最後查證", lastChanged: "價格最後變動", dataAsOf: "社群資料產生於",
@@ -119,7 +119,8 @@
     const m = /^([0-9.]+)\s*([KkMm])?$/.exec(String(s || "").trim());
     return m ? Number(m[1]) * (m[2] ? (m[2].toLowerCase() === "m" ? 1e6 : 1e3) : 1) : null;
   };
-  const blended = (m) => (m.input == null || m.output == null ? null : (BLEND.input * m.input + BLEND.output * m.output) / (BLEND.input + BLEND.output));
+  // Rounded far below a cent so equal prices compare equal in floating point.
+  const blended = (m) => (m.input == null || m.output == null ? null : Math.round(((BLEND.input * m.input + BLEND.output * m.output) / (BLEND.input + BLEND.output)) * 1e9) / 1e9);
 
   // Money in a currency for the reader's locale. Without a usable currency code the amount is shown with the code in front.
   function money(v, currency, locale) {
@@ -177,11 +178,11 @@
     const local = rows.some((r) => r.kind === "local"), hide = new Set();
     if (!rows.some((r) => r.speed)) hide.add("speed");
     if (!rows.some((r) => r.rating)) hide.add("rating");
-    if (!local) ["elec", "type", "provider"].forEach((c) => hide.add(c));
+    if (!local) ["elec", "type"].forEach((c) => hide.add(c));
     return hide;
   }
   const isHidden = (c, hide) => (c === "smartness" && !SMARTNESS.enabled) || !!(hide && hide.has(c));
-  const barHtml = (provider, share) => `<svg class="track" aria-hidden="true"><rect class="p-${esc(provider)}" width="${Math.min(100, Math.max(2.5, share * 100)).toFixed(1)}%" height="10" rx="5"/></svg>`;
+  const barHtml = (provider, share) => `<svg class="track" aria-hidden="true"><rect class="p-${esc(provider)}" width="${Math.min(100, share * 100).toFixed(1)}%" height="10" rx="5"/></svg>`;
   // Notes in data/models.json are written in English and Chinese; the other languages rebuild the known sentence shapes.
   function noteText(note, lang) {
     if (!note) return "";

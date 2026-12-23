@@ -1,0 +1,1 @@
+{"acct":"ba2f036f2ca1","agent":"cursor","bid":"00000000-0000-0000-0000-000000000001","dur":43200,"k":"q","name":"Cursor","reset":1798925593,"t":1798025593,"used":25,"v":1,"win":"cursor:spend:primary"}

@@ -1,0 +1,1 @@
+{"provider":"cursor","account":"a","updatedAt":1798025593,"limits":{"rateLimitsByLimitId":{"cursor:spend":{"limitId":"cursor:spend","limitName":"Cursor","primary":{"usedPercent":25,"windowDurationMins":43200,"resetsAt":1798925593}}}}}

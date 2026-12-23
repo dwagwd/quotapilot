@@ -75,6 +75,7 @@ final class RenamedAgentTests: XCTestCase {
     }
 
     /// Files written by the published 0.11.1 command line (`Tests/Fixtures/before-grok-build`), not by this version.
+    /// Renamed there, because git ignores the real names (`cursor.json`, `*.jsonl`) to keep personal data out.
     private func fixture(_ name: String) throws -> Data {
         try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/before-grok-build/" + name))
@@ -93,7 +94,7 @@ final class RenamedAgentTests: XCTestCase {
     }
 
     func testReadingWrittenFor0_11_1KeepsItsNumbers() throws {
-        let snapshot = try JSONDecoder().decode(ProviderSnapshot.self, from: fixture("cursor.json"))
+        let snapshot = try JSONDecoder().decode(ProviderSnapshot.self, from: fixture("reading.json"))
         let item = try XCTUnwrap(snapshot.windows().first)
         XCTAssertEqual(snapshot.windows().count, 1)
         XCTAssertEqual(item.id, "cursor:spend:primary"); XCTAssertEqual(item.name, "Grok Build")
@@ -104,7 +105,7 @@ final class RenamedAgentTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("old-history-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let files = UsageHistoryFiles(directory: directory), old = try fixture("usage-history.jsonl")
+        let files = UsageHistoryFiles(directory: directory), old = try fixture("history-records.txt")
         try old.write(to: files.records)
         let text = HistoryCommand.run([], files: files, now: 1_798_025_600, environment: [:]).stdout
         XCTAssertTrue(text.contains("  Grok Build 30d used 25%"), text); XCTAssertFalse(text.lowercased().contains("cursor"), text)

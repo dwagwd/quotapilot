@@ -358,10 +358,12 @@ final class CompanionShareTests: XCTestCase {
         return (String(decoding: outData, as: UTF8.self), String(decoding: errData, as: UTF8.self), process.terminationStatus)
     }
 
+    #if canImport(CoreGraphics) && canImport(ImageIO)
     func testChineseAndJapaneseHeadlinesAreNeverTreatedAsSpaced() {
         for text in ["Grok Build : 残り 100%", "Grok Build 每週 : 剩下 100%", "Grok Build 每周 : 剩余 100%"] { XCTAssertFalse(CompanionShareRenderer.isSpaced(text), text) }
         for text in ["Grok Build TUI weekly quota reset", "Grok Build 주간 한도 초기화"] { XCTAssertTrue(CompanionShareRenderer.isSpaced(text), text) }
     }
+    #endif
 
     func testStatusTextShowsWholeAgentNames() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("status-names-\(UUID().uuidString)")

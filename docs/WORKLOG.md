@@ -230,3 +230,5 @@ Next: full gates, review, CI, release.
 - Not run on this Mac: the new unit tests (the external disk is kept free for another job this evening). GitHub CI runs them.
 - 0.11.1 upgrade tests (from 0.11.0) passed on Windows, macOS and Linux x64/arm64.
 - Next: CI, second and last recheck, release.
+
+CI on a90b41d failed, in the new tests only: two fixtures had names git ignores and were missing, and one test used the macOS-only renderer without a platform guard. Fixtures renamed, guard added. Tray tests passed on Windows and Linux.

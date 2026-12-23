@@ -172,7 +172,10 @@ public enum CompanionShareRenderer {
                     for _ in 0..<3 { guard let next = Self.withoutOrphan(built, text: text, typesetter: typesetter, width: width) else { break }; built = next }
                 }
                 // A headline with few spaces (Chinese, Japanese) is shrunk to a single line when it can be, rather than wrapped inside a word.
-                let spaced = text.split(separator: " ").count >= 3
+                // An agent's name counts as one word, so "Grok Build の週間使用枠…" is as unspaced as "Codex の週間使用枠…".
+                let oneWordNames = AgentCatalog.names.values.filter { $0.contains(" ") }.sorted { $0.count > $1.count }
+                    .reduce(text) { $0.replacingOccurrences(of: $1, with: $1.replacingOccurrences(of: " ", with: "")) }
+                let spaced = oneWordNames.split(separator: " ").count >= 3
                 if (built.count <= maxLines && (built.count == 1 || spaced)) || size <= minSize {
                     if built.count > maxLines {
                         // Still too long at the smallest size: keep what fits and end the last line with an ellipsis.

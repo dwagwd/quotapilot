@@ -142,6 +142,14 @@ public class CompanionShareTests
     }
 
     [Fact]
+    public void AnAgentNameOfSeveralWordsCountsAsOneWord()
+    {
+        Assert.Equal(2, CompanionShareContent.WordCount("Codex の週間使用枠がリセット"));
+        Assert.Equal(2, CompanionShareContent.WordCount("Grok Build の週間使用枠がリセット"));
+        Assert.Equal(4, CompanionShareContent.WordCount("Grok Build TUI weekly quota reset"));
+    }
+
+    [Fact]
     public void AgentNamesComeOnlyFromTheWindowIdPrefix()
     {
         Assert.Equal("Codex", CompanionShareContent.AgentName("codex:primary"));

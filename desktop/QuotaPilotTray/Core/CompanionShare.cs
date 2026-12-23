@@ -27,6 +27,15 @@ public sealed record CompanionShareContent(CompanionMood Mood, CompanionShareKin
         ["codex"] = "Codex", ["claude"] = "Claude", ["antigravity"] = "Antigravity", ["cursor"] = "Grok Build", ["grok"] = "Grok Build TUI",
     };
 
+    /// <summary>Space-separated words of a headline, an agent's name counting as one ("Grok Build の週間使用枠…" is unspaced text like
+    /// "Codex の週間使用枠…"; the Swift renderer does the same).</summary>
+    public static int WordCount(string text)
+    {
+        foreach (var name in AgentNames.Values.Where(n => n.Contains(' ')).OrderByDescending(n => n.Length))
+            text = text.Replace(name, name.Replace(" ", ""), StringComparison.Ordinal);
+        return text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
     /// <summary>Fixed display names of the agents (never a window's own, free-text name); empty for an id of no known agent.</summary>
     public static string AgentName(string? windowId)
     {

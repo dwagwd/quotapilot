@@ -2,7 +2,7 @@
 
 ## 0.11.3
 
-- **The command line needs far less memory on macOS.** With a lot of Codex or Claude Code history, `quotapilot stats` over several days could use several gigabytes while it read the session logs. It now frees each piece as soon as it has been read. The numbers it shows are the same.
+- **The command line needs far less memory on macOS.** `quotapilot stats` could use several gigabytes while reading a week of Codex or Claude Code session logs, because it kept everything it had read until it was done. It no longer does. The numbers it shows are the same.
 
 ## 0.11.2
 

@@ -286,3 +286,5 @@ job's script copy equals main's, dry run "site data already live", its instructi
 - `ScanMemoryTests`: passes with the fix; without it fails with 132 MiB kept (limit 48); with only the later-read path unfixed fails with 105 MiB kept.
 - `scripts/check.sh` exit 0 at the code of 0.11.3. GitHub on the first commit of the branch: CI and Desktop green.
 - Next: major review, release.
+- Major review of 32fb816 (`_reports/coderation/review-0.11.3-1.md`, workspace root): PASS, no release-blocking findings. R113-03 (changelog wording) fixed.
+  Later work, same cause but bounded: history reader (R113-01), auto-continue candidates (R113-02), local-model log under `watch` (R113-04).

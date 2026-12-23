@@ -6,9 +6,9 @@
   var M = window.AQW_MODELS;
   var body = document.getElementById("rankBody");
   if (!M || !body) return;
-  var lang = /^zh/i.test(document.documentElement.lang) ? "zh" : "en";
+  var lang = { "zh-Hant": "zh" }[document.documentElement.lang] || document.documentElement.lang || "en";
   var t = M.T(lang);
-  var locale = (navigator.language || (lang === "zh" ? "zh-TW" : "en-US"));
+  var locale = (navigator.language || document.documentElement.lang || "en-US");
   var $ = function (id) { return document.getElementById(id); };
   var KEY = "aqw-models-inputs";
 
@@ -59,8 +59,10 @@
 
   function renderTable() {
     var list = visibleRows();
-    var columns = document.querySelectorAll("#rankTable thead th").length || 1;
-    body.innerHTML = list.length ? list.map(function (r) { return M.rowHtml(r, lang, { elec: elecText(r) }); }).join("")
+    var hide = M.emptyColumns(state.rows), top = Math.max.apply(null, state.cloud.map(function (r) { return r.blended || 0; }));
+    document.querySelectorAll("#rankTable th[data-col]").forEach(function (th) { var c = th.getAttribute("data-col"); if (c !== "smartness") th.hidden = hide.has(c); });
+    var columns = document.querySelectorAll("#rankTable thead th:not([hidden])").length || 1;
+    body.innerHTML = list.length ? list.map(function (r) { return M.rowHtml(r, lang, { elec: elecText(r), hide: hide, top: top }); }).join("")
       : "<tr><td class=\"empty\" colspan=\"" + columns + "\">" + M.esc(t.noRows) + "</td></tr>";
     $("rowCount").textContent = M.fill(t.showing, { n: list.length, m: state.rows.length });
     document.querySelectorAll("#rankTable th[data-col]").forEach(function (th) {

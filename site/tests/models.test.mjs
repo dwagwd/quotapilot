@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadCore, modelsPages } from "../scripts/models-pages.mjs";
+import { languages } from "../scripts/site-text.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (p) => readFileSync(join(root, p), "utf8");
@@ -192,20 +193,25 @@ function assertCspSafe(doc, name) {
   assert.doesNotMatch(doc, /javascript:/i, name);
 }
 
-test("generated pages exist in both languages, follow the CSP rules, link each other and are in the sitemap", () => {
+test("generated pages exist in every language, follow the CSP rules, link each other and are in the sitemap", () => {
   const out = mkdtempSync(join(tmpdir(), "aqw-models-"));
   try {
     execFileSync(process.execPath, [join(root, "scripts/build-pages.mjs"), out, "--base", "https://example.test/"], { stdio: "pipe" });
-    const files = ["models/index.html", "models/local-llm-speed-by-mac-chip.html", "models/llm-api-price-comparison.html", "zh/models/index.html", "zh/models/local-llm-speed-by-mac-chip.html", "zh/models/llm-api-price-comparison.html"];
+    const LANGS = languages(root), names = ["index.html", "local-llm-speed-by-mac-chip.html", "llm-api-price-comparison.html"];
+    const files = LANGS.flatMap((l) => names.map((n) => `${l.path}models/${n}`));
     const sitemap = readFileSync(join(out, "sitemap.xml"), "utf8");
     for (const f of files) {
       assert.ok(existsSync(join(out, f)), f);
       const doc = readFileSync(join(out, f), "utf8");
       assertCspSafe(doc, f);
       assert.match(doc, /<meta name="color-scheme" content="light dark">/, f);
-      assert.match(doc, /rel="alternate" hreflang="(en|zh-Hant)"/, f);
-      assert.match(doc, new RegExp(`<a href="(\\.\\./)+(zh/)?models/">`), `${f}: nav link`);
-      const pretty = f.replace(/index\.html$/, "").replace(/\.html$/, "");
+      const pretty = f.replace(/index\.html$/, "").replace(/\.html$/, ""), L = LANGS.find((l) => l.path && f.startsWith(l.path)) || LANGS[0], dir = pretty.slice(L.path.length);
+      assert.match(doc, new RegExp(`<html lang="${L.html}">`), f);
+      for (const o of LANGS) assert.ok(doc.includes(`hreflang="${o.html}" href="https://example.test/${o.path}${dir}"`), `${f} lists ${o.code}`);
+      assert.match(doc, new RegExp(`href="(\\.\\./)+${L.path}models/"`), `${f}: nav link`);
+      assert.match(doc, new RegExp(`<option value="${L.code}" lang="${L.html}" data-href="[^"]+" selected>`), `${f}: language picker`);
+      assert.doesNotMatch(doc, /undefined|NaN|\[object|\{[a-z]+\}/, `${f}: every text is filled in`);
+      assert.ok(doc.match(/<title>([^<]*)<\/title>/)[1].length <= 70, `${f}: title length`);
       assert.ok(sitemap.includes(`<loc>https://example.test/${pretty}</loc>`), `${f} in sitemap`);
       assert.doesNotMatch(doc, /href="(?!https?:)[^"]*\.html"/, `${f}: pretty links`);
     }
@@ -263,6 +269,15 @@ test("the browser script reads only this site's data, sends nothing, and uses no
   assert.doesNotMatch(js, /method:\s*["']POST/i);
   const core = read("assets/models-core.js");
   assert.doesNotMatch(core, /fetch\(|XMLHttpRequest|document\./);
+});
+
+test("every language has every ranking string with the same placeholders", () => {
+  const S = loadCore(root).STRINGS, holes = (v) => (String(v).match(/\{\w+\}/g) || []).sort().join();
+  for (const { code } of languages(root)) for (const k of Object.keys(S.en)) {
+    if (k === "chipsCmd" && !(k in S[code])) continue; // a command: falls back to English on purpose
+    assert.ok(S[code][k], `${code}.${k}`);
+    assert.equal(holes(S[code][k]), holes(S.en[k]), `${code}.${k} placeholders`);
+  }
 });
 
 test("mobile layout rules: tables scroll inside their container, fields wrap", () => {

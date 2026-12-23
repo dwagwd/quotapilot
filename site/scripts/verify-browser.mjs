@@ -22,6 +22,7 @@ function serve(prefix) {
     const s = createServer((req, rsp) => {
       let p = decodeURIComponent(req.url.split("?")[0]);
       if (prefix) { if (!p.startsWith(prefix)) { rsp.writeHead(404).end(); return; } p = "/" + p.slice(prefix.length); }
+      if (!extname(p) && existsSync(join(out, p + ".html"))) p += ".html"; // pretty links, as on the live host
       let f = join(out, p); // assets/data come from the source tree, pages from the build
       if (!existsSync(f) || (statSync(f).isDirectory() && !existsSync(join(f, "index.html")))) f = join(site, p);
       if (existsSync(f) && statSync(f).isDirectory()) f = join(f, "index.html");
@@ -37,18 +38,21 @@ for (const prefix of ["", "/quotapilot"]) {
   const s = await serve(prefix); const origin = `http://127.0.0.1:${s.address().port}`;
   // The built pages use base http://127.0.0.1/ for canonicals only; runtime SITE_BASE comes from the script src.
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.goto(`${origin}${prefix}/#plans`); await page.waitForSelector("[data-lang-select]");
+  // The tools page keeps the old home's sections (and their anchors); the home and model pages are cards.
+  for (const [dir, hash] of [["", ""], ["tools/", "#plans"], ["models/", ""], ["models/llm-api-price-comparison.html", ""]]) {
+  await page.goto(`${origin}${prefix}/${dir}${hash}`); await page.waitForSelector("[data-lang-select]");
   for (const code of ["ja", "de", "zh-Hans", "en"]) {
     const prev = page.url();
     await page.selectOption("[data-lang-select] >> nth=0", code);
     await page.waitForURL((u) => u.href !== prev, { timeout: 5000 }).catch(() => {});
     await page.waitForLoadState("load"); await page.waitForSelector("[data-lang-select]");
     const u = new URL(page.url());
-    const want = code === "en" ? `${prefix}/` : `${prefix}/${code.toLowerCase()}/`;
-    ok(u.pathname === want, `[${prefix || "root"}] ${code} -> ${u.pathname} (want ${want})`);
-    ok(u.hash === "#plans", `[${prefix || "root"}] ${code} keeps hash`);
+    const want = code === "en" ? `${prefix}/${dir}` : `${prefix}/${code.toLowerCase()}/${dir}`;
+    ok(u.pathname.replace(/\.html$/, "") === want.replace(/\.html$/, ""), `[${prefix || "root"}] ${code} -> ${u.pathname} (want ${want})`);
+    ok(u.hash === hash, `[${prefix || "root"}] ${dir} ${code} keeps hash`);
     ok(!u.search.includes("lang="), `[${prefix || "root"}] ${code} no ?lang=`);
     ok(await page.evaluate(() => document.documentElement.lang) !== "", `[${prefix || "root"}] ${code} html lang set`);
+  }
   }
   await page.close(); s.close();
 }
@@ -56,26 +60,91 @@ for (const prefix of ["", "/quotapilot"]) {
   const s = await serve(""); const origin = `http://127.0.0.1:${s.address().port}`;
   const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
   for (const id of ["install", "plans", "community", "resets"]) {
-    await m.goto(`${origin}/#${id}`); await m.waitForTimeout(600);
+    await m.goto(`${origin}/tools/#${id}`); await m.waitForTimeout(600);
     const r = await m.evaluate((id) => { const e = document.getElementById(id); const h = document.querySelector(".topbar").getBoundingClientRect().bottom; return e ? { top: e.getBoundingClientRect().top, h } : null; }, id);
-    ok(r && r.top >= r.h - 1, `mobile #${id} below header (top ${r && Math.round(r.top)} >= ${r && Math.round(r.h)})`);
+    ok(r && r.top >= r.h - 1, `mobile tools/#${id} below header (top ${r && Math.round(r.top)} >= ${r && Math.round(r.h)})`);
     if (shots && id === "install") await m.screenshot({ path: join(shots, "mobile-install-anchor.png") });
   }
   await m.close();
   for (const lang of ["fr", "es", "de"]) for (const w of [861, 900, 1024]) {
     const d = await browser.newPage({ viewport: { width: w, height: 800 } });
-    await d.goto(`${origin}/${lang}/`); await d.waitForTimeout(400);
+    await d.goto(`${origin}/${lang}/tools/`); await d.waitForTimeout(400);
     const r = await d.evaluate(() => {
       const bar = document.querySelector(".topbar"); const nav = document.querySelector(".nav"); const act = document.querySelector(".topbar-actions");
       const links = [...nav.querySelectorAll("a")].map((a) => a.getBoundingClientRect());
       const ar = act.getBoundingClientRect(); const nr = nav.getBoundingClientRect();
       return { overflow: document.documentElement.scrollWidth - innerWidth, overlap: nr.right > ar.left + 1 && nr.bottom > ar.top && nr.top < ar.bottom, outside: links.some((l) => l.right > innerWidth + 1 || l.left < -1), h: bar.getBoundingClientRect().height };
     });
-    ok(r.overflow <= 0 && !r.overlap && !r.outside, `${lang}@${w}: no overflow/overlap (bar ${Math.round(r.h)}px)`);
+    ok(r.overflow <= 0 && !r.overlap && !r.outside, `${lang}/tools@${w}: no overflow/overlap (bar ${Math.round(r.h)}px)`);
     if (shots && w === 861) await d.screenshot({ path: join(shots, `nav-${lang}-861.png`), clip: { x: 0, y: 0, width: w, height: 160 } });
     await d.close();
   }
   s.close();
+}
+{ // Card pages: every language and width, light and dark
+  const s = await serve(""); const origin = `http://127.0.0.1:${s.address().port}`;
+  const paths = ["", "models/", "models/llm-api-price-comparison.html", "models/local-llm-speed-by-mac-chip.html"], langs = ["", "zh/", "zh-hans/", "ja/", "ko/", "es/", "fr/", "de/"];
+  // Runs in the page: sideways scroll, small text, small targets, low contrast.
+  const inspect = () => {
+    const seen = (e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && e.getClientRects().length && !e.closest(".vh,.skip");
+    const cv = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const rgba = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat(1);
+    const lum = (c) => [0, 1, 2].map((i) => { const v = c[i] / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    // Backgrounds behind an element: a gradient counts with each of its colours, the worst one decides.
+    const backs = (e) => { let stack = []; for (let n = e; n; n = n.parentElement) { const st = getComputedStyle(n); const g = st.backgroundImage.match(/(?:rgba?|color|oklch|oklab)\([^()]*\)/g); if (g) { stack.push(g.map(rgba)); if (g.every((c) => rgba(c)[3] === 1)) break; } const c = rgba(st.backgroundColor); if (c[3]) stack.push([c]); if (c[3] === 1) break; }
+      let out = [[255, 255, 255, 1]]; for (const layer of stack.reverse()) out = layer.flatMap((c) => out.map((b) => over(c, b))); return out; };
+    const small = [], low = [], tiny = [], name = (e) => `${e.tagName}.${e.className}:${(e.textContent || "").trim().slice(0, 24)}`;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t; (t = walk.nextNode());) { const e = t.parentElement; if (!t.data.trim() || !seen(e) || e.closest("option,script,noscript,svg")) continue; const st = getComputedStyle(e), px = parseFloat(st.fontSize);
+      if (px < 12) tiny.push(`${px} ${name(e)}`);
+      const r = Math.min(...backs(e).map((b) => ratio(over(rgba(st.color), b), b))), need = px >= 24 || (px >= 18.66 && +st.fontWeight >= 700) ? 3 : 4.5;
+      if (r < need) low.push(`${r.toFixed(2)} ${name(e)}`); }
+    for (const e of document.querySelectorAll("a,button,select,input:not([type=hidden]),summary,textarea")) { if (!seen(e)) continue; const r = e.getBoundingClientRect(), a = getComputedStyle(e, "::after"), cover = a.position === "absolute" && a.content !== "none"; if (!cover && (r.height < 43.5 || r.width < 43.5)) small.push(`${Math.round(r.width)}x${Math.round(r.height)} ${name(e)}`); }
+    return { over: document.documentElement.scrollWidth - innerWidth, tiny: [...new Set(tiny)].slice(0, 4), low: [...new Set(low)].slice(0, 4), small: [...new Set(small)].slice(0, 4) };
+  };
+  for (const scheme of ["light", "dark"]) {
+    const p = await browser.newPage({ colorScheme: scheme }); const cdp = await p.context().newCDPSession(p); const errors = []; p.on("pageerror", (e) => errors.push(e.message));
+    for (const l of langs) for (const path of paths) {
+      const bad = [];
+      await p.goto(`${origin}/${l}${path}`); await p.waitForTimeout(120);
+      for (const w of scheme === "light" ? [360, 390, 768, 1280, 1440] : [390, 1280]) {
+        await p.setViewportSize({ width: w, height: 900 }); const r = await p.evaluate(inspect);
+        if (r.over > 0) bad.push(`${w}px scrolls ${r.over}`); for (const k of ["tiny", "low", "small"]) if (r[k].length) bad.push(`${w}px ${k}: ${r[k].join(" | ")}`);
+      }
+      if (scheme === "light") { // 200% text: the browser's own text size setting, which em breakpoints follow
+        await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+        for (const w of [390, 1280]) {
+          await p.setViewportSize({ width: w, height: 900 }); await p.reload(); await p.waitForTimeout(120);
+          const o = await p.evaluate(() => ({ size: getComputedStyle(document.documentElement).fontSize, over: document.documentElement.scrollWidth - innerWidth, clipped: [...document.querySelectorAll(".k")].filter((k) => k.scrollWidth > k.clientWidth + 1).length }));
+          if (parseFloat(o.size) < 32 || o.over > 0 || o.clipped) bad.push(`200% text at ${w}px (${o.size}): scrolls ${o.over}, ${o.clipped} cards cut`);
+        }
+        await cdp.send("Page.setFontSizes", { fontSizes: { standard: 16, fixed: 13 } });
+      }
+      ok(!bad.length && !errors.length, `${scheme} /${l}${path} ${[...bad, ...errors.splice(0)].join("; ")}`);
+    }
+    await p.close();
+  }
+  for (const l of ["", "ja/"]) { // the old home, now under /tools/
+    const p = await browser.newPage(); await p.goto(`${origin}/${l}tools/`); await p.waitForTimeout(300);
+    // The committed community file is empty; the live one fills this list, where a long Japanese unit once widened the page.
+    await p.evaluate(() => { const li = '<li><span class="com-name">Claude Max 20x · 5h</span><span class="com-bar"></span><span class="com-val">≈4,400,000 <small>トークン／ウィンドウ · n=1</small></span></li>'; const ul = document.createElement("ul"); ul.className = "com-list"; ul.innerHTML = li; document.querySelector("#community").append(ul); });
+    for (const w of [360, 390, 768, 1280]) { await p.setViewportSize({ width: w, height: 900 }); const o = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(o <= 0, `/${l}tools/@${w}: no sideways scroll (${o})`); }
+    await p.close();
+  }
+  const p = await browser.newPage({ viewport: { width: 1280, height: 900 } }); await p.goto(`${origin}/ja/models/`); await p.waitForSelector("#calc:not([hidden])");
+  const all = await p.locator("#rankBody tr").count(); await p.selectOption("#fProvider", "grok"); const some = await p.locator("#rankBody tr").count();
+  ok(some > 0 && some < all, `filter by provider: ${all} -> ${some} rows`); await p.click("#fReset"); ok(await p.locator("#rankBody tr").count() === all, "reset shows every row");
+  await p.focus("#rankTable th[data-col=input] button"); await p.keyboard.press("Enter"); ok(/scending/.test(await p.getAttribute("#rankTable th[data-col=input]", "aria-sort") || ""), "sort by keyboard sets aria-sort");
+  ok(await p.evaluate(() => document.activeElement.closest("th")?.dataset.col) === "input", "sorting keeps keyboard focus");
+  await p.fill("#inTok", "3"); await p.fill("#outTok", "1"); ok(await p.locator("#resBody tr").count() > 1, "usage calculator lists costs");
+  await p.goto(`${origin}/`); const stops = []; for (let i = 0; i < 12; i++) { await p.keyboard.press("Tab"); stops.push(await p.evaluate(() => { const e = document.activeElement, st = getComputedStyle(e, e.matches(".cover") ? "::after" : null); return e !== document.body && (st.outlineStyle !== "none" || st.boxShadow !== "none"); })); }
+  ok(stops.every(Boolean), `keyboard: 12 stops all show focus (${stops.map(Number).join("")})`); await p.close();
+  const nojs = await browser.newContext({ javaScriptEnabled: false }); const n = await nojs.newPage();
+  await n.goto(`${origin}/models/`); ok(await n.locator("#rankBody tr").count() === all && (await n.locator(".dt .n").allInnerTexts()).every((t) => /\d/.test(t)), "no JavaScript: ranking and dates readable");
+  await n.goto(`${origin}/`); ok(/\$\d/.test(await n.locator("main").innerText()) && (await n.locator(".dt .n").allInnerTexts()).every((t) => /\d/.test(t)), "no JavaScript: home shows price and dates");
+  await nojs.close(); s.close();
 }
 await browser.close();
 console.log(fail ? `FAILED: ${fail}` : "ALL PASSED");

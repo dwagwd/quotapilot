@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { datesFrom, priceDates, stampDates } from "../scripts/stamp-dates.mjs";
+import { languages, loadCore } from "../scripts/site-text.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const ids = [["strong", "reviewed"], ["span", "footReviewed"], ["strong", "comCompiled"], ["strong", "pricesChecked"], ["strong", "pricesChanged"]];
@@ -55,7 +56,10 @@ test("every page with prices shows both price dates, in every language it exists
     assert.equal(valueOf(html, "strong", "pricesChecked"), dates.pricesChecked, `tools ${lang}`);
     assert.equal(valueOf(html, "strong", "pricesChanged"), dates.pricesChanged, `tools ${lang}`);
   }
-  for (const [lang, checked, changed] of [["", "Prices last checked", "Prices last changed"], ["zh", "價格最後查證", "價格最後變動"]]) {
+  const core = loadCore(root), LABELS = { en: ["Prices last checked", "Prices last changed"], zh: ["價格最後查證", "價格最後變動"] };
+  for (const { code, path: lang } of languages(root)) {
+    const [checked, changed] = LABELS[code] || [core.T(code).lastChecked, core.T(code).lastChanged];
+    if (!LABELS[code]) assert.notEqual(checked, LABELS.en[0], `${code}: label is translated`);
     for (const page of ["index.html", "llm-api-price-comparison.html"]) {
       const html = readFileSync(join(out, lang, "models", page), "utf8");
       assert.ok(html.includes(`${checked} <strong>${dates.pricesChecked}</strong> · ${changed} <strong>${dates.pricesChanged}</strong>`), `${lang} ${page}`);

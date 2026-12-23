@@ -16,13 +16,13 @@
   const STRINGS = {
     en: {
       title: "LLM ranking: API price, speed and cost per model",
-      h1: "LLM ranking: price, speed and what it costs you",
+      h1: "Model ranking",
       desc: "Every cloud model's API price, context length and community-measured output speed, and local models by chip, memory and engine, with a calculator for your own monthly cost and electricity.",
-      intro: "Cloud models at vendor list prices (USD per million tokens) and local models measured by Coderation users who chose to share their speed. Pick filters, sort any column, then enter your own numbers below to see what each option would cost you per month.",
+      
       fType: "Type", fAll: "All", fCloud: "Cloud", fLocal: "Local", fProvider: "Provider", fBudget: "Max blended price per 1M tokens (USD)", fChip: "My chip", fMem: "My memory", fAny: "Any",
       fReset: "Reset filters", showing: "Showing {n} of {m} rows",
       noRows: "No rows match these filters. Local rows appear once 3 people share the same chip and model.", calcEmpty: "Enter your monthly input and output tokens above to see what each model would cost.",
-      cType: "Type", cModel: "Model", cProvider: "Provider, or engine and hardware", cInput: "Input $/1M", cOutput: "Output $/1M", cCache: "Cache read $/1M", cBlended: "Blended $/1M",
+      cType: "Type", cModel: "Model", cProvider: "Provider, or engine and hardware", cInput: "Input", cOutput: "Output", cCache: "Cache read", cBlended: "Blended",
       cContext: "Context", cSpeed: "Speed (tok/s)", cRating: "How it feels", cSmart: "Smartness", cElec: "Electricity per 1M output",
       typeCloud: "Cloud", typeLocal: "Local",
       people1: "1 person", peopleN: "{n} people", prelim: "preliminary", ratingOf: "{v}/10",
@@ -52,21 +52,23 @@
       chipsGen: "Generation tok/s", chipsPrompt: "Prompt tok/s", chipsPeople: "People", chipsQuant: "Quant", chipsEngine: "Engine", chipsMemory: "Memory", chipsChip: "Chip", chipsPrelimTitle: "Preliminary (1-2 people)",
       chipsPrelimNote: "Rounded to the nearest 5 tok/s; not yet a published row.", chipsAsOf: "Community data generated {d}.",
       pricesTitle: "LLM API price comparison", pricesDesc: "Input, output and cached-input prices per million tokens for GPT, Claude, Gemini and Grok models, with context length and the vendor page each price comes from.",
-      pricesH1: "LLM API price comparison (USD per million tokens)", pricesIntro: "List prices for the current OpenAI, Anthropic, Google and xAI API models, cheapest blended price first. Every price links to the vendor's own page and carries the date it was checked.",
-      pricesSource: "Source", pricesChecked: "checked", pricesFaqQ1: "Which API model is cheapest?", pricesFaqA1: "{name} at {price} per million tokens blended (3 input : 1 output) is the cheapest listed here.", pricesFaqQ2: "What is a blended price?", pricesFaqA2: "The price of one million tokens when three of every four are input and one is output, at list price and without cache discounts.", pricesFaqQ3: "Do cached tokens cost less?", pricesFaqA3: "Yes. Models with a cache-read price charge that lower price for input tokens served from the prompt cache.",
-      pricesWritePrice: "Cache write $/1M",
+      pricesH1: "Price comparison", 
+      pricesFaqQ1: "Which API model is cheapest?", pricesFaqA1: "{name} at {price} per million tokens blended (3 input : 1 output) is the cheapest listed here.", pricesFaqQ2: "What is a blended price?", pricesFaqA2: "The price of one million tokens when three of every four are input and one is output, at list price and without cache discounts.", pricesFaqQ3: "Do cached tokens cost less?", pricesFaqA3: "Yes. Models with a cache-read price charge that lower price for input tokens served from the prompt cache.",
+      pricesWritePrice: "Cache write",
       linkRanking: "Full ranking and calculator", linkChips: "Local LLM speed by Mac chip", linkPrices: "LLM API price comparison",
-      lastChecked: "Prices last checked", lastChanged: "Prices last changed", checked: "Prices checked", dataAsOf: "Community data generated", noscript: "The table works without JavaScript; filters and calculators need it."
+      lastChecked: "Prices last checked", lastChanged: "Prices last changed", dataAsOf: "Community data generated",
+      tableH: "Price per million tokens", lowIn: "Lowest input price", lowOut: "Lowest output price", pricesSub: "List prices in US dollars per million tokens", cacheH: "Cache prices and context length", official: "Official price page", checkedOn: "Checked {d}", methodH: "How these numbers work", noteWas: "Was {p} until {d}", noteDoubles: "Doubles to {p} on {d}", notePrompt: "Price for prompts ≤{n} tokens",
+      noscript: "The table works without JavaScript; filters and calculators need it."
     },
     zh: {
       title: "LLM 排行榜：各模型 API 價格、速度與費用",
-      h1: "LLM 排行榜：價格、速度，以及你要花多少",
+      h1: "模型排行",
       desc: "所有雲端模型的 API 價格、上下文長度與社群實測輸出速度，以及依晶片、記憶體和推論引擎分組的本機模型，還有可算出你每月費用與電費的計算器。",
-      intro: "雲端模型用官方牌價（每百萬 token 美元），本機模型則是自願分享速度的 Coderation 使用者實測。先篩選、排序，再在下方輸入你自己的用量，看每個選項每月要花多少。",
+      
       fType: "類型", fAll: "全部", fCloud: "雲端", fLocal: "本機", fProvider: "供應商", fBudget: "每百萬 token 混合價上限（美元）", fChip: "我的晶片", fMem: "我的記憶體", fAny: "不限",
       fReset: "重設篩選", showing: "顯示 {n} / {m} 列",
       noRows: "沒有符合篩選條件的列。同一款晶片與模型要有 3 個人分享，本機模型才會出現。", calcEmpty: "請在上方輸入每月輸入與輸出 token 數，就能看到各模型的費用。",
-      cType: "類型", cModel: "模型", cProvider: "供應商，或引擎與硬體", cInput: "輸入 $/百萬", cOutput: "輸出 $/百萬", cCache: "快取讀取 $/百萬", cBlended: "混合價 $/百萬",
+      cType: "類型", cModel: "模型", cProvider: "供應商，或引擎與硬體", cInput: "輸入", cOutput: "輸出", cCache: "快取讀取", cBlended: "混合價",
       cContext: "上下文", cSpeed: "速度（tok/s）", cRating: "使用體感", cSmart: "智力", cElec: "每百萬輸出電費",
       typeCloud: "雲端", typeLocal: "本機",
       people1: "1 人", peopleN: "{n} 人", prelim: "初步", ratingOf: "{v}/10",
@@ -96,15 +98,18 @@
       chipsGen: "生成 tok/s", chipsPrompt: "提示 tok/s", chipsPeople: "人數", chipsQuant: "量化", chipsEngine: "引擎", chipsMemory: "記憶體", chipsChip: "晶片", chipsPrelimTitle: "初步資料（1–2 人）",
       chipsPrelimNote: "取整到最接近的 5 tok/s；尚未成為正式公布的一列。", chipsAsOf: "社群資料產生於 {d}。",
       pricesTitle: "LLM API 價格比較", pricesDesc: "GPT、Claude、Gemini、Grok 模型每百萬 token 的輸入、輸出與快取輸入價格，附上下文長度與每個價格的官方來源頁。",
-      pricesH1: "LLM API 價格比較（每百萬 token，美元）", pricesIntro: "OpenAI、Anthropic、Google、xAI 目前 API 模型的牌價，混合價由低到高。每個價格都連到官方頁面並附查證日期。",
-      pricesSource: "來源", pricesChecked: "查證於", pricesFaqQ1: "哪個 API 模型最便宜？", pricesFaqA1: "這裡列出的模型中，{name} 的混合價（3 輸入：1 輸出）每百萬 token {price} 最便宜。", pricesFaqQ2: "什麼是混合價？", pricesFaqA2: "每 4 個 token 中有 3 個輸入、1 個輸出時，一百萬 token 的牌價，不含快取折扣。", pricesFaqQ3: "快取的 token 比較便宜嗎？", pricesFaqA3: "是。有快取讀取價的模型，由提示快取提供的輸入 token 會用這個較低的價格計費。",
-      pricesWritePrice: "快取寫入 $/百萬",
+      pricesH1: "價格比較", 
+      pricesFaqQ1: "哪個 API 模型最便宜？", pricesFaqA1: "這裡列出的模型中，{name} 的混合價（3 輸入：1 輸出）每百萬 token {price} 最便宜。", pricesFaqQ2: "什麼是混合價？", pricesFaqA2: "每 4 個 token 中有 3 個輸入、1 個輸出時，一百萬 token 的牌價，不含快取折扣。", pricesFaqQ3: "快取的 token 比較便宜嗎？", pricesFaqA3: "是。有快取讀取價的模型，由提示快取提供的輸入 token 會用這個較低的價格計費。",
+      pricesWritePrice: "快取寫入",
       linkRanking: "完整排行與計算器", linkChips: "各款 Mac 晶片的本機 LLM 速度", linkPrices: "LLM API 價格比較",
-      lastChecked: "價格最後查證", lastChanged: "價格最後變動", checked: "價格查證於", dataAsOf: "社群資料產生於", noscript: "表格不需要 JavaScript 就能閱讀；篩選與計算器需要。"
+      lastChecked: "價格最後查證", lastChanged: "價格最後變動", dataAsOf: "社群資料產生於",
+      tableH: "每百萬 token 價格", lowIn: "最低輸入價", lowOut: "最低輸出價", pricesSub: "官方牌價，每百萬 token，美元", cacheH: "快取價格與上下文長度", official: "官方價格頁", checkedOn: "查證於 {d}", methodH: "這些數字怎麼來", noteWas: "{d} 前為 {p}", noteDoubles: "{d} 起加倍為 {p}", notePrompt: "提示 ≤{n} tokens 的價格",
+      noscript: "表格不需要 JavaScript 就能閱讀；篩選與計算器需要。"
     }
   };
 
-  const T = (lang) => STRINGS[lang === "zh" ? "zh" : "en"];
+  // en and zh are above; the other languages add themselves from assets/models-<code>.js. A key they leave out reads in English.
+  const T = (lang) => Object.assign({}, STRINGS.en, STRINGS[lang]);
   const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? vars[k] : m));
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -163,16 +168,37 @@
   }
 
   // ---------- table rendering ----------
-  const COLUMNS = ["type", "name", "provider", "input", "output", "cache", "blended", "context", "speed", "rating", "smartness", "elec"];
+  const COLUMNS = ["name", "blended", "input", "output", "cache", "context", "speed", "rating", "smartness", "elec", "type", "provider"];
   const COL_STRING = { type: "cType", name: "cModel", provider: "cProvider", input: "cInput", output: "cOutput", cache: "cCache", blended: "cBlended", context: "cContext", speed: "cSpeed", rating: "cRating", smartness: "cSmart", elec: "cElec" };
   const NUMERIC = new Set(["input", "output", "cache", "blended", "context", "speed", "rating", "smartness", "elec"]);
 
-  function headerHtml(lang) {
+  // Columns nobody has data for are hidden, not shown empty. Type and engine only matter once there are local rows.
+  function emptyColumns(rows) {
+    const local = rows.some((r) => r.kind === "local"), hide = new Set();
+    if (!rows.some((r) => r.speed)) hide.add("speed");
+    if (!rows.some((r) => r.rating)) hide.add("rating");
+    if (!local) ["elec", "type", "provider"].forEach((c) => hide.add(c));
+    return hide;
+  }
+  const isHidden = (c, hide) => (c === "smartness" && !SMARTNESS.enabled) || !!(hide && hide.has(c));
+  const barHtml = (provider, share) => `<svg class="track" aria-hidden="true"><rect class="p-${esc(provider)}" width="${Math.min(100, Math.max(2.5, share * 100)).toFixed(1)}%" height="10" rx="5"/></svg>`;
+  // Notes in data/models.json are written in English and Chinese; the other languages rebuild the known sentence shapes.
+  function noteText(note, lang) {
+    if (!note) return "";
+    if (note[lang]) return note[lang];
+    const t = T(lang), en = note.en || "";
+    let m = /^Was (.+) until (\S+)$/.exec(en);
+    if (m) return fill(t.noteWas, { p: m[1], d: m[2] });
+    if ((m = /^Doubles to (.+) on (\S+)$/.exec(en))) return fill(t.noteDoubles, { p: m[1], d: m[2] });
+    if ((m = /^Price for prompts ≤(\S+) tokens$/.exec(en))) return fill(t.notePrompt, { n: m[1] });
+    return en;
+  }
+  const nameHtml = (row, lang) => `<strong>${row.provider ? `<i class="dot p-${esc(row.provider)}"></i>` : ""}${esc(row.name)}</strong>${row.priceNote ? `<div class="note">${esc(noteText(row.priceNote, lang))}</div>` : ""}`;
+
+  function headerHtml(lang, hide) {
     const t = T(lang);
-    return "<tr>" + COLUMNS.map((c) => {
-      const hidden = c === "smartness" && !SMARTNESS.enabled ? " hidden" : "";
-      return `<th scope="col" data-col="${c}" aria-sort="none"${hidden}${NUMERIC.has(c) ? ' class="num"' : ""}><button class="sort-btn" type="button" data-sort="${c}">${esc(t[COL_STRING[c]])}</button></th>`;
-    }).join("") + "</tr>";
+    return "<tr>" + COLUMNS.map((c) =>
+      `<th scope="col" data-col="${c}" aria-sort="none"${isHidden(c, hide) ? " hidden" : ""}${NUMERIC.has(c) ? ' class="num"' : ""}><button class="sort-btn" type="button" data-sort="${c}">${esc(t[COL_STRING[c]])}</button></th>`).join("") + "</tr>";
   }
 
   const peopleText = (t, n) => (n === 1 ? t.people1 : fill(t.peopleN, { n }));
@@ -185,23 +211,18 @@
   function rowHtml(row, lang, view) {
     const t = T(lang), v = view || {};
     const none = `<span class="muted">${t.none}</span>`;
-    const cells = [];
-    if (row.kind === "cloud") {
-      const price = (x) => (x == null ? none : usd(x));
-      cells.push(esc(t.typeCloud), `<strong>${esc(row.name)}</strong>${row.priceNote ? `<div class="note">${esc(row.priceNote[lang === "zh" ? "zh" : "en"] || row.priceNote.en || "")}</div>` : ""}`,
-        esc(PROVIDERS[row.provider] || row.provider), price(row.input), price(row.output), price(row.cacheRead), row.blended == null ? none : `<strong>${usd(row.blended)}</strong>`,
-        esc(row.context || t.none), speedHtml(t, row.speed), row.rating ? `${esc(fill(t.ratingOf, { v: row.rating.avg }))}<div class="note">${esc(peopleText(t, row.rating.n))}</div>` : none,
-        none, none);
-    } else {
-      const where = (ENGINES[row.engine] || row.engine) + " · " + row.chip + " · " + row.memGB + " GB";
-      cells.push(esc(t.typeLocal), `<strong>${esc(row.name)}</strong>`, esc(where), none, none, none, none, none, speedHtml(t, row.speed), none, none,
-        v.elec != null ? esc(v.elec) : none);
-    }
-    return `<tr data-kind="${row.kind}" data-id="${esc(row.id)}">` + cells.map((html, i) => {
-      const col = COLUMNS[i];
-      const attrs = (NUMERIC.has(col) ? ' class="num"' : "") + (col === "smartness" && !SMARTNESS.enabled ? " hidden" : "");
-      return `<td data-col="${col}"${attrs}>${html}</td>`;
-    }).join("") + "</tr>";
+    const price = (x) => (x == null ? none : usd(x)), cloud = row.kind === "cloud";
+    const cells = {
+      type: esc(cloud ? t.typeCloud : t.typeLocal), name: nameHtml(row, lang),
+      provider: esc(cloud ? PROVIDERS[row.provider] || row.provider : (ENGINES[row.engine] || row.engine) + " · " + row.chip + " · " + row.memGB + " GB"),
+      input: price(row.input), output: price(row.output), cache: price(row.cacheRead),
+      blended: row.blended == null ? none : `${v.top ? barHtml(row.provider, row.blended / v.top) : ""}<strong>${usd(row.blended)}</strong>`,
+      context: cloud ? esc(row.context || t.none) : none, speed: speedHtml(t, row.speed),
+      rating: row.rating ? `${esc(fill(t.ratingOf, { v: row.rating.avg }))}<div class="note">${esc(peopleText(t, row.rating.n))}</div>` : none,
+      smartness: none, elec: !cloud && v.elec != null ? esc(v.elec) : none
+    };
+    return `<tr data-kind="${row.kind}" data-id="${esc(row.id)}">` + COLUMNS.map((col) =>
+      `<td data-col="${col}"${NUMERIC.has(col) ? ' class="num"' : ""}${isHidden(col, v.hide) ? " hidden" : ""}>${cells[col]}</td>`).join("") + "</tr>";
   }
 
   // ---------- sorting and filtering ----------
@@ -320,6 +341,6 @@
   }
 
   root.AQW_MODELS = { BLEND, SMARTNESS, PROVIDERS, ENGINES, STRINGS, T, fill, esc, usd, money, contextTokens, blended, currencyForLocale, COMMON_CURRENCIES, REGION_CURRENCY, EURO,
-    cloudRows, localRows, COLUMNS, headerHtml, rowHtml, speedHtml, sortRows, defaultOrder, filterRows, monthlyCloudUsd, localSeconds, kwhCost, typicalWatts, electricityPerMillionOutput, priceRows,
+    cloudRows, localRows, COLUMNS, emptyColumns, noteText, nameHtml, headerHtml, rowHtml, speedHtml, sortRows, defaultOrder, filterRows, monthlyCloudUsd, localSeconds, kwhCost, typicalWatts, electricityPerMillionOutput, priceRows,
     electricityScenario, parseStats, peopleText };
 })(typeof window !== "undefined" ? window : globalThis);

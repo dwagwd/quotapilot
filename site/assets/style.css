@@ -374,7 +374,9 @@ body { overflow-x: hidden; }
 .com-list li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(60px, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
 .com-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .com-val { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.com-val small, .com-table small { font-weight: 400; color: var(--muted); font-size: 11px; }
+.com-val small, .com-table small { font-weight: 400; color: var(--muted); font-size: 12px; }
+/* A long unit (Japanese) breaks inside its column instead of widening the page. */
+.com-val small { white-space: normal; overflow-wrap: anywhere; }
 .com-table small { display: block; }
 .range { position: relative; height: 10px; background: var(--surface-2); border-radius: 5px; }
 .range .iqr { position: absolute; top: 0; bottom: 0; border-radius: 5px; opacity: .55; }

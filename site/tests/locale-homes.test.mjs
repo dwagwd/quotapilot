@@ -39,7 +39,11 @@ test("each locale home and tools page is built with its own lang, canonical, hre
       assert.ok(html.includes(`src="../${up}assets/i18n.js"`), `${L.code} loads the shared dictionary`);
       if (L.code !== "zh") {
         assert.ok(html.includes(`src="../${up}assets/i18n-${L.code}.js"`), `${L.code} loads its dictionary`);
-        assert.doesNotMatch(html, new RegExp(`href="${up}(plans|models|resets)/`), `${L.code} subpage links point one level up`);
+        assert.doesNotMatch(html, new RegExp(`href="${up}(plans|resets)/`), `${L.code} plan and reset links point at the English pages`);
+      }
+      if (L.code !== "en") {
+        assert.ok(html.includes(`href="${up}models/`), `${L.code} links its own model pages`);
+        assert.ok(!html.includes(`href="../${up}models/`), `${L.code} does not link the English model pages`);
       }
       assert.ok(sitemap.includes(`<loc>${base}${L.path}${dir}</loc>`), `sitemap lists ${L.path}${dir}`);
     }

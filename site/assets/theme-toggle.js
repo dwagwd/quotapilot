@@ -2,7 +2,7 @@
 // #themeToggle (nav button) cycles auto -> light -> dark -> auto; #themeSelect (footer) sets a mode directly.
 // The choice is stored in localStorage "aqw-theme"; theme.js applies it in <head> before first paint.
 // Labels come from window.I18N when the page has it (home page), otherwise from data-l-* attributes
-// on the button (generated pages write them in the page's language).
+// on the button, or on the select where there is no button (generated pages write them in the page's language).
 (function () {
   "use strict";
   var KEY = "aqw-theme", MODES = ["auto", "light", "dark"];
@@ -17,7 +17,7 @@
     var lang = html === "zh-Hant" || html === "zh" ? "zh" : html;
     var dict = window.I18N && (window.I18N[lang] || window.I18N[lang.split("-")[0]]);
     if (dict && dict["theme." + key]) return dict["theme." + key];
-    var btn = document.getElementById("themeToggle");
+    var btn = document.getElementById("themeToggle") || document.getElementById("themeSelect");
     return (btn && btn.getAttribute("data-l-" + key)) || key.charAt(0).toUpperCase() + key.slice(1);
   }
   function refresh() {

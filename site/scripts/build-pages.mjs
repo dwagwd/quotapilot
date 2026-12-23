@@ -1,4 +1,5 @@
 // Generates static, search-friendly pages from site/data: one page per product's plans and the reset history, in English and Traditional Chinese,
+// the /models/ pages in every language, the localized home and tools pages,
 // plus sitemap.xml and robots.txt. No JavaScript is needed to read them.
 // Usage: node scripts/build-pages.mjs [outDir] [--base https://example.com/path/]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -7,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { modelsPages } from "./models-pages.mjs";
 import { datesFrom, stampDates } from "./stamp-dates.mjs";
 import { fillCards, homeCards } from "./home-cards.mjs";
+import { dictOf as textOf, runScripts } from "./site-text.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2);
@@ -19,7 +21,7 @@ const plans = load("plans.json"), changes = load("changes.json"), resets = load(
 const DATES = datesFrom({ plans, changes, resets, models, community });
 
 // Sponsor link comes from the same config the home page uses (assets/config.js); empty or non-https = no sponsor link.
-const runBrowserScript = (file) => { const w = {}; new Function("window", readFileSync(join(root, "assets", file), "utf8"))(w); return w; };
+const runBrowserScript = (file) => runScripts(root, file);
 const SITE_CONFIG = runBrowserScript("config.js").SITE_CONFIG || {};
 const SPONSOR = runBrowserScript("community-state.js").AQW_STATE.sponsorHref(SITE_CONFIG);
 const REPO = "https://github.com/dwagwd/quotapilot";
@@ -242,8 +244,6 @@ ${list.map(row).join("")}
 <h2>${t.reportedH}</h2>${table(rs.filter((r) => r.confidence !== "official"))}
 <p class="fine">${t.dataAsOf} ${esc(resets.lastReviewed)}.</p>` });
   }
-  // /models/: the ranking with its calculators, and two search pages generated from the data.
-  for (const def of modelsPages({ lang, root, models, community, base: BASE })) page({ lang, ...def });
   // /resets/ itself: an index, so the obvious address (and the 404 page's link to it) works.
   page({ lang, path: `${prefix}resets/index.html`, alt: `${other}resets/index.html`, title: `${t.resetsNav} · AI Quota Watch`, description: t.resetsIndexIntro, lastmod: resets.lastReviewed,
     body: `<h1>${t.resetsNav}</h1><p class="lede">${esc(t.resetsIndexIntro)}</p><ul class="plain"><li><a href="codex">${esc(t.resetsTitle)}</a></li><li><a href="claude">${esc(t.claudeTitle)}</a></li></ul>` });
@@ -252,7 +252,7 @@ ${list.map(row).join("")}
 
 // Localized home pages (/zh/, /ja/ …) and tools pages (/zh/tools/, /ja/tools/ …): the English page with its metadata, canonical,
 // hreflang, static text and paths rewritten, so each language has its own shareable, indexable address
-// (home.js and app.js read the language from it). Only en and zh have localized subpages; the others link to the English ones.
+// (home.js and app.js read the language from it). /plans/ and /resets/ exist only in en and zh; the other languages link to the English ones.
 const LANGS = runBrowserScript("i18n.js").I18N_LANGS;
 const HOME_META = {
   zh: { title: "Codex 或 Claude 上次何時重置？ | Coderation", desc: "查看 Codex 與 Claude 上次補滿用量限額的時間、近期重置日曆與通常間隔，每一筆都附來源。免費，不需要註冊帳號，也可以下載 App 追蹤自己的額度。" },
@@ -279,16 +279,25 @@ const TOOLS_META = {
   de: { title: "Coderation: kostenloser Open-Source-Monitor für KI-Kontingente auf macOS, Windows und Linux", og: "Coderation: Wie viel KI kannst du pro Monat nutzen? Tariflimits, Resets und gemessenes Tempo",
     desc: "Coderation ist kostenlos, Open Source und läuft auf macOS, Windows und Linux: Codex- und Claude-Code-Kontingent, Countdown bis zum Reset und welcher Agent als Nächstes dran ist. Dazu von Hand geprüfte Limits für ChatGPT, Claude, Gemini und Grok, jede Zahl mit Quelle." }
 };
+// The same strings home.js and app.js set at runtime (textContent for data-i18n, alt/title/aria-label attributes).
+const translate = (h, DICT) => {
+  h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n="([^"]+)"([^>]*)>([^<]*)<\/\1>/g, (m, tag, a1, key, a2, inner) =>
+    DICT[key] == null ? m : `<${tag}${a1} data-i18n="${key}"${a2}>${esc(DICT[key])}</${tag}>`);
+  h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n-(alt|title|aria-label)="([^"]+)"([^>]*)>/g, (m, tag, a1, attr, key, a2) => {
+    if (DICT[key] == null) return m;
+    const set = (a) => (new RegExp(`\\s${attr}="[^"]*"`).test(a) ? a.replace(new RegExp(`\\s${attr}="[^"]*"`), ` ${attr}="${esc(DICT[key])}"`) : null);
+    const a1n = set(a1), a2n = a1n === null ? set(a2) : null;
+    return a1n !== null ? `<${tag}${a1n} data-i18n-${attr}="${key}"${a2}>` : a2n !== null ? `<${tag}${a1} data-i18n-${attr}="${key}"${a2n}>` : m;
+  });
+  return h;
+};
 // dir: where the English source lives; up: how that page writes the way back to the site root.
 const SOURCES = [
   { dir: "", up: "", meta: HOME_META, footerOnly: true },
   { dir: "tools/", up: "../", meta: TOOLS_META }
 ];
 const MODELS_CORE = runBrowserScript("models-core.js").AQW_MODELS;
-const dictOf = (L) => {
-  const base = runBrowserScript("i18n.js").I18N;
-  return { ...base.en, ...(L.code === "zh-Hans" ? base.zh : {}), ...(L.code === "en" || L.code === "zh" ? base[L.code] : (runBrowserScript(`i18n-${L.code}.js`).I18N || {})[L.code]) };
-};
+const dictOf = (L) => textOf(root, L.code);
 const withCards = (h, L, src) => src.dir ? h : fillCards(h, homeCards({ dict: dictOf(L), locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES }));
 const hreflangBlock = (dir) => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}${dir}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}${dir}">`;
 const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;
@@ -312,16 +321,8 @@ for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en"))
   h = swap(h, /<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${url}">`);
   h = swap(h, /<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${url}">`);
   h = swap(h, HREFLANG_RE, hreflangBlock(src.dir));
-  // Static text: apply the same strings app.js sets at runtime (textContent for data-i18n, alt/title attributes),
-  // so the page reads in its language before JavaScript runs. Elements holding child markup are left for the runtime.
-  h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n="([^"]+)"([^>]*)>([^<]*)<\/\1>/g, (m, tag, a1, key, a2, inner) =>
-    DICT[key] == null ? m : `<${tag}${a1} data-i18n="${key}"${a2}>${esc(DICT[key])}</${tag}>`);
-  h = h.replace(/<([a-z0-9]+)((?:\s[^>]*?)?)\sdata-i18n-(alt|title|aria-label)="([^"]+)"([^>]*)>/g, (m, tag, a1, attr, key, a2) => {
-    if (DICT[key] == null) return m;
-    const set = (a) => (new RegExp(`\\s${attr}="[^"]*"`).test(a) ? a.replace(new RegExp(`\\s${attr}="[^"]*"`), ` ${attr}="${esc(DICT[key])}"`) : null);
-    const a1n = set(a1), a2n = a1n === null ? set(a2) : null;
-    return a1n !== null ? `<${tag}${a1n} data-i18n-${attr}="${key}"${a2}>` : a2n !== null ? `<${tag}${a1} data-i18n-${attr}="${key}"${a2n}>` : m;
-  });
+  // Static text, so the page reads in its language before JavaScript runs. Elements holding child markup are left for the runtime.
+  h = translate(h, DICT);
   // The phone-only "copy link" button copies the English page's install anchor; here it should copy this page's.
   if (src.dir) h = swap(h, /(data-copy-text=")[^"]*#install(")/, `$1${url}#install$2`);
   // Language pickers show this language as selected.
@@ -329,14 +330,70 @@ for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en"))
   h = h.replace(new RegExp(`(href|src)="${src.up}assets/`, "g"), `$1="${up}assets/`);
   // Load this language's dictionary up front (zh lives in i18n.js itself).
   if (L.code !== "zh") h = swap(h, new RegExp(`(<script src="${up}assets/i18n\\.js"></script>)`), `$1\n  <script src="${up}assets/i18n-${L.code}.js"></script>`);
-  // Subpages exist only in en and zh: the others point at the English ones.
-  if (L.code !== "zh") h = h.replace(new RegExp(`href="${src.up}(plans|models|resets)/`, "g"), `href="${up}$1/`);
+  // The plan and reset pages exist only in en and zh: the others point at the English ones. /models/ exists in every language.
+  if (L.code !== "zh") h = h.replace(new RegExp(`href="${src.up}(plans|resets)/`, "g"), `href="${up}$1/`);
   h = stampDates(h, DATES, src);
   const dir = (L.path + src.dir).replace(/\/$/, "");
   mkdirSync(join(OUT, dir), { recursive: true });
   writeFileSync(join(OUT, dir, "index.html"), h);
   pages.push({ path: `${dir}/index.html`, lastmod: plans.lastReviewed });
 }
+
+// The /models/ pages in every language, with the home page's header, menu and footer.
+const HOME = readFileSync(join(root, "index.html"), "utf8");
+const between = (h, a, b) => { const i = h.indexOf(a), j = h.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`home page: ${a} not found`); return h.slice(i, j + b.length); };
+const HOME_CSP = between(HOME, '<meta http-equiv="Content-Security-Policy"', '">');
+const HOME_TOP = between(HOME, '<a class="skip"', "</nav>"), HOME_FOOT = between(HOME, '<footer class="wrap foot">', "</footer>");
+function cardPage(L, { path, dir, nav, title, description, body, jsonLd, lastmod, scripts = [] }) {
+  const DICT = dictOf(L), up = "../".repeat(path.split("/").length - 1), url = BASE + L.path + dir;
+  const away = (p) => up + (/^(plans|resets)\//.test(p) && L.code !== "zh" ? "" : L.path) + (p === "./" ? "" : p);
+  const chrome = (h) => translate(h, DICT).replace(/ data-i18n(-[a-z-]+)?="[^"]*"/g, "").replace(/ aria-current="page"/g, "")
+    .replace(/href="(?!https?:|#)([^"]*)"/g, (m, p) => `href="${away(p)}"${p === nav ? ' aria-current="page"' : ""}`);
+  const foot = chrome(HOME_FOOT)
+    .replace(/<option value="([^"]+)" lang="([^"]+)"(?: selected)?>/g, (m, code, html) => `<option value="${code}" lang="${html}" data-href="${up}${LANGS.find((l) => l.code === code).path}${dir}"${code === L.code ? " selected" : ""}>`)
+    .replace('<select id="themeSelect">', `<select id="themeSelect" ${["label", "auto", "light", "dark"].map((k) => `data-l-${k}="${esc(DICT["theme." + k])}"`).join(" ")}>`)
+    .replace(/<option value="(auto|light|dark)">[^<]*/g, (m, k) => `<option value="${k}">${esc(DICT["theme." + k])}`);
+  const html = `<!doctype html>
+<html lang="${L.html}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  ${HOME_CSP}
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="color-scheme" content="light dark">
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(description)}">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Coderation">
+  <meta property="og:title" content="${esc(title)}">
+  <meta property="og:description" content="${esc(description)}">
+  <meta property="og:url" content="${url}">
+  <meta property="og:image" content="${BASE}assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="${url}">
+  ${hreflangBlock(dir)}
+  ${jsonLd.map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join("\n  ")}
+  <script src="${up}assets/theme.js"></script>
+  <link rel="stylesheet" href="${up}assets/home.css">
+</head>
+<body>
+  ${chrome(HOME_TOP)}
+  <main id="main" class="wrap">
+${body}
+  </main>
+  ${foot}
+  <script src="${up}assets/theme-toggle.js"></script>
+  <script src="${up}assets/lang-select.js"></script>
+  <script src="${up}assets/hit.js"></script>
+  ${scripts.map((f) => `<script src="${up}${f}"></script>`).join("\n")}
+</body>
+</html>
+`;
+  mkdirSync(join(OUT, path, ".."), { recursive: true });
+  writeFileSync(join(OUT, path), stampDates(html, DATES, { footerOnly: true }));
+  pages.push({ path, lastmod });
+}
+for (const L of LANGS) for (const def of modelsPages({ lang: L.code, root, models, community, base: BASE })) cardPage(L, def);
 
 // English sources: stamp the real dates into the static HTML (idempotent; app.js still updates the tools page at runtime).
 for (const src of SOURCES) {

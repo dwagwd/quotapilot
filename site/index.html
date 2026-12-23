@@ -8,18 +8,18 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="color-scheme" content="light dark">
   <title>When did Codex or Claude last reset? | Coderation</title>
-  <meta name="description" content="See when Codex and Claude last refilled their usage limits, with a calendar of every reset on record, the usual gap between them and a link to each source. Free, no account needed.">
+  <meta name="description" content="See when Codex and Claude last refilled their usage limits, with a calendar of recent resets, the usual gap between them and a link to each source. Free, no account needed.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Coderation">
   <meta property="og:title" content="When did Codex or Claude last reset? | Coderation">
-  <meta property="og:description" content="See when Codex and Claude last refilled their usage limits, with a calendar of every reset on record, the usual gap between them and a link to each source. Free, no account needed.">
+  <meta property="og:description" content="See when Codex and Claude last refilled their usage limits, with a calendar of recent resets, the usual gap between them and a link to each source. Free, no account needed.">
   <meta property="og:url" content="https://aiquotawatch.pages.dev/">
   <meta property="og:image" content="https://aiquotawatch.pages.dev/assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="When did Codex or Claude last reset? | Coderation">
-  <meta name="twitter:description" content="See when Codex and Claude last refilled their usage limits, with a calendar of every reset on record, the usual gap between them and a link to each source. Free, no account needed.">
+  <meta name="twitter:description" content="See when Codex and Claude last refilled their usage limits, with a calendar of recent resets, the usual gap between them and a link to each source. Free, no account needed.">
   <meta name="twitter:image" content="https://aiquotawatch.pages.dev/assets/og.png">
   <link rel="canonical" href="https://aiquotawatch.pages.dev/">
   <link rel="alternate" hreflang="en" href="https://aiquotawatch.pages.dev/">
@@ -49,15 +49,17 @@
   <main id="main" class="wrap">
     <section class="hero">
       <div>
-        <div class="seg" role="group" aria-label="Choose a service" data-i18n-aria-label="home.pick"><button type="button" aria-pressed="true" data-p="chatgpt">Codex</button><button type="button" aria-pressed="false" data-p="claude">Claude</button></div>
-        <h1 id="h" aria-live="polite" data-i18n="home.title">Did Codex or Claude reset?</h1>
-        <p class="state sec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="siOk" hidden><path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8.5 12.2l2.4 2.4 4.6-5"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="siRep" hidden><path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 8v4.6M12 15.6v.1"/></svg><span id="s"></span></p>
-        <noscript><p class="sec"><a href="resets/codex">Codex</a> · <a href="resets/claude">Claude</a></p></noscript>
+        <div class="seg js" role="group" aria-label="Choose a service" data-i18n-aria-label="home.pick"><button type="button" aria-pressed="true" data-p="chatgpt">Codex</button><button type="button" aria-pressed="false" data-p="claude">Claude</button></div>
+        <div aria-live="polite" aria-atomic="true">
+        <h1 id="h" data-i18n="home.title">Did Codex or Claude reset?</h1>
+        <p class="state sec js"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="siOk" hidden><path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8.5 12.2l2.4 2.4 4.6-5"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" id="siRep" hidden><path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 8v4.6M12 15.6v.1"/></svg><span id="s"></span></p>
+        </div>
+        <noscript><p class="sec"><span data-i18n="home.latest">Latest resets</span>: <a href="resets/codex">Codex</a> · <a href="resets/claude">Claude</a></p><p class="sec"><a href="tools/#install" data-i18n="home.appCta">Get Coderation</a> · <a href="tools/" data-i18n="home.toolsT">More tools</a></p></noscript>
         <div class="act"><a class="btn" href="#app" data-i18n="home.cta">Track my own limits</a><button class="txt" type="button" id="why" hidden data-i18n="home.why">What we know</button></div>
       </div>
-      <section class="card list" aria-labelledby="lh"><h2 id="lh" data-i18n="home.latest">Latest resets</h2><ul id="l"></ul></section>
+      <section class="card list js" aria-labelledby="lh"><h2 id="lh" data-i18n="home.latest">Latest resets</h2><ul id="l"></ul></section>
     </section>
-    <section class="card cal" aria-labelledby="ch"><div class="top"><h2 id="ch"></h2><dl class="stats num" id="f"></dl></div><div class="grid" id="g" role="img"></div><div class="key"><span><i class="m"></i><span data-i18n="home.kFull">Limits refilled</span></span><span><i class="m banked"></i><span data-i18n="home.kBanked">Reset saved to use later</span></span><a id="all" href="resets/codex">All Codex resets</a></div></section>
+    <section class="card cal js" aria-labelledby="ch"><div class="top"><h2 id="ch"></h2><dl class="stats num" id="f"></dl></div><div class="grid" id="g" role="img"></div><div class="key"><span><i class="m"></i><span data-i18n="home.kFull">Limits refilled</span></span><span><i class="m banked"></i><span data-i18n="home.kBanked">Reset saved to use later</span></span><a id="all" href="resets/codex">All Codex resets</a></div></section>
     <section class="card app" id="app"><div><h2 data-i18n="home.appTitle">Your own limits, on your desktop</h2><p class="sec" data-i18n="home.appText">Coderation shows how much Claude and Codex you have left and counts down to your next refill. Free and open source.</p><a class="btn" href="tools/#install" data-i18n="home.appCta">Get Coderation</a></div><div class="shot"><img src="assets/app-card.png" width="260" height="105" alt="The Coderation card on a Mac desktop: Claude and Codex quota bars with usage rates and reset countdowns" data-i18n-alt="hero.shotAlt"></div></section>
     <nav class="card list more" aria-label="Pages" data-i18n-aria-label="home.pages"><a class="row" href="plans/"><div><b data-i18n="home.plansT">Compare plans</b><span class="sec sub" data-i18n="home.plansD">What each price gets you</span></div><svg viewBox="0 0 9 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l6 6-6 6"/></svg></a><a class="row" href="tools/#changes"><div><b data-i18n="home.chT">Plan changes</b><span class="sec sub" data-i18n="home.chD">Price and limit changes, with dates and sources</span></div><svg viewBox="0 0 9 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l6 6-6 6"/></svg></a><a class="row" href="tools/"><div><b data-i18n="home.toolsT">More tools</b><span class="sec sub" data-i18n="home.toolsD">API cost calculator, community speeds and sources</span></div><svg viewBox="0 0 9 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5l6 6-6 6"/></svg></a></nav>
   </main>
@@ -66,14 +68,15 @@
     <a href="tools/#sources" data-i18n="nav.sources">Sources</a>
     <a href="https://github.com/dwagwd/quotapilot/blob/main/PRIVACY.md" rel="noopener" data-i18n="foot.privacy">Privacy</a>
     <a href="https://github.com/dwagwd/quotapilot/issues/new/choose" rel="noopener" data-i18n="foot.report">Report a problem</a>
-    <label><span data-i18n="foot.language">Language</span><select data-lang-select><option value="en" lang="en" selected>English</option><option value="zh" lang="zh-Hant">繁體中文</option><option value="zh-Hans" lang="zh-Hans">简体中文</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="es" lang="es">Español</option><option value="fr" lang="fr">Français</option><option value="de" lang="de">Deutsch</option></select></label>
-    <label><span id="themeSelectLabel" data-i18n="theme.label">Theme</span><select id="themeSelect"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label class="js"><span data-i18n="foot.language">Language</span><select data-lang-select><option value="en" lang="en" selected>English</option><option value="zh" lang="zh-Hant">繁體中文</option><option value="zh-Hans" lang="zh-Hans">简体中文</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="es" lang="es">Español</option><option value="fr" lang="fr">Français</option><option value="de" lang="de">Deutsch</option></select></label>
+    <label class="js"><span id="themeSelectLabel" data-i18n="theme.label">Theme</span><select id="themeSelect"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     <p class="legal"><span data-i18n="foot.text">Independent tracker, not affiliated with OpenAI, Anthropic, Google or xAI. Data as of</span> <span id="footReviewed">2026-12-19</span></p>
   </footer>
-  <dialog id="d" aria-labelledby="dh"><h2 id="dh"></h2><p id="dt"></p><p><a class="txt" id="ds" target="_blank" rel="noopener" data-i18n="home.open">Open the source</a></p><button class="btn" type="button" id="close" data-i18n="home.done">Done</button></dialog>
+  <dialog id="d" aria-labelledby="dh"><h2 id="dh"></h2><p id="dt"></p><p class="sec sub" id="dn" hidden></p><p><a class="txt" id="ds" target="_blank" rel="noopener" data-i18n="home.open">Open the source</a></p><button class="btn" type="button" id="close" data-i18n="home.done">Done</button></dialog>
   <script src="assets/config.js"></script>
   <script src="assets/i18n.js"></script>
   <script src="assets/theme-toggle.js"></script>
+  <script src="assets/home-core.js"></script>
   <script src="assets/home.js"></script>
   <script src="assets/hit.js"></script>
 </body>

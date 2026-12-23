@@ -388,7 +388,7 @@
 *{box-sizing:border-box}
 html{font-size:106.25%;-webkit-text-size-adjust:100%;scroll-padding-top:88px;color-scheme:light dark}
 @supports(font:-apple-system-body){@media(hover:none){html{font:-apple-system-body}}}
-:root{--green:#248A3D;--mark:#34C759;--press:rgba(0,0,0,.08);--glass:rgba(255,255,255,.72);--rim:rgba(255,255,255,.9);--edge:rgba(0,0,0,.08);--lift:0 8px 30px rgba(0,0,0,.10)}
+:root{--green:#248A3D;--mark:#248A3D;--press:rgba(0,0,0,.08);--glass:rgba(255,255,255,.72);--rim:rgba(255,255,255,.9);--edge:rgba(0,0,0,.08);--lift:0 8px 30px rgba(0,0,0,.10)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--green:#30D158;--mark:#30D158;--press:rgba(255,255,255,.12);--glass:rgba(44,44,46,.72);--rim:rgba(255,255,255,.18);--edge:rgba(255,255,255,.10);--lift:0 8px 30px rgba(0,0,0,.5)}}
 :root[data-theme=dark]{--green:#30D158;--mark:#30D158;--press:rgba(255,255,255,.12);--glass:rgba(44,44,46,.72);--rim:rgba(255,255,255,.18);--edge:rgba(255,255,255,.10);--lift:0 8px 30px rgba(0,0,0,.5);color-scheme:dark}
 :root[data-theme=light]{color-scheme:light}
@@ -423,9 +423,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 @container(max-width:15em){.nav .btn{display:none}.nav .ic{margin-left:auto}}
 @media(prefers-reduced-transparency:reduce){.nav>div{background:var(--ds-grouped-surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media(prefers-contrast:more){:root{--ds-label-secondary:var(--ds-label);--edge:currentColor}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 
 /* Home page */
+html:not(.js) .js{display:none!important}
 body{--page:var(--ds-grouped-background)}
 .card{background:var(--ds-grouped-surface);border-radius:28px}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:56px;align-items:center;padding-top:56px;padding-bottom:56px}
@@ -467,3 +468,16 @@ dialog{border:0;border-radius:28px;max-width:480px;width:calc(100% - 32px);paddi
 :lang(zh) h1{word-break:keep-all;overflow-wrap:anywhere}.foot a{min-width:44px}.shot img{height:auto}
 h1,h2,.row b,.btn{overflow-wrap:anywhere}:lang(de) :is(h1,h2){hyphens:auto}
 .stats,.row{flex-wrap:wrap}.stats div,.row div{min-width:0}
+
+/* While the reset data loads: hold the space it usually needs, so the page does not jump. */
+.wait h1 { min-height: 3lh; }
+.wait:lang(zh) h1 { min-height: 2lh; }
+.wait .state { min-height: 1lh; }
+.wait .hero .list { min-height: 312px; }
+.wait .cal { min-height: 421px; }
+@media (max-width: 799px) {
+  .wait:lang(ja) h1 { min-height: 5lh; }
+  .wait .state { min-height: 2lh; }
+  .wait .act { min-height: 102px; align-content: flex-start; }
+  .wait .cal { min-height: 447px; }
+}

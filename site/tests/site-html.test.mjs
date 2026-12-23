@@ -194,19 +194,21 @@ test("generated pages: same CSP rules, theme scripts, sponsor from config and pr
 });
 
 test("home page: the elements home.js needs, both pickers, and theme.js before the stylesheet", () => {
-  for (const id of ["h", "s", "siOk", "siRep", "why", "d", "dh", "dt", "ds", "close", "l", "g", "ch", "f", "all", "app", "menu", "footReviewed", "themeSelect", "themeSelectLabel"]) {
+  for (const id of ["h", "s", "siOk", "siRep", "why", "d", "dh", "dt", "dn", "ds", "close", "l", "g", "ch", "f", "all", "app", "menu", "footReviewed", "themeSelect", "themeSelectLabel"]) {
     assert.match(home, new RegExp(`id="${id}"`), id);
   }
   assert.match(home, /<select data-lang-select>/);
   assert.equal((home.match(/data-p="(chatgpt|claude)"/g) || []).length, 2);
   assert.ok(home.indexOf('src="assets/theme.js"') > 0 && home.indexOf('src="assets/theme.js"') < home.indexOf('href="assets/home.css"'));
   assert.match(home, /href="tools\/#install"/);
-  assert.match(home, /<noscript>.*href="resets\/codex"/);
+  assert.match(home, /<noscript>.*href="resets\/codex".*href="tools\/#install"/);
+  assert.match(home, /aria-live="polite" aria-atomic="true">\s*<h1 id="h"/);
+  assert.ok(home.indexOf("home-core.js") > 0 && home.indexOf("home-core.js") < home.indexOf("assets/home.js"));
 });
 
 test("addresses that pointed at sections of the old home still reach the tools page", () => {
-  const js = read("../assets/home.js");
-  for (const id of ["install", "quotapilot", "community", "calculator", "sources", "plans", "changes"]) {
+  const js = read("../assets/home-core.js");
+  for (const id of ["resets", "hero", "sponsor", "install", "quotapilot", "community", "calculator", "sources", "plans", "changes"]) {
     assert.ok(js.includes(`"${id}"`), `${id} is redirected`);
     assert.match(html, new RegExp(`id="${id}"`), `${id} exists on the tools page`);
     assert.doesNotMatch(home, new RegExp(`id="${id}"`), `${id} is not also on the home page`);

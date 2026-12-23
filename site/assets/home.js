@@ -6,6 +6,7 @@
   const html = document.documentElement.lang;
   const L = LANGS.find((l) => l.html === html) || LANGS[0];
   const I = window.I18N;
+  const C = window.AQW_HOME;
   const $ = (s) => document.querySelector(s);
   const t = (k, v) => {
     const key = "home." + k;
@@ -15,24 +16,13 @@
   };
 
   // ---------- addresses ----------
-  // The calculators, community data, install box and sources moved to /tools/. Old links to those sections keep working.
-  const MOVED = ["install", "quotapilot", "features", "glance", "plans", "community", "report", "changes", "calculator", "partners", "sources"];
-  const q = new URLSearchParams(location.search);
-  function route() {
-    const id = location.hash.slice(1);
-    if (MOVED.includes(id) || q.get("demo") === "1") { location.replace(BASE.pathname + L.path + "tools/" + location.search + location.hash); return true; }
-    return false;
-  }
   const known = (c) => LANGS.find((l) => l.code === c);
-  let saved = null;
-  try { saved = localStorage.getItem("aqw-lang"); } catch (e) { /* storage blocked */ }
-  // ?lang= wins; a saved choice only applies to the address without a language of its own.
-  const want = known(q.get("lang")) || (L.path === "" ? known(saved) : null);
-  if (want && want.code !== L.code) {
-    q.delete("lang");
-    const rest = q.toString();
-    location.replace(BASE.pathname + want.path + (rest ? "?" + rest : "") + location.hash);
-    return;
+  function route() {
+    let saved = null;
+    try { saved = localStorage.getItem("aqw-lang"); } catch (e) { /* storage blocked */ }
+    const to = C.destination(LANGS, L, location, saved);
+    if (to !== null) location.replace(BASE.pathname + to);
+    return to !== null;
   }
   if (route()) return;
   window.addEventListener("hashchange", route);
@@ -47,26 +37,38 @@
   });
 
   // ---------- dates ----------
-  // Days are counted in the visitor's time zone, or in UTC when only the date of a reset is known.
-  const DAY = 864e5;
-  const localDay = (d) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
-  const dayOf = (r) => { const d = new Date(r.at); return r.timeKnown === false ? Math.floor(d / DAY) : localDay(d); };
-  const fmt = (day, o) => new Intl.DateTimeFormat(L.locale, Object.assign({ timeZone: "UTC" }, o || { month: "long", day: "numeric" })).format(day * DAY);
+  const DAY = C.DAY;
+  const formats = new Map(); // building an Intl formatter is slow, and the calendar needs hundreds of dates
+  const cached = (key, make) => { if (!formats.has(key)) formats.set(key, make()); return formats.get(key); };
+  const fmt = (day, o) => {
+    const opts = o || { month: "long", day: "numeric" };
+    return cached(JSON.stringify(opts), () => new Intl.DateTimeFormat(L.locale, Object.assign({ timeZone: "UTC" }, opts))).format(day * DAY);
+  };
   const ago = (n) => new Intl.RelativeTimeFormat(L.locale, { numeric: n < 2 ? "auto" : "always" }).format(-n, "day").replace(/(\d) /, "$1\u00a0"); // keep the number with its unit
-  const days = (n) => new Intl.NumberFormat(L.locale, { style: "unit", unit: "day", unitDisplay: "long" }).format(n);
+  const days = (n) => cached("days", () => new Intl.NumberFormat(L.locale, { style: "unit", unit: "day", unitDisplay: "long" })).format(n);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const NAMES = { chatgpt: ["Codex", "OpenAI", "codex"], claude: ["Claude", "Anthropic", "claude"] };
   const WEEKS = 36, PHONE_WEEKS = 18;
-  let data = [];
+  const phone = window.matchMedia("(max-width:799px)"); // same width as the .old rule in home.css
+  const stop = /^(zh|ja)/.test(L.html) ? "。" : ". ";
+  let data = null, failed = false, loadedAt = 0;
+  // Writes only real changes, so a refresh in the background is not read out again.
+  const put = (s, text) => { const e = $(s); if (e.textContent !== text) e.textContent = text; };
 
-  function draw(p) {
-    const [name, v, slug] = NAMES[p];
-    const list = data.filter((r) => r.provider === p).map((r) => Object.assign({ day: dayOf(r) }, r)).sort((a, b) => (a.at < b.at ? 1 : -1));
-    if (!list.length) return fail();
-    const last = list[0], first = list[list.length - 1], today = localDay(new Date());
+  function draw() {
+    const p = current(), [name, v, slug] = NAMES[p], now = new Date();
+    const all = $("#all");
+    put("#all", t("all", { name }));
+    all.href = all.getAttribute("href").replace(/[^/]*$/, slug);
+    put("#ch", t("cal", { name }));
+    if (data || failed) document.documentElement.classList.remove("wait");
+    const list = data ? C.past(data, p, now) : [];
+    if (!list.length) return blank(!data && !failed ? t("loading") : failed ? t("fail") : t("none", { name }));
+    const last = list[0], first = list[list.length - 1], today = C.localDay(now);
     const ok = last.confidence === "official";
-    $("#h").textContent = t(last.kind === "banked" ? "banked" : "full", { name, ago: ago(Math.max(0, today - last.day)) });
-    $("#s").textContent = fmt(last.day) + (/^(zh|ja)/.test(L.html) ? "。" : ". ") + t(ok ? "ok" : "rep", { v });
+    // With only a date known, "2 days ago" would claim more than the source says.
+    put("#h", t(C.headline(last), { name, ago: last.timeKnown === false ? t("on", { date: fmt(last.day) }) : ago(today - last.day) }));
+    put("#s", fmt(last.day) + stop + t(ok ? "ok" : "rep", { v }) + (last.some && !ok ? (stop === "。" ? "" : " ") + t("some") + stop.trim() : ""));
     $("#siOk").toggleAttribute("hidden", !ok);
     $("#siRep").toggleAttribute("hidden", ok);
 
@@ -74,6 +76,8 @@
     const textLang = last.text[L.code] ? L.code : L.code === "zh-Hans" && last.text.zh ? "zh" : "en";
     $("#dt").textContent = last.text[textLang];
     $("#dt").lang = known(textLang).html;
+    $("#dn").hidden = textLang === L.code;
+    if (textLang !== L.code) $("#dn").textContent = t("noteLang", { lang: new Intl.DisplayNames(L.locale, { type: "language" }).of(known(textLang).html) });
     const src = /^https:\/\//.test(last.source || "") ? last.source : "";
     $("#ds").hidden = !src;
     if (src) $("#ds").href = src;
@@ -82,6 +86,7 @@
       const li = el("li"), row = el("div", "row"), d = el("div"), time = el("time", "", fmt(r.day));
       time.dateTime = r.timeKnown === false ? r.at.slice(0, 10) : r.at;
       d.append(el("b", "", t(r.kind === "banked" ? "kBanked" : "kFull")), time);
+      if (r.some) d.append(el("span", "sec sub", t("some")));
       row.append(el("i", "m " + (r.kind === "banked" ? "banked" : "full")), d, el("span", "sec sub", t(r.confidence === "official" ? "tOk" : "tRep")));
       li.append(row);
       return li;
@@ -105,42 +110,55 @@
       }
     }
     grid.replaceChildren(...cells);
-    grid.setAttribute("aria-label", t("calAria", { n: list.length, name, date: fmt(first.day), last: fmt(last.day) }));
-    $("#ch").textContent = t("cal", { name });
+    const from = phone.matches ? start + (WEEKS - PHONE_WEEKS) * 7 : start; // phones show fewer weeks: describe what is visible
+    grid.setAttribute("aria-label", t("calAria", { n: list.filter((r) => r.day >= from).length, name, date: fmt(from), last: fmt(last.day) }));
 
     const uniq = [...new Set(list.map((r) => r.day))].sort((a, b) => a - b);
     const gaps = uniq.slice(1).map((d, i) => d - uniq[i]).sort((a, b) => a - b);
     const stats = [[t("since", { month: fmt(first.day, { month: "long" }) }), new Intl.NumberFormat(L.locale).format(list.length)]];
     if (gaps.length) stats.push([t("typical"), days(gaps[Math.floor(gaps.length / 2)])], [t("longest"), days(gaps[gaps.length - 1])]);
     $("#f").replaceChildren(...stats.map(([a, b]) => { const d = el("div"); d.append(el("dt", "", a), el("dd", "", b)); return d; }));
-
-    const all = $("#all");
-    all.textContent = t("all", { name });
-    all.href = all.getAttribute("href").replace(/[^/]*$/, slug);
     $("#why").hidden = false;
   }
 
-  function fail() {
-    $("#s").textContent = t("fail");
+  // Nothing to show for the chosen service: clear everything that could still belong to the other one.
+  function blank(message) {
+    put("#h", t("title"));
+    put("#s", message);
+    $("#siOk").setAttribute("hidden", "");
+    $("#siRep").setAttribute("hidden", "");
     $("#why").hidden = true;
-    $("#l").replaceChildren();
-    $("#g").replaceChildren();
-    $("#f").replaceChildren();
+    if ($("#d").open) $("#d").close();
+    ["#l", "#g", "#f"].forEach((s) => $(s).replaceChildren());
+    $("#g").removeAttribute("aria-label");
   }
 
   const buttons = [...document.querySelectorAll(".seg button")];
+  const current = () => buttons.find((b) => b.getAttribute("aria-pressed") === "true").dataset.p;
   buttons.forEach((b, i) => b.addEventListener("click", () => {
     buttons.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     b.parentNode.dataset.i = i;
-    if (data.length) draw(b.dataset.p);
+    draw();
   }));
   $("#why").addEventListener("click", () => $("#d").showModal());
   $("#close").addEventListener("click", () => $("#d").close());
   // A tap on the dimmed area closes the sheet too.
   $("#d").addEventListener("click", (e) => { if (e.target === $("#d")) $("#d").close(); });
+  phone.addEventListener("change", draw);
 
-  const current = () => buttons.find((b) => b.getAttribute("aria-pressed") === "true").dataset.p;
-  fetch(new URL("data/resets.json", BASE)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((j) => { data = j.resets; draw(current()); })
-    .catch(fail);
+  // ---------- loading ----------
+  const STALE = 10 * 60e3;
+  function load() {
+    loadedAt = Date.now();
+    return fetch(new URL("data/resets.json", BASE)).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((j) => { data = C.read(j); failed = false; }).catch(() => { failed = !data; }) // a failed refresh keeps what is already shown
+      .then(draw);
+  }
+  // A page left open stays right: new data when it is looked at again, and a new "today" at midnight.
+  const refresh = () => { if (document.hidden) return; if (Date.now() - loadedAt > STALE) load(); else draw(); };
+  document.addEventListener("visibilitychange", refresh);
+  setInterval(refresh, STALE + 1000);
+  (function midnight() { setTimeout(() => { draw(); midnight(); }, C.untilMidnight(new Date()) + 1000); })();
+  draw();
+  load();
 })();

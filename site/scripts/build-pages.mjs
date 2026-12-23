@@ -254,13 +254,13 @@ ${list.map(row).join("")}
 // (home.js and app.js read the language from it). Only en and zh have localized subpages; the others link to the English ones.
 const LANGS = runBrowserScript("i18n.js").I18N_LANGS;
 const HOME_META = {
-  zh: { title: "Codex 或 Claude 上次何時重置？ | Coderation", desc: "查看 Codex 與 Claude 上次補滿用量限額的時間、完整重置日曆與通常間隔，每一筆都附來源。免費，不需要註冊帳號，也可以下載 App 追蹤自己的額度。" },
-  "zh-Hans": { title: "Codex 或 Claude 上次何时重置？ | Coderation", desc: "查看 Codex 与 Claude 上次补满用量限额的时间、完整重置日历与通常间隔，每一条都附来源。免费，不需要注册账号，也可以下载 App 追踪自己的额度。" },
-  ja: { title: "CodexやClaudeの直近のリセットはいつ？ | Coderation", desc: "CodexとClaudeの利用上限が最後にリセットされた日、これまでの全リセットのカレンダー、通常の間隔を出典付きで確認できます。無料、アカウント登録は不要です。" },
-  ko: { title: "Codex와 Claude의 최근 초기화는 언제? | Coderation", desc: "Codex와 Claude의 사용 한도가 마지막으로 초기화된 날, 지금까지의 초기화 달력, 일반적인 간격을 출처와 함께 확인하세요. 무료이며 계정이 필요 없습니다." },
-  es: { title: "¿Cuándo se reiniciaron Codex o Claude? | Coderation", desc: "Consulta cuándo se recargaron por última vez los límites de Codex y Claude, con un calendario de todos los reinicios, el intervalo habitual y la fuente de cada uno. Gratis y sin cuenta." },
-  fr: { title: "Dernière réinitialisation de Codex et Claude | Coderation", desc: "Voyez quand les limites de Codex et de Claude ont été rechargées pour la dernière fois, avec un calendrier de toutes les réinitialisations, l’écart habituel et chaque source. Gratuit, sans compte." },
-  de: { title: "Letzter Reset von Codex und Claude | Coderation", desc: "Sieh nach, wann Codex und Claude ihre Limits zuletzt aufgefüllt haben: mit Kalender aller Resets, üblichem Abstand und Quelle zu jedem Eintrag. Kostenlos und ohne Konto." }
+  zh: { title: "Codex 或 Claude 上次何時重置？ | Coderation", desc: "查看 Codex 與 Claude 上次補滿用量限額的時間、近期重置日曆與通常間隔，每一筆都附來源。免費，不需要註冊帳號，也可以下載 App 追蹤自己的額度。" },
+  "zh-Hans": { title: "Codex 或 Claude 上次何时重置？ | Coderation", desc: "查看 Codex 与 Claude 上次补满用量限额的时间、近期重置日历与通常间隔，每一条都附来源。免费，不需要注册账号，也可以下载 App 追踪自己的额度。" },
+  ja: { title: "CodexやClaudeの直近のリセットはいつ？ | Coderation", desc: "CodexとClaudeの利用上限が最後にリセットされた日、最近のリセットのカレンダー、通常の間隔を出典付きで確認できます。無料、アカウント登録は不要です。" },
+  ko: { title: "Codex와 Claude의 최근 초기화는 언제? | Coderation", desc: "Codex와 Claude의 사용 한도가 마지막으로 초기화된 날, 최근 초기화 달력, 일반적인 간격을 출처와 함께 확인하세요. 무료이며 계정이 필요 없습니다." },
+  es: { title: "¿Cuándo se reiniciaron Codex o Claude? | Coderation", desc: "Consulta cuándo se recargaron por última vez los límites de Codex y Claude, con un calendario de los reinicios recientes, el intervalo habitual y la fuente de cada uno. Gratis y sin cuenta." },
+  fr: { title: "Dernière réinitialisation de Codex et Claude | Coderation", desc: "Voyez quand les limites de Codex et de Claude ont été rechargées pour la dernière fois, avec un calendrier des réinitialisations récentes, l’écart habituel et chaque source. Gratuit, sans compte." },
+  de: { title: "Letzter Reset von Codex und Claude | Coderation", desc: "Sieh nach, wann Codex und Claude ihre Limits zuletzt aufgefüllt haben: mit Kalender der letzten Resets, üblichem Abstand und Quelle zu jedem Eintrag. Kostenlos und ohne Konto." }
 };
 const TOOLS_META = {
   zh: { title: "Coderation：免費開源的 AI 額度監控，支援 macOS、Windows、Linux", og: "Coderation：你每個月到底能用多少 AI？方案上限、重置與實測速度",

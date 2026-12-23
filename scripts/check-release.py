@@ -90,8 +90,9 @@ assert f'tag: "v{formula_version}"' in formula, "Formula does not build the curr
 bottle_root = re.search(r'^  bottle do\n\s*root_url "([^"]+)"', formula, re.M)
 assert not re.search(r"^  bottle do$", formula, re.M) or bottle_root, "Formula bottle block has no root_url"
 if bottle_root:
-    expected_root = f"https://github.com/dwagwd/quotapilot/releases/download/v{formula_version}"
-    assert bottle_root.group(1) == expected_root, f"Formula bottle is for {bottle_root.group(1)}, not v{formula_version}; remove the bottle block when bumping the version"
+    # The repository's name before and after its rename (the old one redirects).
+    expected_roots = [f"https://github.com/dwagwd/{name}/releases/download/v{formula_version}" for name in ("quotapilot", "coderation")]
+    assert bottle_root.group(1) in expected_roots, f"Formula bottle is for {bottle_root.group(1)}, not v{formula_version}; remove the bottle block when bumping the version"
 # The tag alone can be moved; the formula must also pin the commit.
 PLACEHOLDER_REVISION = "0" * 40
 revision = re.search(r'revision: "([0-9a-f]{40})"', formula)

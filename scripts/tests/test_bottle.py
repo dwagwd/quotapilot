@@ -29,6 +29,12 @@ class BottleBlockTests(unittest.TestCase):
         self.assertEqual(bottle_block.with_bottle(once, block), once)
         self.assertEqual(bottle_block.without_bottle(once), bottle_block.without_bottle(formula))
 
+    def test_accepts_the_repository_under_its_new_name(self):
+        root = "https://github.com/dwagwd/coderation/releases/download/v1.2.3"
+        self.assertIn(f'root_url "{root}"', bottle_block.block_from(sample(root=root), "v1.2.3"))
+        with self.assertRaises(ValueError):
+            bottle_block.block_from(sample(root=root.replace("dwagwd", "someone")), "v1.2.3")
+
     def test_cellar_path_is_a_quoted_string(self):
         # Homebrew writes the Cellar path when the binaries name the prefix (the 0.9.16 bottle did); a symbol with a slash is a syntax error.
         data = sample()

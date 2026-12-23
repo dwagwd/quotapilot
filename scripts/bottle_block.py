@@ -4,7 +4,8 @@ import json
 import re
 import sys
 
-EXPECTED_ROOT = "https://github.com/dwagwd/quotapilot/releases/download/"
+# The repository's name before and after its rename; release.yml writes the name it runs under.
+EXPECTED_ROOTS = tuple(f"https://github.com/dwagwd/{name}/releases/download/" for name in ("quotapilot", "coderation"))
 BLOCK = re.compile(r"^  bottle do\n.*?^  end\n\n?", re.M | re.S)
 
 
@@ -23,7 +24,7 @@ def block_from(data, tag):
         raise ValueError("expected one formula in the bottle JSON")
     bottle = next(iter(data.values())).get("bottle") or {}
     root_url = bottle.get("root_url", "")
-    if root_url != EXPECTED_ROOT + tag:
+    if root_url not in [root + tag for root in EXPECTED_ROOTS]:
         raise ValueError(f"bottle root_url {root_url!r} is not the {tag} release")
     version = tag[1:]
     lines = []

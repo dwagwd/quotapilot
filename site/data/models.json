@@ -1,28 +1,28 @@
 {
-  "lastReviewed": "2026-12-19",
+  "lastReviewed": "2026-12-23",
   "sources": {
     "anthropic": {
       "name": "Claude API pricing",
       "url": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "checked": "2026-12-19",
+      "checked": "2026-12-23",
       "covers": "Claude API prices, including prompt-caching reads and 5-minute writes"
     },
     "google": {
       "name": "Gemini API pricing",
       "url": "https://aistudio.google.com/docs/pricing",
-      "checked": "2026-12-14",
+      "checked": "2026-12-23",
       "covers": "Gemini API prices (≤200k prompt bracket), including implicit context-caching reads"
     },
     "xai": {
       "name": "xAI models & pricing",
       "url": "https://docs.x.ai/docs/pricing",
-      "checked": "2026-12-19",
+      "checked": "2026-12-23",
       "covers": "Grok API prices (<200k prompt bracket), including cached input"
     },
     "openai": {
       "name": "OpenAI API pricing",
       "url": "https://developers.openai.com/api/docs/pricing",
-      "checked": "2026-12-19",
+      "checked": "2026-12-22",
       "covers": "GPT API prices (Standard tier, up to 272K input tokens), including cached input"
     }
   },
@@ -40,6 +40,17 @@
         "en": "Was $2 / $10 until 2026-11-30",
         "zh": "2026-11-30 前為 $2 / $10"
       }
+    },
+    {
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
+      "provider": "claude",
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "cacheWrite": 5,
+      "context": "1M",
+      "priceSrc": "anthropic"
     },
     {
       "id": "claude-opus-5-5",
@@ -101,6 +112,17 @@
       "cacheRead": 0.1,
       "context": "—",
       "priceSrc": "openai"
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "provider": "claude",
+      "input": 2,
+      "output": 10,
+      "cacheRead": 0.1,
+      "cacheWrite": 2.5,
+      "context": "1M",
+      "priceSrc": "anthropic"
     },
     {
       "id": "claude-sonnet-5-5",

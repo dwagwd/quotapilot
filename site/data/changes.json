@@ -1,6 +1,30 @@
 {
-  "lastReviewed": "2026-12-19",
+  "lastReviewed": "2026-12-23",
   "changes": [
+    {
+      "date": "2026-12-21",
+      "provider": "claude",
+      "kind": "quota",
+      "direction": "up",
+      "text": {
+        "en": "Claude holiday offer: from 21 Dec 11am PT to 3 Jan 4pm PT, usage counts half as much toward 5-hour and weekly limits on Pro, Max, Ultra, Team and seat-based Enterprise. Accounts must predate 21 Dec 10am PT; API and usage credits are excluded.",
+        "zh": "Claude 假期優惠：太平洋時間 12/21 上午 11 點至 1/3 下午 4 點，Pro、Max、Ultra、Team 與席位制 Enterprise 的用量只以一半計入 5 小時與每週上限。帳號須在 12/21 上午 10 點前建立；不含 API 與用量點數。"
+      },
+      "confidence": "official",
+      "source": "https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion"
+    },
+    {
+      "date": "2026-12-22",
+      "provider": "claude",
+      "kind": "price",
+      "direction": "neutral",
+      "text": {
+        "en": "Claude API: Opus 5.6 and Sonnet 5.6 now appear on Anthropic's pricing and models pages at the same list prices as Opus 5.5 ($4 in / $20 out per MTok) and Sonnet 5.5 ($2 / $10), with a 1M-token context. The 5.5 models stay listed.",
+        "zh": "Claude API：Anthropic 價格與模型頁已列出 Opus 5.6 與 Sonnet 5.6，定價與 Opus 5.5（每百萬 token 輸入 $4／輸出 $20）及 Sonnet 5.5（$2／$10）相同，上下文 1M token。5.5 版仍在列表中。"
+      },
+      "confidence": "official",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
     {
       "date": "2026-12-16",
       "provider": "chatgpt",

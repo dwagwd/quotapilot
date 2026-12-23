@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-22",
+  "lastReviewed": "2026-12-23",
   "note": "Usage-limit resets announced by vendors. 'at' is the UTC time of the announcing or confirming post, decoded from the X post ID; the moment each account was reset can differ. official = the vendor's own post, cross-checked; tracker = only third-party trackers report it.",
   "trackers": [
     {
@@ -24,6 +24,20 @@
     }
   ],
   "resets": [
+    {
+      "at": "2026-12-21T19:45:12Z",
+      "provider": "claude",
+      "product": "Claude",
+      "kind": "banked",
+      "confidence": "official",
+      "text": {
+        "en": "Holiday offer: one reset of 5-hour and weekly usage (Fable included) for Pro, Max, Ultra, Team and seat-based Enterprise plans that started before 21 Dec 10am PT. Use it in Settings > Usage by 24 Dec 11:59pm PT (07:59 UTC 25 Dec).",
+        "zh": "假期優惠：太平洋時間 12/21 上午 10 點前開始的 Pro、Max、Ultra、Team 與席位制 Enterprise 方案，得一次 5 小時與每週用量重置（含 Fable）。需在太平洋時間 12/24 晚上 11:59（UTC 12/25 07:59）前於「設定 > 用量」使用。"
+      },
+      "source": "https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion",
+      "timeKnown": true,
+      "sourceHandle": "support.claude.com"
+    },
     {
       "at": "2026-12-19T22:21:00Z",
       "provider": "chatgpt",

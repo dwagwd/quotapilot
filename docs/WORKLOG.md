@@ -270,3 +270,11 @@ script refuses a `pricesChanged` that is not a real day, is after the last revie
 (real calendar dates, none in the future), F6 (row order no longer counts as a price change, same model rule in generator and site),
 F7 (exact dates on all 8 homepages and the four other pages; app.js and the build use the same function, compared by a test), F8.
 F4, the scheduled job's script copy, follows the merge. Script tests 137 run, OK (1 skipped); site `npm test` 119 pass, 0 fail.
+
+## 2026-12-24: website card wall, home page
+
+Branch `claude/site-card-wall`. New home page layout with both reset cards at once, and price, date, plan and download cards generated
+at build time in each language. Decision: the price bars show the cheapest model of each maker, chosen from the data, so the card needs
+no upkeep. Site `npm test`: 135 run, 135 pass. Screenshots at 1280 and 390 px, light and dark, zh and en: no sideways scroll, no page
+errors. Not yet run: `verify-browser.mjs`, contrast, 200% text, speed, the other six languages in a browser.
+Next: ranking and price pages.

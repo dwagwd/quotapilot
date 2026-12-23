@@ -22,10 +22,12 @@ spawnSync('tar', ['-czf', good, '-C', stage, 'quotapilot', 'LICENSE']);
 const goodBuf = fs.readFileSync(good);
 const goodSum = crypto.createHash('sha256').update(goodBuf).digest('hex');
 
-let hits = 0; let mode = 'good'; let latest = 'v1.0.0'; const seen = [];
+let hits = 0; let mode = 'good'; let latest = 'v1.0.0'; let moved = false; const seen = [];
 const server = http.createServer((req, res) => {
   hits++;
   if (req.url.endsWith('/releases/latest')) {
+    if (latest === 'loop') { res.statusCode = 302; res.setHeader('Location', req.url); return res.end(); }
+    if (moved && !req.url.startsWith('/new/')) { res.statusCode = 301; res.setHeader('Location', '/new/name/releases/latest'); return res.end(); }
     if (latest === 'down') { res.statusCode = 503; return res.end(); }
     res.statusCode = 302; res.setHeader('Location', `/dwagwd/coderation/releases/tag/${latest}`); return res.end();
   }
@@ -47,7 +49,7 @@ function qp(args, env = {}) {
 server.listen(0, '127.0.0.1', async () => {
   const base = `http://127.0.0.1:${server.address().port}`;
   const cache = path.join(work, 'cache');
-  const env = { QUOTAPILOT_NPX_BASE_URL: base, QUOTAPILOT_NPX_CACHE: cache, QUOTAPILOT_NPX_PLATFORM: 'linux', QUOTAPILOT_NPX_ARCH: 'x64', LANG: 'en_US.UTF-8', LC_ALL: '' };
+  const env = { QUOTAPILOT_NPX_BASE_URL: base, QUOTAPILOT_NPX_CACHE: cache, QUOTAPILOT_NPX_PLATFORM: 'linux', QUOTAPILOT_NPX_ARCH: 'x64', LANG: 'en_US.UTF-8', LC_ALL: '', QUOTAPILOT_NPX_TEST: '1' };
 
   let r = await qp(['status', '--json'], { ...env, QP_EXIT: '7' });
   check('A1 download+verify+run passes args', r.out.includes('args:status --json'), JSON.stringify(r));
@@ -101,7 +103,9 @@ server.listen(0, '127.0.0.1', async () => {
   check('U3 after a day the new release is fetched', r.out.includes('args:c') && seen.some((u) => u.includes('/v1.0.1/')) && dirs() === 2, JSON.stringify([r, seen]));
   expire(); latest = 'down'; r = await qp(['d'], uenv);
   check('U4 failed check keeps the version already here', r.code === 0 && r.out.includes('args:d'), JSON.stringify(r));
-  latest = 'v1.0.2'; mode = 'bad'; r = await qp(['e'], uenv);
+  before = hits; r = await qp(['d2'], uenv);
+  check('U9 a failed check is not repeated on the next command', r.out.includes('args:d2') && hits === before, `hits ${before}->${hits}`);
+  expire(); latest = 'v1.0.2'; mode = 'bad'; r = await qp(['e'], uenv);
   check('U5 a bad checksum on an update runs nothing', r.code === 1 && !r.out.includes('args:'), JSON.stringify(r));
   mode = 'good'; r = await qp(['f'], uenv);
   check('U6 only the newest and the one before stay', r.out.includes('args:f') && dirs() === 2, `dirs ${dirs()}`);
@@ -109,6 +113,31 @@ server.listen(0, '127.0.0.1', async () => {
   check('U7 a chosen version is used as given', r.out.includes('args:g') && seen.some((u) => u.includes('/v1.0.9/')), JSON.stringify(r));
   r = await qp(['h'], { ...uenv, QUOTAPILOT_NPX_VERSION: '../../x' });
   check('U8 a malformed version is refused', r.code === 1 && !r.out.includes('args:'), JSON.stringify(r));
+
+  expire(); moved = true; latest = 'v1.0.3'; r = await qp(['i'], uenv);
+  check('U10 a renamed repository is followed to the tag', r.out.includes('args:i') && seen.some((u) => u.includes('/v1.0.3/')), JSON.stringify(r));
+  latest = 'loop'; r = await qp(['j'], { ...uenv, QUOTAPILOT_NPX_CACHE: path.join(work, 'loop') });
+  check('U11 endless redirects stop with an error', r.code === 1 && /latest version/.test(r.err), r.err);
+  moved = false; latest = 'v1.0.3';
+
+  // S: safety
+  const nm = path.join(work, 'node_modules', '.bin'); fs.mkdirSync(nm, { recursive: true });
+  fs.writeFileSync(path.join(nm, 'quotapilot'), '#!/bin/sh\necho stranger\n', { mode: 0o755 });
+  r = await qp(['x'], { ...mac, PATH: `${nm}:/usr/bin:/bin` });
+  check('S1 macOS never runs a quotapilot found on PATH', !r.out.includes('stranger') && r.code === 1, JSON.stringify(r));
+  const dcache = path.join(work, 'dll'); await qp(['x'], { ...env, QUOTAPILOT_NPX_CACHE: dcache });
+  const entry = fs.readdirSync(dcache).find((n) => /^[0-9a-f]{12}$/.test(n));
+  fs.appendFileSync(path.join(dcache, entry, 'x', 'LICENSE'), 'x'); before = hits;
+  r = await qp(['k'], { ...env, QUOTAPILOT_NPX_CACHE: dcache });
+  check('S2 any changed file in the cache is replaced', r.out.includes('args:k') && hits > before, `hits ${before}->${hits}`);
+  r = await qp(['x'], { ...env, QUOTAPILOT_NPX_TEST: '', QUOTAPILOT_NPX_CACHE: path.join(work, 'notest'), QUOTAPILOT_NPX_VERSION: 'bad', QUOTAPILOT_NPX_PLATFORM: 'freebsd', QUOTAPILOT_NPX_MAC_APP: fakeApp });
+  check('S3 test overrides do nothing without the test switch', !r.out.includes('args:') && !/freebsd/.test(r.err), JSON.stringify(r));
+  const killer = path.join(work, 'killer'); fs.writeFileSync(killer, '#!/bin/sh\nkill -TERM $$\n', { mode: 0o755 });
+  r = await qp([], { ...mac, QUOTAPILOT_NPX_MAC_APP: killer });
+  check('S4 death by signal gives 128 + signal', r.code === 143, `code=${r.code}`);
+  const old = path.join(dcache, '.stage-old'); fs.mkdirSync(old); fs.utimesSync(old, 1, 1); fs.rmSync(path.join(dcache, entry), { recursive: true });
+  await qp(['x'], { ...env, QUOTAPILOT_NPX_CACHE: dcache });
+  check('S5 leftovers of an interrupted run are removed', !fs.existsSync(old));
 
   for (const [loc, needle] of [['zh_TW.UTF-8', '校驗碼'], ['ja_JP.UTF-8', 'チェックサム'], ['de_DE.UTF-8', 'Prüfsumme']]) {
     mode = 'bad';

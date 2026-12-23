@@ -25,7 +25,7 @@ const MSG = {
 function pickLang(env) {
   let raw = (env.LC_ALL || env.LC_MESSAGES || env.LANG || '').toLowerCase();
   if (!raw) { try { raw = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase(); } catch (e) { raw = ''; } }
-  if (raw.startsWith('zh')) return /tw|hk|hant/.test(raw) ? 'zh-Hant' : 'zh-Hans';
+  if (raw.startsWith('zh')) return !/hans/.test(raw) && /tw|hk|mo|hant/.test(raw) ? 'zh-Hant' : 'zh-Hans';
   const two = raw.slice(0, 2);
   return MSG[two] ? two : 'en';
 }
@@ -43,9 +43,11 @@ function cacheRoot(env) {
   return path.join(env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'quotapilot-npx');
 }
 
-// Tests only: a local server that stands in for github.com. Any other address is ignored.
+// Overrides below work only in the test suite, which sets QUOTAPILOT_NPX_TEST=1.
+const testing = (env) => env.QUOTAPILOT_NPX_TEST === '1';
+// A local server that stands in for github.com. Any other address is ignored.
 function origin(env) {
-  const t = env.QUOTAPILOT_NPX_TEST_ORIGIN || '';
+  const t = (testing(env) && env.QUOTAPILOT_NPX_TEST_ORIGIN) || '';
   return /^http:\/\/127\.0\.0\.1:\d+$/.test(t) ? t : 'https://github.com';
 }
 function tagUrl(env, tag) { return `${origin(env)}/${REPO}/releases/download/${tag}`; }
@@ -64,7 +66,7 @@ function allowedUrl(u, loopbackOk) {
 }
 function fetchBuf(url, limit, redirects = 5, loopbackOk = false) {
   return new Promise((resolve, reject) => {
-    if (redirects === 5) { try { loopbackOk = LOOP.includes(new URL(url).hostname) && url.startsWith('http:'); } catch (e) {} }
+    if (redirects === 5) { try { loopbackOk = testing(process.env) && LOOP.includes(new URL(url).hostname) && url.startsWith('http:'); } catch (e) {} }
     if (!allowedUrl(url, loopbackOk)) return reject(new Error('refusing non-HTTPS download URL'));
     const lib = url.startsWith('https:') ? https : http;
     const req = lib.get(url, { headers: { 'User-Agent': 'coderation-npx' }, timeout: TIMEOUT_MS }, (res) => {
@@ -100,10 +102,22 @@ function findFile(dir, name) {
 function run(exe, args) {
   const r = spawnSync(exe, args, { stdio: 'inherit' });
   if (r.error) { console.error(r.error.message); return 1; }
-  return r.status === null ? 1 : r.status;
+  return r.status === null ? 128 + (os.constants.signals[r.signal] || 0) : r.status;
 }
 
 function sha256File(f) { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); }
+// One hash over every extracted file, so a changed or missing library is noticed too.
+function sha256Tree(dir) {
+  const all = [];
+  const walk = (d, rel) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(path.join(d, e.name), `${rel}${e.name}/`);
+      else all.push(`${rel}${e.name}\0${sha256File(path.join(d, e.name))}`);
+    }
+  };
+  walk(dir, '');
+  return crypto.createHash('sha256').update(all.sort().join('\n')).digest('hex');
+}
 function hasLink(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.isSymbolicLink()) return true;
@@ -126,20 +140,25 @@ function validEntry(dir, asset) {
     if (!st.isDirectory() || hasLink(dir)) return null;
     const exe = findFile(path.join(dir, 'x'), asset.exe);
     const marker = path.join(dir, '.verified');
-    if (exe && fs.existsSync(marker) && fs.readFileSync(marker, 'utf8').trim() === sha256File(exe)) return exe;
+    if (exe && fs.existsSync(marker) && fs.readFileSync(marker, 'utf8').trim() === sha256Tree(path.join(dir, 'x'))) return exe;
   } catch (e) { /* miss */ }
   return null;
 }
 
 // The newest release's tag, read from where releases/latest redirects to. Nothing is downloaded.
-function latestTag(env) {
+// A renamed repository redirects to its new address first, so a few steps are followed, on github.com only.
+function latestTag(env, url = `${origin(env)}/${REPO}/releases/latest`, left = 5) {
   return new Promise((resolve, reject) => {
-    const url = `${origin(env)}/${REPO}/releases/latest`;
+    if (!allowedUrl(url, origin(env).startsWith('http:'))) return reject(new Error('version check left github.com'));
     const lib = url.startsWith('https:') ? https : http;
     const req = lib.request(url, { method: 'HEAD', headers: { 'User-Agent': 'coderation-npx' }, timeout: 10000 }, (res) => {
       res.resume();
-      const hit = /\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(res.headers.location || '');
-      if (hit) resolve(hit[1]); else reject(new Error(`cannot read the latest version (HTTP ${res.statusCode})`));
+      let next = null;
+      try { if (res.headers.location) next = new URL(res.headers.location, url).toString(); } catch (e) { /* no usable address */ }
+      const hit = /\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(next || '');
+      if (hit) return resolve(hit[1]);
+      if (next && left > 0) return resolve(latestTag(env, next, left - 1));
+      reject(new Error(`cannot read the latest version (HTTP ${res.statusCode})`));
     });
     req.on('timeout', () => req.destroy(new Error('version check timed out')));
     req.on('error', reject);
@@ -155,6 +174,15 @@ function readState(file) {
   return null;
 }
 
+function writeState(root, state) {
+  try {
+    const tmp = path.join(root, `.latest-${process.pid}`);
+    fs.writeFileSync(tmp, JSON.stringify(state));
+    fs.renameSync(tmp, path.join(root, 'latest.json'));
+    return true;
+  } catch (e) { return false; /* the next run checks again */ }
+}
+
 // Newest version, looked up at most once a day; offline or on a failed update the version already here keeps working.
 async function ensureLatest(env, asset, m) {
   const root = cacheRoot(env);
@@ -168,20 +196,18 @@ async function ensureLatest(env, asset, m) {
     tag = await latestTag(env);
     bin = await ensureBinary(env, tagUrl(env, tag), asset, m);
   } catch (e) {
-    if (oldBin && e.message !== m.sha) return oldBin;
-    throw e;
+    if (!oldBin || e.message === m.sha) throw e;
+    // Try again in an hour, not on every command.
+    writeState(root, { ...old, checkedAt: Date.now() - CHECK_EVERY_MS + 60 * 60 * 1000 });
+    return oldBin;
   }
   const changed = old && old.tag !== tag;
   const previous = changed ? old.tag : (old && old.previous) || null;
-  try {
-    const tmp = path.join(root, `.latest-${process.pid}`);
-    fs.writeFileSync(tmp, JSON.stringify({ tag, checkedAt: Date.now(), previous }));
-    fs.renameSync(tmp, file);
-    // Keep the version before this one (it may still be running); drop the one before that.
-    if (changed && /^v\d+\.\d+\.\d+$/.test(old.previous || '') && ![tag, previous].includes(old.previous)) {
-      fs.rmSync(entryDir(env, tagUrl(env, old.previous), asset), { recursive: true, force: true });
-    }
-  } catch (e) { /* the next run checks again */ }
+  // Keep the version before this one (it may still be running); drop the one before that.
+  if (writeState(root, { tag, checkedAt: Date.now(), previous }) && changed
+    && /^v\d+\.\d+\.\d+$/.test(old.previous || '') && ![tag, previous].includes(old.previous)) {
+    try { fs.rmSync(entryDir(env, tagUrl(env, old.previous), asset), { recursive: true, force: true }); } catch (e) { /* in use */ }
+  }
   return bin;
 }
 
@@ -206,6 +232,10 @@ async function ensureBinary(env, base, asset, m) {
   const actual = crypto.createHash('sha256').update(data).digest('hex');
   if (!/^[0-9a-f]{64}$/.test(expected) || expected !== actual) throw new Error(m.sha);
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  for (const n of fs.readdirSync(root)) { // left behind by an interrupted run
+    const p = path.join(root, n);
+    try { if (/^\.(stage|pub)-/.test(n) && Date.now() - fs.statSync(p).mtimeMs > CHECK_EVERY_MS) fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* in use */ }
+  }
   const tmp = fs.mkdtempSync(path.join(root, '.stage-'));
   try {
     const file = path.join(tmp, asset.name);
@@ -219,7 +249,7 @@ async function ensureBinary(env, base, asset, m) {
     const bin = findFile(out, asset.exe);
     if (!bin) throw new Error(`${asset.exe} not found in archive`);
     if (process.platform !== 'win32') fs.chmodSync(bin, 0o755);
-    fs.writeFileSync(path.join(tmp, '.verified'), sha256File(bin));
+    fs.writeFileSync(path.join(tmp, '.verified'), sha256Tree(out));
     fs.rmSync(file);
     const stage = path.join(root, `.pub-${process.pid}-${key}`);
     fs.renameSync(tmp, stage);
@@ -227,8 +257,8 @@ async function ensureBinary(env, base, asset, m) {
     catch (e) {
       const ok = validEntry(dir, asset);
       if (ok) { fs.rmSync(stage, { recursive: true, force: true }); return ok; }
-      fs.rmSync(dir, { recursive: true, force: true });
-      fs.renameSync(stage, dir);
+      try { fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(stage, dir); }
+      catch (e2) { throw new Error(`cannot replace ${dir}, close the running copy and try again: ${e2.code || e2.message}`); }
     }
     return findFile(path.join(dir, 'x'), asset.exe);
   } finally {
@@ -240,14 +270,15 @@ async function main() {
   const env = process.env;
   const args = process.argv.slice(2);
   const m = MSG[pickLang(env)];
-  const platform = env.QUOTAPILOT_NPX_PLATFORM || process.platform;
-  const arch = env.QUOTAPILOT_NPX_ARCH || process.arch;
+  const platform = (testing(env) && env.QUOTAPILOT_NPX_PLATFORM) || process.platform;
+  const arch = (testing(env) && env.QUOTAPILOT_NPX_ARCH) || process.arch;
   if (platform === 'darwin') {
-    const which = spawnSync('/usr/bin/env', ['which', 'quotapilot'], { encoding: 'utf8', env });
-    const onPath = which.status === 0 ? which.stdout.trim() : '';
-    const app = env.QUOTAPILOT_NPX_MAC_APP || '/Applications/QuotaPilot.app/Contents/Helpers/quotapilot';
-    if (onPath && fs.realpathSync(onPath) !== fs.realpathSync(process.argv[1])) return run(onPath, args);
-    if (fs.existsSync(app)) return run(app, args);
+    // Fixed places only: npx puts node_modules/.bin on PATH, and the npm package "quotapilot" is somebody else's.
+    const app = 'Applications/QuotaPilot.app/Contents/Helpers/quotapilot', brew = 'opt/quotapilot/bin/quotapilot';
+    const places = testing(env) && env.QUOTAPILOT_NPX_MAC_APP ? [env.QUOTAPILOT_NPX_MAC_APP]
+      : [`/${app}`, path.join(os.homedir(), app), `/opt/homebrew/${brew}`, `/usr/local/${brew}`];
+    const found = places.find((p) => fs.existsSync(p));
+    if (found) return run(found, args);
     console.error(m.mac);
     return 1;
   }

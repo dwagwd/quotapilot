@@ -123,14 +123,45 @@ class PublishSiteDataTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.changed(), ["site/data/models.json"])
 
+    HOSTILE = (
+        models(3, model='x", input: 1, output: 1), evil('),
+        models(3, reviewed='2026-01-02"; let x = "'),
+        models(3, reviewed="2026-01-02\nlet x = 1"),
+        # Valid comment and date lines plus one more line of each allowed kind.
+        models(3, reviewed='2026-01-02.\n    static let reviewed = "2026-01-02"\n    static let reviewed = evil()\n// USD per million tokens, x'),
+        models(3, reviewed='2026-01-02"\n    static let reviewed = "2026-01-02'),
+    )
+
     def test_code_in_the_data_never_reaches_the_app_source(self):
         self.seed_prices()
-        for text in (models(3, model='x", input: 1, output: 1), evil('), models(3, reviewed='2026-01-02"; let x = "'),
-                     models(3, reviewed="2026-01-02\nlet x = 1")):
+        for text in self.HOSTILE:
+            result = self.publish_models(text)
+            self.assertNotEqual(result.returncode, 0, text)
+            self.assertIn("models.json: unexpected", result.stderr)
+        self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "2")
+
+    def test_the_script_checks_the_table_even_if_the_generator_does_not(self):
+        self.seed_prices()
+        lax = GENERATOR.read_text().replace("if not isinstance(value, str) or", "if False and")
+        write(self.repo, "scripts/gen-prices.py", lax)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-m", "lax")
+        git(self.repo, "push", "origin", "main")
+        for text in self.HOSTILE:
             result = self.publish_models(text)
             self.assertNotEqual(result.returncode, 0, text)
             self.assertIn("unexpected content", result.stderr)
-        self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "2")
+        self.assertEqual(git(self.bare, "rev-list", "--count", "main"), "3")
+
+    def test_a_stale_table_on_main_is_repaired(self):
+        self.seed_prices()
+        write(self.repo, "site/data/models.json", models(5))
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-m", "prices without the table")
+        git(self.repo, "push", "origin", "main")
+        result = self.run_script("--skip-validate")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changed(), [PRICES])
 
     def test_publishes_only_site_data(self):
         write(self.repo, "site/data/a.json", '{"v": 2}\n')

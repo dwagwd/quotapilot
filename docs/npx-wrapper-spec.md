@@ -7,9 +7,9 @@ npm package `coderation` (release file names, the command and `QuotaPilot.app` k
 
 ## Scope
 - Linux x64/arm64 (tar.gz), Windows x64 (zip): download + verify + run.
-- macOS: no standalone CLI in releases; delegate to the installed app CLI (`quotapilot` on PATH or `/Applications/QuotaPilot.app/Contents/Helpers/quotapilot`), else print `brew` install guidance (exit 1).
+- macOS: no standalone CLI in releases; delegate to the installed app CLI (`QuotaPilot.app` in `/Applications` or `~/Applications`, or the Homebrew formula's own path; never `quotapilot` from PATH, that npm name belongs to somebody else), else print `brew` install guidance (exit 1).
 - Messages in 8 languages (en, zh-Hant, zh-Hans, ja, ko, es, fr, de).
-- Follows new releases by itself: the newest tag is looked up at most once a day, so a normal app release needs no npm publish. Offline or after a failed check, the version already cached is used; a checksum mismatch runs nothing.
+- Follows new releases by itself: the newest tag is looked up once a day (an hour after a failed look), so a normal app release needs no npm publish. Offline or after a failed check, the version already cached is used; a checksum mismatch runs nothing.
 - Publishing: the owner approved it on 2026-12-23. Signing in to npm and the one-time code are the owner's own step.
 - Out of scope: macOS standalone download.
 
@@ -21,7 +21,8 @@ npm package `coderation` (release file names, the command and `QuotaPilot.app` k
 | C1 | Unsupported platform: exit 1 with message |
 | D1-D2 | macOS: brew guidance when no CLI; uses installed CLI when present |
 | E | Error text localized (zh-TW, ja, de sampled) |
-| U1-U8 | Newest release: resolved tag, no network within a day, update after a day, offline keeps the old one, bad checksum runs nothing, only two versions kept, chosen version, malformed version refused |
+| S1-S5 | Nothing from PATH on macOS, every cached file checked, test overrides need the test switch, 128 + signal, leftovers removed |
+| U1-U11 | Newest release: resolved tag, no network within a day, update after a day, offline keeps the old one, bad checksum runs nothing, only two versions kept, chosen version, malformed version refused, failed check not repeated at once, renamed repository followed, redirect loop stops |
 | F1-F2 | No dependencies/install scripts; `npm pack` ships only bin, README, LICENSE, package.json |
 Pass mark: every line PASS. Real files (`.github/workflows/npm.yml`): on Linux x64, Linux arm64 and Windows x64 the packed package is run through `npx` in an empty folder, prints the version of the newest release, and runs again from the cache; on macOS without the app it prints the brew command and exits 1.
 

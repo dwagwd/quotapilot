@@ -7,7 +7,7 @@ Branch `claude/npm-and-prices`, based on fb40af4. No app version, no `site/` or 
 - Branch protection on main now requires the five jobs that really exist: `macos (macos-15)`, `linux (ubuntu-latest)`, `linux (ubuntu-24.04-arm)`, `windows`, `install-sh`. Administrators can still push directly. Pull requests that touch only `site/` get no such checks and need an administrator merge.
 - The renamed homepage stays.
 - npm: package `coderation` in `packaging/npm` (spec `docs/npx-wrapper-spec.md`). `quotapilot` on npm belongs to somebody else. It follows new releases by itself, so releases need no npm publish. Signing in and publishing is the owner's own step.
-- Price table: `scripts/publish-site-data.sh` adds `Sources/UsageCore/ModelPrices.generated.swift` to the daily data commit when a price changed. The scheduled job runs its own copy from another checkout; it changes only after the owner agrees that the daily push may carry this file.
+- Price table: `scripts/publish-site-data.sh` adds `Sources/UsageCore/ModelPrices.generated.swift` to the daily data commit when a price changed. The owner agreed to this on 2026-12-23. The scheduled job runs its own copy from another checkout, to be replaced after the review passes.
 - Next app release: the usage monitor (`claude/usage-monitor`), proposed as 0.12.0.
 
 Next: independent review, CI and `npm.yml` green, push to main, owner publishes.

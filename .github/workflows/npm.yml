@@ -6,6 +6,9 @@ on:
   pull_request:
     paths: ["packaging/npm/**", ".github/workflows/npm.yml"]
   workflow_dispatch:
+  # Weekly, so an app release that breaks the launcher is noticed (releases made by a workflow trigger nothing).
+  schedule:
+    - cron: "17 3 * * 1"
 permissions:
   contents: read
 jobs:

@@ -139,16 +139,21 @@ jobs:
           perl -e 'alarm 30; exec @ARGV' quotapilot api-usage key status --json || echo "::warning::macOS asks for permission before the new version reads the key"
           codesign --verify --deep "$(brew --prefix)/opt/quotapilot/QuotaPilot.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$(brew --prefix)/opt/quotapilot/QuotaPilot.app/Contents/Info.plist")" = Coderation
+          echo "== fresh install on the current tap"
+          brew uninstall --force quotapilot; brew untap dwagwd/quotapilot
+          brew tap dwagwd/quotapilot "https://github.com/$GITHUB_REPOSITORY"; brew install dwagwd/quotapilot/quotapilot
+          quotapilot version | grep -qF "${TAG#v}"
           echo "== the new version's update check"
-          quotapilot update check --json | tee "$RUNNER_TEMP/check.json"
+          # These machines share an address that often runs into the GitHub API's hourly limit (status 403): try again for up to 20 minutes.
+          for n in $(seq 20); do
+            quotapilot update check --json > "$RUNNER_TEMP/check.json" && grep -q '"latest"' "$RUNNER_TEMP/check.json" && break
+            echo "::warning::update check attempt $n failed"; sleep 60
+          done
+          cat "$RUNNER_TEMP/check.json"
           python3 - "$RUNNER_TEMP/check.json" <<'PY'
           import json, os, sys
           d = json.load(open(sys.argv[1])); tag = os.environ["TAG"]
           want = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{tag}"
           assert d["latest"] == tag[1:] and d["url"] == want and not d["updateAvailable"], (d["latest"], d["url"], want)
           PY
-          echo "== fresh install on the current tap"
-          brew uninstall --force quotapilot; brew untap dwagwd/quotapilot
-          brew tap dwagwd/quotapilot "https://github.com/$GITHUB_REPOSITORY"; brew install dwagwd/quotapilot/quotapilot
-          quotapilot version | grep -qF "${TAG#v}"
           echo "UPGRADE OK"

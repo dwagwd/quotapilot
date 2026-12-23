@@ -284,7 +284,7 @@ final class AgentRouterTests: XCTestCase {
 
     func testRenamedProductAndItsTerminalProgramHaveDifferentNames() {
         XCTAssertEqual(AgentCatalog.displayName("cursor"), "Grok Build"); XCTAssertEqual(AgentCatalog.displayName("grok"), "Grok Build TUI")
-        XCTAssertEqual(Companion.agentName("cursor:spend:primary"), "Grok Build"); XCTAssertEqual(Companion.agentName("grok:x"), "Grok Build TUI")
+        XCTAssertEqual(Companion.agentName(windowID: "cursor:spend:primary"), "Grok Build"); XCTAssertEqual(Companion.agentName(windowID: "grok:x"), "Grok Build TUI")
     }
 
     func testRuleLowQuotaFallbackFollowsTheMode() {

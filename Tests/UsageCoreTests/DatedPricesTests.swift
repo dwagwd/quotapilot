@@ -36,6 +36,17 @@ final class DatedPricesTests: XCTestCase {
         XCTAssertEqual(ModelPrices.datedPrice(id: id, at: change - 60, table: new)?.input, 0.75)
     }
 
+    func testModelsPricedBesideTheTableCanBeChosenAsReference() {
+        let choices = LocalLLMReference.choices
+        for id in ["gemini-3-flash", "gemini-3-5-flash-lite", "gemini-3-1-flash-lite", "gemini-2-5-flash-lite", "gemini-3-6-flash"] {
+            let found = choices.filter { $0.id == id }
+            XCTAssertEqual(found.count, 1, id)
+            XCTAssertEqual(found.first?.input, ModelPrices.price(for: id)?.input, id)
+        }
+        XCTAssertEqual(Set(choices.map(\.id)).count, choices.count)
+        XCTAssertTrue(Set(ModelPrices.entries.map(\.id)).isSubset(of: choices.map(\.id)))
+    }
+
     /// The models named in Gemini CLI's `models.ts` (2026-12-25): priced, or left out for a known reason.
     func testEveryGeminiCLIModelIsPricedOrKnowinglyLeftOut() {
         for id in ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] {

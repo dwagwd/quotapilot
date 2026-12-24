@@ -129,6 +129,32 @@ final class ScanHealthValidationTests: XCTestCase {
         XCTAssertEqual(record(source(state: "denied"), 100_300, hours: 1), ["problem:codex"], "a problem is never hidden")
     }
 
+    /// Each count is kept for itself, and a longer scan with the same counts is saved at once (all within the 15 minutes between refreshes).
+    func testCountsOfALongerScanSurviveOtherAndEqualCounts() throws {
+        let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })
+        func record(_ report: AgentLogScanner.SourceReport, _ now: Double, hours: Double) {
+            AgentScanHealth.record([report], by: "cli", now: now, window: hours * 3600, directory: directory, log: log)
+        }
+        func counts() throws -> [Int] {
+            let saved = try XCTUnwrap(AgentScanHealth.load(directory, by: "cli")?.sources.first)
+            return [saved.unreadableFiles, saved.unlistedFolders ?? 0]
+        }
+        var files = source(), folders = source()
+        files.unreadableFiles = 3; folders.unlistedFolders = 1
+        record(files, 1_000, hours: 720)
+        record(folders, 1_100, hours: 24)
+        XCTAssertEqual(try counts(), [3, 1], "a new kind of count does not clear the other")
+        record(source(), 1_200, hours: 24)
+        XCTAssertEqual(try counts(), [3, 1])
+        record(source(), 1_300, hours: 720)
+        XCTAssertEqual(try counts(), [0, 0])
+
+        record(files, 2_000, hours: 24)
+        record(files, 2_100, hours: 720)
+        record(source(), 2_200, hours: 24)
+        XCTAssertEqual(try counts(), [3, 0], "the longer scan saw the same counts")
+    }
+
     /// Version 0.12.0 saved the counts but did not log them.
     func testASourceSavedAsPartialByAnOlderVersionIsLoggedOnce() throws {
         let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })

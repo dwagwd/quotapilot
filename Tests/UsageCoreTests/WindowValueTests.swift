@@ -6,7 +6,7 @@ final class WindowValueTests: XCTestCase {
     typealias Segment = QuotaValue.Segment
     let now: Double = 1_800_000_000
     var base: Double { now - 20_000 }
-    let window = "claude:five_hour:300", model = "claude-sonnet-5-5"
+    let window = "claude:five_hour:primary", model = "claude-sonnet-5-5"
     var perMillion: Double { ModelPrices.price(for: model, at: now)!.output }
 
     func reading(_ t: Double, _ used: Double, reset: Double? = nil, window: String? = nil, minutes: Int = 300, agent: String = "claude",
@@ -87,19 +87,44 @@ final class WindowValueTests: XCTestCase {
     }
     func testF5AResetRepeatedHalfAMinuteApartIsOneBoundary() {
         let readings = [QuotaValue.Reading(0, 1, reset: 9000), QuotaValue.Reading(600, 2, reset: 9030)]
-        XCTAssertEqual(QuotaValue.boundaries(readings, resets: [9000, 9030], minutes: 300), [.init(time: 9000, reason: .reset)])
+        XCTAssertEqual(QuotaValue.resets(readings, reported: [9030, 9000, 9000], weekly: false), [.init(after: 9000.0.nextDown, time: 9030, reason: .reset)])
+        XCTAssertEqual(QuotaValue.resets([], reported: [9000, 9061], weekly: false).count, 2)
+    }
+    /// The two times of one reset are 30 seconds apart, and a reading lies between them.
+    func testASegmentStartingBetweenTwoTimesOfOneResetIsDropped() throws {
+        let rows: [(Double, Double, Double?)] = [(0, 0, 9000), (600, 1, 9030), (9010, 2, nil), (9600, 7, nil), (10_200, 12, nil), (10_800, 17, nil)]
+        let value = try only(filled(rows.map { reading($0.0, $0.1, reset: $0.2) }))
+        XCTAssertEqual(value.cut, segments([(9600, 10_200), (10_200, 10_800)]))
+        assertNoAmount(value)
     }
     func testF6AnAccountSeenOnlyInTheOtherWindow() throws {
-        let own = [(0.0, 0.0), (600, 5), (1200, 10), (1800, 15)].map { reading($0.0, $0.1, reset: 9000, window: "codex:300", agent: "codex", account: "a") }
-        let other = [reading(900, 40, reset: 90_000, window: "codex:10080", minutes: 10080, agent: "codex", account: "b")]
-        let value = try only(filled(own) + other, window: "codex:300")
+        let own = [(0.0, 0.0), (600, 5), (1200, 10), (1800, 15)].map { reading($0.0, $0.1, reset: 9000, window: "codex:primary", agent: "codex", account: "a") }
+        let other = [reading(900, 40, reset: 90_000, window: "codex:secondary", minutes: 10080, agent: "codex", account: "b")]
+        let value = try only(filled(own) + other, window: "codex:primary")
         XCTAssertEqual(value.cut, segments([(0, 600), (1200, 1800)]))
         XCTAssertEqual(value.dropped, [.account: 1])
-        XCTAssertEqual(try only(filled(own), window: "codex:300").cut.count, 3)
+        XCTAssertEqual(try only(filled(own), window: "codex:primary").cut.count, 3)
         // A Claude reading without an account, where one is expected, is no less uncertain.
         let claude = f2.map { reading($0.0, $0.1, reset: 9000, account: "a") }
-        let unnamed = [reading(900, 40, reset: 90_000, window: "claude:seven_day:10080", minutes: 10080)]
+        let unnamed = [reading(900, 40, reset: 90_000, window: "claude:seven_day:primary", minutes: 10080)]
         XCTAssertEqual(try only(filled(claude) + unnamed).cut.count, 2, "3.4")
+    }
+    /// The way back to the account counts as much as the way out: desktop readings name no account.
+    func testDesktopReadingsAcrossTheReturnToTheAccountAreDropped() throws {
+        let rows: [(Double, Double)] = [(100, 0), (700, 5), (1300, 10), (1900, 15)]
+        let file = try desktopFile(rows.map { ($0.0, "org-a", $0.1, nil) })
+        for (window, minutes) in [("claude:five_hour:primary", 300), ("claude:seven_day:primary", 10080)] {
+            let status = [reading(0, 30, window: window, minutes: minutes, account: "b"), reading(400, 2, window: window, minutes: minutes, account: "a")]
+            let value = try only(desktopReadings(rows) + status, desktop: file, window: ClaudeDesktopUsage.fiveHourID)
+            XCTAssertEqual(value.cut, segments([(700, 1300), (1300, 1900)]), window)
+            assertNoAmount(value)
+        }
+    }
+    func testSwitchesCoverTheWayThereAndBack() {
+        func b(_ after: Double, _ time: Double) -> QuotaValue.Boundary { .init(after: after, time: time, reason: .account) }
+        XCTAssertEqual(QuotaValue.switches([(0, false), (10, false)], reason: .account), [])
+        XCTAssertEqual(QuotaValue.switches([(0, false), (10, true), (20, false)], reason: .account), [b(0, 10), b(10, 20)])
+        XCTAssertEqual(QuotaValue.switches([(5, true), (5, false)], reason: .account), [b(5.0.nextDown, 5), b(5, .infinity)], "two accounts at one moment")
     }
     func testF7TwoSegmentsAreNotEnough() throws {
         let value = try only(filled([reading(0, 0, reset: 9000), reading(600, 20, reset: 9000), reading(1200, 40, reset: 9000)]))
@@ -122,21 +147,76 @@ final class WindowValueTests: XCTestCase {
 
     func testDropsAndGaps() {
         typealias R = QuotaValue.Reading
-        func reasons(_ readings: [R], _ minutes: Int) -> [QuotaValue.Boundary] { QuotaValue.boundaries(readings, resets: [], minutes: minutes) }
-        XCTAssertEqual(reasons([R(0, 9), R(60, 8.5)], 300), [.init(time: 60, reason: .drop)])
+        func reasons(_ readings: [R], _ minutes: Int) -> [QuotaValue.Boundary] {
+            QuotaValue.resets(readings, reported: [], weekly: minutes == 10080) + QuotaValue.gaps(readings, weekly: minutes == 10080)
+        }
+        XCTAssertEqual(reasons([R(0, 9), R(60, 8.5)], 300), [.init(after: 0, time: 60, reason: .drop)])
         XCTAssertEqual(reasons([R(0, 1), R(3600, 2)], 300), [])
-        XCTAssertEqual(reasons([R(0, 1), R(3601, 2)], 300), [.init(time: 3601, reason: .gap)])
+        XCTAssertEqual(reasons([R(0, 1), R(3601, 2)], 300), [.init(after: 0, time: 3601, reason: .gap)])
         XCTAssertEqual(reasons([R(0, 1, reset: 9000), R(3601, 2, reset: 9000)], 300), [], "both ends name the same cycle")
-        XCTAssertEqual(reasons([R(0, 1, reset: 9000), R(60, 2, reset: 18_000)], 300), [.init(time: 60, reason: .reset)], "the cycle changed early")
+        XCTAssertEqual(reasons([R(0, 1, reset: 9000), R(60, 2, reset: 18_000)], 300), [.init(after: 0, time: 60, reason: .reset)], "the cycle changed early")
         XCTAssertEqual(reasons([R(0, 1), R(86_400, 2)], 10080), [])
-        XCTAssertEqual(reasons([R(0, 1), R(86_401, 2)], 10080), [.init(time: 86_401, reason: .gap)])
+        XCTAssertEqual(reasons([R(0, 1), R(86_401, 2)], 10080), [.init(after: 0, time: 86_401, reason: .gap)])
     }
     func testAWeeklyDropMarksTheSameMomentAWeekLater() {
         let week = 7 * 86_400.0
         let readings = [(0.0, 50.0), (3600, 1), (week - 7200, 2), (week + 7200, 8), (week + 9000, 14)].map { QuotaValue.Reading($0.0, $0.1) }
-        let found = QuotaValue.boundaries(readings, resets: [], minutes: 10080)
-        XCTAssertTrue(found.contains(.init(time: week + 7200, reason: .reset)))
-        XCTAssertFalse(found.contains(.init(time: week + 9000, reason: .reset)))
+        let found = QuotaValue.resets(readings, reported: [], weekly: true)
+        XCTAssertTrue(found.contains(.init(after: week, time: week + 3600, reason: .reset)))
+        XCTAssertEqual(QuotaValue.segments(readings, found, minutes: 10080).valid, [.init(start: week + 7200, end: week + 9000, points: 6)])
+    }
+    /// The evidence is older than the 14 days that are measured, or comes a week after the readings.
+    func testWeeklyResetsOutsideTheMeasuredDaysStillEndSegments() throws {
+        let day = 86_400.0, start = now - QuotaValue.lookbackDays * day - base   // of the 14 days, in fixture seconds
+        let weekly = "codex:secondary"
+        func value(_ rows: [(Double, Double, Double?)]) throws -> WindowValue {
+            try only(filled(rows.map { reading($0.0, $0.1, reset: $0.2, window: weekly, minutes: 10080, agent: "codex", account: "a") }), window: weekly)
+        }
+        let at = start + 5 * day
+        let measured: [(Double, Double, Double?)] = [(at - 300, 2, nil), (at + 900, 7, nil), (at + 1500, 12, nil), (at + 2100, 17, nil)]
+        let expected = segments([(at + 900, at + 1500), (at + 1500, at + 2100)])
+        XCTAssertEqual(try value(measured).cut.count, 3, "without evidence")
+        let cases: [(String, [(Double, Double, Double?)])] = [
+            ("an older drop", [(at - 7 * day, 85, nil), (at - 7 * day + 600, 1, nil)] + measured),
+            ("an older reported reset", [(at - 7 * day - 600, 85, at - 7 * day + 100)] + measured),
+            ("a later drop", measured + [(at + 7 * day, 30, nil), (at + 7 * day + 600, 1, nil)]),
+        ]
+        for (name, rows) in cases {
+            let found = try value(rows)
+            XCTAssertEqual(found.cut, expected, name)
+            assertNoAmount(found)
+        }
+    }
+    func testAWindowWithoutReadingsInTheMeasuredDaysIsNotListed() {
+        XCTAssertTrue(QuotaValue.windows(history: [reading(-15 * 86_400, 5), reading(-15 * 86_400 + 60, 9)], now: now).isEmpty)
+    }
+    func testDenseHistoriesStayFast() {
+        let readings = (0..<20_000).map { QuotaValue.Reading(Double($0) * 60, $0 % 2 == 0 ? 90 : 1) }
+        let begun = Date()
+        XCTAssertEqual(QuotaValue.segments(readings, QuotaValue.resets(readings, reported: readings.map(\.time), weekly: true), minutes: 10080).valid, [])
+        XCTAssertLessThan(Date().timeIntervalSince(begun), 10)
+    }
+    func testPercentagesAreComparedToAMillionthOfAPoint() throws {
+        func count(_ rise: Double) -> Int { QuotaValue.segments([.init(0, 7.3), .init(60, 7.3 + rise)], [], minutes: 300).valid.count }
+        XCTAssertEqual([4.99999, 4.9999995, 5, 5.1].map(count), [0, 1, 1, 1])
+        func enough(_ rise: Double) throws -> Bool {
+            let cut = (0..<3).map { Segment(start: base + Double($0) * 600, end: base + Double($0 + 1) * 600, points: rise) }
+            return QuotaValue.value(cut, tokens: (0..<3).map { tokens(Double($0) * 600 + 270) }) { ModelPrices.price(for: $0, at: $1) }.low != nil
+        }
+        XCTAssertEqual(try [4.99999, 4.9999999, 5].map(enough), [false, true, true])
+    }
+    /// A token bucket belongs to the segment its midpoint falls in, also at the start of the 14 days.
+    func testTheFirstMinuteFollowsTheMidpointRule() throws {
+        let minute = now - QuotaValue.lookbackDays * 86_400 - base
+        for (second, skipped) in [(1.0, 0), (29, 0), (30, 1), (59, 1)] {
+            let readings = f2.map { reading(minute + second + $0.0, $0.1, reset: minute + 9000) }
+            let history = readings + [tokens(minute), tokens(minute + 900), tokens(minute + 1500)]
+            let value = try XCTUnwrap(QuotaValue.windows(history: history, now: now + second).first)
+            XCTAssertEqual(value.cut.count, 3)
+            XCTAssertEqual(value.skippedSegments, skipped, "second \(second)")
+        }
+        let onTheEdge = QuotaValue.value(segments([(0, 630), (630, 1230)]), tokens: [tokens(600)]) { ModelPrices.price(for: $0, at: $1) }
+        XCTAssertEqual(onTheEdge.segments, 1, "a midpoint on the edge counts once")
     }
     func testASegmentLongerThanItsWindowIsDropped() {
         let readings = (0...7).map { QuotaValue.Reading(Double($0) * 3000, $0 == 7 ? 6 : 0) }
@@ -151,6 +231,12 @@ final class WindowValueTests: XCTestCase {
         let file = try desktopFile(f2.map { ($0.0, "org-a", $0.1, nil) })
         let value = try only(desktopReadings(f2) + [reading(100, 3, reset: 900)], desktop: file, window: ClaudeDesktopUsage.fiveHourID)
         XCTAssertEqual(value.cut, segments([(0, 600), (1200, 1800)]))
+        let evidence = [("a drop", [reading(800, 90), reading(900, 1)]), ("an early change", [reading(800, 1, reset: 19_000), reading(900, 2, reset: 19_900)])]
+        for (name, status) in evidence {
+            let value = try only(desktopReadings(f2) + status, desktop: file, window: ClaudeDesktopUsage.fiveHourID)
+            XCTAssertEqual(value.cut, segments([(0, 600), (1200, 1800)]), name)
+            assertNoAmount(value)
+        }
     }
 
     // MARK: Desktop file (3.5 to 3.7)
@@ -176,7 +262,24 @@ final class WindowValueTests: XCTestCase {
         let history = desktopReadings([(0, 1), (120, 3)])
         let values = QuotaValue.windows(history: history, now: now, desktop: file)
         let json = String(decoding: try JSONSerialization.data(withJSONObject: QuotaValue.json(values)), as: UTF8.self)
-        XCTAssertFalse(json.contains("org") || json.contains(file.anchors[0].organization), "3.5")
+        XCTAssertFalse(json.contains("org"), "3.5")
+        XCTAssertEqual(Mirror(reflecting: file).children.compactMap(\.label), ["anchors", "otherOrganizations", "oldest"])
+        XCTAssertEqual(Mirror(reflecting: file.anchors[0]).children.compactMap(\.label), ["time", "fiveHour", "sevenDay"], "no organization, not even a hash")
+        XCTAssertFalse(String(reflecting: file).contains("org-"))
+    }
+    /// The newest sample decides whose file it is, also when it says nothing else.
+    func testANewestSampleWithoutUsablePercentagesWithholdsTheOlderOrganization() throws {
+        for (name, sample) in [("no percentages", (2400.0, "org-b" as String?, nil as Double?, nil as Double?)), ("invalid", (2400, "org-b", 150, -1)),
+                               ("no organization", (2400, nil, 20, 20)), ("two at once", (1800, "org-b", 15, nil))] {
+            let file = try desktopFile(f2.map { ($0.0, "org-a", $0.1, nil) } + [sample])
+            XCTAssertEqual(file.anchors, [], name)
+            XCTAssertEqual(file.oldest, base, name)
+            XCTAssertEqual(file.otherOrganizations.count, 4 + (name == "no organization" || name == "two at once" ? 1 : 0), name)
+            XCTAssertTrue(QuotaValue.windows(history: desktopReadings(f2), now: now, desktop: file).isEmpty, name)
+        }
+        let same = try desktopFile(f2.map { ($0.0, "org-a", $0.1, nil) } + [(2400, "org-a", nil, nil)])
+        XCTAssertEqual(same.anchors.count, 4)
+        XCTAssertEqual(same.otherOrganizations, [])
     }
 
     // MARK: Amounts and output
@@ -218,6 +321,14 @@ final class WindowValueTests: XCTestCase {
         XCTAssertTrue(json.contains("medianUSD"))
     }
 
+    func testOtherTextInAWindowIDIsNeverShown() {
+        for id in ["codex:/Users/example/secret-project", "codex:someone@example.com", "claude:five_hour:secret-project", "codex:", "codex"] {
+            let agent = String(id.prefix { $0 != ":" })
+            let history = filled(f2.map { reading($0.0, $0.1, reset: 9000, window: id, agent: agent, account: "a") })
+            XCTAssertTrue(QuotaValue.windows(history: history, now: now).isEmpty, id)
+        }
+    }
+
     // MARK: Generated histories
 
     struct Generator: RandomNumberGenerator {   // SplitMix64
@@ -249,7 +360,7 @@ final class WindowValueTests: XCTestCase {
                 if account == "b" { revealed.append(t) }
                 let other = Double.random(in: 0..<1, using: &random) < 0.5
                 history.append(reading(t - 60_000, account == "b" ? 50 : percent, reset: names && account == "a" ? reset - 60_000 : nil,
-                                       window: account == "b" && other ? "claude:seven_day:10080" : window, account: account))
+                                       window: account == "b" && other ? "claude:seven_day:primary" : window, account: account))
                 if names && account == "b" { told = false }
             }
             history.append(reading(20_000 - 1, 0, account: "a"))

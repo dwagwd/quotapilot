@@ -17,6 +17,7 @@ struct WindowValueSection: View {
                     ProgressView().controlSize(.small)
                 }
                 if model.historyOff { Text(l.text("valueHistoryOff")).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                Text(String(format: l.text("valuePeriod"), String(Int(QuotaValue.lookbackDays)))).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(l.text("valueScope")).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(l.text("valueCaveat")).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(l.priceTableDates).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

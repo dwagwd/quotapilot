@@ -138,17 +138,12 @@ public enum ClaudeDesktopUsage {
         public let time: Double
         public let fiveHour: Double?
         public let sevenDay: Double?
-        /// Distinguishes organizations inside one run. A hash with a value made at process start: it never matches across runs, is never
-        /// written anywhere and cannot be turned back into the organization id.
-        let organization: String
     }
-
-    private static let processSalt = UUID().uuidString
-    private static func hashOrganization(_ raw: String) -> String { String(Portable.sha256Hex(processSalt + "|desktop-org|" + raw).prefix(16)) }
 
     /// What the file holds for the organization that wrote the newest sample.
     public struct File: Equatable {
-        /// That organization's samples, oldest first.
+        /// That organization's samples, oldest first. Empty when the newest sample names no organization, or has no usable percentages
+        /// and no older sample of its organization has any.
         public var anchors: [Anchor] = []
         /// When samples were recorded that name another organization, or none. Times only: nothing about the other organization leaves here.
         public var otherOrganizations: [Double] = []
@@ -166,7 +161,8 @@ public enum ClaudeDesktopUsage {
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["version"] as? Int == 2,
               let samples = object["samples"] as? [Any] else { return File() }
-        var anchors: [Anchor] = []
+        // Organization ids are compared here and never leave this function.
+        var usable: [(organization: String, anchor: Anchor)] = []
         var seen: [(time: Double, organization: String?)] = []
         // Newest samples win when the file is over the cap, whatever order it is written in.
         let dictionaries = samples.compactMap { $0 as? [String: Any] }
@@ -175,7 +171,7 @@ public enum ClaudeDesktopUsage {
             guard let millis = (sample["t"] as? NSNumber)?.doubleValue, millis.isFinite, millis > 0 else { continue }
             let time = millis / 1000
             guard time <= now + 300 else { continue }
-            let organization = (sample["org"] as? String).flatMap { $0.isEmpty ? nil : hashOrganization($0) }
+            let organization = (sample["org"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             seen.append((time, organization))
             guard let organization, let usage = sample["u"] as? [String: Any] else { continue }
             func percent(_ key: String) -> Double? {
@@ -185,12 +181,15 @@ public enum ClaudeDesktopUsage {
             }
             let five = percent("fh"), seven = percent("sd")
             guard five != nil || seven != nil else { continue }
-            anchors.append(Anchor(time: time, fiveHour: five, sevenDay: seven, organization: organization))
+            usable.append((organization, Anchor(time: time, fiveHour: five, sevenDay: seven)))
         }
-        guard let newest = anchors.max(by: { $0.time < $1.time }) else { return File() }
+        guard let latest = seen.map(\.time).max() else { return File() }
+        // Two organizations at the newest moment are as good as none.
+        let names = Set(seen.filter { $0.time == latest }.map(\.organization))
+        let newest = names.count == 1 ? names.first ?? nil : nil
         var file = File()
-        file.anchors = anchors.filter { $0.organization == newest.organization }.sorted { $0.time < $1.time }
-        file.otherOrganizations = seen.filter { $0.organization != newest.organization }.map(\.time)
+        file.anchors = usable.filter { $0.organization == newest }.map(\.anchor).sorted { $0.time < $1.time }
+        file.otherOrganizations = seen.filter { newest == nil || $0.organization != newest }.map(\.time)
         file.oldest = seen.map(\.time).min()
         return file
     }

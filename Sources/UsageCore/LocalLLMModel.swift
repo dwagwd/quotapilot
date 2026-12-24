@@ -109,10 +109,11 @@ public enum LocalLLMReference {
         if let id, let price = ModelPrices.price(for: id) { return price }
         return ModelPrices.price(for: defaultModel) ?? ModelPrices.entries.first ?? ModelPrice(id: defaultModel, input: 2, output: 10)
     }
-    /// Choices for a picker: every priced model at today's price, cheapest first. The equivalent cost uses today's price too, for past
+    /// Choices for a picker: every model with a list price at today's price, cheapest first. The equivalent cost uses today's price too, for past
     /// requests as well: it answers what the work would cost there now.
     public static var choices: [ModelPrice] {
-        ModelPrices.entries.map { ModelPrices.price(for: $0.id) ?? $0 }.sorted { ($0.input + $0.output, $0.id) < ($1.input + $1.output, $1.id) }
+        Set(ModelPrices.entries.map(\.id) + ModelPrices.dated.map(\.price.id)).compactMap { ModelPrices.price(for: $0) }
+            .sorted { ($0.input + $0.output, $0.id) < ($1.input + $1.output, $1.id) }
     }
 }
 

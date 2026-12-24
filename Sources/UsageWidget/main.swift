@@ -1658,16 +1658,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     private var windowValuesAt: Double = 0
+    private var windowValuesBusy = false
 
     /// Reads the usage history off the main thread (after any recording already queued) and works out each window's value.
     private func refreshWindowValues() {
+        // One at a time, and reopening the window shows what was worked out a moment ago.
         let now = Date().timeIntervalSince1970, files = UsageHistoryFiles(directory: support)
-        windowValuesAt = now
-        statsModel.historyOff = !files.isEnabled()
+        guard !windowValuesBusy, abs(now - windowValuesAt) > 60 else { return }
+        windowValuesAt = now; windowValuesBusy = true
         agentScanQueue.async { [weak self] in
-            let history = UsageHistoryStore.load(files, since: now - QuotaValue.historyDays * 86400)
+            let enabled = files.isEnabled(), history = UsageHistoryStore.load(files, since: now - QuotaValue.historyDays * 86400)
             let values = QuotaValue.windows(history: history, now: now, desktop: ClaudeDesktopUsage.loadFile(now: now))
-            DispatchQueue.main.async { self?.statsModel.windowValues = values }
+            DispatchQueue.main.async {
+                self?.windowValuesBusy = false
+                self?.statsModel.historyOff = !enabled
+                self?.statsModel.windowValues = values
+            }
         }
     }
 

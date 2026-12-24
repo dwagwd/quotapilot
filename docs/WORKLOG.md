@@ -440,3 +440,8 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Next: GitHub result, 3.17 and 3.18, the major review, then the release around 2027-01-01.
 - 3.17 and 3.18 done (figures in the handoff). The full statistics window was not photographed, only the new section, drawn from the app's own view code.
 - GitHub on db41531: Desktop green; CI failed on Linux and Windows in one new test, `testDesktopReadingsMustMatchTheFile`. The test input was wrong (rounding a middle reading up leaves the next rise just under 5 points); the code is unchanged.
+
+- Astra major review of 0.13.0 on 06eb7b1: FAIL. The estimator treated a reset or switch as one moment instead of a stretch, ignored the way back to an account, and lost resets older than the 14 days. Also: scan counts, the desktop organization, window ids, reference models, wording.
+- All 13 confirmed findings fixed with tests for the review's own examples. Spec changed to match (3.1-3.5, 3.7b, 3.7d, new 3.7f-3.7h).
+- Checked here: type check of the core and of most changed test files. The local test run did not start (heavy-job lock), so the tests run on GitHub. CI on 06eb7b1: Linux, Windows and install green; macOS got no machine.
+- Next: green CI, 3.17 again, Astra recheck, then the release.

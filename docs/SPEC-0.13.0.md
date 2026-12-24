@@ -65,25 +65,28 @@ The code is a new pure function, split in two so that each half is tested alone:
 1. `segments(readings, boundaries)` decides which segments are valid. It knows nothing about tokens or prices.
 2. `value(segments, tokens, prices)` turns valid segments into an amount.
 
-`boundaries` is one sorted list built before any segment is cut. Each entry has a time and a reason: known reset, percentage drop, account change, organization change, unobserved gap. A segment is valid only if no boundary lies after its start and at or before its end. No state is carried from one segment to the next, which is where both High findings came from.
+`boundaries` is one sorted list built before any segment is cut. Each entry has a reason (known reset, percentage drop, account change, organization change, unobserved gap) and the stretch of time in which it happened: after one moment, up to and including another. A reset seen only as a drop between two readings happened somewhere between them, not at the later one. A segment is valid only if it shares no time with any boundary. No state is carried from one segment to the next, which is where both High findings came from.
 
 ### Boundaries
 
-- 3.1 Known reset: every reset time ever reported for the window is a boundary at that time, whether or not later readings repeat it. A gap in the readings never removes it. Reset times within 60 seconds of each other count as one.
-- 3.2 Drop: any fall in the percentage is a boundary at the later reading.
-- 3.3 Gap: without a known reset, a gap of over 1 hour (5-hour window) or 24 hours (weekly) is a boundary.
-- 3.4 Account: any reading that names another account, or none where one is expected, is a boundary for all windows of that agent.
-- 3.5 Desktop organization: the desktop parser also returns the times of samples that belong to another organization. Times only: no organization id or hash leaves the parser or is written to disk. Each is a boundary.
+- 3.1 Known reset: every reset time ever reported for the window is a boundary at that time, whether or not later readings repeat it. A gap in the readings never removes it. Reset times within 60 seconds of each other count as one boundary that reaches from the first to the last of them.
+- 3.2 Drop: any fall in the percentage is a boundary from the earlier reading to the later one.
+- 3.3 Gap: without a known reset, a gap of over 1 hour (5-hour window) or 24 hours (weekly) is a boundary from one reading to the next.
+- 3.4 Account: any reading that names another account, or none where one is expected, is a boundary for all windows of that agent. The way back counts too: the boundary reaches from the last reading of one account to the first of the next, in both directions.
+- 3.5 Desktop organization: the desktop parser also returns the times of samples that belong to another organization. Times only: no organization id or hash leaves the parser or is written to disk. The switch there and the switch back are both boundaries.
 - 3.6 Desktop readings match a sample in the desktop file only when both time and percentage are equal, apart from rounding when stored (0.001 s and 0.001 points).
 - 3.7 A desktop reading that is older than the oldest sample still in the file cannot be checked and is not used.
 
 Decided while writing the code:
 
 - 3.7a A gap counts as a boundary unless the readings on both sides report the same reset time.
-- 3.7b A reset time that differs between two consecutive readings is a boundary at the later one, and so is every weekly reset projected 7 days back and ahead.
+- 3.7b A reset time that differs between two consecutive readings is a boundary between the two. Every weekly reset, reported or seen as a drop, is also projected 7 days back and ahead.
 - 3.7c A segment longer than its window is dropped. Two different percentages at the same moment are not used and are a boundary.
-- 3.7d The status-line and desktop readings of one Claude limit share their reset times.
+- 3.7d The status-line and desktop readings of one Claude limit share their resets, whether reported, seen as a drop or seen as an early change of the reset time.
 - 3.7e The history is read 22 days back, so that weekly resets before the 14 days still count.
+- 3.7f Percentages are compared to a millionth of a point, so that a rise of exactly 5 points is not lost to binary rounding.
+- 3.7g Only windows whose id ends in `primary`, `secondary` or `desktop` are listed. Any other id could carry text that must not be shown.
+- 3.7h The organization of a desktop file is that of its newest sample. If that sample names none, or two samples share the newest time and differ, no reading in the file is used.
 - Known cost: an idle 5-hour window that reports a sliding reset time gets extra boundaries, so fewer segments count.
 
 ### Required fixtures
@@ -96,7 +99,7 @@ Each row gives the readings and the exact expected outcome.
 | F2 (UM-03) | Org A 0: 0%, 600: 5%, 1200: 10%, 1800: 15%; org B 900: weekly 70%; all in one desktop file, B never recorded in the history | Valid: 0–600, 1200–1800. No amount |
 | F3 | As F2 without B | Three valid segments, 15 points, an amount |
 | F4 | F1 with the reset at 9000 | Valid: 3900–4500, 4500–5100, 5100–5700. The gap 0–3900 is dropped; an amount |
-| F5 | Reset repeated 30 s apart by two readings | One boundary |
+| F5 | Reset repeated 30 s apart by two readings | One boundary, 30 s long |
 | F6 | Account changes and changes back between two readings of one window, seen only in the other window | The segment across it is dropped |
 | F7 | A 14-point total rise in three segments cannot occur (3 × 5 = 15), so: two segments, 40 points | No amount |
 | F8 | A segment whose tokens have no list price | Left out and counted as unpriced |

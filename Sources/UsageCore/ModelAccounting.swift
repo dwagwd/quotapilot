@@ -51,7 +51,8 @@ public enum ModelPrices {
     /// `time` picks the price of that moment for the few models whose price is known to change (`DatedPrices.swift`).
     public static func price(for model: String?, at time: Double = Date().timeIntervalSince1970) -> ModelPrice? {
         guard let id = ModelIdentity.canonical(model) else { return nil }
-        return datedPrice(id: id, at: time) ?? byID[id]
+        let table = byID[id]
+        return datedPrice(id: id, at: time, table: table) ?? table
     }
 }
 

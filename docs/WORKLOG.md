@@ -424,3 +424,5 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Tests run on GitHub only, to keep the external disk free. Results: see the next entry.
 - Review of the two commits (independent, reading only): PASS, six low findings. Fixed: a source with only unreadable files is now logged as partial; the exception for subagents is documented. The others are in the spec (2.h).
 - Prices by date added after that review, so they still need one.
+- Review of prices by date (independent, reading only): CONDITIONAL PASS, two medium and four low findings. Fixed: the rule for when the generated table wins now compares prices instead of review dates; no date formatting per lookup; tests no longer depend on the live table; the local-model picker and its cost use the same price. In the spec: partly priced lines, sources that were already partial before the update.
+- The official price page also doubles Gemini 3.6 Flash on 2027-01-01, so it was added to the dated list.

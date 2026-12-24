@@ -6,8 +6,8 @@ struct DatedPrice {
     let price: ModelPrice
     /// Start of the period (inclusive); nil: no known start.
     var from: Double? = nil
-    /// End of the period (exclusive); nil: until the generated table is reviewed on or after `from`, because a table
-    /// reviewed since then already has the new price, or a later one.
+    /// End of the period (exclusive); nil: until the generated table has a price other than the one before `from`.
+    /// If the vendor calls a planned change off, remove it here: the unchanged table cannot show that.
     var until: Double? = nil
 }
 
@@ -23,32 +23,27 @@ extension ModelPrices {
         // Google's price page, read 2026-12-25: these prices through 2026-12-31, twice as much from 2027-01-01.
         DatedPrice(price: ModelPrice(id: "gemini-3-8-flash", input: 0.75, output: 3.75, cacheRead: 0.075), until: january2027),
         DatedPrice(price: ModelPrice(id: "gemini-3-8-flash", input: 1.5, output: 7.5, cacheRead: 0.15), from: january2027),
+        DatedPrice(price: ModelPrice(id: "gemini-3-6-flash", input: 0.75, output: 3.75, cacheRead: 0.075), until: january2027),
+        DatedPrice(price: ModelPrice(id: "gemini-3-6-flash", input: 1.5, output: 7.5, cacheRead: 0.15), from: january2027),
     ]
 
     private static let datedByID = Dictionary(grouping: dated, by: \.price.id)
 
-    static func datedPrice(id: String, at time: Double, reviewed: String = ModelPrices.reviewed) -> ModelPrice? {
-        datedByID[id]?.first { period in
-            if let from = period.from, time < from { return false }
-            if let until = period.until { return time < until }
-            guard let from = period.from else { return true }
-            return reviewed < day(from)
-        }?.price
+    /// The planned price of `id` at `time`, nil when the generated table should be used. From a change on, a table row that
+    /// differs from the price before the change is newer than the plan and wins. The table's review date cannot decide this: it
+    /// covers all models, so a review of another model on that day would bring the old price back.
+    static func datedPrice(id: String, at time: Double, table: ModelPrice?) -> ModelPrice? {
+        guard let periods = datedByID[id], let period = periods.first(where: { period in
+            period.from.map { time >= $0 } ?? true && period.until.map { time < $0 } ?? true
+        }) else { return nil }
+        if period.until == nil, let table, table != periods.first(where: { $0.until == period.from })?.price { return nil }
+        return period.price
     }
 
     /// The times at which the price of a model changes, oldest first.
     static func boundaries(for model: String?) -> [Double] {
         guard let id = ModelIdentity.canonical(model), let periods = datedByID[id] else { return [] }
         return Set(periods.flatMap { [$0.from, $0.until].compactMap { $0 } }).sorted()
-    }
-
-    /// `2027-01-01` for a time, in UTC like the periods.
-    private static func day(_ time: Double) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: Date(timeIntervalSince1970: time))
     }
 }
 

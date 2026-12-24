@@ -2,12 +2,12 @@
 
 ## Website as a card wall (2026-12-24)
 
-Branch `claude/site-card-wall`, from origin/main 350c2ea, merged with main 9158246. The owner approved the launch on 2026-12-24; a push to main deploys it. Spec: workspace root `docs/SPEC-2026-12-24-coderation-card-wall.md`.
+Branch `claude/site-card-wall`, from origin/main 350c2ea, merged with main 9158246. Live since 2026-12-24 13:20 Taipei (99ccd06), approved by the owner. Spec: workspace root `docs/SPEC-2026-12-24-coderation-card-wall.md`.
 
 - Done: the home page in 8 languages. `site/scripts/home-cards.mjs` writes the price, date, plan and download cards into the HTML between two markers; `home.js` fills the two reset cards. The old home content lives at `/tools/`.
 - Done: ranking and price pages as cards in 8 languages; major review 1 said FAIL (3 high, 8 medium, 4 low), all 15 findings answered. Report: workspace root `_reports/coderation-card-wall-2026-12-24/review-astra.md`.
 - When a reset is only for some plans or runs out, add its time to `LIMITED_AT` or `USE_BY` in `site/assets/home-core.js` (a wording check catches the common cases).
-- Final re-check (0ba8c7e) PASS, no open conditions. Launch result: last entry of `docs/WORKLOG.md`.
+- Final re-check (0ba8c7e) PASS, no open conditions. Live check: last entry of `docs/WORKLOG.md`. Next: watch visits and downloads.
 
 ## 0.11.3 (in preparation, branch `claude/release-0.11.3`)
 

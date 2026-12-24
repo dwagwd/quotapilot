@@ -312,3 +312,8 @@ A zone name longer than "UTC" can add one line to the Claude card when data arri
 browser checks passed.
 
 Re-check 2 (final) at 0ba8c7e: PASS, all 15 findings fixed. Not pushed, not deployed. Next: the owner decides whether to publish.
+
+Launch 2026-12-24 13:20 Taipei: 99ccd06 on main after CI was green (the macOS job needed a rerun, GitHub had no runner for it), Site run
+51516610864 deployed. Live check in Chrome: 35 pages at 390 and 1280 px, all 200, no sideways scrolling, no script errors; right reset and
+deadline times in Taipei; old addresses /#install, /#community and /#calculator reach /tools/. Only finding: the site has no favicon.ico
+(one 404 in the console, no effect). To undo: revert merge 99ccd06 with -m 2 on a branch, test, push to main.

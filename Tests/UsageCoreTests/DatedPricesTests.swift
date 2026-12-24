@@ -36,6 +36,19 @@ final class DatedPricesTests: XCTestCase {
         XCTAssertEqual(ModelPrices.datedPrice(id: id, at: change - 60, table: new)?.input, 0.75)
     }
 
+    /// The models named in Gemini CLI's `models.ts` (2026-12-25): priced, or left out for a known reason.
+    func testEveryGeminiCLIModelIsPricedOrKnowinglyLeftOut() {
+        for id in ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] {
+            XCTAssertNotNil(ModelPrices.price(for: id), id)
+        }
+        // The Pro models cost more for long prompts, and the sums do not keep the size of each call; the others are not on the price page.
+        for id in ["gemini-3.1-pro-preview", "gemini-3-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.5-flash"] {
+            XCTAssertFalse(ModelPrices.dated.contains { $0.price.id == ModelIdentity.canonical(id) }, id)
+        }
+        let row = ModelPrice(id: "gemini-3-5-flash-lite", input: 1, output: 2)
+        XCTAssertNil(ModelPrices.datedPrice(id: row.id, at: change, table: row), "a row in the generated table wins")
+    }
+
     func testReportsAddBothPeriodsUnderOneModel() throws {
         let events = [event("a", at: change - 600), event("b", at: change + 600)]
         var ledger = AgentTokenLedger()

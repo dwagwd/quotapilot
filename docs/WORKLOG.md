@@ -427,3 +427,5 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Review of prices by date (independent, reading only): CONDITIONAL PASS, two medium and four low findings. Fixed: the rule for when the generated table wins now compares prices instead of review dates; no date formatting per lookup; tests no longer depend on the live table; the local-model picker and its cost use the same price. In the spec: partly priced lines, sources that were already partial before the update.
 - The official price page also doubles Gemini 3.6 Flash on 2027-01-01, so it was added to the dated list.
 - Recheck: PASS, one more low finding (a changed cache price alone counted as a new price), fixed with a test.
+- GitHub on 88aa81d: CI and Desktop green. `claude/actions-update` (df512f3): CI, Desktop, Website and collector, npm launcher, CodeQL, Package artifacts and Upgrade test green; the release, site and formula workflows were not run.
+- Added the official text prices of four smaller Gemini models (spec 2.f), read from the price page on 2026-12-25. The Pro models stay unpriced because their price depends on the prompt size.

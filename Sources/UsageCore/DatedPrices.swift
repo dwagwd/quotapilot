@@ -1,6 +1,6 @@
 import Foundation
 
-/// A list price that holds only for a time. The generated table has one price per model, the one at its last review; a
+/// A list price that holds only for a time, or one the generated table lacks. The generated table has one price per model, the one at its last review; a
 /// price with a known end or start stands here, so that usage keeps the price of the day it was used.
 struct DatedPrice {
     let price: ModelPrice
@@ -25,6 +25,12 @@ extension ModelPrices {
         DatedPrice(price: ModelPrice(id: "gemini-3-8-flash", input: 1.5, output: 7.5, cacheRead: 0.15), from: january2027),
         DatedPrice(price: ModelPrice(id: "gemini-3-6-flash", input: 0.75, output: 3.75, cacheRead: 0.075), until: january2027),
         DatedPrice(price: ModelPrice(id: "gemini-3-6-flash", input: 1.5, output: 7.5, cacheRead: 0.15), from: january2027),
+        // No known change, not in the generated table (a row there would win): the smaller models Gemini CLI uses. Same page, same day, the
+        // price for text; audio input costs more on some of them and the logs do not tell it apart.
+        DatedPrice(price: ModelPrice(id: "gemini-3-flash", input: 0.5, output: 3, cacheRead: 0.05)),
+        DatedPrice(price: ModelPrice(id: "gemini-3-5-flash-lite", input: 0.3, output: 2.5, cacheRead: 0.03)),
+        DatedPrice(price: ModelPrice(id: "gemini-3-1-flash-lite", input: 0.25, output: 1.5, cacheRead: 0.025)),
+        DatedPrice(price: ModelPrice(id: "gemini-2-5-flash-lite", input: 0.1, output: 0.4, cacheRead: 0.01)),
     ]
 
     private static let datedByID = Dictionary(grouping: dated, by: \.price.id)

@@ -1,0 +1,110 @@
+# Delivery spec: 0.13.0 (draft)
+
+2026-12-25. Base: 0.12.0 (`v0.12.0`). Status: planned; nothing here is released.
+
+## Items, in order
+
+| # | Item | State |
+|---|---|---|
+| 1 | `doctor --json` reports folders it could not list | Written on `claude/doctor-unlisted-folders`; reviewed PASS 2026-12-25, follow-up fixes on the same branch still need a recheck |
+| 2 | Gemini and Antigravity reader corrections | Only what the 2026-12-25 audit confirms against upstream sources |
+| 3 | Window dollar estimate, redone | Specified below; not started |
+| 4 | GitHub Actions updates (Dependabot pull request 1) | Not started |
+| – | Muse Code (issue 4) | Blocked: needs `muse usage --json` output from a real account |
+
+Items 1, 2 and 4 can ship without item 3. If item 3 fails its review twice, it goes back to planning and the others ship alone.
+
+## 1. Doctor
+
+- 1.1 `unlistedFolders` is present for every log source, a count, 0 when all folders were listed.
+- 1.3 `stats` warns on the error stream and lists `incompleteSources` in its JSON, as `stats --by` already does.
+- 1.4 A changed count is saved at once, so `doctor` agrees with the warning that points to it.
+- 1.5 Open question, not planned yet: `share` sends window reports even when an agent's logs could not all be read, so a shared figure can be too low. Leaving such reports out needs a rule that does not silence someone for one old unreadable file.
+- 1.2 No path, folder name or account appears in the JSON.
+- Verification: `testDoctorJSONReportsFoldersThatCouldNotBeListed`, the four tests added to `ScanHealthValidationTests`, CI on all platforms.
+
+## 2. Gemini and Antigravity
+
+- 2.1 Every change cites the upstream file or document it follows, and has a fixture built from that format. Fixtures are synthetic.
+- 2.2 The tests fail before the change and pass after it.
+- 2.3 The provider document keeps saying that these figures have not been checked against a real account until they have been.
+
+## 3. Window dollar estimate
+
+What it answers: what 100% of a plan-wide window would cost at API list prices, as measured on this computer.
+
+### Why it was taken out
+
+The review on 2026-12-24 (`REVIEW-2026-12-24-usage-monitor-astra3.md`) left two High findings. In both, a segment that should have been dropped still counted, so a wrong amount could be shown as if it were measured. The rule for the redo: **when it is not certain that a segment lies within one account and one reset cycle, drop it.** Showing "not enough data" is correct; showing a wrong amount is not.
+
+### Calculation
+
+Unchanged from the first version: readings of the last 14 days; a segment is a rise of at least 5 percentage points in the same window; value = list-price cost of the segment's tokens ÷ points × 100; the result is the weighted median with the 25th and 75th percentiles.
+
+The code is a new pure function, split in two so that each half is tested alone:
+
+1. `segments(readings, boundaries)` decides which segments are valid. It knows nothing about tokens or prices.
+2. `value(segments, tokens, prices)` turns valid segments into an amount.
+
+`boundaries` is one sorted list built before any segment is cut. Each entry has a time and a reason: known reset, percentage drop, account change, organization change, unobserved gap. A segment is valid only if no boundary lies after its start and at or before its end. No state is carried from one segment to the next, which is where both High findings came from.
+
+### Boundaries
+
+- 3.1 Known reset: every reset time ever reported for the window is a boundary at that time, whether or not later readings repeat it. A gap in the readings never removes it. Reset times within 60 seconds of each other count as one.
+- 3.2 Drop: any fall in the percentage is a boundary at the later reading.
+- 3.3 Gap: without a known reset, a gap of over 1 hour (5-hour window) or 24 hours (weekly) is a boundary.
+- 3.4 Account: any reading that names another account, or none where one is expected, is a boundary for all windows of that agent.
+- 3.5 Desktop organization: the desktop parser also returns the times of samples that belong to another organization. Times only: no organization id or hash leaves the parser or is written to disk. Each is a boundary.
+- 3.6 Desktop readings match a sample in the desktop file only when both time and percentage are equal, apart from rounding when stored (0.001 s and 0.001 points).
+- 3.7 A desktop reading that is older than the oldest sample still in the file cannot be checked and is not used.
+
+### Required fixtures
+
+Each row gives the readings and the exact expected outcome.
+
+| Id | Readings (seconds: percent) | Expected |
+|---|---|---|
+| F1 (UM-02) | 0: 0%, reset 4200; 3900: 5%; 4500: 10%; 5100: 15%; 5700: 20%; no reset after the first | Valid: 4500–5100, 5100–5700. No amount |
+| F2 (UM-03) | Org A 0: 0%, 600: 5%, 1200: 10%, 1800: 15%; org B 900: weekly 70%; all in one desktop file, B never recorded in the history | Valid: 0–600, 1200–1800. No amount |
+| F3 | As F2 without B | Three valid segments, 15 points, an amount |
+| F4 | F1 with the reset at 9000 | Valid: 3900–4500, 4500–5100, 5100–5700. The gap 0–3900 is dropped; an amount |
+| F5 | Reset repeated 30 s apart by two readings | One boundary |
+| F6 | Account changes and changes back between two readings of one window, seen only in the other window | The segment across it is dropped |
+| F7 | A 14-point total rise in three segments cannot occur (3 × 5 = 15), so: two segments, 40 points | No amount |
+| F8 | A segment whose tokens have no list price | Left out and counted as unpriced |
+| F9 | A segment with a percentage rise and no local tokens | Left out and counted as skipped |
+
+- 3.8 Property test: 1,000 generated series with a fixed seed and random resets, switches and gaps. No valid segment may contain a true reset or switch that some reading reveals.
+- 3.9 Known-answer test: a generated history with a true value of $200 per window, reported as whole percentages, gives a median within 20% of $200. Rounding alone can shift a 5-point segment by up to one point.
+
+### Output
+
+- 3.10 Under 3 segments or 15 points: "not enough data" and the number of segments so far. No amount in any form, including JSON.
+- 3.11 The range is always shown with the median. If the 75th percentile is more than twice the 25th, only the range is shown.
+- 3.12 Text says it is an API list-price equivalent, that use on other devices or on the web makes it too low, and which date the price table is from.
+- 3.13 More than 10% unpriced tokens: marked as too low. Desktop readings only: marked as estimated.
+- 3.14 JSON has the same fields and no account, path or project name.
+- 3.15 Gemini, Antigravity and single-model windows show nothing.
+- 3.16 All ten languages; `LocalizationCompletenessTests` passes.
+
+### Before release
+
+- 3.17 Run on the owner's real history: record the segment count, the range and the drop reasons in the handoff, without amounts that identify the account. If the 75th percentile is more than three times the 25th for a window with 10 or more segments, the figure is not useful and item 3 is not released.
+- 3.18 Dark and light screenshots of the statistics window.
+
+## 4. Actions updates
+
+- 4.1 One commit per action's major version, with the pinned commit hash checked against the action's own tag.
+- 4.2 CI, Desktop and CodeQL pass on the branch. The release workflow cannot be fully run without a release, so its changed steps are listed in the handoff for the next release.
+
+## Score and gate
+
+| Area | Pass mark |
+|---|---|
+| Correctness | All fixtures F1–F9, 3.8 and 3.9 pass |
+| Regression | Test count not below 891; no existing test weakened |
+| Privacy | 1.2, 3.5 and 3.14 each have a test |
+| Performance | The estimate on 14 days of history takes under 1 second in a release build, apart from reading the file |
+| Copy | 3.10–3.13 checked in all ten languages |
+
+Item 3 is a major feature, so it gets a major review; the other items get an ordinary review. Release needs PASS (or conditions fixed and rechecked), no open Critical or High finding, and CI green.

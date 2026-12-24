@@ -73,4 +73,60 @@ final class ScanHealthValidationTests: XCTestCase {
         AgentScanHealth.record([source()], by: "cli", now: 2, directory: directory, log: log)
         XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.appendingPathComponent("precious.txt").path))
     }
+
+    func testAnUnlistedFolderCountOutOfRangeIsRefused() {
+        for count in [-1, 10_000_001, Int.max] {
+            var bad = source(); bad.unlistedFolders = count
+            XCTAssertFalse(AgentScanHealth.valid(AgentScanStatus(at: 1, by: "app", sources: [bad]), by: "app"))
+        }
+        var good = source(); good.unlistedFolders = 2
+        XCTAssertTrue(AgentScanHealth.valid(AgentScanStatus(at: 1, by: "app", sources: [good]), by: "app"))
+    }
+
+    /// `stats` warns and names `doctor`, which reads the saved file: the counts must be there at once, not after the refresh time.
+    func testAChangedCountIsSavedAtOnceAndAPartialSourceIsLoggedOnce() {
+        let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })
+        func record(_ report: AgentLogScanner.SourceReport, _ now: Double) -> [String] {
+            AgentScanHealth.record([report], by: "cli", now: now, directory: directory, log: log)
+        }
+        func saved() -> AgentLogScanner.SourceReport? { AgentScanHealth.load(directory, by: "cli")?.sources.first }
+        XCTAssertEqual(record(source(), 100), [])
+        var partial = source(); partial.unlistedFolders = 2
+        XCTAssertEqual(record(partial, 101), ["partial:codex"])
+        XCTAssertEqual(saved()?.unlistedFolders, 2)
+        partial.unreadableFiles = 1
+        XCTAssertEqual(record(partial, 102), [], "not repeated")
+        XCTAssertEqual(saved()?.unreadableFiles, 1)
+        XCTAssertEqual(record(source(), 103), [])
+        XCTAssertNil(saved()?.unlistedFolders)
+    }
+
+    func testIncompleteSourcesJSONHoldsCountsOnly() throws {
+        var partial = source(); partial.unlistedFolders = 2
+        let row = try XCTUnwrap(UsageBreakdown.json(incomplete: UsageBreakdown.incompleteSources([partial, source("claude")])).first)
+        XCTAssertEqual(Set(row.keys), ["provider", "state", "unreadableFiles", "unlistedFolders"])
+        XCTAssertEqual(row["unlistedFolders"] as? Int, 2)
+    }
+
+    /// A day folder that becomes unreadable between two full walks is counted by the next quick scan.
+    func testAQuickScanCountsAnUnlistableDayFolder() throws {
+        #if os(Windows)
+        throw XCTSkip("POSIX permissions")
+        #else
+        let now = 1_800_000_000.0
+        let parts = Calendar(identifier: .gregorian).dateComponents(in: TimeZone(identifier: "UTC")!, from: Date(timeIntervalSince1970: now))
+        let root = directory.appendingPathComponent("sessions")
+        let day = root.appendingPathComponent(String(format: "%04d/%02d/%02d", parts.year!, parts.month!, parts.day!))
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        try Data().write(to: day.appendingPathComponent("a.jsonl"))
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: day.path) }
+        let scanner = AgentLogScanner(sources: [.init(provider: "codex", root: root, parse: { _ in nil })])
+        _ = scanner.scan(windowStart: 0, now: now)
+        XCTAssertNil(scanner.lastSourceReports.first?.unlistedFolders)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: day.path)
+        try XCTSkipIf((try? FileManager.default.contentsOfDirectory(atPath: day.path)) != nil, "permissions are not enforced")
+        _ = scanner.scan(windowStart: 0, now: now + 60)
+        XCTAssertEqual(scanner.lastSourceReports.first?.unlistedFolders, 1)
+        #endif
+    }
 }

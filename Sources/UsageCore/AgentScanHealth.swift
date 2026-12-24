@@ -43,6 +43,7 @@ public enum AgentScanHealth {
             guard source.provider.count <= 32, !source.provider.isEmpty, source.provider.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }),
                   seen.insert(source.provider).inserted, states.contains(source.state),
                   (0...10_000_000).contains(source.files), (0...10_000_000).contains(source.unreadableFiles),
+                  (0...10_000_000).contains(source.unlistedFolders ?? 0),
                   (source.detail?.count ?? 0) <= 120, !(source.detail?.unicodeScalars.contains { $0.value < 32 || $0.value == 127 } ?? false) else { return false }
         }
         return true
@@ -71,11 +72,13 @@ public enum AgentScanHealth {
         var changed = previous == nil
         for report in reports {
             let old = previous?.sources.first { $0.provider == report.provider }
-            if old?.state != report.state { changed = true }
+            let unlisted = report.unlistedFolders ?? 0, wasUnlisted = old?.unlistedFolders ?? 0
+            // The counts too: `quotapilot doctor` reads this file right after a command warned about unreadable files or folders.
+            if old?.state != report.state || old?.unreadableFiles != report.unreadableFiles || wasUnlisted != unlisted { changed = true }
             // Source, state, counts and the system's error code only: no paths.
             let fields = ["provider": report.provider, "by": component, "state": report.state, "linked": String(report.linked),
                           "external": String(report.external), "files": String(report.files), "unreadable": String(report.unreadableFiles),
-                          "error": report.detail ?? "-"]
+                          "unlisted": String(unlisted), "error": report.detail ?? "-"]
             if report.isProblem, old?.state != report.state {
                 log.warn("agent.scan.problem", fields); events.append("problem:" + report.provider)
             } else if report.state == "empty", old.map({ $0.state == "ok" && $0.files > 0 }) ?? false
@@ -85,6 +88,10 @@ public enum AgentScanHealth {
                 log.warn("agent.scan.empty", fields); events.append("empty:" + report.provider)
             } else if let old, old.state != report.state, old.isProblem || old.state == "empty", !report.isProblem, report.state != "empty" {
                 log.info("agent.scan.recovered", fields); events.append("recovered:" + report.provider)
+            }
+            // Readable as a whole, but some folders below it are not: the totals are short although the state is `ok`.
+            if !report.isProblem, unlisted > 0, wasUnlisted == 0 {
+                log.warn("agent.scan.partial", fields); events.append("partial:" + report.provider)
             }
         }
         if changed || now - (previous?.at ?? 0) >= refresh {

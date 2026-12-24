@@ -175,6 +175,11 @@ public enum UsageBreakdown {
         reports.filter { $0.state == "denied" || $0.state == "unreadable" || $0.unreadableFiles > 0 || ($0.unlistedFolders ?? 0) > 0 }
     }
 
+    /// The JSON form, the same in `stats` and `stats --by`: provider names, states and counts, no paths.
+    public static func json(incomplete: [AgentLogScanner.SourceReport]) -> [[String: Any]] {
+        incomplete.map { ["provider": $0.provider, "state": $0.state, "unreadableFiles": $0.unreadableFiles, "unlistedFolders": $0.unlistedFolders ?? 0] }
+    }
+
     public static func warning(_ incomplete: [AgentLogScanner.SourceReport]) -> String {
         incomplete.map { "Warning: \($0.provider) logs are \(($0.unreadableFiles > 0 || ($0.unlistedFolders ?? 0) > 0) && ($0.state == "ok" || $0.state == "empty") ? "partly unreadable" : $0.state)"
             + ($0.unreadableFiles > 0 ? " (\($0.unreadableFiles) files)" : "")

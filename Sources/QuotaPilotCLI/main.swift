@@ -210,6 +210,8 @@ func breakdownRows(_ grouping: UsageBreakdown.Grouping, hours: Double) -> (rows:
         let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: Portable.userHome(), overrides: settings.agentOverrides))
         events += scanner.scan(windowStart: since, now: now).filter { !LocalLLMIntegration.skipsAgentEvent($0, settings: settings.localLLM) }
         incomplete = UsageBreakdown.incompleteSources(scanner.lastSourceReports)
+        // The warning sends the reader to `quotapilot doctor`, which shows the recorded result.
+        AgentScanHealth.record(scanner.lastSourceReports, by: "cli", now: now, directory: stateDirectory)
         for source in scanner.sources where source.provider == "claude" && grouping != .day { events = UsageBreakdown.resolvingClaudeProjects(events, root: source.root) }
     }
     return (UsageBreakdown.rows(events, by: grouping, since: since, until: now), incomplete)
@@ -1324,7 +1326,7 @@ case "stats":
         if !incomplete.isEmpty { FileHandle.standardError.write(Data((UsageBreakdown.warning(incomplete) + "\n").utf8)) }
         if wantsJSON { printJSON(["hours": hours, "by": grouping.rawValue, "rows": UsageBreakdown.json(rows),
                                   "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged,
-                                  "incompleteSources": incomplete.map { ["provider": $0.provider, "state": $0.state, "unreadableFiles": $0.unreadableFiles, "unlistedFolders": $0.unlistedFolders ?? 0] }]) }
+                                  "incompleteSources": UsageBreakdown.json(incomplete: incomplete)]) }
         else {
             print("Last \(hoursLabel(hours)) by \(grouping.rawValue) (cost = API list price; names stay on this computer)")
             print(UsageBreakdown.text(rows, incomplete: !incomplete.isEmpty), terminator: "")
@@ -1334,6 +1336,8 @@ case "stats":
     }
     if arguments.contains("--by") { fail("--by must be project, session or day", code: 2) }
     let summary = tokenSummary(hours: hours)
+    let incomplete = UsageBreakdown.incompleteSources(tokenState.scanner.lastSourceReports)
+    if !incomplete.isEmpty { FileHandle.standardError.write(Data((UsageBreakdown.warning(incomplete) + "\n").utf8)) }
     let total = summary.values.reduce(into: TokenBreakdown()) { $0.add($1) }
     let report = usageReport(hours: hours)
     if wantsJSON {
@@ -1342,7 +1346,7 @@ case "stats":
             return ["tokensPerSecond": s.tokensPerSecond, "medianTokensPerSecond": s.medianTokensPerSecond, "calls": s.calls, "outputTokens": s.outputTokens, "seconds": s.seconds]
         }
         var object: [String: Any] = ["hours": hours, "total": breakdownJSON(total), "providers": summary.mapValues(breakdownJSON), "outputSpeed": speed,
-                                     "usage": reportJSON(report)]
+                                     "usage": reportJSON(report), "incompleteSources": UsageBreakdown.json(incomplete: incomplete)]
         if let local = localReport(hours: hours) {
             var json = localReportJSON(local)
             let events = localEnergyEvents(hours: hours)

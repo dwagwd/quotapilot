@@ -368,7 +368,7 @@ public final class AgentLogScanner {
             unlistedCount = 0
             var candidates = Set(knownFiles.filter { $0.value == index }.map(\.key))
             let roots = full ? [root] : recentDayFolders(root: root, now: now)
-            for folder in roots { candidates.formUnion(jsonlFiles(in: folder)) }
+            for folder in roots { candidates.formUnion(jsonlFiles(in: folder, isRoot: folder.path == root.path)) }
             for path in candidates.sorted() {
                 if isCancelled() { break }
                 knownFiles[path] = index
@@ -427,12 +427,12 @@ public final class AgentLogScanner {
         return existing.isEmpty && !FileManager.default.fileExists(atPath: root.appendingPathComponent(String(format: "%04d", calendar.component(.year, from: Date(timeIntervalSince1970: now)))).path) ? [root] : existing
     }
 
-    private func jsonlFiles(in folder: URL) -> [String] {
+    private func jsonlFiles(in folder: URL, isRoot: Bool = true) -> [String] {
         guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [],
                                                               options: [.skipsHiddenFiles],
                                                               errorHandler: { [weak self] url, _ in
-                                                                  // The folder itself is judged by `probe`; only what is below it counts here.
-                                                                  if url.standardizedFileURL.path != folder.standardizedFileURL.path { self?.unlistedCount += 1 }
+                                                                  // The source's own folder is judged by `probe`; a day folder of a quick scan is not.
+                                                                  if !isRoot || url.standardizedFileURL.path != folder.standardizedFileURL.path { self?.unlistedCount += 1 }
                                                                   return true
                                                               }) else { return [] }
         var result: [String] = []

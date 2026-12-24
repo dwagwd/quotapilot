@@ -109,7 +109,7 @@ public enum UsageBreakdown {
             var sum = sums[key] ?? Sum()
             sum.usage.add(event.usage); sum.calls += event.calls; sum.lastAt = max(sum.lastAt, event.timestamp)
             if !ModelIdentity.isLocal(event.model) {
-                if let price = ModelPrices.price(for: event.model) { sum.cost += UsageReport.cost(event.usage, price) }
+                if let price = ModelPrices.price(for: event.model, at: event.timestamp) { sum.cost += UsageReport.cost(event.usage, price) }
                 else { sum.unpriced += event.usage.total }
             }
             if event.subagent { sum.sub += event.usage.total }

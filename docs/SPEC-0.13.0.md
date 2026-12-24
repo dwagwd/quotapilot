@@ -36,9 +36,11 @@ Done on the branch, with tests in `GeminiRecordingTests`:
 
 Still to do:
 
-- 2.e **Prices by date.** A price has no start or end date, so a price change re-prices all earlier use. Gemini 3.8 Flash doubles on 2027-01-01 ($0.75 / $3.75 to $1.50 / $7.50), and Gemini 4 Carbon and Argon used before 2026-12-01 are priced at the newer rate. `models.json` gets dated prices and the cost is taken by the time of the use. Test: the same call on 2026-12-31 and 2027-01-01. This should ship before 2027-01-01, or soon after.
+- 2.e **Prices by date (done on the branch: `DatedPrices.swift`, tests in `DatedPricesTests`).** A price had no start or end date, so a price change re-prices all earlier use. Gemini 3.8 Flash doubles on 2027-01-01 ($0.75 / $3.75 to $1.50 / $7.50), and Gemini 4 Carbon and Argon used before 2026-12-01 are priced at the newer rate. The known periods stand in a small table beside the generated one, because the daily site job rewrites the generated file; the cost is taken by the time of the use. A generated table reviewed after the change wins over the planned price. Open: the site still shows the price in `models.json`, which the normal price review must update on 2027-01-01. This should ship before 2027-01-01, or soon after.
 - 2.f **Missing prices.** Of the models Gemini CLI names itself, only 3.8 Flash has a price; the others show as "not priced", so the dollar total is too low. Add them from the official price page. Models whose price depends on prompt size need the size of each call, which the five-minute sums lose: leave those unpriced and say so. Test: every model id Gemini CLI names has a price or stands on a list of unpriced models.
 - 2.g **Antigravity quota age (suspected, needs a real account).** The bridge stamps a reading with the time the status script ran. If the CLI sends an unchanged, cached quota again, an old reading looks new, and the router may trust it. First record what the CLI really sends over an hour of use; change the bridge only if this is seen.
+
+- 2.h **Small points from the review of the branch (all low).** A shorter `--hours` can clear the unreadable-file count a longer one saved, so `doctor` then says nothing: store the window with the status. A Gemini reply without a model whose last named model lies outside the last 4 MB read stays without a model (tokens are right). Add a test for a reply and its model in different chunks.
 
 Rules for every change here:
 

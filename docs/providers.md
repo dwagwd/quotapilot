@@ -37,7 +37,7 @@ Checked 2026-12-06 against the open-source tree (`xai-org/grok-build`, `SOURCE_R
 Checked 2026-12-25 against the open-source tree (`google-gemini/gemini-cli`, `main`); not checked against a real account's `/stats`.
 
 - **Folder:** `$GEMINI_CLI_HOME/.gemini/tmp` when that variable is set and not empty, else `~/.gemini/tmp`. An app started from the Dock or the Start menu may not see a variable that is set only in a shell profile.
-- **Counted:** the tokens of each recorded model reply. A subagent's recording counts toward the session that started it. A reply recorded without a model name takes the last model named in the same recording.
+- **Counted:** the tokens of each recorded model reply. A subagent's recording counts toward the session that started it; when that session has more than one recording file, the subagent shows as a session of its own (the totals are the same). A reply recorded without a model name takes the last model named in the same recording.
 - **Not in the recordings:** the calls Gemini CLI makes to choose a model or to search the web. Its own `/stats` can therefore show more than Coderation.
 - **Older versions:** Gemini CLI up to 0.38 wrote `.json` files, which are not read. They are converted when the session is resumed in a newer version.
 

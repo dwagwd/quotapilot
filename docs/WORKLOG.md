@@ -422,3 +422,5 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Audit of the Gemini and Antigravity readers against upstream sources, no real account: no double counting. Fixed three reader errors, wrote the limits into `docs/providers.md`, put prices by date, missing prices and the suspected Antigravity age problem into the spec.
 - Wrote `docs/SPEC-0.13.0.md`, with the redo of the window dollar estimate.
 - Tests run on GitHub only, to keep the external disk free. Results: see the next entry.
+- Review of the two commits (independent, reading only): PASS, six low findings. Fixed: a source with only unreadable files is now logged as partial; the exception for subagents is documented. The others are in the spec (2.h).
+- Prices by date added after that review, so they still need one.

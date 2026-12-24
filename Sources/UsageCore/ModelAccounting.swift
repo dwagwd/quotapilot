@@ -48,9 +48,10 @@ public enum ModelPrices {
     /// Price entry for a model id as found in a log, or nil. Matching is tolerant: case, vendor prefixes
     /// (`anthropic/`, `models/`, `us.anthropic.`), `[1m]` suffixes, date suffixes (`-20261101`, `-2026-11-01`, `@20261101`),
     /// `-latest`, `-preview`, Bedrock `-v1:0`, and dots versus dashes (`gpt-6.1-sol` = `gpt-6-1-sol`) are ignored.
-    public static func price(for model: String?) -> ModelPrice? {
+    /// `time` picks the price of that moment for the few models whose price is known to change (`DatedPrices.swift`).
+    public static func price(for model: String?, at time: Double = Date().timeIntervalSince1970) -> ModelPrice? {
         guard let id = ModelIdentity.canonical(model) else { return nil }
-        return byID[id]
+        return datedPrice(id: id, at: time) ?? byID[id]
     }
 }
 
@@ -169,8 +170,10 @@ public struct ModelUsage: Equatable {
     public var model: String?
     public var usage: TokenBreakdown
     public var calls: Int
-    public init(provider: String, model: String?, usage: TokenBreakdown, calls: Int) {
-        self.provider = provider; self.model = model; self.usage = usage; self.calls = calls
+    /// A time in the price period of this usage; nil: today's price. A model whose price changed has one row per period.
+    public var pricedAt: Double?
+    public init(provider: String, model: String?, usage: TokenBreakdown, calls: Int, pricedAt: Double? = nil) {
+        self.provider = provider; self.model = model; self.usage = usage; self.calls = calls; self.pricedAt = pricedAt
     }
 }
 
@@ -183,12 +186,12 @@ public struct UsageStatsInput: Equatable {
 
     /// Per-model totals plus, per provider, whatever the provider totals hold beyond them (usage recorded before
     /// models were tracked) as a row without a model and zero calls.
-    static func make(modelTotals: [String: ModelSlice], providerTotals: [String: TokenBreakdown], activeSlots: Int) -> UsageStatsInput {
+    static func make(modelTotals: [PricedKey: ModelSlice], providerTotals: [String: TokenBreakdown], activeSlots: Int) -> UsageStatsInput {
         var rows: [ModelUsage] = []
         var attributed: [String: TokenBreakdown] = [:]
         for (key, slice) in modelTotals where !slice.usage.isEmpty || slice.calls > 0 {
-            let (provider, model) = ModelKey.split(key)
-            rows.append(ModelUsage(provider: provider, model: model, usage: slice.usage, calls: slice.calls))
+            let (provider, model) = ModelKey.split(key.key)
+            rows.append(ModelUsage(provider: provider, model: model, usage: slice.usage, calls: slice.calls, pricedAt: key.pricedAt))
             attributed[provider, default: TokenBreakdown()].add(slice.usage)
         }
         for (provider, total) in providerTotals {
@@ -259,7 +262,7 @@ public struct UsageReport: Equatable {
         var providerLines: [String: (usage: TokenBreakdown, calls: Int, priced: Bool, cost: Double, unpriced: Double)] = [:]
         for row in input.rows {
             let local_ = ModelIdentity.isLocal(row.model)
-            let price = local_ ? nil : ModelPrices.price(for: row.model)
+            let price = local_ ? nil : row.pricedAt.map { ModelPrices.price(for: row.model, at: $0) } ?? ModelPrices.price(for: row.model)
             let status: PriceStatus = local_ ? .local : price != nil ? .priced : .notPriced
             let rowCost = price.map { Self.cost(row.usage, $0) } ?? 0
             total.add(row.usage); calls += row.calls; cost += rowCost

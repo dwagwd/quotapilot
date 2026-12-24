@@ -290,7 +290,7 @@ public enum UsageAttribution {
                     }
                 } else if agent != "codex", options.apiPriceWeighting, !inside.isEmpty {
                     let priced = inside.map { item -> Double? in
-                        guard !ModelIdentity.isLocal(item.bucket.model), let price = ModelPrices.price(for: item.bucket.model) else { return nil }
+                        guard !ModelIdentity.isLocal(item.bucket.model), let price = ModelPrices.price(for: item.bucket.model, at: item.bucket.t) else { return nil }
                         return UsageReport.cost(item.bucket.tokens, price)
                     }
                     if !priced.contains(where: { $0 == nil }) { unit = priced.map { $0! }; weighting = .apiPrice }

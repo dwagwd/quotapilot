@@ -277,10 +277,10 @@ public struct UsageStatsStore: Codable {
     /// Per-model usage, calls and active time for `[since, now]`, for the cost and cache statistics.
     /// Usage without a model name (stored before models were tracked, or from a log that names none) is a row without a model.
     public func statsInput(since: Double, now: Double) -> UsageStatsInput {
-        var rows: [String: ModelSlice] = [:], providers: [String: TokenBreakdown] = [:]
+        var rows: [PricedKey: ModelSlice] = [:], providers: [String: TokenBreakdown] = [:], periods = PricePeriods()
         for slice in slices(since: since, now: now) {
             providers[ModelKey.split(slice.key).provider, default: TokenBreakdown()].add(slice.usage)
-            rows[slice.key, default: ModelSlice()].add(slice.usage, calls: slice.calls)
+            rows[periods.key(slice.key, at: slice.start), default: ModelSlice()].add(slice.usage, calls: slice.calls)
         }
         var slots = 0
         for (hour, mask) in activityHours ?? [:] {
@@ -296,17 +296,24 @@ public struct UsageStatsStore: Codable {
 
     /// Tokens and list-price cost per local calendar day and model for `[since, now]`, oldest day first, biggest model first.
     public func dailyModelUsage(since: Double, now: Double, calendar: Calendar = .current) -> [DailyModelUsage] {
-        var sums: [Double: [String: TokenBreakdown]] = [:]
+        var sums: [Double: [PricedKey: TokenBreakdown]] = [:], periods = PricePeriods()
         for slice in slices(since: since, now: now) where !slice.usage.isEmpty {
             // A bucket that straddles the start of the range counts in it, so it is shown on the range's first day.
             let day = calendar.startOfDay(for: Date(timeIntervalSince1970: max(slice.start, since))).timeIntervalSince1970
-            sums[day, default: [:]][slice.key, default: TokenBreakdown()].add(slice.usage)
+            sums[day, default: [:]][periods.key(slice.key, at: slice.start), default: TokenBreakdown()].add(slice.usage)
         }
         return sums.keys.sorted().flatMap { day in
-            sums[day, default: [:]].map { key, usage -> DailyModelUsage in
+            Dictionary(grouping: sums[day, default: [:]], by: \.key.key).map { key, parts -> DailyModelUsage in
                 let (provider, model) = ModelKey.split(key)
-                let price = ModelIdentity.isLocal(model) ? nil : ModelPrices.price(for: model)
-                return DailyModelUsage(day: day, provider: provider, model: model, usage: usage, costUSD: price.map { UsageReport.cost(usage, $0) })
+                var usage = TokenBreakdown(), cost: Double?
+                // More than one part only on a day on which the model's price changed.
+                for (part, tokens) in parts {
+                    usage.add(tokens)
+                    guard !ModelIdentity.isLocal(model) else { continue }
+                    let price = part.pricedAt.map { ModelPrices.price(for: model, at: $0) } ?? ModelPrices.price(for: model)
+                    if let price { cost = (cost ?? 0) + UsageReport.cost(tokens, price) }
+                }
+                return DailyModelUsage(day: day, provider: provider, model: model, usage: usage, costUSD: cost)
             }.sorted { ($0.usage.total, $1.model ?? "") > ($1.usage.total, $0.model ?? "") }
         }
     }

@@ -230,11 +230,11 @@ public struct AgentTokenLedger {
     /// Per-model usage and calls plus active time for `[since, now]`; usage not attributed to a model
     /// (events recorded before models were tracked) comes back as a row without a model.
     public func statsInput(since: Double, now: Double) -> UsageStatsInput {
-        var rows: [String: ModelSlice] = [:]
+        var rows: [PricedKey: ModelSlice] = [:], periods = PricePeriods()
         var active = Set<Double>()
         for (key, series) in modelBuckets {
             for (start, slice) in series where start + Self.bucketSeconds > since && start <= now {
-                rows[key, default: ModelSlice()].add(slice.usage, calls: slice.calls)
+                rows[periods.key(key, at: start), default: ModelSlice()].add(slice.usage, calls: slice.calls)
                 active.insert(start)
             }
         }

@@ -89,8 +89,9 @@ public enum AgentScanHealth {
             } else if let old, old.state != report.state, old.isProblem || old.state == "empty", !report.isProblem, report.state != "empty" {
                 log.info("agent.scan.recovered", fields); events.append("recovered:" + report.provider)
             }
-            // Readable as a whole, but some folders below it are not: the totals are short although the state is `ok`.
-            if !report.isProblem, unlisted > 0, wasUnlisted == 0 {
+            // Readable as a whole, but some folders or files below it are not: the totals are short although the state is `ok`.
+            let wasPartial = old.map { !$0.isProblem && $0.unreadableFiles + wasUnlisted > 0 } ?? false
+            if !report.isProblem, report.unreadableFiles + unlisted > 0, !wasPartial {
                 log.warn("agent.scan.partial", fields); events.append("partial:" + report.provider)
             }
         }

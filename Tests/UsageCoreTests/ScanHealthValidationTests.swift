@@ -99,6 +99,12 @@ final class ScanHealthValidationTests: XCTestCase {
         XCTAssertEqual(saved()?.unreadableFiles, 1)
         XCTAssertEqual(record(source(), 103), [])
         XCTAssertNil(saved()?.unlistedFolders)
+        // One unreadable file is enough, and a source that becomes readable again but not whole says both.
+        var oneFile = source(); oneFile.unreadableFiles = 1
+        XCTAssertEqual(record(oneFile, 104), ["partial:codex"])
+        var failed = source("unreadable"); failed.unlistedFolders = 2
+        XCTAssertEqual(record(failed, 105), ["problem:codex"])
+        XCTAssertEqual(record(partial, 106), ["recovered:codex", "partial:codex"])
     }
 
     func testIncompleteSourcesJSONHoldsCountsOnly() throws {

@@ -1,8 +1,9 @@
 # Handoff
 
-## 0.11.3 (in preparation, branch `claude/release-0.11.3`)
+## 0.11.3 (2026-12-24): log reading without filling the memory
 
-Only the memory fix for reading agent logs on macOS; spec `docs/SPEC-0.11.3-memory.md`, results in the last entry of `docs/WORKLOG.md`. Next: major review, then release as in `docs/releasing.md`, bottle, upgrade tests from 0.11.2. 0.12.0 (usage monitor) has not passed its review and is not part of this.
+Released 2026-12-24 (tag v0.11.3 on 7822987, Homebrew bottle 0b7afb9) under the standing release rule: major review PASS, GitHub green on the tagged commit. Only the memory fix for reading agent logs on macOS; spec `docs/SPEC-0.11.3-memory.md`, results in `docs/WORKLOG.md`. Upgrade from 0.11.2 tested on macOS, Linux and Windows.
+Open: smaller readers with the same cause (review R113-01, 02, 04), meant for 0.12.0. 0.12.0 (usage monitor) has not passed its review.
 
 ## Owner decisions of 2026-12-23, npm launcher and price table
 

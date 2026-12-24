@@ -288,3 +288,10 @@ job's script copy equals main's, dry run "site data already live", its instructi
 - Next: major review, release.
 - Major review of 32fb816 (`_reports/coderation/review-0.11.3-1.md`, workspace root): PASS, no release-blocking findings. R113-03 (changelog wording) fixed.
   Later work, same cause but bounded: history reader (R113-01), auto-continue candidates (R113-02), local-model log under `watch` (R113-04).
+
+## 2026-12-24 — 0.11.3 released
+
+- Tag v0.11.3 on 7822987, formula pinned (88d7516), bottle added (0b7afb9); `scripts/check.sh` exit 0 before both pushes. Release workflow published all files.
+- Upgrade test v0.11.2 to v0.11.3 (run 51471032539): Linux x64 and arm64, old address and macOS green. macOS first ended with "no answer from the update check" (GitHub's hourly query limit, status 403, on the shared machine), green on the rerun. Windows clean test with upgrade (run 51471037086) green.
+- CI on main and the npm launcher check had macOS jobs that never got a machine ("not acquired by Runner"); green after reruns.
+- Next: 0.12.0 merges main and takes R113-01, 02 and 04; npm publication waits for the owner's login.

@@ -76,7 +76,7 @@ final class ClaudeDesktopUsageTests: XCTestCase {
                          sample(now - 7000, org: "org-A", fh: 20, sd: 12), sample(now - 100, org: "org-B", fh: 65, sd: 71)])
         let list = ClaudeDesktopUsage.parse(data, now: now)
         XCTAssertEqual(list.map(\.fiveHour), [60, 65], "only org-B, the organization of the newest sample")
-        XCTAssertEqual(list.map(\.time), [now - 8000, now - 100])
+        XCTAssertEqual(Set(list.map(\.organization)).count, 1)
     }
 
     func testRealFormatNumbersAsIntegersAndFractions() {

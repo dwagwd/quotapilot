@@ -138,42 +138,31 @@ public enum ClaudeDesktopUsage {
         public let time: Double
         public let fiveHour: Double?
         public let sevenDay: Double?
+        /// Distinguishes organizations inside one run. A hash with a value made at process start: it never matches across runs, is never
+        /// written anywhere and cannot be turned back into the organization id.
+        let organization: String
     }
 
-    /// What the file holds for the organization that wrote the newest sample.
-    public struct File: Equatable {
-        /// That organization's samples, oldest first. Empty when the newest sample names no organization, or has no usable percentages
-        /// and no older sample of its organization has any.
-        public var anchors: [Anchor] = []
-        /// When samples were recorded that name another organization, or none. Times only: nothing about the other organization leaves here.
-        public var otherOrganizations: [Double] = []
-        /// The oldest sample read, of any organization. Nothing can be said about earlier times.
-        public var oldest: Double?
-        public init() {}
-    }
+    private static let processSalt = UUID().uuidString
+    private static func hashOrganization(_ raw: String) -> String { String(Portable.sha256Hex(processSalt + "|desktop-org|" + raw).prefix(16)) }
 
     /// The samples of the organization that wrote the newest sample, oldest first. Version 2 only: any other version, a damaged file or
     /// one without usable samples gives an empty list (nothing is guessed). `now` rejects samples dated in the future.
-    public static func parse(_ data: Data, now: Double = Date().timeIntervalSince1970) -> [Anchor] { parseFile(data, now: now).anchors }
-
-    static func parseFile(_ data: Data, now: Double = Date().timeIntervalSince1970) -> File {
+    public static func parse(_ data: Data, now: Double = Date().timeIntervalSince1970) -> [Anchor] {
         guard data.count <= maxFileBytes,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["version"] as? Int == 2,
-              let samples = object["samples"] as? [Any] else { return File() }
-        // Organization ids are compared here and never leave this function.
-        var usable: [(organization: String, anchor: Anchor)] = []
-        var seen: [(time: Double, organization: String?)] = []
+              let samples = object["samples"] as? [Any] else { return [] }
+        var anchors: [Anchor] = []
         // Newest samples win when the file is over the cap, whatever order it is written in.
         let dictionaries = samples.compactMap { $0 as? [String: Any] }
             .sorted { (($0["t"] as? NSNumber)?.doubleValue ?? 0) < (($1["t"] as? NSNumber)?.doubleValue ?? 0) }
         for sample in dictionaries.suffix(maxSamples) {
-            guard let millis = (sample["t"] as? NSNumber)?.doubleValue, millis.isFinite, millis > 0 else { continue }
+            guard let millis = (sample["t"] as? NSNumber)?.doubleValue, millis.isFinite, millis > 0,
+                  let org = sample["org"] as? String, !org.isEmpty,
+                  let usage = sample["u"] as? [String: Any] else { continue }
             let time = millis / 1000
             guard time <= now + 300 else { continue }
-            let organization = (sample["org"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            seen.append((time, organization))
-            guard let organization, let usage = sample["u"] as? [String: Any] else { continue }
             func percent(_ key: String) -> Double? {
                 guard let n = usage[key] as? NSNumber else { return nil }
                 let v = n.doubleValue
@@ -181,26 +170,17 @@ public enum ClaudeDesktopUsage {
             }
             let five = percent("fh"), seven = percent("sd")
             guard five != nil || seven != nil else { continue }
-            usable.append((organization, Anchor(time: time, fiveHour: five, sevenDay: seven)))
+            anchors.append(Anchor(time: time, fiveHour: five, sevenDay: seven, organization: hashOrganization(org)))
         }
-        guard let latest = seen.map(\.time).max() else { return File() }
-        // Two organizations at the newest moment are as good as none.
-        let names = Set(seen.filter { $0.time == latest }.map(\.organization))
-        let newest = names.count == 1 ? names.first ?? nil : nil
-        var file = File()
-        file.anchors = usable.filter { $0.organization == newest }.map(\.anchor).sorted { $0.time < $1.time }
-        file.otherOrganizations = seen.filter { newest == nil || $0.organization != newest }.map(\.time)
-        file.oldest = seen.map(\.time).min()
-        return file
+        guard let newest = anchors.max(by: { $0.time < $1.time }) else { return [] }
+        return anchors.filter { $0.organization == newest.organization }.sorted { $0.time < $1.time }
     }
 
     /// Reads and parses the file; an empty list when it is missing, unreadable, too large or not version 2.
-    public static func load(at url: URL = path(), now: Double = Date().timeIntervalSince1970) -> [Anchor] { loadFile(at: url, now: now).anchors }
-
-    public static func loadFile(at url: URL = path(), now: Double = Date().timeIntervalSince1970) -> File {
+    public static func load(at url: URL = path(), now: Double = Date().timeIntervalSince1970) -> [Anchor] {
         guard let status = Portable.status(url.path), status.isRegular, status.size <= UInt64(maxFileBytes),
-              let data = try? Data(contentsOf: url) else { return File() }
-        return parseFile(data, now: now)
+              let data = try? Data(contentsOf: url) else { return [] }
+        return parse(data, now: now)
     }
 
     // MARK: Estimate

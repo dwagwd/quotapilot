@@ -8,7 +8,7 @@
 |---|---|---|
 | 1 | `doctor --json` reports folders it could not list | Written on `claude/doctor-unlisted-folders`; reviewed PASS 2026-12-25, follow-up fixes on the same branch still need a recheck |
 | 2 | Gemini and Antigravity reader corrections | Only what the 2026-12-25 audit confirms against upstream sources |
-| 3 | Window dollar estimate, redone | Specified below; not started |
+| 3 | Window dollar estimate, redone | **Not in 0.13.0.** Failed its review and both rechecks; code kept on branch `claude/window-value`; plan in "Back to planning" below |
 | 4 | GitHub Actions updates (Dependabot pull request 1) | Not started |
 | – | Muse Code (issue 4) | Blocked: needs `muse usage --json` output from a real account |
 
@@ -51,6 +51,14 @@ Rules for every change here:
 ## 3. Window dollar estimate
 
 What it answers: what 100% of a plan-wide window would cost at API list prices, as measured on this computer.
+
+### Back to planning (2026-12-25)
+
+The major review, two rechecks and a closing review each found a way for a segment to cross a boundary that was seen somewhere else. The last four High findings (WV-10 to WV-13) all come from one decision: accepting a window whose length changed. The next version does not try to follow such changes:
+
+- A limit gets an amount only when every reading of it, from every source, in the whole 22 days, has the same length. One reading with another length, or none, withholds the amount for the whole limit until it is out of the 22 days. This replaces 3.7i and removes the length bookkeeping. No window in the owner's history has more than one length, so nothing measured there is lost.
+- Regression inputs: the sequences of WV-10 to WV-13, each expecting no amount at all.
+- A test that makes random sequences with known resets, account, organization and length changes across one to three sources, and checks that no accepted segment crosses one. It has to exist before the next review.
 
 ### Why it was taken out
 

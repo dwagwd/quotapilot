@@ -2,7 +2,6 @@
 
 ## 0.13.0
 
-- **What is a full window worth?** The statistics window and the new `quotapilot value` command estimate what 100% of each plan window would cost at API list prices, measured from the last 14 days on this computer. Use on other devices or on the web makes the figure too low. It is not money you pay or receive. Where the measurements are too few, no amount is shown; where they differ too much, only the range is.
 - **Prices by date.** Gemini 3.8 Flash and 3.6 Flash double in price on 1 January 2027. Usage is now priced at the rate of the day it happened.
 - Four smaller Gemini models used by Gemini CLI now have a price.
 - **Gemini CLI**: `GEMINI_CLI_HOME` is honoured, subagents count toward the session that started them when it has a single recording file, and replies recorded without a model get the last model named before them in the same recording (searched up to 8 MB back).

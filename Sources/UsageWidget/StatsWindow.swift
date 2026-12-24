@@ -21,9 +21,6 @@ final class StatsModel: ObservableObject {
     @Published var localEnergy = EnergySettings()
     /// Per-model budget of the live Codex account (an estimate, `BudgetReport.liveBlock`); nil until it has been computed.
     @Published var budget: BudgetBlock?
-    /// What each full quota window was worth on this computer; nil until it has been computed from the history.
-    @Published var windowValues: [WindowValue]?
-    @Published var historyOff = false
 }
 
 enum StatsRange: String, CaseIterable, Identifiable {
@@ -55,7 +52,6 @@ struct StatsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                WindowValueSection(model: model, l: l)
                 tokenSection(since: since, now: now)
                 DailyModelSection(rows: model.store.dailyModelUsage(since: since, now: now), l: l, providerName: providerName)
                 speedSection(since: since, now: now)

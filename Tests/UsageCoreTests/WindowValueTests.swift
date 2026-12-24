@@ -178,7 +178,7 @@ final class WindowValueTests: XCTestCase {
         XCTAssertEqual(try value(measured).cut.count, 3, "without evidence")
         let cases: [(String, [(Double, Double, Double?)])] = [
             ("an older drop", [(at - 7 * day, 85, nil), (at - 7 * day + 600, 1, nil)] + measured),
-            ("an older reported reset", [(at - 7 * day - 600, 85, at - 7 * day + 100)] + measured),
+            ("an older reported reset", [(at - 7 * day - 600, 1, at - 7 * day + 100)] + measured),
             ("a later drop", measured + [(at + 7 * day, 30, nil), (at + 7 * day + 600, 1, nil)]),
         ]
         for (name, rows) in cases {
@@ -186,6 +186,8 @@ final class WindowValueTests: XCTestCase {
             XCTAssertEqual(found.cut, expected, name)
             assertNoAmount(found)
         }
+        // A drop somewhere in a whole week says nothing about the day of the reset, so nothing next to it is certain.
+        XCTAssertEqual(try value([(at - 7 * day - 600, 85, nil)] + measured).cut, [])
     }
     func testAWindowWithoutReadingsInTheMeasuredDaysIsNotListed() {
         XCTAssertTrue(QuotaValue.windows(history: [reading(-15 * 86_400, 5), reading(-15 * 86_400 + 60, 9)], now: now).isEmpty)

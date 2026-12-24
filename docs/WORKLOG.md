@@ -405,3 +405,5 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Took over the usage monitor at d0b7fbc after its last re-check passed; merged main, set the version to 0.12.0, removed the Formula's bottle block.
 - `check.sh`: 890 tests, 1 skipped, 0 failures; the privacy check then stopped on two documents that named the owner. Corrected; it passes now. The branch had never been pushed, so its history was combined into one commit; the original commits stay on the local branch `claude/usage-monitor`.
 - Next: hover check of the daily chart, CI on all platforms, tag, bottle, upgrade tests from 0.11.3.
+- Hover check: a temporary build of the statistics window with real usage data, removed afterwards. The chart's own hover handler was called at known positions: each day showed its own date, models, tokens and cost, the other days faded, and leaving the chart went back to the latest day. Not done with a physical pointer.
+- CI and Desktop green on every platform at 68c3244 (tag v0.12.0).

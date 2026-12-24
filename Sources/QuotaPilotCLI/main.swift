@@ -234,7 +234,7 @@ func reportJSON(_ report: UsageReport) -> [String: Any] {
             "categoryShares": Dictionary(uniqueKeysWithValues: report.categories.map { ($0.kind.rawValue, ["tokens": $0.tokens, "share": $0.share]) }),
             "byProvider": report.providers.map(line), "byModel": report.models.map(line),
             "note": "List-price equivalent for models with a known price; a subscription does not pay this.",
-            "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged]
+            "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged, "datedPricesChecked": ModelPrices.datedPricesChecked]
 }
 
 func reportText(_ report: UsageReport) -> [String] {
@@ -818,7 +818,7 @@ func localReportJSON(_ report: LocalLLMReport) -> [String: Any] {
     }
     return ["referenceModel": report.reference.id, "hypotheticalCloudCostUSD": report.costUSD, "promptTokens": report.prompt, "cachedTokens": report.cached,
             "completionTokens": report.completion, "requests": report.requestsKnown ? report.requests as Any : NSNull(), "requestsWithoutTokenCounts": report.unmetered,
-            "byModel": report.lines.map(line), "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged,
+            "byModel": report.lines.map(line), "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged, "datedPricesChecked": ModelPrices.datedPricesChecked,
             "note": "Hypothetical: what the same tokens would cost on the reference cloud model. Running locally costs nothing."]
 }
 
@@ -1325,7 +1325,7 @@ case "stats":
         let (rows, incomplete) = breakdownRows(grouping, hours: hours)
         if !incomplete.isEmpty { FileHandle.standardError.write(Data((UsageBreakdown.warning(incomplete) + "\n").utf8)) }
         if wantsJSON { printJSON(["hours": hours, "by": grouping.rawValue, "rows": UsageBreakdown.json(rows),
-                                  "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged,
+                                  "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged, "datedPricesChecked": ModelPrices.datedPricesChecked,
                                   "incompleteSources": UsageBreakdown.json(incomplete: incomplete)]) }
         else {
             print("Last \(hoursLabel(hours)) by \(grouping.rawValue) (cost = API list price; names stay on this computer)")

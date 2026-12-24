@@ -328,7 +328,11 @@ public final class AgentLogScanner {
         public var window: Double? = nil
         public var countedAt: Double? = nil
         public var partialLogged: Bool? = nil
-        var isPartial: Bool { !isProblem && unreadableFiles + (unlistedFolders ?? 0) > 0 }
+        var countsAnything: Bool { unreadableFiles + (unlistedFolders ?? 0) > 0 }
+        var isPartial: Bool { !isProblem && countsAnything }
+        /// The folder itself could be read, so the counts are about the files and folders in it (`unreadable` without a system error: every
+        /// file was refused).
+        var hasOwnCounts: Bool { !isProblem || (state == "unreadable" && detail == nil) }
         public var isProblem: Bool { state != "ok" && state != "empty" }
     }
     /// One report per source, from the last `scan`.
@@ -579,6 +583,12 @@ public final class AgentLogScanner {
             events += parseLines(complete, source: source, path: url.path, model: &model, tier: &tier).filter { $0.timestamp >= windowStart }
             carry = Data(carry[carry.index(after: lastNewline)...])
         }
+        // A Gemini reply without a model before any named one: the scan that first read this file stopped before it met a model, or did not
+        // read the file at all. The model is looked for in what lies before this read, as a scan of the whole file would.
+        if source.provider == "gemini", events.contains(where: { $0.model == nil }), let earlier = earlierModel(handle, before: offset, source: source) {
+            for index in events.indices where events[index].model == nil { events[index].model = earlier }
+            if model == nil { model = earlier }
+        }
         // Keep a trailing partial line for the next scan (an over-long one is not kept: it is skipped to its newline, wherever it ends).
         if discarding { oversized.insert(url.path) } else { oversized.remove(url.path) }
         offsets[url.path] = position - UInt64(carry.count)
@@ -591,6 +601,35 @@ public final class AgentLogScanner {
     nonisolated(unsafe) static var maxLineBytes: UInt64 = 8 * 1024 * 1024   // a variable only so that tests can use a small limit
     /// The most bytes read only to get past one over-long line before the file's backward read is given up.
     static let maxSkipBytes: UInt64 = 64 * 1024 * 1024
+
+    /// The last model named before `offset`, looked for up to `contextSearchBytes` back.
+    private func earlierModel(_ handle: FileHandle, before offset: UInt64, source: Source) -> String? {
+        let limit = offset > Self.contextSearchBytes ? offset - Self.contextSearchBytes : 0
+        var cursor = offset
+        var tail = Data()
+        while cursor > limit && !isCancelled() {
+            let start = max(limit, cursor > UInt64(chunkSize) ? cursor - UInt64(chunkSize) : 0)
+            guard (try? handle.seek(toOffset: start)) != nil, var chunk = Self.read(handle, Int(cursor - start)), !chunk.isEmpty else { return nil }
+            lastScanBytes += UInt64(chunk.count)
+            cursor = start
+            chunk.append(tail)
+            var body = chunk
+            if start > 0 {
+                // The text before the first newline ends a line that starts in the previous chunk.
+                guard let newline = chunk.firstIndex(of: 0x0A) else { tail = chunk; continue }
+                tail = Data(chunk[chunk.startIndex..<newline])
+                body = Data(chunk[chunk.index(after: newline)...])
+            }
+            for line in body.split(separator: 0x0A, omittingEmptySubsequences: true).reversed() {
+                let found: String? = Portable.drainingTemporaries {
+                    guard let event = source.parseModel?(String(decoding: line, as: UTF8.self)), Self.carriesModel(event, source: source) else { return nil }
+                    return ModelIdentity.normalize(event.model)
+                }
+                if let found { return found }
+            }
+        }
+        return nil
+    }
 
     private func readBackward(_ url: URL, size: UInt64, source: Source, windowStart: Double) -> [AgentTokenEvent] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { unreadableCount += 1; return [] }

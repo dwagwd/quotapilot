@@ -163,6 +163,55 @@ final class ScanHealthValidationTests: XCTestCase {
         XCTAssertEqual(try counts(), [0, 0])
     }
 
+    /// 24 hours do not open the older files, so they say nothing about files that a longer scan could not read.
+    func testAShorterScanDoesNotEndAnUnreadableSource() throws {
+        let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })
+        func record(_ report: AgentLogScanner.SourceReport, _ now: Double, hours: Double) -> [String] {
+            AgentScanHealth.record([report], by: "cli", now: now, window: hours * 3600, directory: directory, log: log)
+        }
+        func saved() throws -> AgentLogScanner.SourceReport { try XCTUnwrap(AgentScanHealth.load(directory, by: "cli")?.sources.first) }
+        var all = source(state: "unreadable"); all.files = 3; all.unreadableFiles = 3
+        var short = source(); short.files = 3
+        XCTAssertEqual(record(all, 1_000, hours: 720), ["problem:codex"])
+        XCTAssertEqual(record(short, 1_060, hours: 24), [])
+        XCTAssertEqual(try saved().state, "unreadable")
+        XCTAssertEqual(try saved().unreadableFiles, 3)
+        // The short scan is refused a recent file too: the longer scan's span still holds.
+        XCTAssertEqual(record(all, 1_120, hours: 24), [])
+        XCTAssertEqual(record(short, 1_180, hours: 24), [])
+        XCTAssertEqual(try saved().unreadableFiles, 3)
+        // A new file can be read: no longer all of them, so the source is partial, with the count kept.
+        short.files = 4
+        XCTAssertEqual(record(short, 1_240, hours: 24), ["recovered:codex", "partial:codex"])
+        XCTAssertEqual(try saved().unreadableFiles, 3)
+        // Only a scan as long clears the count.
+        XCTAssertEqual(record(short, 1_300, hours: 720), [])
+        XCTAssertEqual(try saved().unreadableFiles, 0)
+        // Two of three files gone: the count of a partial source does not make it unreadable as a whole.
+        var partial = source(); partial.files = 4; partial.unreadableFiles = 3
+        XCTAssertEqual(record(partial, 2_000, hours: 720), ["partial:codex"])
+        short.files = 2
+        XCTAssertEqual(record(short, 2_060, hours: 24), [])
+        XCTAssertEqual(try saved().state, "ok")
+    }
+
+    /// The same counts found again by a scan as long start their day anew, also between two refreshes of the file.
+    func testCountsFoundAgainStartTheirDayAnew() throws {
+        let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })
+        func record(_ report: AgentLogScanner.SourceReport, _ now: Double, hours: Double) {
+            AgentScanHealth.record([report], by: "cli", now: now, window: hours * 3600, directory: directory, log: log)
+        }
+        func unreadable() -> Int? { AgentScanHealth.load(directory, by: "cli")?.sources.first?.unreadableFiles }
+        var partial = source(); partial.unreadableFiles = 3
+        record(partial, 1_000, hours: 720)
+        record(source(), 87_000, hours: 24)
+        record(partial, 87_100, hours: 720)
+        record(source(), 87_401, hours: 24)
+        XCTAssertEqual(unreadable(), 3)
+        record(source(), 87_100 + 86_400, hours: 24)
+        XCTAssertEqual(unreadable(), 0)
+    }
+
     /// Version 0.12.0 saved the counts but did not log them.
     func testASourceSavedAsPartialByAnOlderVersionIsLoggedOnce() throws {
         let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })

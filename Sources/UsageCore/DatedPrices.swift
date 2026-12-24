@@ -16,6 +16,9 @@ extension ModelPrices {
     static let december2026 = 1_796_083_200.0
     static let january2027 = 1_798_761_600.0
 
+    /// The day the prices below were last compared with the vendor's page; the generated table has its own dates (`reviewed`, `changed`).
+    public static let datedPricesChecked = "2026-12-25"
+
     static let dated: [DatedPrice] = [
         // Google's price page listed $2 / $10 until 2026-11-30 (site/data/models.json, priceNote).
         DatedPrice(price: ModelPrice(id: "gemini-4-carbon", input: 2, output: 10, cacheRead: 0.1), until: december2026),

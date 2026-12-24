@@ -57,19 +57,21 @@ public enum AgentScanHealth {
 
     /// The report to save. A scan of a shorter span reads fewer files, so its lower counts do not show that the rest became readable:
     /// the counts of a longer scan stay until one as long replaces them, or for a day. A shorter scan can only add to them, each count for
-    /// itself; what it adds starts the day anew for both, so that nothing found is forgotten early.
+    /// itself; what it adds starts the day anew for both, so that nothing found is forgotten early. A source whose files were all unreadable
+    /// stays so when the shorter scan opened none of them: not opening them is no recovery.
     static func merged(_ report: AgentLogScanner.SourceReport, over old: AgentLogScanner.SourceReport?, now: Double, window: Double?) -> AgentLogScanner.SourceReport {
         var result = report
         result.window = window
         result.countedAt = window == nil ? nil : now
         // A minute of tolerance: the app's span is measured, not fixed.
-        if !report.isProblem, let old, old.isPartial, let window, let oldWindow = old.window, let countedAt = old.countedAt,
+        if report.hasOwnCounts, let old, old.hasOwnCounts, old.countsAnything, let window, let oldWindow = old.window, let countedAt = old.countedAt,
            window < oldWindow - 60, now >= countedAt, now - countedAt < countsKept {
             result.unreadableFiles = max(report.unreadableFiles, old.unreadableFiles)
             let unlisted = max(report.unlistedFolders ?? 0, old.unlistedFolders ?? 0)
             result.unlistedFolders = unlisted > 0 ? unlisted : nil
             let added = result.unreadableFiles > old.unreadableFiles || unlisted > (old.unlistedFolders ?? 0)
             result.window = oldWindow; result.countedAt = added ? now : countedAt
+            if old.state == "unreadable", report.state == "ok", result.unreadableFiles >= report.files { result.state = "unreadable" }
         }
         result.partialLogged = result.isPartial ? true : nil
         return result
@@ -105,7 +107,9 @@ public enum AgentScanHealth {
             // The counts too: `quotapilot doctor` reads this file right after a command warned about unreadable files or folders.
             if old?.state != report.state || old?.unreadableFiles != report.unreadableFiles || wasUnlisted != unlisted || old?.partialLogged != report.partialLogged { changed = true }
             // The same counts from a longer scan: saved at once, or the next short scan would clear them.
-            if report.isPartial, (report.window ?? 0) > (old?.window ?? 0) + 60 { changed = true }
+            if report.countsAnything, (report.window ?? 0) > (old?.window ?? 0) + 60 { changed = true }
+            // The same counts found again: their day starts anew. Saved at most once per `refresh`, so it can end that much early.
+            if report.countsAnything, let counted = report.countedAt, counted - (old?.countedAt ?? counted) >= refresh { changed = true }
             // Source, state, counts and the system's error code only: no paths.
             let fields = ["provider": report.provider, "by": component, "state": report.state, "linked": String(report.linked),
                           "external": String(report.external), "files": String(report.files), "unreadable": String(report.unreadableFiles),

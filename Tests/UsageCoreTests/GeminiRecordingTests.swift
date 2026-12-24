@@ -79,4 +79,22 @@ final class GeminiRecordingTests: XCTestCase {
         XCTAssertEqual(events.map(\.usage.input), [20])
         XCTAssertEqual(events.map(\.model), [model])
     }
+
+    /// The first scan has nothing to look a model up for and stops at the newest chunk; the reply arrives later.
+    func testALaterReplyFindsAModelTheFirstScanDidNotReach() throws {
+        let model = ModelIdentity.normalize("gemini-3.8-flash")
+        let stamp = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: start - 80))
+        let filler = String(repeating: #"{"id":"u","timestamp":"\#(stamp)","type":"user","content":"\#(String(repeating: "x", count: 100_000))"}"# + "\n", count: 45)
+        let path = ".gemini/tmp/work/chats/session-2026-12-23T00-00-aaaaaaaa.jsonl"
+        let first = line("a", at: -90, model: "gemini-3.8-flash", input: 100) + filler + line("old", at: -60, model: nil, input: 5)
+        try write(first, to: path)
+        let scan = scanner()
+        XCTAssertEqual(scan.scan(windowStart: start).count, 0)
+        try write(first + line("b", at: 70, model: nil, input: 20), to: path)
+        XCTAssertEqual(scan.scan(windowStart: start).map(\.model), [model])
+        // Found once, it is carried on without another search.
+        try write(first + line("b", at: 70, model: nil, input: 20) + line("c", at: 80, model: nil, input: 5), to: path)
+        XCTAssertEqual(scan.scan(windowStart: start).map(\.model), [model])
+        XCTAssertLessThan(scan.lastScanBytes, 100_000)
+    }
 }

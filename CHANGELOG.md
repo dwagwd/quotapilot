@@ -3,7 +3,7 @@
 ## 0.13.0
 
 - **Prices by date.** Gemini 3.8 Flash and 3.6 Flash double in price on 1 January 2027. Usage is now priced at the rate of the day it happened.
-- Four smaller Gemini models used by Gemini CLI now have a price.
+- Four smaller Gemini models used by Gemini CLI now have a price. In JSON output, `datedPricesChecked` is the day these and the dated prices were checked; `pricesChecked` and `pricesChanged` are about the bundled price table.
 - **Gemini CLI**: `GEMINI_CLI_HOME` is honoured, subagents count toward the session that started them when it has a single recording file, and replies recorded without a model get the last model named before them in the same recording (searched up to 8 MB back).
 - **Incomplete totals are now visible.** `quotapilot stats` warns when some log files could not be read, and `quotapilot doctor --json` lists how many folders could not be opened.
 - Gemini and Antigravity figures have not been verified with real data.

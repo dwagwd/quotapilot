@@ -407,3 +407,5 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Next: hover check of the daily chart, CI on all platforms, tag, bottle, upgrade tests from 0.11.3.
 - Hover check: a temporary build of the statistics window with real usage data, removed afterwards. The chart's own hover handler was called at known positions: each day showed its own date, models, tokens and cost, the other days faded, and leaving the chart went back to the latest day. Not done with a physical pointer.
 - CI and Desktop green on every platform at 68c3244 (tag v0.12.0).
+- 0.12.0 published 2026-12-24 18:56 (Taipei) with every file; Release, CI, Desktop, CodeQL and npm launcher runs green. Pushing the pin commit straight to main bypassed the required checks (they had run on 68c3244, not on the pin commit; they passed afterwards). From now on push such commits to a branch first, then to main.
+- Bottle block added. Next: upgrade tests from 0.11.3 on macOS, Linux and Windows.

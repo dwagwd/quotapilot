@@ -2,7 +2,7 @@
 
 ## 0.12.0 (2026-12-24): usage by project, session, day and model
 
-Being released from `claude/release-0.12.0` (main plus one commit: the usage monitor and the version bump). The major review ended with a PASS after two re-checks. Without the window dollar estimate (owner's decision; to be redone later). Gemini and Antigravity figures are not verified with real data.
+Released (tag `v0.12.0` at 68c3244). The major review ended with a PASS after two re-checks. Without the window dollar estimate (owner's decision; to be redone later). Gemini and Antigravity figures are not verified with real data.
 
 ## Website as a card wall (2026-12-24)
 

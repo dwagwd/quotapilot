@@ -1,28 +1,32 @@
 # Handoff
 
-## Website as a card wall (2026-12-24, in progress)
+## Website as a card wall (2026-12-24)
 
-Branch `claude/site-card-wall`, from origin/main 350c2ea, local only. The owner chose the direction, not a launch: pushing or deploying needs a separate yes. Spec: workspace root `docs/SPEC-2026-12-24-coderation-card-wall.md`.
+Branch `claude/site-card-wall`, from origin/main 350c2ea, merged with main 9158246. The owner approved the launch on 2026-12-24; a push to main deploys it. Spec: workspace root `docs/SPEC-2026-12-24-coderation-card-wall.md`.
 
 - Done: the home page in 8 languages. `site/scripts/home-cards.mjs` writes the price, date, plan and download cards into the HTML between two markers; `home.js` fills the two reset cards. The old home content lives at `/tools/`.
 - Done: ranking and price pages as cards in 8 languages; major review 1 said FAIL (3 high, 8 medium, 4 low), all 15 findings answered. Report: workspace root `_reports/coderation-card-wall-2026-12-24/review-astra.md`.
 - When a reset is only for some plans or runs out, add its time to `LIMITED_AT` or `USE_BY` in `site/assets/home-core.js` (a wording check catches the common cases).
-- Final re-check (0ba8c7e) PASS, no open conditions. Next: the owner decides whether to publish; nothing is pushed or deployed.
+- Final re-check (0ba8c7e) PASS, no open conditions. Launch result: last entry of `docs/WORKLOG.md`.
+
+## 0.11.3 (in preparation, branch `claude/release-0.11.3`)
+
+Only the memory fix for reading agent logs on macOS; spec `docs/SPEC-0.11.3-memory.md`, results in the last entry of `docs/WORKLOG.md`. Next: major review, then release as in `docs/releasing.md`, bottle, upgrade tests from 0.11.2. 0.12.0 (usage monitor) has not passed its review and is not part of this.
 
 ## Owner decisions of 2026-12-23, npm launcher and price table
 
-Branch `claude/npm-and-prices`, based on fb40af4. No app version, no `site/` or `collector/` change.
+On main and live since 2026-12-24 (350c2ea). No app version.
 
 - Branch protection on main now requires the five jobs that really exist: `macos (macos-15)`, `linux (ubuntu-latest)`, `linux (ubuntu-24.04-arm)`, `windows`, `install-sh`. Administrators can still push directly. Pull requests that touch only `site/` get no such checks and need an administrator merge.
 - The renamed homepage stays.
 - npm: package `coderation` in `packaging/npm` (spec `docs/npx-wrapper-spec.md`). `quotapilot` on npm belongs to somebody else. It follows new releases by itself, so releases need no npm publish. Signing in and publishing is the owner's own step.
-- Price table: `scripts/publish-site-data.sh` adds `Sources/UsageCore/ModelPrices.generated.swift` to the daily data commit when a price changed. The owner agreed to this on 2026-12-23. The scheduled job runs its own copy from another checkout, to be replaced after the review passes.
+- Price table: `scripts/publish-site-data.sh` adds `Sources/UsageCore/ModelPrices.generated.swift` to the daily data commit when a price changed. The owner agreed to this on 2026-12-23. The scheduled job runs its own copy from another checkout, replaced with the version from main on 2026-12-24; replace it again whenever the script changes here.
 - Next app release: the usage monitor (`claude/usage-monitor`), proposed as 0.12.0.
 
 - npm launcher and price table: recheck PASS (`_reports/coderation/review-npm-2.md`, workspace root).
-- Branch `claude/price-dates` (on top): "last checked" and "last changed" dates next to the model prices, homepage in 8 languages and the ranking and price comparison pages in en and zh. It changes `site/`, so pushing it to main deploys; the owner agreed to that on 2026-12-23. First review CONDITIONAL PASS (`review-dates-1.md`), findings fixed, recheck pending. `priceDates` lives in `site/scripts/stamp-dates.mjs` and, word for word, in `site/assets/app.js`.
+- Price dates: "last checked" and "last changed" dates next to the model prices, homepage in 8 languages and the ranking and price comparison pages in en and zh. Reviews `review-dates-1.md` and `review-dates-2.md`, all findings closed. `priceDates` lives in `site/scripts/stamp-dates.mjs` and, word for word, in `site/assets/app.js`.
 
-Next: recheck and CI of `claude/price-dates` green, push to main, check the live pages, replace the scheduled job's script copy, owner publishes to npm.
+Next: the owner signs in to npm and publishes `packaging/npm`; then test `npx coderation` from the registry, add it to the README and update `docs/rename-reduced-scope.md`. Known: the Japanese homepage scrolls 4 px sideways at 390 px, not from the dates; handed to the site redesign.
 
 ## 0.11.2 (2026-12-23): Cursor shown as Grok Build
 

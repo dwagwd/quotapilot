@@ -1,6 +1,18 @@
 {
-  "lastReviewed": "2026-12-23",
+  "lastReviewed": "2026-12-24",
   "changes": [
+    {
+      "date": "2026-12-22",
+      "provider": "grok",
+      "kind": "quota",
+      "direction": "up",
+      "text": {
+        "en": "Grok Bot: weekly limits are doubled for all users through 4 Jan 2027.",
+        "zh": "Grok Bot：所有用戶的每週上限加倍，至 2027/1/4 止。"
+      },
+      "confidence": "official",
+      "source": "https://x.com/bot/status/2135511441415491678"
+    },
     {
       "date": "2026-12-21",
       "provider": "claude",
@@ -24,6 +36,18 @@
       },
       "confidence": "official",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "date": "2026-12-17",
+      "provider": "chatgpt",
+      "kind": "quota",
+      "direction": "neutral",
+      "text": {
+        "en": "OpenAI's Codex reset guide says buying instant resets is paused; saved banked resets still work. The page gives no start date: 17 Dec is when the tracker whenaireset.com logged it.",
+        "zh": "OpenAI 的 Codex 重置說明頁指出，即時重置暫停購買；已存的重置卡仍可使用。該頁未註明起始日，12/17 為追蹤站 whenaireset.com 的記錄日期。"
+      },
+      "confidence": "official",
+      "source": "https://help.openai.com/en/articles/20001498-how-resets-work-in-codex"
     },
     {
       "date": "2026-12-16",
@@ -134,6 +158,30 @@
       },
       "confidence": "official",
       "source": "https://help.openai.com/en/articles/9793128"
+    },
+    {
+      "date": "2026-10-28",
+      "provider": "chatgpt",
+      "kind": "quota",
+      "direction": "up",
+      "text": {
+        "en": "ChatGPT Pro and Business subscribers can claim monthly API credits: $100, $200 or $500 on the matching Pro tier; $20 per Standard seat and $100 per Premium seat on Business, capped at $500 per workspace. Unused credits expire each billing cycle.",
+        "zh": "ChatGPT Pro 與 Business 訂閱者可領取每月 API 點數：Pro 三個方案分別為 $100、$200、$500；Business 每個 Standard 席位 $20、Premium 席位 $100，每個工作區上限 $500。未用完的點數於帳單週期結束時失效。"
+      },
+      "confidence": "official",
+      "source": "https://developers.openai.com/api/docs/guides/chatgpt-api-credits"
+    },
+    {
+      "date": "2026-10-12",
+      "provider": "grok",
+      "kind": "price",
+      "direction": "neutral",
+      "text": {
+        "en": "Grok joined The X Subscription, one plan covering Grok, Cursor and X Premium benefits, with five tiers starting at $8 a month. Existing SuperGrok subscribers can switch.",
+        "zh": "Grok 併入 The X Subscription，一個方案涵蓋 Grok、Cursor 與 X Premium 權益，共五個級別，每月 $8 起。現有 SuperGrok 訂閱者可選擇轉換。"
+      },
+      "confidence": "official",
+      "source": "https://x.com/grok/status/2109783860636500318"
     },
     {
       "date": "2026-09-30",

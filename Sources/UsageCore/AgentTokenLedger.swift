@@ -463,7 +463,7 @@ public final class AgentLogScanner {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var data = Data()
-        while data.count < 512 * 1024, let chunk = try? handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+        while data.count < 512 * 1024, let chunk = Self.read(handle, 64 * 1024), !chunk.isEmpty {
             data.append(chunk)
             if data.contains(0x0A) { break }
         }
@@ -512,7 +512,7 @@ public final class AgentLogScanner {
         defer { currentModels[url.path] = model; currentTiers[url.path] = tier }
         while position < size && !isCancelled() {
             guard (try? handle.seek(toOffset: position)) != nil,
-                  let chunk = try? handle.read(upToCount: Int(min(UInt64(chunkSize), size - position))), !chunk.isEmpty else { break }
+                  let chunk = Self.read(handle, Int(min(UInt64(chunkSize), size - position))), !chunk.isEmpty else { break }
             position += UInt64(chunk.count)
             lastScanBytes += UInt64(chunk.count)
             if discarding {
@@ -552,11 +552,11 @@ public final class AgentLogScanner {
         var oversizedTail = false
         var tail = Data()
         // Bytes after the final newline belong to a line that is still being written.
-        if size > 0, (try? handle.seek(toOffset: size - 1)) != nil, let last = try? handle.read(upToCount: 1), last != Data([0x0A]) {
+        if size > 0, (try? handle.seek(toOffset: size - 1)) != nil, let last = Self.read(handle, 1), last != Data([0x0A]) {
             var probe = size
             while probe > 0 && !isCancelled() {
                 let start = probe > UInt64(chunkSize) ? probe - UInt64(chunkSize) : 0
-                guard (try? handle.seek(toOffset: start)) != nil, let chunk = try? handle.read(upToCount: Int(probe - start)) else { break }
+                guard (try? handle.seek(toOffset: start)) != nil, let chunk = Self.read(handle, Int(probe - start)) else { break }
                 lastScanBytes += UInt64(chunk.count)   // the probe's own reads are scan I/O too
                 if let newline = chunk.lastIndex(of: 0x0A) { end = start + UInt64(chunk.distance(from: chunk.startIndex, to: newline)) + 1; break }
                 probe = start
@@ -636,7 +636,7 @@ public final class AgentLogScanner {
                 span = min(span, Self.contextSearchBytes - contextRead)
             }
             let start = cursor > span ? cursor - span : 0
-            guard (try? handle.seek(toOffset: start)) != nil, var chunk = try? handle.read(upToCount: Int(cursor - start)), !chunk.isEmpty else { break }
+            guard (try? handle.seek(toOffset: start)) != nil, var chunk = Self.read(handle, Int(cursor - start)), !chunk.isEmpty else { break }
             lastScanBytes += UInt64(chunk.count)
             if contextOnly { contextRead += UInt64(chunk.count) }
             if skipping {
@@ -704,6 +704,12 @@ public final class AgentLogScanner {
     /// Files whose current line has grown past `maxLineBytes` without a newline: the rest of that line is discarded as it arrives (nothing is kept
     /// or read twice) and reading resumes after its newline (QP-A-18).
     private var oversized = Set<String>()
+
+    /// One read, with what Foundation autoreleases for it freed at once: a command-line run never drains its pool, so the
+    /// chunks of every log read would otherwise stay in memory until it exits.
+    private static func read(_ handle: FileHandle, _ count: Int) -> Data? {
+        Portable.drainingTemporaries { try? handle.read(upToCount: count) }
+    }
 
     private func parseLines(_ data: Data, source: Source, path: String? = nil, model current: inout String?, tier currentTier: inout String?) -> [AgentTokenEvent] {
         var events: [AgentTokenEvent] = []

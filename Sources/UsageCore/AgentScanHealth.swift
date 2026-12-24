@@ -57,7 +57,7 @@ public enum AgentScanHealth {
 
     /// The report to save. A scan of a shorter span reads fewer files, so its lower counts do not show that the rest became readable:
     /// the counts of a longer scan stay until one as long replaces them, or for a day. A shorter scan can only add to them, each count for
-    /// itself.
+    /// itself; what it adds starts the day anew for both, so that nothing found is forgotten early.
     static func merged(_ report: AgentLogScanner.SourceReport, over old: AgentLogScanner.SourceReport?, now: Double, window: Double?) -> AgentLogScanner.SourceReport {
         var result = report
         result.window = window
@@ -68,7 +68,8 @@ public enum AgentScanHealth {
             result.unreadableFiles = max(report.unreadableFiles, old.unreadableFiles)
             let unlisted = max(report.unlistedFolders ?? 0, old.unlistedFolders ?? 0)
             result.unlistedFolders = unlisted > 0 ? unlisted : nil
-            result.window = oldWindow; result.countedAt = countedAt
+            let added = result.unreadableFiles > old.unreadableFiles || unlisted > (old.unlistedFolders ?? 0)
+            result.window = oldWindow; result.countedAt = added ? now : countedAt
         }
         result.partialLogged = result.isPartial ? true : nil
         return result

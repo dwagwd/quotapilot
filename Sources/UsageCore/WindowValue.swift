@@ -61,7 +61,7 @@ public enum QuotaValue {
 
     /// The reset cycle or the account changed, or may have, later than `after` and no later than `time`.
     struct Boundary: Equatable {
-        enum Reason: String { case reset, drop, account, organization, gap, tooLong }
+        enum Reason: String { case reset, drop, account, organization, duration, gap, tooLong }
         let after: Double, time: Double, reason: Reason
         init(after: Double, time: Double, reason: Reason) { self.after = after; self.time = time; self.reason = reason }
         /// At exactly this moment.
@@ -280,8 +280,12 @@ public enum QuotaValue {
             }
             // Resets first, from the whole history and for each limit: another source or an older reading may be the only one that shows one.
             let sources = Dictionary(grouping: own) { $0.win ?? "" }.map { win, records in
-                (win: win, records: records, minutes: records.compactMap(\.dur).max(),
-                 usable: usable(records.map { Reading($0.t, $0.used ?? 0, reset: $0.reset) }, excluding: uncertain))
+                // 3.7i A plan can change how long the window with this id is. The latest length counts; readings with another one, or none, do not.
+                let latest = records.filter { $0.dur != nil }.map(\.t).max()
+                let minutes = records.filter { $0.t == latest }.compactMap(\.dur).min()
+                let lengths = records.map { (time: $0.t, other: $0.dur != minutes) }
+                return (win: win, records: records, minutes: minutes, changes: switches(lengths, reason: .duration),
+                        usable: usable(records.map { Reading($0.t, $0.used ?? 0, reset: $0.reset) }, excluding: uncertain.union(lengths.filter(\.other).map(\.time))))
             }.sorted { $0.win < $1.win }
             var known: [String: [Boundary]] = [:]
             for source in sources {
@@ -289,11 +293,11 @@ public enum QuotaValue {
                 known[key, default: []] += resets(source.usable.readings, reported: reported[key] ?? [], weekly: weekly)
                     + source.usable.conflicts.map { Boundary(time: $0, reason: .drop) }
             }
-            return sources.compactMap { win, all, minutes, usable -> WindowValue? in
+            return sources.compactMap { win, all, minutes, changes, usable -> WindowValue? in
                 let records = all.filter { $0.t >= since }
                 if records.isEmpty { return nil }
                 let silent = gaps(usable.readings, weekly: (minutes ?? 0) >= weekMinutes)
-                let cut = segments(usable.readings.filter { $0.time >= since }, shared + (known[limit(win, agent)] ?? []) + silent, minutes: minutes)
+                let cut = segments(usable.readings.filter { $0.time >= since }, shared + (known[limit(win, agent)] ?? []) + changes + silent, minutes: minutes)
                 let amount = value(cut.valid, tokens: tokens, price: price)
                 return WindowValue(windowID: win, provider: agent, medianUSD: amount.median, lowUSD: amount.low, highUSD: amount.high,
                                    segments: amount.segments, observedPercent: amount.points, skippedSegments: amount.skipped,

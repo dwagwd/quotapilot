@@ -447,3 +447,4 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Next: green CI, 3.17 again, Astra recheck, then the release.
 - GitHub on 58f25eb: one new test failed on every platform (926 run on Linux, 940 on macOS, 865 on Windows; 1 failure each). Its input held a drop across a whole week, which the code rightly treats as uncertain. Input corrected, that case now has its own check; the code is unchanged.
 - 3.17 run again with the fixed code: passes (figures in the handoff). Codex weekly went from 2.41 to 2.74, limit 3.
+- Astra recheck 1 on 680b0c8: FAIL. 12 fixed; SCAN-01 and DOC-01 partly; new WV-10 High: an old weekly length could be used for a window that is five hours long now. All three fixed with tests (spec 3.7i). No window in the owner's history has more than one length, so the 3.17 figures stand. Next: green CI, recheck 2 (the last round), then the release.

@@ -189,6 +189,27 @@ final class WindowValueTests: XCTestCase {
         // A drop somewhere in a whole week says nothing about the day of the reset, so nothing next to it is certain.
         XCTAssertEqual(try value([(at - 7 * day - 600, 85, nil)] + measured).cut, [])
     }
+    /// WV-10: after a plan change the same id can stand for a window of another length.
+    func testOnlyReadingsWithTheLatestLengthOfTheWindowCount() throws {
+        let hour = 3600.0, end = now - base, day = 24 * hour
+        func value(_ rows: [(Double, Int, Double)]) throws -> WindowValue {
+            try only(filled(rows.map { reading($0.0, $0.2, window: "codex:primary", minutes: $0.1, agent: "codex", account: "a") }), window: "codex:primary")
+        }
+        func recent(_ minutes: Int) -> [(Double, Int, Double)] {
+            [(end - 8 * hour, minutes, 0), (end - 2 * hour, minutes, 5), (end - hour, minutes, 10), (end, minutes, 15)]
+        }
+        let nowShort = try value([(end - 16 * day, 10080, 0)] + recent(300))
+        XCTAssertEqual(nowShort.cut, segments([(end - 2 * hour, end - hour), (end - hour, end)]))
+        assertNoAmount(nowShort)
+        let nowWeekly = try value([(end - 16 * day, 300, 0)] + recent(10080))
+        XCTAssertEqual(nowWeekly.cut, segments([(end - 8 * hour, end - 2 * hour), (end - 2 * hour, end - hour), (end - hour, end)]))
+        XCTAssertNotNil(nowWeekly.lowUSD)
+        for lengths in [[300, 300, 10080, 10080], [10080, 10080, 300, 300], [300, 10080, 300, 300]] {
+            let changed = try value(zip(f2, lengths).map { ($0.0, $1, $0.1) })
+            XCTAssertEqual(changed.cut, segments([(1200, 1800)]), "\(lengths)")
+            assertNoAmount(changed)
+        }
+    }
     func testAWindowWithoutReadingsInTheMeasuredDaysIsNotListed() {
         XCTAssertTrue(QuotaValue.windows(history: [reading(-15 * 86_400, 5), reading(-15 * 86_400 + 60, 9)], now: now).isEmpty)
     }

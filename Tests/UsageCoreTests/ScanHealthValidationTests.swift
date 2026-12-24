@@ -153,6 +153,14 @@ final class ScanHealthValidationTests: XCTestCase {
         record(files, 2_100, hours: 720)
         record(source(), 2_200, hours: 24)
         XCTAssertEqual(try counts(), [3, 0], "the longer scan saw the same counts")
+
+        // Found by a short scan shortly before the day of the longer one is over: it still counts for a day.
+        record(files, 200_000, hours: 720)
+        record(folders, 286_000, hours: 24)
+        record(source(), 286_500, hours: 1)
+        XCTAssertEqual(try counts(), [3, 1])
+        record(source(), 286_000 + 86_400, hours: 1)
+        XCTAssertEqual(try counts(), [0, 0])
     }
 
     /// Version 0.12.0 saved the counts but did not log them.

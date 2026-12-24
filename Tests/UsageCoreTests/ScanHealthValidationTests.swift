@@ -102,7 +102,7 @@ final class ScanHealthValidationTests: XCTestCase {
         // One unreadable file is enough, and a source that becomes readable again but not whole says both.
         var oneFile = source(); oneFile.unreadableFiles = 1
         XCTAssertEqual(record(oneFile, 104), ["partial:codex"])
-        var failed = source("unreadable"); failed.unlistedFolders = 2
+        var failed = source(state: "unreadable"); failed.unlistedFolders = 2
         XCTAssertEqual(record(failed, 105), ["problem:codex"])
         XCTAssertEqual(record(partial, 106), ["recovered:codex", "partial:codex"])
     }

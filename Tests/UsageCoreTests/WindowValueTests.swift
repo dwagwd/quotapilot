@@ -162,7 +162,7 @@ final class WindowValueTests: XCTestCase {
             change(&history)
             return try only(history, desktop: file, window: ClaudeDesktopUsage.fiveHourID).cut.count
         }
-        XCTAssertEqual(try cut { $0[1].t += 0.0005; $0[1].used! += 0.0005 }, 3, "rounding")
+        XCTAssertEqual(try cut { $0[3].t += 0.0005; $0[3].used! += 0.0005 }, 3, "rounding")
         XCTAssertEqual(try cut { $0[1].t += 0.5 }, 1, "another time")
         XCTAssertEqual(try cut { $0[1].used! += 0.4 }, 1, "another percentage")
         XCTAssertEqual(try cut { $0.append(self.reading(-500, 0, window: ClaudeDesktopUsage.fiveHourID, desktop: true)) }, 3, "3.7: older than the file")

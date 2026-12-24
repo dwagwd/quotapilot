@@ -439,3 +439,4 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Decisions that go beyond the first spec text are in the spec as 3.7a-3.7e.
 - Next: GitHub result, 3.17 and 3.18, the major review, then the release around 2027-01-01.
 - 3.17 and 3.18 done (figures in the handoff). The full statistics window was not photographed, only the new section, drawn from the app's own view code.
+- GitHub on db41531: Desktop green; CI failed on Linux and Windows in one new test, `testDesktopReadingsMustMatchTheFile`. The test input was wrong (rounding a middle reading up leaves the next rise just under 5 points); the code is unchanged.

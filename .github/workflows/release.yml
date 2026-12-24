@@ -29,7 +29,7 @@ jobs:
     outputs:
       prerelease: ${{ steps.kind.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
@@ -84,7 +84,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
@@ -115,16 +115,16 @@ jobs:
       # themselves reach the Windows build step alone and are handed to the signing tool only while it signs.
       QP_SIGN: ${{ (matrix.name == 'windows-x64' && secrets.CERTUM_EMAIL != '' && secrets.CERTUM_OTP_SEED != '') && '1' || '0' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
       - name: Install Swift (Windows)
         if: runner.os == 'Windows'
-        uses: compnerd/gha-setup-swift@581df1ffa3f3e786ddc73ff37364ee231f9644c5 # v0.3.0
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
         with:
-          branch: swift-6.2-release
-          tag: 6.2-RELEASE
+          swift-version: swift-6.2-release
+          swift-build: 6.2-RELEASE
       - name: Install the signing tool (Windows, only when signing is set up)
         # ssign: an independent Authenticode client for Certum SimplySign cloud certificates (https://docs.rs/ssign), built from
         # crates.io at a pinned version with its lock file. Installed before the secrets are in any process environment.
@@ -557,7 +557,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false

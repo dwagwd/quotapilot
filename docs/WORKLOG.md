@@ -429,3 +429,4 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Recheck: PASS, one more low finding (a changed cache price alone counted as a new price), fixed with a test.
 - GitHub on 88aa81d: CI and Desktop green. `claude/actions-update` (df512f3): CI, Desktop, Website and collector, npm launcher, CodeQL, Package artifacts and Upgrade test green; the release, site and formula workflows were not run.
 - Added the official text prices of four smaller Gemini models (spec 2.f), read from the price page on 2026-12-25. The Pro models stay unpriced because their price depends on the prompt size.
+- GitHub on bdd43ce: Linux (both), Windows, install-sh and Desktop green; the macOS job got no machine and was started again (run 51643423319). Look at its result before merging. Next: the rest of `docs/SPEC-0.13.0.md` (2.g, 2.h, section 3), changelog, review, release before or soon after 2027-01-01.

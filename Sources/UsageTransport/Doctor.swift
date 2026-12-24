@@ -306,6 +306,7 @@ public struct DoctorReport {
                 "logScan": Dictionary(scanStatuses.map { status in
                     (status.by, ["at": status.at,
                                  "sources": status.sources.map { ["provider": $0.provider, "state": $0.state, "files": $0.files, "unreadableFiles": $0.unreadableFiles,
+                                                                  "unlistedFolders": $0.unlistedFolders ?? 0,
                                                                   "linked": $0.linked, "external": $0.external, "error": $0.detail ?? NSNull()] as [String: Any] }] as [String: Any])
                 }, uniquingKeysWith: { first, _ in first }),
                 "codexTokenRecording": ["newestRecordedAt": codexRecordedAt ?? NSNull(), "newestLogAt": codexNewestLogAt ?? NSNull(),

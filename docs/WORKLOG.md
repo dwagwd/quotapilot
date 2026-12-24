@@ -410,3 +410,8 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - 0.12.0 published 2026-12-24 18:56 (Taipei) with every file; Release, CI, Desktop, CodeQL and npm launcher runs green. Pushing the pin commit straight to main bypassed the required checks (they had run on 68c3244, not on the pin commit; they passed afterwards). From now on push such commits to a branch first, then to main.
 - Bottle block added. Next: upgrade tests from 0.11.3 on macOS, Linux and Windows.
 - Bottle on main (56da3fa; CI green on the branch first). Upgrade from 0.11.3 to 0.12.0 green: macOS (Homebrew), Linux x64 and arm64, Windows installer, old repository address. 0.12.0 is complete. Open: npm publish (owner signs in), window dollar estimate, real-data check of Gemini and Antigravity figures.
+
+## 2026-12-25 · release thread · doctor JSON
+
+- `quotapilot doctor --json` left out folders the log scan could not list, so scripts could not see that totals were incomplete. Added `unlistedFolders` (0 when none) with a test. Tests run on GitHub only, to keep the external disk free.
+- Looked at and left: Muse Code provider (issue 4) needs a real account's `muse usage --json` output first.

@@ -522,6 +522,19 @@ final class ModelBudgetFixTests: XCTestCase {
         XCTAssertNil(report.tokenRecordingProblem)
     }
 
+    /// Folders the scan could not list mean incomplete totals, so the JSON must say so like the text does (0 when there were none).
+    func testDoctorJSONReportsFoldersThatCouldNotBeListed() throws {
+        var report = DoctorReport.make(version: "1", home: directory.path, overrides: AgentOverrides())
+        var partial = AgentLogScanner.SourceReport(state: "ok", provider: "codex", linked: false, external: false, files: 3, unreadableFiles: 0, detail: nil)
+        partial.unlistedFolders = 2
+        let complete = AgentLogScanner.SourceReport(state: "ok", provider: "claude", linked: false, external: false, files: 1, unreadableFiles: 0, detail: nil)
+        report.scanStatuses = [AgentScanStatus(at: now, by: "app", sources: [partial, complete])]
+        XCTAssertTrue(report.text().contains("2 folders not listable"))
+        let scan = try XCTUnwrap(report.json()["logScan"] as? [String: Any])
+        let sources = try XCTUnwrap((scan["app"] as? [String: Any])?["sources"] as? [[String: Any]])
+        XCTAssertEqual(sources.map { $0["unlistedFolders"] as? Int }, [2, 0])
+    }
+
     /// QP-A-19: recording switched off, no permission advice without a denied scan, an older folder holding the newest write.
     func testDoctorRespectsTheRecordingSettingAndGivesFitAdvice() throws {
         var report = DoctorReport.make(version: "1", home: directory.path, overrides: AgentOverrides())

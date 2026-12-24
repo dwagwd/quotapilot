@@ -1,5 +1,9 @@
 # Handoff
 
+## After 0.12.0 (unreleased)
+
+- `doctor --json` reports `unlistedFolders` per source, as its text already does. Branch `claude/doctor-unlisted-folders`; add it to the CHANGELOG of the next version. No release for this alone.
+
 ## 0.12.0 (2026-12-24): usage by project, session, day and model
 
 Released (tag `v0.12.0` at 68c3244). The major review ended with a PASS after two re-checks. Without the window dollar estimate (owner's decision; to be redone later). Gemini and Antigravity figures are not verified with real data.

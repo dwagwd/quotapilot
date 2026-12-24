@@ -284,16 +284,18 @@ public enum QuotaValue {
                 let latest = records.filter { $0.dur != nil }.map(\.t).max()
                 let minutes = records.filter { $0.t == latest }.compactMap(\.dur).min()
                 let lengths = records.map { (time: $0.t, other: $0.dur != minutes) }
-                return (win: win, records: records, minutes: minutes, changes: switches(lengths, reason: .duration),
-                        usable: usable(records.map { Reading($0.t, $0.used ?? 0, reset: $0.reset) }, excluding: uncertain.union(lengths.filter(\.other).map(\.time))))
+                let readings = records.map { Reading($0.t, $0.used ?? 0, reset: $0.reset) }
+                // `all` only finds resets: those count for the limit whatever length the window had then.
+                return (win: win, records: records, minutes: minutes, changes: switches(lengths, reason: .duration), all: usable(readings, excluding: uncertain),
+                        usable: usable(readings, excluding: uncertain.union(lengths.filter(\.other).map(\.time))))
             }.sorted { $0.win < $1.win }
             var known: [String: [Boundary]] = [:]
             for source in sources {
                 let key = limit(source.win, agent), weekly = (source.minutes ?? 0) >= weekMinutes
-                known[key, default: []] += resets(source.usable.readings, reported: reported[key] ?? [], weekly: weekly)
-                    + source.usable.conflicts.map { Boundary(time: $0, reason: .drop) }
+                known[key, default: []] += resets(source.all.readings, reported: reported[key] ?? [], weekly: weekly)
+                    + source.all.conflicts.map { Boundary(time: $0, reason: .drop) }
             }
-            return sources.compactMap { win, all, minutes, changes, usable -> WindowValue? in
+            return sources.compactMap { win, all, minutes, changes, _, usable -> WindowValue? in
                 let records = all.filter { $0.t >= since }
                 if records.isEmpty { return nil }
                 let silent = gaps(usable.readings, weekly: (minutes ?? 0) >= weekMinutes)

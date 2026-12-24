@@ -210,6 +210,17 @@ final class WindowValueTests: XCTestCase {
             assertNoAmount(changed)
         }
     }
+    /// WV-11: a later change of the length does not hide a reset that another source of the same limit showed before.
+    func testAResetSeenBeforeTheLengthChangedStillCounts() throws {
+        let file = try desktopFile(f2.map { ($0.0, "org-a", $0.1, nil) })
+        let drop = [reading(800, 90), reading(900, 1), reading(1900, 2, minutes: 10080)]
+        let early = [reading(800, 1, reset: 9000), reading(900, 1, reset: 15000), reading(1900, 2, minutes: 10080)]
+        for others in [drop, early] {
+            let value = try only(desktopReadings(f2) + others, desktop: file, window: ClaudeDesktopUsage.fiveHourID)
+            XCTAssertEqual(value.cut, segments([(0, 600), (1200, 1800)]))
+            assertNoAmount(value)
+        }
+    }
     func testAWindowWithoutReadingsInTheMeasuredDaysIsNotListed() {
         XCTAssertTrue(QuotaValue.windows(history: [reading(-15 * 86_400, 5), reading(-15 * 86_400 + 60, 9)], now: now).isEmpty)
     }

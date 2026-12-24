@@ -87,7 +87,7 @@ Decided while writing the code:
 - 3.7f Percentages are compared to a millionth of a point, so that a rise of exactly 5 points is not lost to binary rounding.
 - 3.7g Only windows whose id ends in `primary`, `secondary` or `desktop` are listed. Any other id could carry text that must not be shown.
 - 3.7h The organization of a desktop file is that of its newest sample. If that sample names none, or two samples share the newest time and differ, no reading in the file is used.
-- 3.7i A window id can change its length (a plan change). Only readings with the latest length are used, and a change is a boundary from one reading to the next.
+- 3.7i A window id can change its length (a plan change). Only readings with the latest length are used, and a change is a boundary from one reading to the next. Resets are still found in all readings, whatever their length.
 - Known cost: after a week or more without readings that ends in a drop, the day of the weekly reset is unknown, and the week after it is not measured.
 - Known cost: an idle 5-hour window that reports a sliding reset time gets extra boundaries, so fewer segments count.
 

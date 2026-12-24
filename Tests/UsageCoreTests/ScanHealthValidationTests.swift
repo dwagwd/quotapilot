@@ -107,6 +107,38 @@ final class ScanHealthValidationTests: XCTestCase {
         XCTAssertEqual(record(partial, 106), ["recovered:codex", "partial:codex"])
     }
 
+    func testAShorterScanKeepsTheCountsOfALongerOne() throws {
+        let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })
+        func record(_ report: AgentLogScanner.SourceReport, _ now: Double, hours: Double) -> [String] {
+            AgentScanHealth.record([report], by: "cli", now: now, window: hours * 3600, directory: directory, log: log)
+        }
+        func unreadable() -> Int? { AgentScanHealth.load(directory, by: "cli")?.sources.first?.unreadableFiles }
+        var partial = source(); partial.unreadableFiles = 3
+        XCTAssertEqual(record(partial, 1_000, hours: 720), ["partial:codex"])
+        XCTAssertEqual(record(source(), 2_000, hours: 24), [])
+        XCTAssertEqual(unreadable(), 3, "24 hours say nothing about the older files")
+        XCTAssertEqual(record(source(), 1_000 + 86_000, hours: 24), [])
+        XCTAssertEqual(unreadable(), 3, "a refreshed file keeps the time of the count")
+        XCTAssertEqual(record(source(), 1_000 + 86_400, hours: 24), [])
+        XCTAssertEqual(unreadable(), 0, "not for ever")
+        XCTAssertEqual(record(partial, 100_000, hours: 720), ["partial:codex"])
+        XCTAssertEqual(record(source(), 100_100, hours: 720), [])
+        XCTAssertEqual(unreadable(), 0, "as long a scan replaces the counts")
+        var more = source(); more.unreadableFiles = 1
+        XCTAssertEqual(record(more, 100_200, hours: 1), ["partial:codex"])
+        XCTAssertEqual(record(source(state: "denied"), 100_300, hours: 1), ["problem:codex"], "a problem is never hidden")
+    }
+
+    /// Version 0.12.0 saved the counts but did not log them.
+    func testASourceSavedAsPartialByAnOlderVersionIsLoggedOnce() throws {
+        let log = AppLog(component: "t", directory: directory.appendingPathComponent("logs"), level: { .normal })
+        var partial = source(); partial.unreadableFiles = 3
+        try write(AgentScanStatus(at: 100, by: "cli", sources: [partial]), as: "cli")
+        func record(_ now: Double) -> [String] { AgentScanHealth.record([partial], by: "cli", now: now, window: 3600, directory: directory, log: log) }
+        XCTAssertEqual(record(101), ["partial:codex"])
+        XCTAssertEqual(record(102), [])
+    }
+
     func testIncompleteSourcesJSONHoldsCountsOnly() throws {
         var partial = source(); partial.unlistedFolders = 2
         let row = try XCTUnwrap(UsageBreakdown.json(incomplete: UsageBreakdown.incompleteSources([partial, source("claude")])).first)

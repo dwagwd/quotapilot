@@ -80,7 +80,7 @@ extension L10n {
         switch line.status {
         case .local: return text("statsLocal")
         case .notPriced: return text("statsNotPriced")
-        case .priced: return usd(line.costUSD ?? 0)
+        case .priced: return usd(line.costUSD ?? 0) + (line.model != nil && line.hasUnpriced ? "+" : "")
         }
     }
 }

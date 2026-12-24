@@ -45,8 +45,31 @@ public enum AgentScanHealth {
                   (0...10_000_000).contains(source.files), (0...10_000_000).contains(source.unreadableFiles),
                   (0...10_000_000).contains(source.unlistedFolders ?? 0),
                   (source.detail?.count ?? 0) <= 120, !(source.detail?.unicodeScalars.contains { $0.value < 32 || $0.value == 127 } ?? false) else { return false }
+            // Both or neither: a count is only as good as the span and the time it was taken with.
+            guard (source.window == nil) == (source.countedAt == nil), source.window.map({ $0.isFinite && $0 >= 0 }) ?? true,
+                  source.countedAt.map({ $0.isFinite && $0 >= 0 }) ?? true else { return false }
         }
         return true
+    }
+
+    /// How long the counts of a longer scan stand against those of shorter ones.
+    static let countsKept: Double = 86400
+
+    /// The report to save. A scan of a shorter span reads fewer files, so its lower counts do not show that the rest became readable:
+    /// the counts of a longer scan stay until one as long replaces them, or for a day.
+    static func merged(_ report: AgentLogScanner.SourceReport, over old: AgentLogScanner.SourceReport?, now: Double, window: Double?) -> AgentLogScanner.SourceReport {
+        var result = report
+        result.window = window
+        result.countedAt = window == nil ? nil : now
+        // A minute of tolerance: the app's span is measured, not fixed.
+        if !report.isProblem, let old, old.isPartial, let window, let oldWindow = old.window, let countedAt = old.countedAt,
+           window < oldWindow - 60, now >= countedAt, now - countedAt < countsKept,
+           report.unreadableFiles <= old.unreadableFiles, (report.unlistedFolders ?? 0) <= (old.unlistedFolders ?? 0) {
+            result.unreadableFiles = old.unreadableFiles; result.unlistedFolders = old.unlistedFolders
+            result.window = oldWindow; result.countedAt = countedAt
+        }
+        result.partialLogged = result.isPartial ? true : nil
+        return result
     }
 
     /// The last status of each program that has written one.
@@ -56,7 +79,7 @@ public enum AgentScanHealth {
     /// hold logs, INFO when it recovered), and the status file, rewritten when something changed or after `refresh` seconds.
     /// Returns the log events written, for tests.
     @discardableResult
-    public static func record(_ reports: [AgentLogScanner.SourceReport], by component: String, now: Double, directory: URL,
+    public static func record(_ reports: [AgentLogScanner.SourceReport], by component: String, now: Double, window: Double? = nil, directory: URL,
                               log: AppLog = AppLog.shared, refresh: Double = 900) -> [String] {
         guard !reports.isEmpty else { return [] }
         let previous = load(directory, by: component)
@@ -70,11 +93,14 @@ public enum AgentScanHealth {
         }
         var events: [String] = []
         var changed = previous == nil
-        for report in reports {
-            let old = previous?.sources.first { $0.provider == report.provider }
+        var saved: [AgentLogScanner.SourceReport] = []
+        for scanned in reports {
+            let old = previous?.sources.first { $0.provider == scanned.provider }
+            let report = merged(scanned, over: old, now: now, window: window)
+            saved.append(report)
             let unlisted = report.unlistedFolders ?? 0, wasUnlisted = old?.unlistedFolders ?? 0
             // The counts too: `quotapilot doctor` reads this file right after a command warned about unreadable files or folders.
-            if old?.state != report.state || old?.unreadableFiles != report.unreadableFiles || wasUnlisted != unlisted { changed = true }
+            if old?.state != report.state || old?.unreadableFiles != report.unreadableFiles || wasUnlisted != unlisted || old?.partialLogged != report.partialLogged { changed = true }
             // Source, state, counts and the system's error code only: no paths.
             let fields = ["provider": report.provider, "by": component, "state": report.state, "linked": String(report.linked),
                           "external": String(report.external), "files": String(report.files), "unreadable": String(report.unreadableFiles),
@@ -90,13 +116,13 @@ public enum AgentScanHealth {
                 log.info("agent.scan.recovered", fields); events.append("recovered:" + report.provider)
             }
             // Readable as a whole, but some folders or files below it are not: the totals are short although the state is `ok`.
-            let wasPartial = old.map { !$0.isProblem && $0.unreadableFiles + wasUnlisted > 0 } ?? false
-            if !report.isProblem, report.unreadableFiles + unlisted > 0, !wasPartial {
+            // Once per spell, and once for a source that an older version saved as partial without logging it.
+            if report.isPartial, old?.partialLogged != true {
                 log.warn("agent.scan.partial", fields); events.append("partial:" + report.provider)
             }
         }
         if changed || now - (previous?.at ?? 0) >= refresh {
-            let status = AgentScanStatus(at: now, by: component, sources: reports)
+            let status = AgentScanStatus(at: now, by: component, sources: saved)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             if let data = try? JSONEncoder().encode(status) {
                 Portable.writePrivate(data, to: statusFile(directory, by: component))   // owner-only, same-folder temporary file, atomic replace

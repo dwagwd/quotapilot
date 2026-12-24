@@ -189,7 +189,7 @@ func tokenSummary(hours: Double) -> [String: TokenBreakdown] {
     for event in tokenState.scanner.scan(windowStart: since, now: now) where !LocalLLMIntegration.skipsAgentEvent(event, settings: localRule) {
         tokenState.ledger.add(event); tokenState.pendingEvents.append(event)
     }
-    AgentScanHealth.record(tokenState.scanner.lastSourceReports, by: "cli", now: now, directory: stateDirectory)
+    AgentScanHealth.record(tokenState.scanner.lastSourceReports, by: "cli", now: now, window: hours * 3600, directory: stateDirectory)
     tokenState.ledger.prune(now: now)
     for model in tokenState.scanner.lastModelEvents { modelTracker.observe(model) }
     tokenState.samples = (tokenState.samples + tokenState.scanner.lastSpeedSamples).filter { $0.timestamp >= since }
@@ -211,7 +211,7 @@ func breakdownRows(_ grouping: UsageBreakdown.Grouping, hours: Double) -> (rows:
         events += scanner.scan(windowStart: since, now: now).filter { !LocalLLMIntegration.skipsAgentEvent($0, settings: settings.localLLM) }
         incomplete = UsageBreakdown.incompleteSources(scanner.lastSourceReports)
         // The warning sends the reader to `quotapilot doctor`, which shows the recorded result.
-        AgentScanHealth.record(scanner.lastSourceReports, by: "cli", now: now, directory: stateDirectory)
+        AgentScanHealth.record(scanner.lastSourceReports, by: "cli", now: now, window: hours * 3600, directory: stateDirectory)
         for source in scanner.sources where source.provider == "claude" && grouping != .day { events = UsageBreakdown.resolvingClaudeProjects(events, root: source.root) }
     }
     return (UsageBreakdown.rows(events, by: grouping, since: since, until: now), incomplete)
@@ -226,7 +226,7 @@ func usageReport(hours: Double) -> UsageReport {
 func reportJSON(_ report: UsageReport) -> [String: Any] {
     func line(_ l: UsageReport.Line) -> [String: Any] {
         ["id": l.id, "provider": l.provider, "model": l.model ?? NSNull(), "tokens": breakdownJSON(l.usage), "calls": l.calls,
-         "priceStatus": l.status.rawValue, "costUSD": l.costUSD ?? NSNull(), "share": l.share]
+         "priceStatus": l.status.rawValue, "costUSD": l.costUSD ?? NSNull(), "unpricedTokens": l.unpricedTokens, "share": l.share]
     }
     return ["equivalentApiCostUSD": report.costUSD, "unpricedTokens": report.unpricedTokens, "localTokens": report.localTokens,
             "calls": report.calls, "activeMinutes": report.activeMinutes, "activeMinutesIsApproximate": true,

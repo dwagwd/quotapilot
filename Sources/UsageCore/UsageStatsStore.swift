@@ -21,13 +21,15 @@ public struct DailyModelUsage: Equatable {
     public let usage: TokenBreakdown
     /// nil for local models and models without a list price.
     public let costUSD: Double?
+    /// Tokens without a list price in a row that has a cost: the model had a price for only a part of the day.
+    public var unpricedTokens: Double = 0
 }
 
 extension L10n {
     /// The cost of some rows of the daily chart. Tokens without a list price are named, never counted as $0.
     public func dailyCost(_ rows: [DailyModelUsage]) -> String {
         let priced = rows.compactMap(\.costUSD)
-        let unpriced = rows.filter { $0.costUSD == nil && !ModelIdentity.isLocal($0.model) }.reduce(0) { $0 + $1.usage.total }
+        let unpriced = rows.filter { !ModelIdentity.isLocal($0.model) }.reduce(0) { $0 + ($1.costUSD == nil ? $1.usage.total : $1.unpricedTokens) }
         var parts = priced.isEmpty ? [] : ["≈" + usd(priced.reduce(0, +))]
         if unpriced > 0 { parts.append(compact(unpriced) + " " + text("statsNotPriced")) }
         return parts.isEmpty ? text("statsLocal") : parts.joined(separator: " + ")
@@ -305,15 +307,15 @@ public struct UsageStatsStore: Codable {
         return sums.keys.sorted().flatMap { day in
             Dictionary(grouping: sums[day, default: [:]], by: \.key.key).map { key, parts -> DailyModelUsage in
                 let (provider, model) = ModelKey.split(key)
-                var usage = TokenBreakdown(), cost: Double?
+                var usage = TokenBreakdown(), cost: Double?, unpriced = 0.0
                 // More than one part only on a day on which the model's price changed.
                 for (part, tokens) in parts {
                     usage.add(tokens)
                     guard !ModelIdentity.isLocal(model) else { continue }
-                    let price = part.pricedAt.map { ModelPrices.price(for: model, at: $0) } ?? ModelPrices.price(for: model)
-                    if let price { cost = (cost ?? 0) + UsageReport.cost(tokens, price) }
+                    if let price = UsageReport.listPrice(model, part.pricedAt) { cost = (cost ?? 0) + UsageReport.cost(tokens, price) }
+                    else { unpriced += tokens.total }
                 }
-                return DailyModelUsage(day: day, provider: provider, model: model, usage: usage, costUSD: cost)
+                return DailyModelUsage(day: day, provider: provider, model: model, usage: usage, costUSD: cost, unpricedTokens: unpriced)
             }.sorted { ($0.usage.total, $1.model ?? "") > ($1.usage.total, $0.model ?? "") }
         }
     }

@@ -323,6 +323,12 @@ public final class AgentLogScanner {
         public var unlistedFolders: Int? = nil
         /// The system's error for the folder, when it gave one (code names only).
         public var detail: String?
+        /// In the status file only: the span in seconds and the time of the scan that counted the unreadable files and unlisted folders,
+        /// and whether the log already says that this source is partial. Absent in older status files.
+        public var window: Double? = nil
+        public var countedAt: Double? = nil
+        public var partialLogged: Bool? = nil
+        var isPartial: Bool { !isProblem && unreadableFiles + (unlistedFolders ?? 0) > 0 }
         public var isProblem: Bool { state != "ok" && state != "empty" }
     }
     /// One report per source, from the last `scan`.
@@ -579,7 +585,7 @@ public final class AgentLogScanner {
         return events
     }
 
-    /// How far back past the window a Codex file is read for the model and service tier of its in-window events.
+    /// How far back past the window a Codex or Gemini file is read for the model (Codex: and service tier) of its in-window events.
     static let contextSearchBytes: UInt64 = 8 * 1024 * 1024
     /// The longest line kept while reading backwards; a longer one is skipped (its events are lost, the lines around it are not).
     nonisolated(unsafe) static var maxLineBytes: UInt64 = 8 * 1024 * 1024   // a variable only so that tests can use a small limit
@@ -713,7 +719,7 @@ public final class AgentLogScanner {
             parseChunk(body)
             cursor = start
             if let oldest = events[before...].map(\.timestamp).min(), oldest < windowStart {
-                if source.provider == "codex", unresolved() { contextOnly = true } else { break }
+                if source.provider == "codex" || source.provider == "gemini", unresolved() { contextOnly = true } else { break }
             }
         }
         if contextOnly, cursor == 0, !tail.isEmpty, unresolved() { findContext(tail); tail = Data() }

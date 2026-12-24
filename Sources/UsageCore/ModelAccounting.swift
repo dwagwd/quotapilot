@@ -257,13 +257,21 @@ public struct UsageReport: Equatable {
         return usage.cacheRead * max(0, price.input - read) / 1_000_000
     }
 
-    public init(_ input: UsageStatsInput) {
+    public init(_ input: UsageStatsInput) { self.init(input, price: Self.listPrice) }
+
+    /// The list price of a row: the one in force at `pricedAt`, or today's when the price never changed.
+    static func listPrice(_ model: String?, _ pricedAt: Double?) -> ModelPrice? {
+        guard let pricedAt else { return ModelPrices.price(for: model) }
+        return ModelPrices.price(for: model, at: pricedAt)
+    }
+
+    init(_ input: UsageStatsInput, price priceOf: (String?, Double?) -> ModelPrice?) {
         var total = TokenBreakdown(), calls = 0, cost = 0.0, unpriced = 0.0, local = 0.0, savings = 0.0
-        var modelLines: [String: (provider: String, model: String?, usage: TokenBreakdown, calls: Int, status: PriceStatus, cost: Double)] = [:]
+        var modelLines: [String: (provider: String, model: String?, usage: TokenBreakdown, calls: Int, status: PriceStatus, cost: Double, unpriced: Double)] = [:]
         var providerLines: [String: (usage: TokenBreakdown, calls: Int, priced: Bool, cost: Double, unpriced: Double)] = [:]
         for row in input.rows {
             let local_ = ModelIdentity.isLocal(row.model)
-            let price = local_ ? nil : row.pricedAt.map { ModelPrices.price(for: row.model, at: $0) } ?? ModelPrices.price(for: row.model)
+            let price = local_ ? nil : priceOf(row.model, row.pricedAt)
             let status: PriceStatus = local_ ? .local : price != nil ? .priced : .notPriced
             let rowCost = price.map { Self.cost(row.usage, $0) } ?? 0
             total.add(row.usage); calls += row.calls; cost += rowCost
@@ -271,8 +279,10 @@ public struct UsageReport: Equatable {
             if let price { savings += Self.savings(row.usage, price) }
             let provider = local_ ? "local" : row.provider
             let key = provider + "|" + (row.model ?? "")
-            var line = modelLines[key] ?? (provider, row.model, TokenBreakdown(), 0, status, 0)
+            var line = modelLines[key] ?? (provider, row.model, TokenBreakdown(), 0, status, 0, 0)
             line.usage.add(row.usage); line.calls += row.calls; line.cost += rowCost
+            // A model with a price in only one of its periods is priced, whichever row comes first; the rest is counted as unpriced.
+            if status == .notPriced { line.unpriced += row.usage.total } else { line.status = status }
             modelLines[key] = line
             var group = providerLines[provider] ?? (TokenBreakdown(), 0, false, 0, 0)
             group.usage.add(row.usage); group.calls += row.calls; group.cost += rowCost
@@ -285,7 +295,7 @@ public struct UsageReport: Equatable {
             Line(id: id, provider: provider, model: model, usage: usage, calls: calls, status: status,
                  costUSD: status == .notPriced ? nil : cost, share: usage.total / all, unpricedTokens: unpriced)
         }
-        self.models = modelLines.map { make($0.key, $0.value.provider, $0.value.model, $0.value.usage, $0.value.calls, $0.value.status, $0.value.cost, $0.value.status == .notPriced ? $0.value.usage.total : 0) }
+        self.models = modelLines.map { make($0.key, $0.value.provider, $0.value.model, $0.value.usage, $0.value.calls, $0.value.status, $0.value.cost, $0.value.unpriced) }
             .sorted { $0.usage.total != $1.usage.total ? $0.usage.total > $1.usage.total : $0.id < $1.id }
         self.providers = providerLines.map { make($0.key, $0.key, nil, $0.value.usage, $0.value.calls, $0.value.priced ? .priced : .notPriced, $0.value.cost, $0.value.unpriced) }
             .sorted { $0.usage.total != $1.usage.total ? $0.usage.total > $1.usage.total : $0.id < $1.id }

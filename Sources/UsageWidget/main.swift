@@ -1360,7 +1360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 self.agentScanning = false
                 guard self.settings.agentLogsEnabled else { return }
                 // On the scan queue, not the main thread: it reads and writes the status file and the history state.
-                self.agentScanQueue.async { AgentScanHealth.record(reports, by: "app", now: now, directory: support) }
+                self.agentScanQueue.async { AgentScanHealth.record(reports, by: "app", now: now, window: now - windowStart, directory: support) }
                 for sample in speeds { self.statsStore.addSpeed(sample) }
                 self.recentSpeed = (self.recentSpeed + speeds).filter { $0.timestamp >= now - 86400 }.suffix(20_000).map { $0 }
                 // Notify each reroute once, across restarts: only events newer than the last one notified (or launch).

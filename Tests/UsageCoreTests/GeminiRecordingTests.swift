@@ -61,4 +61,22 @@ final class GeminiRecordingTests: XCTestCase {
         try write(first + line("c", at: 80, model: nil, input: 5), to: path)
         XCTAssertEqual(scan.scan(windowStart: start).map(\.model), [model])
     }
+
+    /// A recording is read backwards in chunks of 4 MB: the model stands in an older chunk than the reply, before or inside the window.
+    func testAReplyFindsItsModelInAnEarlierChunk() throws {
+        let model = ModelIdentity.normalize("gemini-3.8-flash")
+        func filler(at offset: Double) -> String {
+            let stamp = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: start + offset))
+            return String(repeating: #"{"id":"u","timestamp":"\#(stamp)","type":"user","content":"\#(String(repeating: "x", count: 100_000))"}"# + "\n", count: 45)
+        }
+        let path = ".gemini/tmp/work/chats/session-2026-12-23T00-00-aaaaaaaa.jsonl"
+        try write(line("a", at: 60, model: "gemini-3.8-flash", input: 100) + filler(at: 65) + line("b", at: 70, model: nil, input: 20), to: path)
+        XCTAssertEqual(scanner().scan(windowStart: start).sorted { $0.timestamp < $1.timestamp }.map(\.model), [model, model])
+        // The newest chunk also holds a reply from before the window, so only the search for the model goes on.
+        try write(line("a", at: -90, model: "gemini-3.8-flash", input: 100) + filler(at: -80) + line("old", at: -60, model: nil, input: 5)
+                  + line("b", at: 70, model: nil, input: 20), to: path)
+        let events = scanner().scan(windowStart: start)
+        XCTAssertEqual(events.map(\.usage.input), [20])
+        XCTAssertEqual(events.map(\.model), [model])
+    }
 }

@@ -64,6 +64,23 @@ final class DatedPricesTests: XCTestCase {
         XCTAssertEqual(rows.reduce(0) { $0 + $1.costUSD }, try expectedCost(), accuracy: 1e-9)
     }
 
+    /// A model with a price in only one of its periods: the same line, whichever row comes first.
+    func testAModelPricedInOnePeriodCountsTheRestAsUnpriced() throws {
+        let priced = ModelUsage(provider: "gemini", model: "m", usage: TokenBreakdown(input: 1_000_000), calls: 1, pricedAt: 2)
+        let unpriced = ModelUsage(provider: "gemini", model: "m", usage: TokenBreakdown(input: 500_000), calls: 1, pricedAt: 1)
+        for rows in [[priced, unpriced], [unpriced, priced]] {
+            let report = UsageReport(UsageStatsInput(rows: rows, activeSlots: 1)) { _, at in at == 2 ? ModelPrice(id: "m", input: 3, output: 1) : nil }
+            let line = try XCTUnwrap(report.models.first)
+            XCTAssertEqual(report.models.count, 1)
+            XCTAssertEqual(line.status, .priced)
+            XCTAssertEqual(try XCTUnwrap(line.costUSD), 3, accuracy: 1e-9)
+            XCTAssertEqual(line.unpricedTokens, 500_000)
+            XCTAssertEqual(L10n(.english).costText(line), "$3.00+")
+        }
+        let day = DailyModelUsage(day: 0, provider: "gemini", model: "m", usage: TokenBreakdown(input: 1_500_000), costUSD: 3, unpricedTokens: 500_000)
+        XCTAssertTrue(L10n(.english).dailyCost([day]).contains("500"))
+    }
+
     func testADayThatHoldsTheChangeIsOneRow() throws {
         // Midnight UTC is 08:00 in Taipei: both prices fall on 1 January there.
         var calendar = Calendar(identifier: .gregorian)

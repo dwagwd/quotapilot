@@ -36,7 +36,11 @@ extension ModelPrices {
         guard let periods = datedByID[id], let period = periods.first(where: { period in
             period.from.map { time >= $0 } ?? true && period.until.map { time < $0 } ?? true
         }) else { return nil }
-        if period.until == nil, let table, table != periods.first(where: { $0.until == period.from })?.price { return nil }
+        if period.until == nil, let table {
+            // Input and output only: a cache price added to the old row does not make it the new one.
+            let old = periods.first { $0.until == period.from }?.price
+            if table.input != old?.input || table.output != old?.output { return nil }
+        }
         return period.price
     }
 

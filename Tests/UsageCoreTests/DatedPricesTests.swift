@@ -29,6 +29,8 @@ final class DatedPricesTests: XCTestCase {
         // Another model was reviewed after the change, this row still has the old price.
         let old = ModelPrice(id: id, input: 0.75, output: 3.75, cacheRead: 0.075)
         XCTAssertEqual(ModelPrices.datedPrice(id: id, at: change + 60, table: old)?.input, 1.5)
+        let oldWithoutCache = ModelPrice(id: id, input: 0.75, output: 3.75)
+        XCTAssertEqual(ModelPrices.datedPrice(id: id, at: change + 60, table: oldWithoutCache)?.input, 1.5)
         let new = ModelPrice(id: id, input: 2, output: 9, cacheRead: 0.2)
         XCTAssertNil(ModelPrices.datedPrice(id: id, at: change + 60, table: new))
         XCTAssertEqual(ModelPrices.datedPrice(id: id, at: change - 60, table: new)?.input, 0.75)

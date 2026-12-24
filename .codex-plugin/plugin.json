@@ -1,6 +1,6 @@
 {
   "name": "quotapilot",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Native macOS card and CLI for Codex and Claude Code plan quota, token rates, and reset countdowns.",
   "author": {
     "name": "Coderation contributors"

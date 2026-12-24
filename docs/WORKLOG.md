@@ -446,3 +446,4 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Checked here: type check of the core and of most changed test files. The local test run did not start (heavy-job lock), so the tests run on GitHub. CI on 06eb7b1: Linux, Windows and install green; macOS got no machine.
 - Next: green CI, 3.17 again, Astra recheck, then the release.
 - GitHub on 58f25eb: one new test failed on every platform (926 run on Linux, 940 on macOS, 865 on Windows; 1 failure each). Its input held a drop across a whole week, which the code rightly treats as uncertain. Input corrected, that case now has its own check; the code is unchanged.
+- 3.17 run again with the fixed code: passes (figures in the handoff). Codex weekly went from 2.41 to 2.74, limit 3.

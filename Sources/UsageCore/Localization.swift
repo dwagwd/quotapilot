@@ -26,6 +26,27 @@ public struct L10n {
         if m % 60 == 0 { return "\(m/60) \(text("hourShort"))" }
         return "\(m) \(text("minuteShort"))"
     }
+    /// Window titles are stored in the language of the moment they were recorded; this shows the trailing duration ("5 時") in the present one.
+    public func relocalizedWindowTitle(_ title: String) -> String {
+        var parts = title.components(separatedBy: " · ")
+        guard parts.count > 1, let last = parts.last else { return title }
+        if WidgetLanguage.allCases.contains(where: { $0 != .system && L10n($0).text("cycleUnknown") == last }) {
+            parts[parts.count - 1] = text("cycleUnknown")
+            return parts.joined(separator: " · ")
+        }
+        let pieces = last.split(separator: " ", maxSplits: 1).map(String.init)
+        guard pieces.count == 2, let n = Int(pieces[0]), n > 0 else { return title }
+        for language in WidgetLanguage.allCases where language != .system {
+            let other = L10n(language)
+            for (minutes, key) in [(10080, "weekShort"), (1440, "dayShort"), (60, "hourShort"), (1, "minuteShort")] where pieces[1] == other.text(key) {
+                let (total, overflow) = n.multipliedReportingOverflow(by: minutes)
+                guard !overflow else { return title }
+                parts[parts.count - 1] = duration(total)
+                return parts.joined(separator: " · ")
+            }
+        }
+        return title
+    }
     public func countdown(_ reset: Double?, now: Double) -> String {
         guard let reset, reset.isFinite else { return text("resetUnknown") }
         guard reset > now else { return text("waitingReset") }
@@ -183,4 +204,29 @@ public struct L10n {
         "quotaHelp": ["en": "%/h means percentage points per hour: 20% to 25% in one hour = 5%/h. It is not relative percentage growth or a token multiplier. Model-specific attribution is unavailable for shared buckets.", "zh-Hant": "%/時代表每小時額度百分點變化：一小時由 20% 至 25% = 5%/時，不是相對成長率或 token 倍率。共享窗口不提供各模型歸因。", "zh-Hans": "%/时代表每小时额度百分点变化：一小时由 20% 至 25% = 5%/时，不是相对增长率或 token 倍率。共享窗口不提供各模型归因。"],
         "preview": ["en": "Preview", "zh-Hant": "預覽", "zh-Hans": "预览"]
     ]
+}
+
+extension L10n {
+    /// When the price table inside this build was last checked against the price sources, and when a price in it last moved.
+    public var priceTableDates: String { priceTableDates(reviewed: ModelPrices.reviewed, changed: ModelPrices.changed) }
+
+    func priceTableDates(reviewed: String, changed: String) -> String {
+        String(format: text("priceDates"), tableDate(reviewed), tableDate(changed))
+    }
+
+    /// "2026-12-23" in the language's own order. Read and written in UTC so the day never moves.
+    private func tableDate(_ day: String) -> String {
+        let reader = DateFormatter()
+        reader.locale = Locale(identifier: "en_US_POSIX"); reader.timeZone = TimeZone(identifier: "UTC"); reader.dateFormat = "yyyy-MM-dd"
+        guard let date = reader.date(from: day) else { return day }
+        let writer = DateFormatter()
+        writer.locale = locale; writer.timeZone = reader.timeZone; writer.dateStyle = .medium; writer.timeStyle = .none
+        return writer.string(from: date)
+    }
+}
+
+extension ModelPrices {
+    /// The bundled table's own dates, for the command line's JSON (the table itself is generated and stays internal).
+    public static var lastChecked: String { reviewed }
+    public static var lastChanged: String { changed }
 }

@@ -13,6 +13,27 @@ public struct TokenSeriesPoint: Equatable {
     public let tokens: Double
 }
 
+public struct DailyModelUsage: Equatable {
+    /// Start of the local calendar day.
+    public let day: Double
+    public let provider: String
+    public let model: String?
+    public let usage: TokenBreakdown
+    /// nil for local models and models without a list price.
+    public let costUSD: Double?
+}
+
+extension L10n {
+    /// The cost of some rows of the daily chart. Tokens without a list price are named, never counted as $0.
+    public func dailyCost(_ rows: [DailyModelUsage]) -> String {
+        let priced = rows.compactMap(\.costUSD)
+        let unpriced = rows.filter { $0.costUSD == nil && !ModelIdentity.isLocal($0.model) }.reduce(0) { $0 + $1.usage.total }
+        var parts = priced.isEmpty ? [] : ["≈" + usd(priced.reduce(0, +))]
+        if unpriced > 0 { parts.append(compact(unpriced) + " " + text("statsNotPriced")) }
+        return parts.isEmpty ? text("statsLocal") : parts.joined(separator: " + ")
+    }
+}
+
 /// Long-term usage history for the statistics window: hourly token totals per provider and sparse quota
 /// samples per window, kept for `retention` seconds and saved as one small JSON file.
 public struct UsageStatsStore: Codable {
@@ -44,9 +65,26 @@ public struct UsageStatsStore: Codable {
 
     private static func hourKey(_ t: Double) -> String { String(Int64((t / 3600).rounded(.down) * 3600)) }
 
+    /// Model usage is booked per hour, or per quarter hour where the clock is not a whole number of hours from UTC (India,
+    /// Nepal…), so a local day starts on a bucket edge. A quarter-hour key ends in ".0": its width is what it was recorded
+    /// with, whatever zone reads it, and hourly history (all of it, before quarters) stays hourly. It must stay a number:
+    /// 0.11.3 prunes every key it cannot read as one, so after a downgrade anything else would be deleted on the next save.
+    private static func modelKey(_ t: Double, _ timeZone: TimeZone) -> String {
+        if !isMidHour(t, timeZone) { return hourKey(t) }
+        return String(Int64((t / 900).rounded(.down) * 900)) + ".0"
+    }
+
+    private static func isMidHour(_ t: Double, _ timeZone: TimeZone) -> Bool {
+        timeZone.secondsFromGMT(for: Date(timeIntervalSince1970: t)) % 3600 != 0
+    }
+
+    private static func modelBucket(_ key: String) -> (start: Double, span: Double)? {
+        Double(key).map { ($0, key.hasSuffix(".0") ? 900 : 3600) }
+    }
+
     /// Adds a token event once. Returns false for duplicates and for events at or before `acceptAfter`.
     @discardableResult
-    public mutating func add(_ event: AgentTokenEvent) -> Bool {
+    public mutating func add(_ event: AgentTokenEvent, timeZone: TimeZone = .current) -> Bool {
         if recentUsage == nil { recentUsage = [:] }
         let booked: Double, usage: TokenBreakdown, isNew: Bool
         if let first = recentKeys[event.dedupeKey] {
@@ -67,7 +105,7 @@ public struct UsageStatsStore: Codable {
         var models = modelHours ?? [:]
         modelHours = nil  // avoid a copy of the table while mutating it
         let key = ModelKey.key(provider: event.provider, model: event.model, existing: models)
-        models[key, default: [:]][hour, default: ModelSlice()].add(usage, calls: isNew ? event.calls : 0)
+        models[key, default: [:]][Self.modelKey(booked, timeZone), default: ModelSlice()].add(usage, calls: isNew ? event.calls : 0)
         modelHours = models
         let slot = min(11, max(0, Int((booked - (Double(hour) ?? 0)) / AgentTokenLedger.bucketSeconds)))
         if activityHours == nil { activityHours = [:] }
@@ -178,7 +216,7 @@ public struct UsageStatsStore: Codable {
         if var models = modelHours {
             modelHours = nil
             for key in Array(models.keys) {
-                models[key] = models[key]?.filter { (Double($0.key) ?? 0) + 3600 > cutoff }
+                models[key] = models[key]?.filter { (Self.modelBucket($0.key)?.start ?? 0) + 3600 > cutoff }
                 if models[key]?.isEmpty == true { models.removeValue(forKey: key) }
             }
             modelHours = models
@@ -211,22 +249,66 @@ public struct UsageStatsStore: Codable {
         return result
     }
 
-    /// Per-model usage, calls and active time for `[since, now]`, for the cost and cache statistics.
-    /// Usage stored before models were tracked appears as a row without a model.
-    public func statsInput(since: Double, now: Double) -> UsageStatsInput {
-        var rows: [String: ModelSlice] = [:]
-        for (key, hours) in modelHours ?? [:] {
-            for (hour, slice) in hours {
-                guard let start = Double(hour), start + 3600 > since, start <= now else { continue }
-                rows[key, default: ModelSlice()].add(slice.usage, calls: slice.calls)
+    private struct RangeSlice { let key: String; let start: Double; let usage: TokenBreakdown; let calls: Int }
+
+    /// Every slice of `[since, now]`: the model buckets, and per provider and clock hour whatever the provider total holds beyond
+    /// them (usage recorded before models were tracked) under no model. The two are matched hour by hour before the range is cut,
+    /// so the headline, the cost, the daily chart and the provider curve count the same tokens.
+    private func slices(since: Double, now: Double) -> [RangeSlice] {
+        var result: [RangeSlice] = [], modelled: [String: [Double: TokenBreakdown]] = [:]
+        for (key, buckets) in modelHours ?? [:] {
+            let provider = ModelKey.split(key).provider
+            for (bucket, slice) in buckets {
+                guard let (start, span) = Self.modelBucket(bucket) else { continue }
+                modelled[provider, default: [:]][(start / 3600).rounded(.down) * 3600, default: TokenBreakdown()].add(slice.usage)
+                if start + span > since, start <= now { result.append(RangeSlice(key: key, start: start, usage: slice.usage, calls: slice.calls)) }
             }
+        }
+        for (provider, hours) in tokenHours {
+            for (hour, total) in hours {
+                guard let start = Double(hour), start + 3600 > since, start <= now else { continue }
+                let rest = total.growth(since: modelled[provider]?[start] ?? TokenBreakdown())
+                if !rest.isEmpty { result.append(RangeSlice(key: ModelKey.key(provider: provider, model: nil, existing: [String: Int]()), start: start, usage: rest, calls: 0)) }
+            }
+        }
+        return result
+    }
+
+    /// Per-model usage, calls and active time for `[since, now]`, for the cost and cache statistics.
+    /// Usage without a model name (stored before models were tracked, or from a log that names none) is a row without a model.
+    public func statsInput(since: Double, now: Double) -> UsageStatsInput {
+        var rows: [String: ModelSlice] = [:], providers: [String: TokenBreakdown] = [:]
+        for slice in slices(since: since, now: now) {
+            providers[ModelKey.split(slice.key).provider, default: TokenBreakdown()].add(slice.usage)
+            rows[slice.key, default: ModelSlice()].add(slice.usage, calls: slice.calls)
         }
         var slots = 0
         for (hour, mask) in activityHours ?? [:] {
             guard let start = Double(hour), start + 3600 > since, start <= now else { continue }
-            slots += mask.nonzeroBitCount
+            // Slot by slot: the hour a day starts in holds the previous day's activity too.
+            for slot in 0..<12 where mask & (1 << slot) != 0 {
+                let from = start + Double(slot) * AgentTokenLedger.bucketSeconds
+                if from + AgentTokenLedger.bucketSeconds > since && from <= now { slots += 1 }
+            }
         }
-        return UsageStatsInput.make(modelTotals: rows, providerTotals: tokenTotals(since: since, now: now), activeSlots: slots)
+        return UsageStatsInput.make(modelTotals: rows, providerTotals: providers, activeSlots: slots)
+    }
+
+    /// Tokens and list-price cost per local calendar day and model for `[since, now]`, oldest day first, biggest model first.
+    public func dailyModelUsage(since: Double, now: Double, calendar: Calendar = .current) -> [DailyModelUsage] {
+        var sums: [Double: [String: TokenBreakdown]] = [:]
+        for slice in slices(since: since, now: now) where !slice.usage.isEmpty {
+            // A bucket that straddles the start of the range counts in it, so it is shown on the range's first day.
+            let day = calendar.startOfDay(for: Date(timeIntervalSince1970: max(slice.start, since))).timeIntervalSince1970
+            sums[day, default: [:]][slice.key, default: TokenBreakdown()].add(slice.usage)
+        }
+        return sums.keys.sorted().flatMap { day in
+            sums[day, default: [:]].map { key, usage -> DailyModelUsage in
+                let (provider, model) = ModelKey.split(key)
+                let price = ModelIdentity.isLocal(model) ? nil : ModelPrices.price(for: model)
+                return DailyModelUsage(day: day, provider: provider, model: model, usage: usage, costUSD: price.map { UsageReport.cost(usage, $0) })
+            }.sorted { ($0.usage.total, $1.model ?? "") > ($1.usage.total, $0.model ?? "") }
+        }
     }
 
     /// Token totals per provider in buckets of `bucket` seconds (a multiple of an hour), oldest first.
@@ -235,11 +317,8 @@ public struct UsageStatsStore: Codable {
         let size = max(3600, (bucket / 3600).rounded() * 3600)
         let first = (since / size).rounded(.down) * size
         var sums: [String: [Double: Double]] = [:]
-        for (provider, hours) in tokenHours {
-            for (key, usage) in hours {
-                guard let start = Double(key), start >= first, start <= now else { continue }
-                sums[provider, default: [:]][(start / size).rounded(.down) * size, default: 0] += usage.total
-            }
+        for slice in slices(since: since, now: now) {
+            sums[ModelKey.split(slice.key).provider, default: [:]][(slice.start / size).rounded(.down) * size, default: 0] += slice.usage.total
         }
         var points: [TokenSeriesPoint] = []
         for provider in sums.keys.sorted() {

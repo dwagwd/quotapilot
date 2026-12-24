@@ -9,7 +9,7 @@ import UsageTransport
 // Reads Codex quota (Codex app server), Claude plan usage (Claude Code login), local agent token logs,
 // and answers "which agent should take this task" for skills and scripts.
 
-let version = "0.11.3"
+let version = "0.12.0"
 let arguments = Array(CommandLine.arguments.dropFirst())
 let wantsJSON = arguments.contains("--json")
 func option(_ name: String) -> String? {
@@ -197,6 +197,24 @@ func tokenSummary(hours: Double) -> [String: TokenBreakdown] {
     return tokenState.ledger.summary(since: since, now: now)
 }
 
+/// The logs of the last `hours` read afresh and grouped (`stats --by`).
+func breakdownRows(_ grouping: UsageBreakdown.Grouping, hours: Double) -> (rows: [UsageBreakdown.Row], incomplete: [AgentLogScanner.SourceReport]) {
+    var incomplete: [AgentLogScanner.SourceReport] = []
+    let settings = loadSettings()
+    let now = Date().timeIntervalSince1970, since = now - hours * 3600
+    var events: [AgentTokenEvent] = []
+    if settings.localModels.isEnabled {
+        events += LocalLLMLog(url: LocalLLMLog.defaultURL(stateDirectory: stateDirectory)).events(since: since).map(\.tokenEvent)
+    }
+    if settings.agentLogsEnabled {
+        let scanner = AgentLogScanner(sources: AgentLogScanner.defaultSources(home: Portable.userHome(), overrides: settings.agentOverrides))
+        events += scanner.scan(windowStart: since, now: now).filter { !LocalLLMIntegration.skipsAgentEvent($0, settings: settings.localLLM) }
+        incomplete = UsageBreakdown.incompleteSources(scanner.lastSourceReports)
+        for source in scanner.sources where source.provider == "claude" && grouping != .day { events = UsageBreakdown.resolvingClaudeProjects(events, root: source.root) }
+    }
+    return (UsageBreakdown.rows(events, by: grouping, since: since, until: now), incomplete)
+}
+
 /// Cost, cache and share statistics for the same window as `tokenSummary` (call that first).
 func usageReport(hours: Double) -> UsageReport {
     let now = Date().timeIntervalSince1970
@@ -213,13 +231,15 @@ func reportJSON(_ report: UsageReport) -> [String: Any] {
             "cacheHitRate": report.cacheHitRate ?? NSNull(), "cacheSavingsUSD": report.cacheSavingsUSD,
             "categoryShares": Dictionary(uniqueKeysWithValues: report.categories.map { ($0.kind.rawValue, ["tokens": $0.tokens, "share": $0.share]) }),
             "byProvider": report.providers.map(line), "byModel": report.models.map(line),
-            "note": "List-price equivalent for models with a known price; a subscription does not pay this."]
+            "note": "List-price equivalent for models with a known price; a subscription does not pay this.",
+            "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged]
 }
 
 func reportText(_ report: UsageReport) -> [String] {
     guard report.total.total > 0 else { return [] }
     var lines = ["≈ \(l.usd(report.costUSD)) equivalent API price (list price; subscription users don't pay this)"
                  + (report.hasUnpriced ? " + \(l.compact(report.unpricedTokens)) tokens not priced" : "")]
+    lines.append(l.priceTableDates)
     lines.append("\(l.compact(Double(report.calls))) calls · active ≈ \(l.activeTime(minutes: report.activeMinutes)) (approx.: 5-minute slots with any call)")
     if let rate = report.cacheHitRate {
         lines.append("Cache hit rate \(l.percent(rate))" + (report.cacheSavingsUSD > 0 ? " · saves ≈ \(l.usd(report.cacheSavingsUSD)) versus no cache" : ""))
@@ -796,7 +816,7 @@ func localReportJSON(_ report: LocalLLMReport) -> [String: Any] {
     }
     return ["referenceModel": report.reference.id, "hypotheticalCloudCostUSD": report.costUSD, "promptTokens": report.prompt, "cachedTokens": report.cached,
             "completionTokens": report.completion, "requests": report.requestsKnown ? report.requests as Any : NSNull(), "requestsWithoutTokenCounts": report.unmetered,
-            "byModel": report.lines.map(line),
+            "byModel": report.lines.map(line), "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged,
             "note": "Hypothetical: what the same tokens would cost on the reference cloud model. Running locally costs nothing."]
 }
 
@@ -883,6 +903,7 @@ func runLocalCommand(_ rest: [String]) -> Never {
         else {
             for line in localReportText(report) { print(line) }
             for line in localEnergyLines(range: events, month: month, reference: settings.localModels.referenceModel) { print(line) }
+            print(l.priceTableDates)
         }
         exit(0)
     case "hardware":
@@ -1020,6 +1041,8 @@ USAGE
   quotapilot route <web|review|plan|implement> [--json]
                                              Print the agent for a kind of task (exit 3 if none)
   quotapilot stats [--hours N] [--json]      Token totals, equivalent API cost, cache hit rate and shares by agent and model from local logs
+  quotapilot stats --by project|session|day [--hours N] [--json]
+                                             The same usage split by project, session (context size, subagent share) or day and model
   quotapilot history [--agent A] [--window 5h|wk] [--since 24h] [--by window|session|task|hour] [--json|--csv]
                                              Quota burn, pace and forecast per window, and which sessions or tasks used it (local history)
   quotapilot history export --format csv|json [--out FILE]
@@ -1295,6 +1318,21 @@ case "tag":
     FileHandle.standardOutput.write(Data(output.stdout.utf8)); FileHandle.standardError.write(Data(output.stderr.utf8))
     exit(output.code)
 case "stats":
+    if let by = option("--by") {
+        guard let grouping = UsageBreakdown.Grouping(rawValue: by) else { fail("--by must be project, session or day", code: 2) }
+        let (rows, incomplete) = breakdownRows(grouping, hours: hours)
+        if !incomplete.isEmpty { FileHandle.standardError.write(Data((UsageBreakdown.warning(incomplete) + "\n").utf8)) }
+        if wantsJSON { printJSON(["hours": hours, "by": grouping.rawValue, "rows": UsageBreakdown.json(rows),
+                                  "pricesChecked": ModelPrices.lastChecked, "pricesChanged": ModelPrices.lastChanged,
+                                  "incompleteSources": incomplete.map { ["provider": $0.provider, "state": $0.state, "unreadableFiles": $0.unreadableFiles, "unlistedFolders": $0.unlistedFolders ?? 0] }]) }
+        else {
+            print("Last \(hoursLabel(hours)) by \(grouping.rawValue) (cost = API list price; names stay on this computer)")
+            print(UsageBreakdown.text(rows, incomplete: !incomplete.isEmpty), terminator: "")
+            print(l.priceTableDates)
+        }
+        break
+    }
+    if arguments.contains("--by") { fail("--by must be project, session or day", code: 2) }
     let summary = tokenSummary(hours: hours)
     let total = summary.values.reduce(into: TokenBreakdown()) { $0.add($1) }
     let report = usageReport(hours: hours)
@@ -1326,6 +1364,8 @@ case "stats":
             for line in localReportText(local) { print(line) }
             let events = localEnergyEvents(hours: hours)
             for line in localEnergyLines(range: events.range, month: events.month, reference: loadSettings().localModels.referenceModel) { print(line) }
+            // `reportText` prints the dates, but not when there are no agent tokens and only the local equivalent has a price.
+            if reportText(report).isEmpty { print(l.priceTableDates) }
         }
     }
 case "share":

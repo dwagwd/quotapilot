@@ -92,14 +92,17 @@ public enum CodexSessionLocator {
         }
         var references: [CodexSessionReference] = []
         for (path, modified) in candidates.sorted(by: { $0.1 > $1.1 }) {
-            guard let handle = FileHandle(forReadingAtPath: path) else { continue }
-            let head = (try? handle.read(upToCount: 1_048_576)) ?? Data()
-            try? handle.close()
-            guard let newline = head.firstIndex(of: 0x0A),
-                  let line = String(data: head[head.startIndex..<newline], encoding: .utf8),
-                  let reference = reference(firstLine: line, modifiedAt: modified),
-                  !references.contains(where: { $0.id == reference.id }) else { continue }
-            references.append(reference)
+            // A pool per file: each read is up to 1 MiB and there is no ceiling on the number of files.
+            let found: CodexSessionReference? = Portable.drainingTemporaries {
+                guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+                let head = (try? handle.read(upToCount: 1_048_576)) ?? Data()
+                try? handle.close()
+                guard let newline = head.firstIndex(of: 0x0A),
+                      let line = String(data: head[head.startIndex..<newline], encoding: .utf8) else { return nil }
+                return reference(firstLine: line, modifiedAt: modified)
+            }
+            guard let found, !references.contains(where: { $0.id == found.id }) else { continue }
+            references.append(found)
         }
         return references
     }

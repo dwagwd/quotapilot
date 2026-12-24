@@ -1,5 +1,9 @@
 # Handoff
 
+## 0.12.0 (2026-12-24): usage by project, session, day and model
+
+Being released from `claude/release-0.12.0` (main plus one commit: the usage monitor and the version bump). The major review ended with a PASS after two re-checks. Without the window dollar estimate (owner's decision; to be redone later). Gemini and Antigravity figures are not verified with real data.
+
 ## Website as a card wall (2026-12-24)
 
 Branch `claude/site-card-wall`, from origin/main 350c2ea, merged with main 9158246. Live since 2026-12-24 13:20 Taipei (99ccd06), approved by the owner. Spec: workspace root `docs/SPEC-2026-12-24-coderation-card-wall.md`.
@@ -9,9 +13,10 @@ Branch `claude/site-card-wall`, from origin/main 350c2ea, merged with main 91582
 - When a reset is only for some plans or runs out, add its time to `LIMITED_AT` or `USE_BY` in `site/assets/home-core.js` (a wording check catches the common cases).
 - Final re-check (0ba8c7e) PASS, no open conditions. Live check: last entry of `docs/WORKLOG.md`. Next: watch visits and downloads.
 
-## 0.11.3 (in preparation, branch `claude/release-0.11.3`)
+## 0.11.3 (2026-12-24): log reading without filling the memory
 
-Only the memory fix for reading agent logs on macOS; spec `docs/SPEC-0.11.3-memory.md`, results in the last entry of `docs/WORKLOG.md`. Next: major review, then release as in `docs/releasing.md`, bottle, upgrade tests from 0.11.2. 0.12.0 (usage monitor) has not passed its review and is not part of this.
+Released 2026-12-24 (tag v0.11.3 on 7822987, Homebrew bottle 0b7afb9) under the standing release rule: major review PASS, GitHub green on the tagged commit. Only the memory fix for reading agent logs on macOS; spec `docs/SPEC-0.11.3-memory.md`, results in `docs/WORKLOG.md`. Upgrade from 0.11.2 tested on macOS, Linux and Windows.
+R113-01, 02 and 04 (smaller readers with the same cause) are fixed on `claude/usage-monitor` (9e660b5), for 0.12.0. 
 
 ## Owner decisions of 2026-12-23, npm launcher and price table
 
@@ -21,12 +26,16 @@ On main and live since 2026-12-24 (350c2ea). No app version.
 - The renamed homepage stays.
 - npm: package `coderation` in `packaging/npm` (spec `docs/npx-wrapper-spec.md`). `quotapilot` on npm belongs to somebody else. It follows new releases by itself, so releases need no npm publish. Signing in and publishing is the owner's own step.
 - Price table: `scripts/publish-site-data.sh` adds `Sources/UsageCore/ModelPrices.generated.swift` to the daily data commit when a price changed. The owner agreed to this on 2026-12-23. The scheduled job runs its own copy from another checkout, replaced with the version from main on 2026-12-24; replace it again whenever the script changes here.
-- Next app release: the usage monitor (`claude/usage-monitor`), proposed as 0.12.0.
+- The usage monitor is 0.12.0 (see the top of this file).
 
 - npm launcher and price table: recheck PASS (`_reports/coderation/review-npm-2.md`, workspace root).
 - Price dates: "last checked" and "last changed" dates next to the model prices, homepage in 8 languages and the ranking and price comparison pages in en and zh. Reviews `review-dates-1.md` and `review-dates-2.md`, all findings closed. `priceDates` lives in `site/scripts/stamp-dates.mjs` and, word for word, in `site/assets/app.js`.
 
 Next: the owner signs in to npm and publishes `packaging/npm`; then test `npx coderation` from the registry, add it to the README and update `docs/rename-reduced-scope.md`. Known: the Japanese homepage scrolls 4 px sideways at 390 px, not from the dates; handed to the site redesign.
+
+## Usage monitor additions (branch `claude/usage-monitor`, later than 0.11.2; local only)
+
+Usage by project, session or day, and a daily per-model chart. Spec: `docs/SPEC-usage-monitor.md` (B, C). The window dollar estimate (part A) was removed for 0.12.0 and is to be redone later (last version with it: `7945b59` on the local branch `claude/usage-monitor`; open findings UM-02 and UM-03 in `docs/REVIEW-2026-12-24-usage-monitor-astra3.md`).
 
 ## 0.11.2 (2026-12-23): Cursor shown as Grok Build
 

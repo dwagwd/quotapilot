@@ -64,7 +64,7 @@ struct CountedCalls: Codable {
 public struct AgentTokenEvent: Equatable {
     public let provider: String
     public let timestamp: Double
-    public let usage: TokenBreakdown
+    public var usage: TokenBreakdown
     /// Identifies the same API call when a session log is forked or replayed into another file.
     public let dedupeKey: String
     /// Normalized (lowercase) model id as found in the log; nil when the log does not name one (Grok) or it could
@@ -79,6 +79,11 @@ public struct AgentTokenEvent: Equatable {
     /// Codex service tier in force for the call (lowercase as logged: `default`, `fast`, `priority`, …); nil when the log did not
     /// say. Set by `AgentLogScanner` from the lines that carry it; used to weigh fast mode at its higher rate (`BudgetRates`).
     public var serviceTier: String?
+    /// The call was made by a subagent (Claude keeps those logs inside the session's own folder). Set by `AgentLogScanner`.
+    public var subagent = false
+    /// The agent whose log the call was read from. `provider` follows the model, so one Claude Code session that calls a
+    /// DeepSeek subagent holds two providers but one log source. Set by `AgentLogScanner`.
+    public var logSource: String?
     public init(provider: String, timestamp: Double, usage: TokenBreakdown, dedupeKey: String, model: String? = nil, calls: Int = 1) {
         self.provider = provider; self.timestamp = timestamp; self.usage = usage; self.dedupeKey = dedupeKey; self.model = model
         self.calls = max(0, calls)
@@ -171,8 +176,10 @@ extension AgentLogParser {
                                    output: output, reasoning: min(output, number(ctx["reasoning_tokens"])))
         guard !usage.isEmpty else { return nil }
         let loop = (ctx["loop_index"] as? NSNumber)?.intValue ?? -1
-        return AgentTokenEvent(provider: "grok", timestamp: time, usage: usage,
-                               dedupeKey: "grok|\(object["sid"] as? String ?? "")|\(loop)|\(object["ts"] as? String ?? "")")
+        var event = AgentTokenEvent(provider: "grok", timestamp: time, usage: usage,
+                                    dedupeKey: "grok|\(object["sid"] as? String ?? "")|\(loop)|\(object["ts"] as? String ?? "")")
+        event.session = object["sid"] as? String
+        return event
     }
 
     /// Claude Code can be pointed at other Anthropic-compatible APIs (DeepSeek, Kimi, GLM, Qwen…).
@@ -306,6 +313,8 @@ public final class AgentLogScanner {
         public var external: Bool
         public var files: Int
         public var unreadableFiles: Int
+        /// Folders below the source that could not be listed, so their logs are missing from the totals. Absent in older status files.
+        public var unlistedFolders: Int? = nil
         /// The system's error for the folder, when it gave one (code names only).
         public var detail: String?
         public var isProblem: Bool { state != "ok" && state != "empty" }
@@ -313,6 +322,9 @@ public final class AgentLogScanner {
     /// One report per source, from the last `scan`.
     public private(set) var lastSourceReports: [SourceReport] = []
     private var unreadableCount = 0
+    private var unlistedCount = 0
+    /// Per source, from the last full walk: quick scans list only recent folders.
+    private var unlistedByIndex: [Int: Int] = [:]
 
     /// Whether `url` leads somewhere else once its links are followed (the system's own /var and /tmp links do not count).
     static func isLinked(_ url: URL, resolved: URL) -> Bool {
@@ -353,6 +365,7 @@ public final class AgentLogScanner {
             let root = source.root.resolvingSymlinksInPath()
             let probed = Self.probe(root)
             unreadableCount = 0
+            unlistedCount = 0
             var candidates = Set(knownFiles.filter { $0.value == index }.map(\.key))
             let roots = full ? [root] : recentDayFolders(root: root, now: now)
             for folder in roots { candidates.formUnion(jsonlFiles(in: folder)) }
@@ -361,10 +374,13 @@ public final class AgentLogScanner {
                 knownFiles[path] = index
                 events += scanFile(URL(fileURLWithPath: path), source: source, windowStart: windowStart)
             }
+            if !full { unlistedCount = max(unlistedCount, unlistedByIndex[index] ?? 0) }
+            unlistedByIndex[index] = unlistedCount
             var state = probed.state
             if state == "ok" { state = candidates.isEmpty ? "empty" : (unreadableCount >= candidates.count ? "unreadable" : "ok") }
             lastSourceReports.append(SourceReport(state: state, provider: source.provider, linked: Self.isLinked(source.root, resolved: root),
-                                                  external: root.path.hasPrefix("/Volumes/"), files: candidates.count, unreadableFiles: unreadableCount, detail: probed.detail))
+                                                  external: root.path.hasPrefix("/Volumes/"), files: candidates.count, unreadableFiles: unreadableCount,
+                                                  unlistedFolders: unlistedCount > 0 ? unlistedCount : nil, detail: probed.detail))
         }
         if isCancelled() {
             // Discarding this batch must also rewind files completed earlier in the same scan.
@@ -413,7 +429,12 @@ public final class AgentLogScanner {
 
     private func jsonlFiles(in folder: URL) -> [String] {
         guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [],
-                                                              options: [.skipsHiddenFiles]) else { return [] }
+                                                              options: [.skipsHiddenFiles],
+                                                              errorHandler: { [weak self] url, _ in
+                                                                  // The folder itself is judged by `probe`; only what is below it counts here.
+                                                                  if url.standardizedFileURL.path != folder.standardizedFileURL.path { self?.unlistedCount += 1 }
+                                                                  return true
+                                                              }) else { return [] }
         var result: [String] = []
         for case let url as URL in enumerator where url.pathExtension == "jsonl" {
             if isCancelled() { break }
@@ -428,8 +449,10 @@ public final class AgentLogScanner {
         let meta = sessionMeta(url, source: source)
         return events.map { event in
             var stamped = event
+            stamped.logSource = source.provider
             if stamped.session == nil { stamped.session = meta.session }
             if stamped.project == nil { stamped.project = meta.project }
+            if source.provider == "claude" && url.pathComponents.contains("subagents") { stamped.subagent = true }
             return stamped
         }
     }

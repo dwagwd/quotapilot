@@ -53,6 +53,7 @@ struct StatsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 tokenSection(since: since, now: now)
+                DailyModelSection(rows: model.store.dailyModelUsage(since: since, now: now), l: l, providerName: providerName)
                 speedSection(since: since, now: now)
                 localSection(since: since)
                 quotaSection(since: since)
@@ -62,6 +63,7 @@ struct StatsView: View {
         }
         }
         .frame(minWidth: 560, minHeight: 620)
+        .environment(\.locale, l.locale)
     }
 
     @ViewBuilder
@@ -96,11 +98,13 @@ struct StatsView: View {
     }
 
     private func tokenSection(since: Double, now: Double) -> some View {
-        let totals = model.store.tokenTotals(since: since, now: now)
+        // From the same rows as the cost report, so the headline and the cost count the same tokens.
+        let input = model.store.statsInput(since: since, now: now)
+        let totals = input.rows.reduce(into: [String: TokenBreakdown]()) { $0[$1.provider, default: TokenBreakdown()].add($1.usage) }
         let all = totals.values.reduce(into: TokenBreakdown()) { $0.add($1) }
         let rows: [(key: String, value: TokenBreakdown)] = totals.sorted { $0.value.total > $1.value.total }
         let series: [TokenSeriesPoint] = model.store.tokenSeries(since: since, now: now, bucket: range.bucket)
-        let report = UsageReport(model.store.statsInput(since: since, now: now))
+        let report = UsageReport(input)
         return GroupBox(l.text("statsTokens")) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tokenHeadline(all)).font(.headline)
@@ -125,6 +129,7 @@ struct StatsView: View {
             Text(String(format: l.text("statsApiEquivalent"), l.usd(report.costUSD))).font(.title3.weight(.semibold))
                 .help(l.text("statsApiNote"))
             Text(l.text("statsApiNote")).font(.caption2).foregroundStyle(.secondary)
+            Text(l.priceTableDates).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if report.hasUnpriced {
                 Text(String(format: l.text("statsUnpriced"), l.compact(report.unpricedTokens))).font(.caption2).foregroundStyle(.orange)
             }
@@ -230,7 +235,7 @@ struct StatsView: View {
     }
 
     private func quotaLine(_ id: String, since: Double) -> Text {
-        let title = model.store.shownTitle(windowID: id)
+        let title = l.relocalizedWindowTitle(model.store.shownTitle(windowID: id))
         guard let rate = model.store.quotaConsumptionPerHour(windowID: id, since: since) else {
             return Text(title + "  ·  " + l.text("collecting")).font(.caption).foregroundColor(.secondary)
         }
@@ -246,7 +251,7 @@ struct StatsView: View {
             ForEach(ids, id: \.self) { id in
                 ForEach(model.store.quotaSeries(windowID: id, since: since), id: \.t) { sample in
                     LineMark(x: .value("Time", Date(timeIntervalSince1970: sample.t)), y: .value("Used %", sample.used))
-                        .foregroundStyle(by: .value("Window", model.store.shownTitle(windowID: id)))
+                        .foregroundStyle(by: .value("Window", l.relocalizedWindowTitle(model.store.shownTitle(windowID: id))))
                 }
             }
         }

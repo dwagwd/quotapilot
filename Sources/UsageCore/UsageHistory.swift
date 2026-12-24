@@ -202,18 +202,24 @@ public enum UsageHistoryStore {
             try handle.seek(toOffset: start)
             var dropping = start > 0       // the first line of a tail read is cut off
             var line = Data()
-            while let chunk = try handle.read(upToCount: 1 << 16), !chunk.isEmpty {
-                var from = chunk.startIndex
-                while let newline = chunk[from...].firstIndex(of: 0x0A) {
-                    if dropping { dropping = false } else if line.count + (newline - from) <= maxLineBytes {
-                        line.append(chunk[from..<newline]); take(line)
+            // A pool per chunk covers the read and what decoding leaves behind.
+            var more = true
+            while more {
+                more = try Portable.drainingTemporaries { () throws -> Bool in
+                    guard let chunk = try handle.read(upToCount: 1 << 16), !chunk.isEmpty else { return false }
+                    var from = chunk.startIndex
+                    while let newline = chunk[from...].firstIndex(of: 0x0A) {
+                        if dropping { dropping = false } else if line.count + (newline - from) <= maxLineBytes {
+                            line.append(chunk[from..<newline]); take(line)
+                        }
+                        line.removeAll(keepingCapacity: true)
+                        from = newline + 1
                     }
-                    line.removeAll(keepingCapacity: true)
-                    from = newline + 1
-                }
-                if !dropping {
-                    if line.count + (chunk.endIndex - from) > maxLineBytes { line.removeAll(); dropping = true }
-                    else { line.append(chunk[from...]) }
+                    if !dropping {
+                        if line.count + (chunk.endIndex - from) > maxLineBytes { line.removeAll(); dropping = true }
+                        else { line.append(chunk[from...]) }
+                    }
+                    return true
                 }
             }
             if !dropping { take(line) }

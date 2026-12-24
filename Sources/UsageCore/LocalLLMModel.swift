@@ -314,15 +314,18 @@ public final class LocalLLMLog {
         var carry = Data()
         let decoder = JSONDecoder()
         var consumed: UInt64 = 0
-        while true {
-            let chunk = handle.readData(ofLength: Self.chunkSize)
-            if chunk.isEmpty { break }
-            carry.append(chunk)
-            guard let last = carry.lastIndex(of: 0x0A) else { continue }
-            let complete = carry.prefix(through: last)
-            for line in complete.split(separator: 0x0A) { if let event = try? decoder.decode(LocalLLMEvent.self, from: Data(line)) { events.append(event) } }
-            consumed += UInt64(complete.count)
-            carry = Data(carry.suffix(from: last + 1))
+        var more = true
+        while more {
+            Portable.drainingTemporaries {
+                let chunk = handle.readData(ofLength: Self.chunkSize)
+                if chunk.isEmpty { more = false; return }
+                carry.append(chunk)
+                guard let last = carry.lastIndex(of: 0x0A) else { return }
+                let complete = carry.prefix(through: last)
+                for line in complete.split(separator: 0x0A) { if let event = try? decoder.decode(LocalLLMEvent.self, from: Data(line)) { events.append(event) } }
+                consumed += UInt64(complete.count)
+                carry = Data(carry.suffix(from: last + 1))
+            }
         }
         result.offset = start + consumed
         return (events, result, rewritten)

@@ -254,6 +254,7 @@ public struct DoctorReport {
             for source in status.sources {
                 var line = "  \(source.provider): \(source.state) · \(source.files) files"
                 if source.unreadableFiles > 0 { line += " · \(source.unreadableFiles) unreadable" }
+                if let folders = source.unlistedFolders, folders > 0 { line += " · \(folders) folders not listable" }
                 if source.linked { line += " · folder is a link" + (source.external ? " to another volume" : "") }
                 else if source.external { line += " · on another volume" }
                 if let detail = source.detail { line += " · error \(detail)" }

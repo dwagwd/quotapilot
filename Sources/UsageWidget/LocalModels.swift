@@ -35,6 +35,7 @@ struct LocalUsageLines: View {
             } else {
                 Text(String(format: l.text("localEquivalent"), l.usd(report.costUSD), report.reference.id)).font(.title3.weight(.semibold))
                     .help(l.text("localReferenceHelp"))
+                Text(l.priceTableDates).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !settingsShownAbove { Text(l.text("localReferenceHelp")).font(.caption2).foregroundStyle(.secondary) }
                 energyView
                 ForEach(report.lines, id: \.id) { line in lineView(line) }

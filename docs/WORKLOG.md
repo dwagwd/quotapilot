@@ -235,6 +235,26 @@ CI on a90b41d failed, in the new tests only: two fixtures had names git ignores 
 
 CI on 480d4be: all green (run 51325995202: macOS, Linux x64 and arm64, Windows, install-sh), with the new compatibility tests. The tray tests last ran on a90b41d (run 51322140177, Windows and Linux, green); nothing under `desktop/` changed after it.
 
+## 2026-12-23 — usage monitor additions (thread: coding project management)
+
+- Compared Coderation with antigravity-usage-monitor (GPL-3.0; approach only, no code copied, not installed). Wrote `docs/SPEC-usage-monitor.md`.
+- Added: `quotapilot value`, `quotapilot stats --by project|session|day`, "what a full window is worth" and "daily usage by model" in the statistics window, ten languages.
+- Fixed while checking: Claude project names from dashed folder names; a lost "%" in the value line; raw window ids for the desktop estimates.
+- Tests: 873 Swift tests, 1 skipped, 0 failures. Real-data results and screenshots: see the spec.
+- Next: independent review.
+
+## 2026-12-23 — usage monitor: review fixes (thread "做得比 antigravity-usage-monitor 更好")
+
+- Review (claude-opus-5-6, diff from 77bda9d): CONDITIONAL PASS, 10 findings; all addressed: full session/project keys, Codex account timeline, unknown-reset handling, Windows folder names, day-row order, unpriced counting, refresh while open, chart hover/"other" rows. Finding 9's separate "history is off" message was not added.
+- Tests: swift test 881 run, 1 skipped, 0 failures (heavy lock). Checked with real data as well.
+- Next: recheck review, then merge into a release after 0.11.2.
+
+## 2026-12-23 — usage monitor: recheck PASS (thread "做得比 antigravity-usage-monitor 更好")
+
+- Recheck (claude-opus-5-6): PASS; correction to the entry above: the "history is off" message was added (d0732e2). Two minor leftovers fixed: unused view argument removed, dailyModelUsage local/unpriced test added.
+- Tests: swift test 882 run, 1 skipped, 0 failures; app build complete (heavy lock).
+- Next: merge branch claude/usage-monitor into a release after 0.11.2. Not pushed. Hover and the other nine languages not checked on screen; Antigravity/Gemini not checked with real data.
+
 ## 2026-12-23 (night) — 0.11.2 released (thread: coding project management)
 
 - Last recheck by Astra (`review-0.11.2-3.md`): PASS, 9 of 9 fixed, nothing new.
@@ -270,6 +290,42 @@ script refuses a `pricesChanged` that is not a real day, is after the last revie
 (real calendar dates, none in the future), F6 (row order no longer counts as a price change, same model rule in generator and site),
 F7 (exact dates on all 8 homepages and the four other pages; app.js and the build use the same function, compared by a test), F8.
 F4, the scheduled job's script copy, follows the merge. Script tests 137 run, OK (1 skipped); site `npm test` 119 pass, 0 fail.
+## 2026-12-24 · usage monitor thread
+- Merged main (0.11.2). Added the "Gemini and Antigravity not verified with real data" line (10 languages) and CHANGELOG 0.12.0; VERSION stays 0.11.2.
+- Fixed two language leaks seen in screenshots: Codex window names kept the language they were recorded in; chart dates stayed English.
+- Screenshots checked: en, ja, de (no truncation), zh-Hant with a selected day (state set in code, not a real mouse hover). Temporary harness not committed.
+- `swift test`: 883 run, 1 skipped, 0 failures.
+- Agreed with the release thread: it releases 0.12.0; this thread hands over the reviewed commit. Next: Astra major review, then the price-table dates once its main commit arrives.
+- Astra major review of 5025527: FAIL (3 high, 6 medium, 3 low; UM-01–UM-12). All fixed with regression tests: segments stop at account and organization changes and at any reset; unpriced segments counted and shown; per-session project and Grok session; local day in fractional zones; no row without a confirmed account; `stats --by day` skips project lookup and dedupes in place; legend localized; overflow guard; chart selection clears.
+- `swift test`: 888 run, 1 skipped, 0 failures. Next: Astra recheck.
+
+## 2026-12-24 — usage monitor, second Astra major review (FAIL) and partial fix
+- Review of f843ab0: FAIL (UM-01/02/03 partial and high; UM-04/07/09/12 partial; new UM-13..16).
+- Fixed: UM-01, 02, 03, 04, 12, 13, 14, 16; UM-07 model buckets. UM-15 rejected (the whole CLI is English); SPEC D1 reworded.
+- Test run: 893 run, 1 skipped, 1 failure (the statsInput assertion of the new fractional-zone test; assertion then removed, suite NOT rerun).
+- Open: UM-07 in statsInput (hourly provider totals); UM-09: release build `stats --by day/project --hours 168` peaked at about 4.0 GB, about 67 s. No third review yet. Do not release 0.12.0.
+
+## 2026-12-24 (later) — usage monitor: memory fix, third Astra review FAIL, stopped for re-plan
+- 03ad802: scanner reads drained per chunk (release build, `stats --hours 168`: by day 4.0 GB -> 138 MB, by project 4.1 GB -> 190 MB); today's totals fixed for half-hour time zones (new data).
+- Tests: 893 run, 1 skipped, 0 failures; release build OK. Linux/Windows not built.
+- Third Astra review of 03ad802: FAIL (docs/REVIEW-2026-12-24-usage-monitor-astra3.md). Open: UM-02 High, UM-03 High (both in the window dollar estimate), UM-07 Medium (legacy hourly buckets), UM-16 Low, ambiguous window shows an empty row (Low).
+- Two fix rounds did not pass, so no third patch (stage rule). Proposed re-plan: ship 0.12.0 without the window dollar estimate, fix UM-07/UM-16, review the narrowed scope. Waiting for that decision. Do not release this commit.
+
+## 2026-12-24 04:38 · usage-monitor thread
+- Changed UM-07 (hourly history stays hourly; straddling hour's activity counted per slot; stats headline uses the same rows as the cost report), UM-16 (date bounds before dedup) and the empty ambiguous-window row, with three new tests. **Not built or tested yet**: the heavy-job lock skips jobs 04:30–05:10 (daily restart).
+- Next: after 05:10 run `swift test` here under heavy_lock; then build and test the standalone memory-fix branch `claude/log-read-memory` (from origin/main) and give the commit to the coordinator. The dollar estimate is unchanged, waiting for the owner.
+
+## 2026-12-24 06:25 · usage-monitor thread
+- `swift test` at f462c8b after the daily restart: 896 tests, 1 skipped, 0 failures (macOS only).
+- The standalone memory fix (claude/log-read-memory f6f43e8) is handled by the release thread for 0.11.3; not tested separately here.
+- Next: the owner decides whether 0.12.0 ships without the window dollar estimate (UM-02, UM-03 open); then a new `--major` Astra review.
+
+## 2026-12-24 07:50 · usage-monitor thread
+- Fixed R113-01, R113-02, R113-04 (from the 0.11.3 review): temporaries drained per history chunk (read and decode), per rollout file in auto-continue attribution, per local-model log chunk.
+- Temporary probe test (not committed), footprint growth over three reads: 96 MiB history of unreadable lines 1476 → 0 MiB (draining only the read left 1188); 96 MiB local-model log 1482 → 7 MiB; 50 rollout files 50 → 0 MiB. 24 MiB of real history records: +226 MiB with the fix (before not measured).
+- `swift test`: 896 tests, 1 skipped, 0 failures (macOS only). `watch` over 60 refreshes not run.
+- Next: align with origin/main once 0.11.3 lands; the owner's decision on the dollar estimate is still open.
+
 
 Recheck of 350c2ea (`review-dates-2.md`): CONDITIONAL PASS, only F4 open. GitHub checks green on 350c2ea, pushed to main 2026-12-24 01:13 (Taipei),
 site deployed. Live check in Chrome: right dates on the homepage in 8 languages and on the ranking and price comparison pages (en, zh) at 390 and
@@ -288,6 +344,32 @@ job's script copy equals main's, dry run "site data already live", its instructi
 - Next: major review, release.
 - Major review of 32fb816 (`_reports/coderation/review-0.11.3-1.md`, workspace root): PASS, no release-blocking findings. R113-03 (changelog wording) fixed.
   Later work, same cause but bounded: history reader (R113-01), auto-continue candidates (R113-02), local-model log under `watch` (R113-04).
+
+## 2026-12-24 08:00 · usage-monitor thread
+- Merged origin/main (0.11.3) into claude/usage-monitor; conflicts only in CHANGELOG, HANDOFF, WORKLOG (both sides kept).
+
+## 2026-12-24 — 0.11.3 released
+
+- Tag v0.11.3 on 7822987, formula pinned (88d7516), bottle added (0b7afb9); `scripts/check.sh` exit 0 before both pushes. Release workflow published all files.
+- Upgrade test v0.11.2 to v0.11.3 (run 51471032539): Linux x64 and arm64, old address and macOS green. macOS first ended with "no answer from the update check" (GitHub's hourly query limit, status 403, on the shared machine), green on the rerun. Windows clean test with upgrade (run 51471037086) green.
+- CI on main and the npm launcher check had macOS jobs that never got a machine ("not acquired by Runner"); green after reruns.
+- Next: 0.12.0 merges main and takes R113-01, 02 and 04; npm publication waits for the owner's login.
+
+## 2026-12-24 · usage-monitor thread
+- Merged origin/claude/release-0.11.3 and the latest origin/main into claude/usage-monitor. Only docs, Formula and site data changed since 539a9a4 (897 tests passed there), so tests were not rerun.
+
+## 2026-12-24 usage-monitor thread: estimate removed, fourth review fixed
+
+- The owner: 0.12.0 ships without the window dollar estimate; it is to be redone later. Removed in 446fa1d (881 tests, 1 skipped, 0 failures).
+- Astra review 4 of 446fa1d: FAIL (_reports/coderation/review-monitor-4.md). Fixed in 48b40ac: UM-17 (quarter-hour keys now end in ".0" so 0.11.3 keeps them), UM-07, UM-18, UM-19, UM-20, UM-21, UM-22, UM-23, UM-24.
+- Verified: swift test 888, 1 skipped, 0 failures; `swift build --product quotapilot` OK. Real round trip new write, v0.11.3 load + prune + save, new read: per-model tokens, calls and cost identical (135 tokens, 10 calls). Statistics window rendered light and dark in zh-Hant with made-up data (temporary harness, not committed). Hover was not exercised; the detail under the chart shows the latest day. macOS only.
+- Next: re-review, then hand commit and report to the release thread.
+
+## 2026-12-24 usage-monitor thread: re-review conditions
+
+- Review 5 (recheck of review 4): CONDITIONAL PASS (_reports/coderation/review-monitor-5.md). UM-17 fixed. Left: UM-25 (calls without a model name counted as 0 in the app) and UM-20 partial (an unlistable subfolder was silent). Both fixed with tests.
+- Verified: swift test 890, 1 skipped, 0 failures; `swift build --product quotapilot` OK. macOS only; cross-platform CI still has to run on the final commit.
+- Next: recheck of these two, then hand over to the release thread.
 
 ## 2026-12-24: website card wall, home page
 
@@ -317,3 +399,9 @@ Launch 2026-12-24 13:20 Taipei: 99ccd06 on main after CI was green (the macOS jo
 51516610864 deployed. Live check in Chrome: 35 pages at 390 and 1280 px, all 200, no sideways scrolling, no script errors; right reset and
 deadline times in Taipei; old addresses /#install, /#community and /#calculator reach /tools/. Only finding: the site has no favicon.ico
 (one 404 in the console, no effect). To undo: revert merge 99ccd06 with -m 2 on a branch, test, push to main.
+
+## 2026-12-24 · release thread · 0.12.0 prepared
+
+- Took over the usage monitor at d0b7fbc after its last re-check passed; merged main, set the version to 0.12.0, removed the Formula's bottle block.
+- `check.sh`: 890 tests, 1 skipped, 0 failures; the privacy check then stopped on two documents that named the owner. Corrected; it passes now. The branch had never been pushed, so its history was combined into one commit; the original commits stay on the local branch `claude/usage-monitor`.
+- Next: hover check of the daily chart, CI on all platforms, tag, bottle, upgrade tests from 0.11.3.

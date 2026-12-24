@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0
+
+- **Usage by project, session or day** with the new `quotapilot stats --by` options.
+- **Daily usage per model** as a stacked chart in the statistics window; point at a day to see its models, tokens and cost.
+- **How old are the prices?** Next to API-price figures, the app and the command line now show when the bundled price table was last checked and when a price in it last changed.
+- Dates and window names in the statistics window now follow the language you chose.
+- On macOS, the usage history, the local-model log and auto-continue also use less memory while reading files.
+- Gemini and Antigravity figures have not been verified with real data.
+
 ## 0.11.3
 
 - **The command line needs far less memory on macOS.** `quotapilot stats` could use several gigabytes while reading a week of Codex or Claude Code session logs, because it kept everything it had read until it was done. It no longer does. The numbers it shows are the same.

@@ -1422,7 +1422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let text = todayCostText(now: now)
         todayCostItem?.title = text ?? ""
         todayCostItem?.isHidden = text == nil
-        todayCostItem?.toolTip = l.text("statsApiNote")
+        todayCostItem?.toolTip = l.text("statsApiNote") + "\n" + l.priceTableDates
         updateLocalToday(now: now)
     }
 
@@ -1436,7 +1436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         guard !report.isEmpty else { localTodayItem?.isHidden = true; return }
         let requests = report.requestsKnown ? l.compact(Double(report.requests)) : "—"
         localTodayItem?.title = String(format: l.text("menuLocalToday"), requests, l.compact(report.totalTokens), l.usd(report.costUSD))
-        localTodayItem?.toolTip = l.text("localReferenceHelp")
+        localTodayItem?.toolTip = l.text("localReferenceHelp") + "\n" + l.priceTableDates
         localTodayItem?.isHidden = false
     }
 
@@ -1595,7 +1595,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                 try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             }
         }
-        if statsWindow?.window?.isVisible == true { statsModel.store = statsStore; statsModel.language = settings.language }
+        if statsWindow?.window?.isVisible == true {
+            statsModel.store = statsStore; statsModel.language = settings.language
+        }
     }
 
     /// One-time history: 30 days of agent token logs and the Codex quota checkpoints already in the event ledger.

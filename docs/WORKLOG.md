@@ -415,3 +415,10 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 
 - `quotapilot doctor --json` left out folders the log scan could not list, so scripts could not see that totals were incomplete. Added `unlistedFolders` (0 when none) with a test. Tests run on GitHub only, to keep the external disk free.
 - Looked at and left: Muse Code provider (issue 4) needs a real account's `muse usage --json` output first.
+
+## 2026-12-25 · release thread · incomplete totals, Gemini reader, spec for 0.13.0
+
+- Independent review of the `doctor --json` change: PASS. It named five older gaps next to it; four are fixed on the branch and the fifth in part (`stats` warns, `status` and `share` do not yet).
+- Audit of the Gemini and Antigravity readers against upstream sources, no real account: no double counting. Fixed three reader errors, wrote the limits into `docs/providers.md`, put prices by date, missing prices and the suspected Antigravity age problem into the spec.
+- Wrote `docs/SPEC-0.13.0.md`, with the redo of the window dollar estimate.
+- Tests run on GitHub only, to keep the external disk free. Results: see the next entry.

@@ -290,12 +290,18 @@ public final class AgentLogScanner {
         return home.appendingPathComponent(".grok", isDirectory: true)
     }
 
+    /// Gemini CLI puts its `.gemini` folder in `$GEMINI_CLI_HOME` when that is set and not empty, else in the home folder (`homedir()` in its `utils/paths.ts`).
+    public static func geminiHome(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        let custom = environment["GEMINI_CLI_HOME"] ?? ""
+        return (custom.isEmpty ? home : URL(fileURLWithPath: custom, isDirectory: true)).appendingPathComponent(".gemini", isDirectory: true)
+    }
+
     public static func defaultSources(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment) -> [Source] {
         [Source(provider: "codex", root: home.appendingPathComponent(".codex/sessions", isDirectory: true), parse: AgentLogParser.codexEvent,
                 parseModel: AgentLogParser.codexModelEvent),
          Source(provider: "claude", root: home.appendingPathComponent(".claude/projects", isDirectory: true), parse: AgentLogParser.claudeEvent,
                 parseModel: AgentLogParser.claudeModelEvent),
-         Source(provider: "gemini", root: home.appendingPathComponent(".gemini/tmp", isDirectory: true), parse: AgentLogParser.geminiEvent,
+         Source(provider: "gemini", root: geminiHome(home: home, environment: environment).appendingPathComponent("tmp", isDirectory: true), parse: AgentLogParser.geminiEvent,
                 parseModel: AgentLogParser.geminiModelEvent),
          Source(provider: "grok", root: grokHome(home: home, environment: environment).appendingPathComponent("logs", isDirectory: true), parse: AgentLogParser.grokEvent)]
     }
@@ -452,7 +458,7 @@ public final class AgentLogScanner {
             stamped.logSource = source.provider
             if stamped.session == nil { stamped.session = meta.session }
             if stamped.project == nil { stamped.project = meta.project }
-            if source.provider == "claude" && url.pathComponents.contains("subagents") { stamped.subagent = true }
+            if source.provider == "claude" && url.pathComponents.contains("subagents") || meta.subagent { stamped.subagent = true }
             return stamped
         }
     }
@@ -461,24 +467,37 @@ public final class AgentLogScanner {
 
     /// The session id and project directory a log file stands for. Only the file name and folder names are used, plus the
     /// `cwd` field of a Codex rollout's first line; no conversation text is read.
-    func sessionMeta(_ url: URL, source: Source) -> (session: String?, project: String?) {
+    func sessionMeta(_ url: URL, source: Source) -> (session: String?, project: String?, subagent: Bool) {
         let root = source.root.resolvingSymlinksInPath().pathComponents
         let parts = Array(url.resolvingSymlinksInPath().pathComponents.dropFirst(root.count))
         let stem = url.deletingPathExtension().lastPathComponent
         switch source.provider {
         case "claude":
-            guard parts.count >= 2 else { return (stem, nil) }
-            return (parts.count >= 3 ? parts[1] : stem, parts[0])
+            guard parts.count >= 2 else { return (stem, nil, false) }
+            return (parts.count >= 3 ? parts[1] : stem, parts[0], false)
         case "codex":
-            if let known = codexDirectories[url.path] { return (stem, known) }
+            if let known = codexDirectories[url.path] { return (stem, known, false) }
             let cwd = Self.codexWorkingDirectory(url)
             codexDirectories[url.path] = cwd
-            return (stem, cwd)
+            return (stem, cwd, false)
         case "gemini":
-            return (stem, parts.count >= 2 ? parts[0] : nil)
+            // A subagent's recording is `<project>/chats/<parent session id>/<id>.jsonl` (`chatRecordingService.ts`): it belongs to its parent.
+            if parts.count == 4, parts[1] == "chats" {
+                return (Self.geminiParentSession(folder: url.deletingLastPathComponent()), parts[0], true)
+            }
+            return (stem, parts.count >= 2 ? parts[0] : nil, false)
         default:
-            return (nil, nil)
+            return (nil, nil, false)
         }
+    }
+
+    /// The session name of the recording a Gemini CLI subagent folder belongs to. The folder is named with the parent's whole id and the
+    /// parent's file (`session-<time>-<id>.jsonl`) ends with its first eight characters. Without exactly one match the id itself is used.
+    private static func geminiParentSession(folder: URL) -> String {
+        let id = folder.lastPathComponent
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.deletingLastPathComponent().path)) ?? []
+        let matches = names.filter { $0.hasPrefix("session-") && $0.hasSuffix("-\(id.prefix(8)).jsonl") }
+        return matches.count == 1 ? String(matches[0].dropLast(".jsonl".count)) : id
     }
 
     /// `cwd` of the `session_meta` line at the start of a Codex rollout file.
@@ -632,7 +651,7 @@ public final class AgentLogScanner {
             for line in data.split(separator: 0x0A, omittingEmptySubsequences: true).reversed() {
                 let string = String(decoding: line, as: UTF8.self)
                 if tier == nil, let found = AgentLogParser.codexServiceTier(string) { tier = found }
-                if model == nil, let found = source.parseModel?(string), found.kind != .served { model = ModelIdentity.normalize(found.model) }
+                if model == nil, let found = source.parseModel?(string), Self.carriesModel(found, source: source) { model = ModelIdentity.normalize(found.model) }
                 if (tier != nil || pendingTier.isEmpty) && (model != nil || pending.isEmpty) { break }
             }
             if let model {
@@ -734,6 +753,12 @@ public final class AgentLogScanner {
         Portable.drainingTemporaries { try? handle.read(upToCount: count) }
     }
 
+    /// Whether a model line also names the model of later calls that carry none. Codex says so on its context lines. Gemini CLI records an
+    /// empty reply with its tokens but without a model (`geminiChat.ts`), so there the last named model stands in.
+    private static func carriesModel(_ event: AgentModelEvent, source: Source) -> Bool {
+        event.kind != .served || source.provider == "gemini"
+    }
+
     private func parseLines(_ data: Data, source: Source, path: String? = nil, model current: inout String?, tier currentTier: inout String?) -> [AgentTokenEvent] {
         var events: [AgentTokenEvent] = []
         var timer = path.flatMap { timers[$0] } ?? CallTimer(provider: source.provider)
@@ -751,7 +776,7 @@ public final class AgentLogScanner {
                 } else if source.provider == "codex", let tier = AgentLogParser.codexServiceTier(string) { currentTier = tier }
                 if let parseModel = source.parseModel, let model = parseModel(string) {
                     lastModelEvents.append(model)
-                    if model.kind != .served { current = ModelIdentity.normalize(model.model) ?? current }
+                    if Self.carriesModel(model, source: source) { current = ModelIdentity.normalize(model.model) ?? current }
                 }
                 lastSpeedSamples += timer.feed(string)
             }

@@ -139,6 +139,8 @@ public enum AgentCatalog {
         var found = Set<String>()
         // The Grok Build TUI's documented GROK_HOME override moves its folder.
         if let custom = environment["GROK_HOME"], !custom.isEmpty, exists(custom) { found.insert("grok") }
+        // So does Gemini CLI's GEMINI_CLI_HOME, which holds a `.gemini` folder.
+        if let custom = environment["GEMINI_CLI_HOME"], !custom.isEmpty, exists(custom + "/.gemini") { found.insert("gemini") }
         for (id, markers) in installMarkers where markers.contains(where: { exists(home + "/" + $0) }) { found.insert(id) }
         for (id, paths) in absoluteMarkers where paths.contains(where: exists) { found.insert(id) }
         return found

@@ -10,7 +10,7 @@ All integrations are optional. Enable **Import other agents** in the gear menu a
 | Claude Code | Official status-line JSON bridge | Five-hour and seven-day quota | A Claude Code version/account that emits `rate_limits`; active CLI session |
 | Claude desktop app (supplement) | The app's own `plan-usage-history.json` plus local Claude Code logs | Approximate five-hour and seven-day percentages, always labelled as an estimate | The Claude desktop app; see [Claude desktop app usage](#claude-desktop-app-usage-estimate) |
 | Antigravity CLI | Official status-line JSON bridge | Model/bucket quotas from `quota` | CLI status-line support; active CLI session. IDE-only installation is not enough |
-| Gemini CLI | Local chat recordings (`~/.gemini/tmp/*/chats/*.jsonl`) | Tokens (input, cache, output, thoughts) and output speed per model | Token usage only; Gemini app plan quota is not exposed to local tools |
+| Gemini CLI | Local chat recordings (`~/.gemini/tmp/*/chats/**/*.jsonl`, or under `$GEMINI_CLI_HOME/.gemini` when that is set) | Tokens (input, cache, output, thoughts) and output speed per model | Token usage only; Gemini app plan quota is not exposed to local tools |
 | Grok Build TUI (`grok`, [xai-org/grok-build](https://github.com/xai-org/grok-build)) | Local unified log (`$GROK_HOME/logs/unified.jsonl`, else `~/.grok/logs/unified.jsonl`) | Tokens (prompt, cache, completion, reasoning) | Token usage only, display only (never routing). The log has no model name or request start, so no per-model speed. See [Grok Build TUI](#grok-build-tui-what-it-writes-locally) |
 | Grok Build Teams (formerly Cursor, id `cursor`) | Official Team Admin API collector | On-demand spend as a percentage of the enforced per-user spending cap | Team Admin API key and exact member email. **Not personal plan quota or included usage** |
 
@@ -31,6 +31,15 @@ Checked 2026-12-06 against the open-source tree (`xai-org/grok-build`, `SOURCE_R
 - **No limits or quota are written locally.** The credit balance and usage limit are fetched from the account when you open `/usage` in the TUI or the Grok dashboard. Coderation therefore shows Grok tokens only, never a percentage or a reset time, and the router never uses Grok.
 - **Other files** (`summary.json`, `updates.jsonl`, `chat_history.jsonl`, `signals.json`, `plan.json`) hold the conversation and session signals; they are never opened.
 - **Doctor:** `quotapilot doctor` reports `cliNotOnPath`, `waitingForLog` or `logFound` for Grok Build TUI from the `grok` program on PATH and the existence and modification time of `unified.jsonl` (nothing is started and the log is not read). The macOS Settings and the tray read the same report.
+
+## Gemini CLI
+
+Checked 2026-12-25 against the open-source tree (`google-gemini/gemini-cli`, `main`); not checked against a real account's `/stats`.
+
+- **Folder:** `$GEMINI_CLI_HOME/.gemini/tmp` when that variable is set and not empty, else `~/.gemini/tmp`. An app started from the Dock or the Start menu may not see a variable that is set only in a shell profile.
+- **Counted:** the tokens of each recorded model reply. A subagent's recording counts toward the session that started it. A reply recorded without a model name takes the last model named in the same recording.
+- **Not in the recordings:** the calls Gemini CLI makes to choose a model or to search the web. Its own `/stats` can therefore show more than Coderation.
+- **Older versions:** Gemini CLI up to 0.38 wrote `.json` files, which are not read. They are converted when the session is resumed in a newer version.
 
 ## Claude desktop app usage (estimate)
 

@@ -2,6 +2,63 @@ import Charts
 import SwiftUI
 import UsageCore
 
+/// What a full plan-wide quota window was worth at API list price, from this computer's history.
+struct WindowValueSection: View {
+    @ObservedObject var model: StatsModel
+    let l: L10n
+
+    var body: some View {
+        GroupBox(l.text("valueTitle")) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let values = model.windowValues {
+                    if values.isEmpty { Text(l.text("collecting")).font(.caption).foregroundStyle(.secondary) }
+                    ForEach(values, id: \.windowID) { row($0) }
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+                if model.historyOff { Text(l.text("valueHistoryOff")).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                Text(l.text("valueScope")).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(l.text("valueCaveat")).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(l.priceTableDates).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.padding(4).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Desktop-app estimates are never recorded as quota readings, so they have no stored title.
+    private func title(_ windowID: String) -> String {
+        switch windowID {
+        case ClaudeDesktopUsage.fiveHourID: return "Claude · " + l.duration(300)
+        case ClaudeDesktopUsage.sevenDayID: return "Claude · " + l.duration(10080)
+        default: return l.relocalizedWindowTitle(model.store.shownTitle(windowID: windowID))
+        }
+    }
+
+    private func row(_ value: WindowValue) -> some View {
+        let segments = String(value.segments), points = l.number(value.observedPercent, decimals: 0)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(title(value.windowID)).font(.caption.weight(.semibold))
+            if let low = value.lowUSD, let high = value.highUSD {
+                Text(value.medianUSD.map { String(format: l.text("valueFull"), l.usd($0), l.usd(low), l.usd(high)) }
+                     ?? String(format: l.text("valueRange"), l.usd(low), l.usd(high))).font(.title3.weight(.semibold))
+                Text(String(format: l.text("valueBasis"), segments, points)).font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text(String(format: l.text("valueNotEnough"), segments, points)).font(.caption).foregroundStyle(.secondary)
+            }
+            if value.estimated { Text(l.text("valueEstimated")).font(.caption2).foregroundStyle(.orange) }
+            if value.skippedSegments > 0 {
+                Text(String(format: l.text("valueSkippedSegments"), String(value.skippedSegments))).font(.caption2).foregroundStyle(.secondary)
+            }
+            if value.unpricedSegments > 0 {
+                Text(String(format: l.text("valueUnpricedSegments"), String(value.unpricedSegments))).font(.caption2).foregroundStyle(.orange)
+            }
+            if value.mostlyUnpriced {
+                Text(String(format: l.text("valueUnpriced"), l.percent(value.unpricedShare))).font(.caption2).foregroundStyle(.orange)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Stacked daily bars per model; pointing at a day lists that day's models with tokens and cost.
 struct DailyModelSection: View {
     let rows: [DailyModelUsage]

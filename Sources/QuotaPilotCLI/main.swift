@@ -1045,6 +1045,7 @@ USAGE
   quotapilot stats [--hours N] [--json]      Token totals, equivalent API cost, cache hit rate and shares by agent and model from local logs
   quotapilot stats --by project|session|day [--hours N] [--json]
                                              The same usage split by project, session (context size, subagent share) or day and model
+  quotapilot value [--json]                  Estimate what 100% of each plan window costs at API list prices, from the last 14 days
   quotapilot history [--agent A] [--window 5h|wk] [--since 24h] [--by window|session|task|hour] [--json|--csv]
                                              Quota burn, pace and forecast per window, and which sessions or tasks used it (local history)
   quotapilot history export --format csv|json [--out FILE]
@@ -1319,6 +1320,11 @@ case "tag":
     let output = TagCommand.run(rest, files: files)
     FileHandle.standardOutput.write(Data(output.stdout.utf8)); FileHandle.standardError.write(Data(output.stderr.utf8))
     exit(output.code)
+case "value":
+    let now = Date().timeIntervalSince1970
+    let history = UsageHistoryStore.load(UsageHistoryFiles(directory: stateDirectory), since: now - QuotaValue.historyDays * 86400)
+    let values = QuotaValue.windows(history: history, now: now, desktop: ClaudeDesktopUsage.loadFile(now: now))
+    if wantsJSON { printJSON(QuotaValue.json(values)) } else { print(QuotaValue.text(values), terminator: ""); if !values.isEmpty { print(l.priceTableDates) } }
 case "stats":
     if let by = option("--by") {
         guard let grouping = UsageBreakdown.Grouping(rawValue: by) else { fail("--by must be project, session or day", code: 2) }

@@ -1597,6 +1597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         if statsWindow?.window?.isVisible == true {
             statsModel.store = statsStore; statsModel.language = settings.language
+            if now - windowValuesAt > 300 { refreshWindowValues() }
         }
     }
 
@@ -1656,10 +1657,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
     }
 
+    private var windowValuesAt: Double = 0
+
+    /// Reads the usage history off the main thread (after any recording already queued) and works out each window's value.
+    private func refreshWindowValues() {
+        let now = Date().timeIntervalSince1970, files = UsageHistoryFiles(directory: support)
+        windowValuesAt = now
+        statsModel.historyOff = !files.isEnabled()
+        agentScanQueue.async { [weak self] in
+            let history = UsageHistoryStore.load(files, since: now - QuotaValue.historyDays * 86400)
+            let values = QuotaValue.windows(history: history, now: now, desktop: ClaudeDesktopUsage.loadFile(now: now))
+            DispatchQueue.main.async { self?.statsModel.windowValues = values }
+        }
+    }
+
     @objc private func showStats() {
         statsModel.store = statsStore
         statsModel.language = settings.language
         statsModel.sharing = settings.autoShareEnabled
+        refreshWindowValues()
         syncLocalStatsModel()
         refreshCommunityComparison()
         if statsWindow == nil { statsWindow = StatsWindowController(model: statsModel, title: "Coderation · " + l.text("usageStats").replacingOccurrences(of: "…", with: "")) }

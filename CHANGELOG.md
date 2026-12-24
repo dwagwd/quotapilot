@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0
+
+- **What is a full window worth?** The statistics window and the new `quotapilot value` command estimate what 100% of each plan window would cost at API list prices, measured from the last 14 days on this computer. It is not money you pay or receive. Where the measurements are too few, no amount is shown; where they differ too much, only the range is.
+- **Prices by date.** Gemini 3.8 Flash and 3.6 Flash double in price on 1 January 2027. Usage is now priced at the rate of the day it happened.
+- Four smaller Gemini models used by Gemini CLI now have a price.
+- **Gemini CLI**: `GEMINI_CLI_HOME` is honoured, subagents count toward the session that started them, and replies recorded without a model get the model of their session.
+- **Incomplete totals are now visible.** `quotapilot stats` warns when some log files could not be read, and `quotapilot doctor --json` lists how many folders could not be opened.
+- Gemini and Antigravity figures have not been verified with real data.
+
 ## 0.12.0
 
 - **Usage by project, session or day** with the new `quotapilot stats --by` options.

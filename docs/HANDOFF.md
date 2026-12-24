@@ -6,6 +6,7 @@
 - Same branch: `stats` warns when an agent's logs could not all be read and lists `incompleteSources` in its JSON; the health file is saved when a count changes.
 - Same branch: Gemini reader corrections (`GEMINI_CLI_HOME`, subagents under their parent session, replies recorded without a model). Next version's plan and what is left: `docs/SPEC-0.13.0.md`; its open points are small. Independent review of these commits: PASS, six low findings (two fixed, the rest in the spec as 2.h).
 - Same branch: prices by date (`DatedPrices.swift`): Gemini 3.8 Flash doubles on 2027-01-01, Gemini 4 Carbon and Argon cost half before 2026-12-01. Gemini 3.6 Flash is in the list too (same change). Independent review: PASS after a recheck; the low points left are in the spec (2.h). Four smaller Gemini models got their official price after that review (2.f; data and one test only). Release this before or soon after 2027-01-01.
+- Same branch: window dollar estimate rebuilt (`WindowValue.swift`, `quotapilot value`, a section in the statistics window). Not reviewed yet: needs a major review, the run on real history (3.17) and the screenshots (3.18) before release.
 - Branch `claude/actions-update`: every pinned GitHub Action moved to its Node 24 version; replaces Dependabot's pull request 1, which conflicts with main. It touches the site deployment workflow, so merge it when a site deployment can be watched.
 
 ## 0.12.0 (2026-12-24): usage by project, session, day and model

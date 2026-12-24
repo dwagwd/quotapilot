@@ -77,6 +77,15 @@ The code is a new pure function, split in two so that each half is tested alone:
 - 3.6 Desktop readings match a sample in the desktop file only when both time and percentage are equal, apart from rounding when stored (0.001 s and 0.001 points).
 - 3.7 A desktop reading that is older than the oldest sample still in the file cannot be checked and is not used.
 
+Decided while writing the code:
+
+- 3.7a A gap counts as a boundary unless the readings on both sides report the same reset time.
+- 3.7b A reset time that differs between two consecutive readings is a boundary at the later one, and so is every weekly reset projected 7 days back and ahead.
+- 3.7c A segment longer than its window is dropped. Two different percentages at the same moment are not used and are a boundary.
+- 3.7d The status-line and desktop readings of one Claude limit share their reset times.
+- 3.7e The history is read 22 days back, so that weekly resets before the 14 days still count.
+- Known cost: an idle 5-hour window that reports a sliding reset time gets extra boundaries, so fewer segments count.
+
 ### Required fixtures
 
 Each row gives the readings and the exact expected outcome.

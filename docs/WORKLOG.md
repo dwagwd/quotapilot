@@ -459,3 +459,7 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Recheck of the four: PASS. GitHub on e2b96cf: CI and Desktop green on every platform. The owner approved the release on 2026-12-25; tag `v0.13.0` pushed, formula pinned (59c8144), main's daily data commit merged (ed69c63).
 - A push that only changes `site/data` starts no CI, so a merge of main alone has no required checks; this entry's commit carries them.
 - npm: neither the npm command nor the browser is signed in, so publishing still waits for the owner's own sign-in.
+- 0.13.0 published 2026-12-25 18:44 (Taipei) with every file, after three attempts of the Release run: first no macOS machine, then the Swift setup step failed on Windows before compiling. Main at 4051443, then the bottle (975e87a); both green on the branch first.
+- Upgrade from 0.12.0 to 0.13.0 green: macOS (Homebrew bottle), Linux x64 and arm64, Windows installer (first attempt had no Docker on the machine), old repository address.
+- npm: the sign-in link of `npm login --auth-type=web` works for about five minutes only. The owner has no npm account yet; the sign-up page showed npm's own error page. Publishing waits until the account exists; do not make a sign-in link before that.
+- Next: redo the window dollar estimate with the simpler rule (`docs/SPEC-0.13.0.md`, "Back to planning"); merge `claude/actions-update` when a site deployment can be watched.

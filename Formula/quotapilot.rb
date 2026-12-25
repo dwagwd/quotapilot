@@ -11,6 +11,11 @@ class Quotapilot < Formula
   license "MIT"
   head "https://github.com/dwagwd/quotapilot.git", branch: "main"
 
+  bottle do
+    root_url "https://github.com/dwagwd/coderation/releases/download/v0.13.0"
+    sha256 cellar: "/opt/homebrew/Cellar", arm64_sequoia: "0e5f4e78ee6e8596595316a5e70d49ce853c6e878c3f99c8c6750bcf8090b716"
+  end
+
   depends_on macos: :ventura
 
   def install

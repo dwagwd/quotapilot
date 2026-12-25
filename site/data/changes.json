@@ -1,6 +1,18 @@
 {
-  "lastReviewed": "2026-12-24",
+  "lastReviewed": "2026-12-25",
   "changes": [
+    {
+      "date": "2026-12-24",
+      "provider": "gemini",
+      "kind": "quota",
+      "direction": "up",
+      "text": {
+        "en": "Antigravity: Gemini quota was reset as a holiday gift, announced 24 Dec at 22:51 UTC. The weekly refresh time does not move, so a refresh that was already due still happens. Covered plans were not named.",
+        "zh": "Antigravity：Google 於 UTC 12/24 22:51 宣布重置 Gemini 額度作為假期禮物。每週重置時間不變，原定的重置仍會照常進行。未說明適用方案。"
+      },
+      "confidence": "official",
+      "source": "https://x.com/_mohansolo/status/2136233307503525904"
+    },
     {
       "date": "2026-12-22",
       "provider": "grok",

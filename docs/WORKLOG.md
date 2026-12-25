@@ -456,3 +456,6 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Version 0.13.0 and the formula placeholder set (e906647). Major release review of v0.12.0..e906647: CONDITIONAL PASS, 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW; the withdrawn window estimate left nothing behind.
 - Accepted and fixed all four: SCAN-01 (a shorter scan no longer ends an all-unreadable source), GEM-01 (a later Gemini reply without a model looks for it before the read, up to 8 MB), SCAN-02 (counts found again start their day anew, to 15 minutes), PRICE-01 (`datedPricesChecked` in the JSON output). Three new tests.
 - Type check clean locally; tests run in CI. Next: recheck of the four, green CI, release.
+- Recheck of the four: PASS. GitHub on e2b96cf: CI and Desktop green on every platform. The owner approved the release on 2026-12-25; tag `v0.13.0` pushed, formula pinned (59c8144), main's daily data commit merged (ed69c63).
+- A push that only changes `site/data` starts no CI, so a merge of main alone has no required checks; this entry's commit carries them.
+- npm: neither npm on the Mac mini nor Chrome is signed in, so publishing still waits for the owner's own sign-in.

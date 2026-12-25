@@ -1,14 +1,13 @@
 # Handoff
 
-## After 0.12.0 (unreleased)
+## 0.13.0 (2026-12-25): prices by date, honest totals
 
-- `doctor --json` reports `unlistedFolders` per source, as its text already does. Branch `claude/doctor-unlisted-folders`; add it to the CHANGELOG of the next version. No release for this alone.
-- Same branch: `stats` warns when an agent's logs could not all be read and lists `incompleteSources` in its JSON; the health file is saved when a count changes.
-- Same branch: Gemini reader corrections (`GEMINI_CLI_HOME`, subagents under their parent session, replies recorded without a model). Next version's plan and what is left: `docs/SPEC-0.13.0.md`; its open points are small. Independent review of these commits: PASS, six low findings (two fixed, the rest in the spec as 2.h).
-- Same branch: prices by date (`DatedPrices.swift`): Gemini 3.8 Flash doubles on 2027-01-01, Gemini 4 Carbon and Argon cost half before 2026-12-01. Gemini 3.6 Flash is in the list too (same change). Independent review: PASS after a recheck; the low points left are in the spec (2.h). Four smaller Gemini models got their official price after that review (2.f; data and one test only). Release this before or soon after 2027-01-01.
-- The window dollar estimate is **not in 0.13.0**: a closing review of the last fix found two more High findings (WV-12, WV-13). It was taken out of this branch and is kept on `claude/window-value` (with its measurements on real history in that branch's HANDOFF). The next version uses a simpler rule, see "Back to planning" in `docs/SPEC-0.13.0.md`. Reports: workspace root `_reports/coderation/review-0.13.0-astra*.md`.
-- Fixes from those reviews that stay in 0.13.0: counts of unreadable files and folders kept for a full day, supplemental model prices, how far back the Gemini model is searched.
-- Branch `claude/actions-update`: every pinned GitHub Action moved to its Node 24 version; replaces Dependabot's pull request 1, which conflicts with main. It touches the site deployment workflow, so merge it when a site deployment can be watched.
+Tag `v0.13.0` at e2b96cf; the owner approved this release and the push to main on 2026-12-25. Major review CONDITIONAL PASS, its four findings fixed, recheck PASS. Release state, bottle and upgrade results: last entry of `docs/WORKLOG.md`.
+
+- Prices by date (`DatedPrices.swift`): Gemini 3.8 and 3.6 Flash double on 2027-01-01; Gemini 4 Carbon and Argon cost half before 2026-12-01. Check these by hand when Google changes a price and update `datedPricesChecked`.
+- `stats` warns when an agent's logs could not all be read (`incompleteSources` in JSON); `doctor --json` has `unlistedFolders`. Gemini reader corrections.
+- The window dollar estimate is **not in 0.13.0**; the code is kept on `claude/window-value`. The next version uses a simpler rule, see "Back to planning" in `docs/SPEC-0.13.0.md`.
+- Branch `claude/actions-update`: every pinned GitHub Action moved to its Node 24 version; replaces Dependabot's pull request 1. It touches the site deployment workflow, so merge it when a site deployment can be watched.
 
 ## 0.12.0 (2026-12-24): usage by project, session, day and model
 

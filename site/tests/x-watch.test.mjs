@@ -65,7 +65,11 @@ test("only recent posts of listed accounts are read, and X must name the same au
     { html: good.html.replace(`status/${SECOND}`, `status/${FIRST}`) }, { html: good.html.replace("blockquote class", "div class") }]) assert.equal(a(o), null, JSON.stringify(o));
   assert.equal(postText(null, "thsottiaux", SECOND), null);
   assert.equal(a({ html: good.html.replace("(@thsottiaux)", "(@other)") }), null, "the name shown is another one");
-  assert.equal(a({ html: good.html.replace("</p>", ' <a href="https://x.com/hashtag/ProOnly">#ProOnly</a></p>') }), TEXT[SECOND] + " #ProOnly", "a linked word is kept");
+  assert.equal(a({ html: good.html.replace("</p>", ' <a href="https://x.com/hashtag/ProOnly">#ProOnly</a></p>') }), TEXT[SECOND] + " [#ProOnly](https://x.com/hashtag/ProOnly)", "a linked word is kept");
+  for (const extra of ['<img alt="❓">', '<a href="https://example.com/terms">🎉</a>', '<a href="https://example.com/">https://t.co/a1</a>', "<s>x</s>", "<!-- not true -->", "<b>", "&#10067;", "&zwj;"]) {
+    const j = judge("thsottiaux", SECOND, a({ html: good.html.replace("</p>", ` ${extra}</p>`) }));
+    assert.ok(j.review && !j.notice, extra);
+  }
   assert.ok(judge("thsottiaux", SECOND, TEXT[SECOND] + " 🎉").notice, "a decoration changes nothing");
 });
 

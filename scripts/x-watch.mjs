@@ -34,13 +34,16 @@ export function postIds(html, now, maxAge = 3 * DAY) {
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " ", mdash: "—" };
 // The post's own text from an oEmbed answer, or null unless its address, its author, the name shown and the link in the embed
-// all name that post. Links, tags and mentions keep their words: they can limit what the post promises.
+// all name that post. Nothing in it is dropped, because anything can limit what the post promises:
+// a plain short link stays as its address, any other link as [words](address), and any other markup as it is. No sentence
+// with those is understood, so the post goes to a person.
 export function postText(answer, handle, id) {
   const same = (url, path) => typeof url === "string" && new RegExp(`^https://(?:x|twitter)\\.com/${path}$`, "i").test(url);
   if (!same(answer?.url, `${handle}/status/${id}`) || !same(answer.author_url, handle) || typeof answer.html !== "string") return null;
   const m = /^<blockquote class="twitter-tweet"[^>]*><p\b[^>]*>([\s\S]*?)<\/p>&mdash; [^<]*\(@(\w+)\) <a href="([^"?]*)[^"]*">[^<]*<\/a><\/blockquote>\s*$/.exec(answer.html);
   if (!m || m[2].toLowerCase() !== handle || !same(m[3], `${handle}/status/${id}`)) return null;
-  return m[1].replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
+  return m[1].replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<a href="([^"]*)">([^<]*)<\/a>/g, (_, to, words) => (to === words && /^https:\/\/t\.co\/\w+$/.test(to) ? to : `[${words}](${to})`))
     .replace(/&(#?\w+);/g, (all, e) => ENTITIES[e] ?? all).trim();
 }
 
@@ -171,6 +174,7 @@ export async function scan(state, now, fetchText = get) {
 export async function confirm(notices, fetchText = get) {
   const good = [], gone = [], review = [], end = Date.now() + 60e3;
   for (const n of notices) {
+    if (Date.now() > end) break; // the rest waits for the next run
     try {
       const j = await look(n.source.slice("https://x.com/".length).replace("/status", ""), fetchText, () => Math.max(1, Math.min(20e3, end - Date.now())));
       if (j?.review) review.push(j.review);

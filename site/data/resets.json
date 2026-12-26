@@ -1,5 +1,5 @@
 {
-  "lastReviewed": "2026-12-25",
+  "lastReviewed": "2026-12-26",
   "note": "Usage-limit resets announced by vendors. 'at' is the UTC time of the announcing or confirming post, decoded from the X post ID; the moment each account was reset can differ. official = the vendor's own post, cross-checked; tracker = only third-party trackers report it.",
   "trackers": [
     {
@@ -24,6 +24,20 @@
     }
   ],
   "resets": [
+    {
+      "at": "2026-12-25T22:49:48Z",
+      "provider": "chatgpt",
+      "product": "Codex",
+      "kind": "full",
+      "confidence": "tracker",
+      "text": {
+        "en": "Holiday reset: Tibo posted that it had reached most accounts, per codexradar and whenaireset. A second reset is promised by 00:00 UTC on 27 Dec (4pm PT 26 Dec) and is not confirmed yet. Eligible plans were not named.",
+        "zh": "假期重置：codexradar 與 whenaireset 指出 Tibo 發文表示已擴及大部分帳號。另預告第二次重置，最遲 UTC 12/27 00:00（太平洋時間 12/26 下午 4 點）前到位，尚未確認完成。未說明適用方案。"
+      },
+      "source": "https://x.com/thsottiaux/status/2136595292728484104",
+      "timeKnown": true,
+      "sourceHandle": "@thsottiaux"
+    },
     {
       "at": "2026-12-21T19:45:12Z",
       "provider": "claude",

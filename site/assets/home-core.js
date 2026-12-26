@@ -59,11 +59,12 @@
   }
   // Accounts whose posts count as the vendor's word; the same list as in scripts/x-watch.mjs.
   const VOICES = { thsottiaux: "chatgpt", openaidevs: "chatgpt", claudedevs: "claude", lydiahallie: "claude" };
+  const PRODUCT = { chatgpt: "Codex", claude: "Claude" };
   // A record of data/notices.json as { provider, source, announced, by } in ms, or null when any part of it is not usable.
   function announced(n) {
     if (!n || ![n.source, n.announced, n.by].every((v) => typeof v === "string")) return null;
     const who = /^https:\/\/x\.com\/(\w+)\/status\/\d+$/.exec(n.source), a = Date.parse(n.announced), by = Date.parse(n.by);
-    return who && VOICES[who[1].toLowerCase()] === n.provider && n.provider && by > a && by - a <= 8 * DAY ? { provider: n.provider, source: n.source, announced: a, by } : null;
+    return who && VOICES[who[1].toLowerCase()] === n.provider && n.product === PRODUCT[n.provider] && n.sourceHandle === "@" + who[1] && n.provider && by > a && by - a <= 8 * DAY ? { provider: n.provider, source: n.source, announced: a, by } : null;
   }
   // The announced reset that is not on record yet: the one due first, or one that is overdue by less than a day.
   // list: the provider's past(); a later reset for everyone settles the announcement.

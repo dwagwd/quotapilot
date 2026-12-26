@@ -4,8 +4,8 @@
 // Tracker pages give the ids of new posts; X's public oEmbed gives author and text. Only a post in which every sentence
 // is understood, one of them the promise of a reset with a deadline, becomes a notice. Other posts about resets are
 // listed under "review" in the state file.
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,13 +33,14 @@ export function postIds(html, now, maxAge = 3 * DAY) {
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " ", mdash: "—" };
-// The post's own text from an oEmbed answer, or null unless its address, its author and the link in the embed all name that post.
+// The post's own text from an oEmbed answer, or null unless its address, its author, the name shown and the link in the embed
+// all name that post. Links, tags and mentions keep their words: they can limit what the post promises.
 export function postText(answer, handle, id) {
   const same = (url, path) => typeof url === "string" && new RegExp(`^https://(?:x|twitter)\\.com/${path}$`, "i").test(url);
   if (!same(answer?.url, `${handle}/status/${id}`) || !same(answer.author_url, handle) || typeof answer.html !== "string") return null;
-  const m = /^<blockquote class="twitter-tweet"[^>]*><p\b[^>]*>([\s\S]*?)<\/p>&mdash; [^<]*<a href="([^"?]*)[^"]*">[^<]*<\/a><\/blockquote>\s*$/.exec(answer.html);
-  if (!m || !same(m[2], `${handle}/status/${id}`)) return null;
-  return m[1].replace(/<br\s*\/?>/gi, "\n").replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, "").replace(/<[^>]+>/g, "")
+  const m = /^<blockquote class="twitter-tweet"[^>]*><p\b[^>]*>([\s\S]*?)<\/p>&mdash; [^<]*\(@(\w+)\) <a href="([^"?]*)[^"]*">[^<]*<\/a><\/blockquote>\s*$/.exec(answer.html);
+  if (!m || m[2].toLowerCase() !== handle || !same(m[3], `${handle}/status/${id}`)) return null;
+  return m[1].replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
     .replace(/&(#?\w+);/g, (all, e) => ENTITIES[e] ?? all).trim();
 }
 
@@ -66,12 +67,13 @@ const promise = (own) => {
   const we = `we(?:['’]re| are| will be) resetting (?:(?:all|the|usage|rate|${own}) )*limits|we(?:['’]ll| will) reset (?:(?:all|the|usage|rate|${own}) )*limits`;
   return [`${day} ${time}`, `${time} ${day}`].map((when) => new RegExp(`^(?:${what}|${we})${all} ${when}${all}$`.replace("<DAY>", "<day>"), "i"));
 };
+const DECORATION = /[🎉🥳🎊🎄🎁🎅🚀✨🙏😊🫡]|❤️?/gu; // any other emoji may change the meaning
 // The only other sentences that may stand next to it.
 const HARMLESS = /^(?:(?:mostly|fully|now) (?:propagated|rolled out)|(?:enjoy|happy|(?:hope you )?have an? (?:great|good|nice|fabulous|wonderful|lovely)) (?:the |your )?(?:holidays?|weekend|day|christmas|new year)|merry christmas|thanks|thank you)$/i;
 export function deadline(text, posted, provider = "chatgpt") {
   const forms = promise(OWN[provider]), found = [];
   for (const raw of text.split(/(?<=[.!?])\s+|\n+/)) {
-    const s = raw.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+    const s = raw.replace(DECORATION, "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
     const g = forms.map((f) => f.exec(s)).find(Boolean)?.groups;
     if (!g) { if (s && !HARMLESS.test(s)) return null; continue; }
     const h = Number(g.h), mi = Number(g.m || 0), zone = ZONES[g.zone.toUpperCase()], day = g.day.toLowerCase();
@@ -102,42 +104,61 @@ export function merge(file, fresh, now) {
 
 // ---------- network and git ----------
 const LIMIT = { bytes: 5e6, posts: 40, ms: 5 * 60e3 };
-async function get(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(20e3), headers: { "user-agent": "Mozilla/5.0 (compatible; reset-notice-check)" } });
+async function get(url, ms = 20e3) {
+  const short = url.startsWith("https://t.co/"); // X's short links: only where they point is of interest
+  const r = await fetch(url, { redirect: short ? "manual" : "error", signal: AbortSignal.timeout(ms), headers: { "user-agent": "Mozilla/5.0 (compatible; reset-notice-check)" } });
+  if (short && r.headers.get("location")) return r.headers.get("location");
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
-  if (new URL(r.url).host !== new URL(url).host) throw new Error("redirected to another site");
   const parts = [];
   let size = 0;
   for await (const part of r.body) { if ((size += part.length) > LIMIT.bytes) throw new Error("page too large"); parts.push(part); }
   return Buffer.concat(parts).toString("utf8");
 }
 
+// What X says about one post now: { notice }, { review } or null. Throws when X does not answer properly.
+async function look(key, fetchText, left) {
+  const [h, id] = key.split("/");
+  const embed = async (i) => JSON.parse(await fetchText("https://publish.x.com/oembed?omit_script=1&dnt=1&url=" + encodeURIComponent(`https://x.com/${h}/status/${i}`), left()));
+  const answer = await embed(id), text = postText(answer, h, id);
+  if (text === null) {
+    // A repost: X answers with the other account's post. Not this account's words, and that will not change.
+    const shown = /&mdash; [^<]*<a href="https:\/\/x\.com\/\w+\/status\/(\d+)/.exec(answer?.html)?.[1];
+    if (shown && shown !== id) return null;
+    throw new Error("X names another author or no text");
+  }
+  const link = /^([\s\S]*\S)\s+(https:\/\/t\.co\/\w+)$/.exec(text), j = link && judge(h, id, link[1]);
+  if (!j?.notice) return judge(h, id, text);
+  // A link at the end may limit the promise. It is harmless only when it quotes this account's own earlier post and that one
+  // is itself a fully understood promise.
+  const quoted = /^https:\/\/(?:x|twitter)\.com\/\w+\/status\/(\d{15,20})$/.exec((await fetchText(link[2], left())).trim())?.[1];
+  try {
+    const earlier = quoted && postText(await embed(quoted), h, quoted);
+    if (earlier && postTime(quoted) < postTime(id) && judge(h, quoted, earlier)?.notice) return j;
+  } catch (e) { if (e.status !== 404) throw e; }
+  return judge(h, id, text);
+}
+
 export async function scan(state, now, fetchText = get) {
   const ids = new Set(), errors = [], notices = [], review = [], end = Date.now() + LIMIT.ms;
+  const left = () => Math.max(1, Math.min(20e3, end - Date.now())); // one request, and never past the end of the run
   let pages = 0, asked = 0, answered = 0;
   for (const url of PAGES) {
-    try { for (const key of postIds(await fetchText(url), now)) ids.add(key); pages++; } catch (e) { errors.push(`${url}: ${e.message}`); }
+    try { for (const key of postIds(await fetchText(url, left()), now)) ids.add(key); pages++; } catch (e) { errors.push(`${url}: ${e.message}`); }
   }
   const time = (key) => postTime(key.split("/")[1]);
   const open = [...ids].filter((key) => !state.seen[key]).sort((a, b) => time(b) - time(a));
   if (open.length > LIMIT.posts) errors.push(`${open.length} new posts, only the newest ${LIMIT.posts} are read`);
   for (const key of open.slice(0, LIMIT.posts)) {
     if (Date.now() > end) { errors.push("out of time; the rest is read next hour"); break; }
-    const [h, id] = key.split("/"), post = `https://x.com/${h}/status/${id}`;
     asked++;
     try {
-      const answer = JSON.parse(await fetchText("https://publish.x.com/oembed?omit_script=1&dnt=1&url=" + encodeURIComponent(post)));
+      const j = await look(key, fetchText, left);
       answered++;
-      const text = postText(answer, h, id);
-      // A repost: X answers with the other account's post. Not this account's words, and that will not change.
-      const shown = /&mdash; [^<]*<a href="https:\/\/x\.com\/\w+\/status\/(\d+)/.exec(answer?.html)?.[1];
-      if (text === null && !(shown && shown !== id)) throw new Error("X names another author or no text");
-      const j = text === null ? null : judge(h, id, text);
       if (j?.notice) notices.push(j.notice);
       if (j?.review) review.push(j.review);
       state.seen[key] = iso(now);
     } catch (e) {
-      errors.push(`${post}: ${e.message}`);
+      errors.push(`${key}: ${e.message}`);
       if (e.status === 404) { answered++; state.seen[key] = iso(now); } // deleted; anything else is tried again while the post is recent
     }
   }
@@ -145,9 +166,23 @@ export async function scan(state, now, fetchText = get) {
   return { ok: pages > 0 && (!asked || answered > 0), pages, ids: ids.size, notices, review, errors };
 }
 
+// Notices from earlier runs, asked again before they are published: a post deleted or changed since is dropped, and one that
+// X does not answer for waits for the next run.
+export async function confirm(notices, fetchText = get) {
+  const good = [], gone = [], review = [], end = Date.now() + 60e3;
+  for (const n of notices) {
+    try {
+      const j = await look(n.source.slice("https://x.com/".length).replace("/status", ""), fetchText, () => Math.max(1, Math.min(20e3, end - Date.now())));
+      if (j?.review) review.push(j.review);
+      if (JSON.stringify(j?.notice) === JSON.stringify(n)) good.push(n); else gone.push(n.source);
+    } catch (e) { if (e.status === 404) gone.push(n.source); }
+  }
+  return { good, gone, review };
+}
+
 // One commit on top of origin/main that changes FILE and nothing else. A lost race fails the push; the next run tries again.
 export function publish(repo, fresh, now) {
-  const git = (args, o = {}) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], ...o }).trim();
+  const git = (args, o = {}) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 60e3, killSignal: "SIGKILL", ...o }).trim();
   // A ref of its own: another fetch in this clone may move FETCH_HEAD or origin/main at any time.
   const ref = `refs/x-watch/${process.pid}`;
   git(["fetch", "--quiet", "origin", `+refs/heads/main:${ref}`]);
@@ -156,6 +191,10 @@ export function publish(repo, fresh, now) {
   if (!git(["ls-tree", "--name-only", base, "--", FILE])) throw new Error(`${FILE} is not on main yet`);
   const next = merge(JSON.parse(git(["show", `${base}:${FILE}`])), fresh, now);
   if (!next) return "nothing new for the site";
+  // The site's own rule for a usable notice, from the version this commit goes on top of.
+  const site = {};
+  new Function("window", git(["show", `${base}:site/assets/home-core.js`]))(site);
+  if (!next.notices.every(site.AQW_HOME.announced)) throw new Error("refusing to publish: a notice does not fit the site's format");
   const dir = mkdtempSync(join(tmpdir(), "x-watch-")), env = { ...process.env, GIT_INDEX_FILE: join(dir, "index") };
   try {
     const blob = git(["hash-object", "-w", "--stdin"], { input: JSON.stringify(next, null, 2) + "\n" });
@@ -175,11 +214,13 @@ async function main(argv) {
   const path = opt("--state"), repo = opt("--repo"), now = Date.now();
   if (!path || (argv.includes("--publish") && !repo)) { console.error("usage: x-watch.mjs --state FILE [--repo DIR --publish]"); return 2; }
   mkdirSync(dirname(path), { recursive: true });
-  // One run at a time per state file. A lock older than any run can last was left by a crash.
-  const lock = path + ".lock";
-  try { if (now - statSync(lock).mtimeMs > 30 * 60e3) rmSync(lock); } catch (e) { if (e.code !== "ENOENT") throw e; }
-  try { writeFileSync(lock, String(process.pid), { flag: "wx" }); } catch (e) { if (e.code !== "EEXIST") throw e; console.error("another run is busy"); return 75; }
-  try { return await run(path, argv.includes("--publish") ? repo : null, now); } finally { rmSync(lock, { force: true }); }
+  // One run at a time per state file: lockf holds a kernel lock while its child runs, so a crash leaves nothing behind. Exit 75: busy.
+  if (process.env.X_WATCH_LOCKED !== path) {
+    const r = spawnSync("/usr/bin/lockf", ["-k", "-s", "-t", "0", path + ".lock", process.execPath, fileURLToPath(import.meta.url), ...argv], { stdio: "inherit", env: { ...process.env, X_WATCH_LOCKED: path } });
+    if (r.error) throw r.error;
+    return r.status ?? 1;
+  }
+  return run(path, argv.includes("--publish") ? repo : null, now);
 }
 
 export async function run(path, repo, now, fetchText = get) {
@@ -193,7 +234,11 @@ export async function run(path, repo, now, fetchText = get) {
   if (r.ok) state.lastSuccess = iso(now);
   let published = "scan only", failed = false;
   if (repo && state.notices.length) {
-    try { published = publish(repo, state.notices, now); state.notices = []; } catch (e) { failed = true; published = "publish failed: " + (e.stderr || e.message).trim(); }
+    const fresh = new Set(r.notices.map((n) => n.source)), old = await confirm(state.notices.filter((n) => !fresh.has(n.source)), fetchText);
+    state.notices = state.notices.filter((n) => !old.gone.includes(n.source));
+    state.review = [...state.review, ...old.review].slice(-50);
+    const ready = state.notices.filter((n) => fresh.has(n.source) || old.good.includes(n));
+    try { if (ready.length) { published = publish(repo, ready, now); state.notices = state.notices.filter((n) => !ready.includes(n)); } else published = "nothing confirmed to publish"; } catch (e) { failed = true; published = "publish failed: " + (e.stderr || e.message).trim(); }
   }
   writeFileSync(path + ".tmp", JSON.stringify(state, null, 2) + "\n");
   renameSync(path + ".tmp", path);

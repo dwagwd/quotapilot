@@ -92,7 +92,7 @@ test("bad data is refused, single bad records are skipped, an empty list is fine
 test("an announced reset shows until one is recorded, says so when it is late, and goes away a day later", () => {
   const w = {}; new Function("window", readFileSync(new URL("../assets/home-core.js", import.meta.url), "utf8"))(w);
   const C = w.AQW_HOME;
-  const n = (by, announced = "2026-12-25T22:49:48Z", o = {}) => ({ provider: "chatgpt", announced, by, source: "https://x.com/thsottiaux/status/2", ...o });
+  const n = (by, announced = "2026-12-25T22:49:48Z", o = {}) => { const source = o.source ?? "https://x.com/thsottiaux/status/2"; return { provider: "chatgpt", product: "Codex", announced, by, source, sourceHandle: "@" + String(source.toString?.()).split("/")[3], ...o }; };
   const second = n("2026-12-27T00:00:00Z"), first = n("2026-12-25T21:00:00Z", "2026-12-25T19:39:35Z", { source: "https://x.com/thsottiaux/status/1" });
   const at = (iso, list = [], notices = [first, second], p = "chatgpt") => C.notice({ notices }, list, p, new Date(iso));
   const landed = (iso, some = false) => [{ at: iso, some }];
@@ -104,6 +104,7 @@ test("an announced reset shows until one is recorded, says so when it is late, a
   assert.equal(at("2026-12-27T00:00:00Z").late, true);
   assert.equal(at("2026-12-28T00:00:00Z"), null);
   assert.equal(at("2026-12-26T06:00:00Z", [], [second], "claude"), null);
+  for (const o of [{ product: "Claude" }, { product: undefined }, { sourceHandle: "@openaidevs" }]) assert.equal(at("2026-12-26T06:00:00Z", [], [{ ...second, ...o }]), null, JSON.stringify(o));
   for (const bad of [null, {}, { notices: 1 }, { notices: [null, n("soon"), n("2026-12-27T00:00:00Z", undefined, { source: "javascript:alert(1)" }),
     n("2026-12-27T00:00:00Z", undefined, { source: {} }), n("2026-12-27T00:00:00Z", undefined, { source: Object.create(null) }), n(1798329600000), n("2026-12-27T00:00:00Z", null), n("2026-12-25T00:00:00Z"), n("2027-01-20T00:00:00Z"),
     n("2026-12-27T00:00:00Z", undefined, { source: "https://x.com/someone/status/2" }), n("2026-12-27T00:00:00Z", undefined, { source: "https://x.com/claudedevs/status/2" }), n("2026-12-27T00:00:00Z", undefined, { source: "https://x.com/constructor/status/2" })] }]) assert.equal(C.notice(bad, [], "chatgpt", new Date("2026-12-26T06:00:00Z")), null);

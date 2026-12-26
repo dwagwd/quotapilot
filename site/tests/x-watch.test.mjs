@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deadline, judge, merge, postIds, postText, postTime, publish, run, scan, HANDLES } from "../../scripts/x-watch.mjs";
+import { confirm, deadline, judge, merge, postIds, postText, postTime, publish, run, scan, HANDLES } from "../../scripts/x-watch.mjs";
 
 // The two posts of 25 Dec 2026.
 const FIRST = "2136547424890200433", SECOND = "2136595292728484104";
@@ -12,7 +12,7 @@ const TEXT = { [FIRST]: "Reset lands before 1pm PST today. Hope you have a fabul
 const NOW = Date.parse("2026-12-26T00:00:00Z");
 // What X's oEmbed answered on 26 Dec, with the parts that matter replaceable.
 const answer = (id, text = TEXT[id], who = "thsottiaux") => ({ url: `https://x.com/${who}/status/${id}`, author_name: "Tibo", author_url: `https://x.com/${who}`,
-  html: `<blockquote class="twitter-tweet" data-dnt="true"><p lang="en" dir="ltr">${text} <a href="https://t.co/a">https://t.co/a</a></p>&mdash; Tibo (@${who}) <a href="https://x.com/${who}/status/${id}?ref_src=twsrc%5Etfw">December 25, 2026</a></blockquote>\n\n` });
+  html: `<blockquote class="twitter-tweet" data-dnt="true"><p lang="en" dir="ltr">${text}</p>&mdash; Tibo (@${who}) <a href="https://x.com/${who}/status/${id}?ref_src=twsrc%5Etfw">December 25, 2026</a></blockquote>\n\n` });
 const iso = (ms) => ms === null ? null : new Date(ms).toISOString();
 
 test("the two real posts give their time and their deadline", () => {
@@ -44,7 +44,8 @@ test("a post becomes a notice only when every sentence is understood", () => {
     "If all goes well we reset by 4pm PST tomorrow.", "Reset lands by 4pm PST tomorrow or by 6pm PST Sunday.", "Reset lands by 4pm PST tomorrow. Reset lands by 6pm PST tomorrow.", "The fix ships by 4pm PST today. No reset.", "Reset lands by 25pm PST tomorrow", "Reset lands by 1am PST today",
     "My limit resets by 4pm PST tomorrow.", "Please reset passwords by 4pm PST tomorrow.", "Reset lands by 4pm PST tomorrow for Pro only.", "Reset lands by 4pm PST tomorrow. This is false.", "Reset lands by 4pm PST tomorrow. Pro only.",
     "Will the reset land by 4pm PST tomorrow", "Reset lands by 4pm PST tomorrow?", "“Reset lands by 4pm PST tomorrow”", "Someone said: reset lands by 4pm PST tomorrow", "Reset lands by 4pm PST tomorrow if tests pass.", "Reset might land by 4pm PST tomorrow.",
-    "Sora reset lands by 4pm PST tomorrow.", "Claude reset lands by 4pm PST tomorrow.", "Not true:\nReset lands by 4pm PST tomorrow."]) {
+    "Sora reset lands by 4pm PST tomorrow.", "Claude reset lands by 4pm PST tomorrow.", "Not true:\nReset lands by 4pm PST tomorrow.",
+    "Reset lands by 4pm PST tomorrow❓", "Reset lands by 4pm PST tomorrow 🤡", "❌ Reset lands by 4pm PST tomorrow", "Reset lands by 4pm PST tomorrow #ProOnly", "Reset lands by 4pm PST tomorrow https://t.co/a", "@someone Reset lands by 4pm PST tomorrow"]) {
     const j = judge("thsottiaux", SECOND, s);
     assert.ok(j.review && !j.notice, s);
   }
@@ -63,6 +64,9 @@ test("only recent posts of listed accounts are read, and X must name the same au
   for (const o of [{ url: undefined }, { author_url: "https://x.com/faker" }, { author_url: undefined }, { url: good.url.replace("x.com", "x.com.evil.test") }, { html: undefined }, { html: `<p>Reset</p>${good.html}` },
     { html: good.html.replace(`status/${SECOND}`, `status/${FIRST}`) }, { html: good.html.replace("blockquote class", "div class") }]) assert.equal(a(o), null, JSON.stringify(o));
   assert.equal(postText(null, "thsottiaux", SECOND), null);
+  assert.equal(a({ html: good.html.replace("(@thsottiaux)", "(@other)") }), null, "the name shown is another one");
+  assert.equal(a({ html: good.html.replace("</p>", ' <a href="https://x.com/hashtag/ProOnly">#ProOnly</a></p>') }), TEXT[SECOND] + " #ProOnly", "a linked word is kept");
+  assert.ok(judge("thsottiaux", SECOND, TEXT[SECOND] + " 🎉").notice, "a decoration changes nothing");
 });
 
 test("a scan reads each post once, and tries again after a passing failure", async () => {
@@ -79,6 +83,25 @@ test("a scan reads each post once, and tries again after a passing failure", asy
   down = false;
   assert.equal((await scan(state, NOW, get)).notices[0].by, "2026-12-27T00:00:00Z");
   assert.equal((await scan(state, NOW, get)).notices.length, 0);
+});
+
+test("a link at the end is let through only when it quotes the account's own understood promise", async () => {
+  const see = async (to, quoted) => {
+    const get = async (url) => {
+      if (url === "https://t.co/a1") return to;
+      if (!url.includes("oembed")) return `x.com/thsottiaux/status/${SECOND}`;
+      return JSON.stringify(url.includes(FIRST) ? quoted ?? (() => { throw Object.assign(new Error("HTTP 404"), { status: 404 }); })() : answer(SECOND, TEXT[SECOND] + ' <a href="https://t.co/a1">https://t.co/a1</a>'));
+    };
+    const r = await scan({ seen: {} }, NOW, get);
+    assert.deepEqual(r.errors, []);
+    return [r.notices.length, r.review.length];
+  };
+  const own = `https://twitter.com/i/status/${FIRST}`; // as X answered on 26 Dec
+  assert.deepEqual(await see(own, answer(FIRST)), [1, 0]);
+  assert.deepEqual(await see(own, answer(FIRST, "Pro only.")), [0, 1]);
+  assert.deepEqual(await see(own, answer(FIRST, undefined, "someone")), [0, 1]);
+  assert.deepEqual(await see(own, null), [0, 1], "the quoted post is gone");
+  assert.deepEqual(await see("https://openai.com/terms", answer(FIRST)), [0, 1]);
 });
 
 test("a repost is another account's words: never a notice, read once", async () => {
@@ -99,22 +122,42 @@ test("a scan is bounded, and only counts as good when X answers", async () => {
   assert.equal((await scan(state, NOW, get)).ok, true);
   assert.equal(Object.keys(state.seen).length, 40);
   assert.equal((await scan({ seen: {} }, NOW, async () => { throw new Error("down"); })).ok, false);
+  assert.equal((await scan({ seen: {} }, NOW, async (url) => url.includes("oembed") ? "{}" : many)).ok, false, "an empty answer is no answer");
+  const waits = [];
+  await scan({ seen: {} }, NOW, async (url, ms) => { waits.push(ms); return ""; });
+  assert.ok(waits.length === 3 && waits.every((ms) => ms > 0 && ms <= 20e3), "every request has a time limit");
 });
 
-test("the state survives a bad file, and one run at a time may use it", async () => {
-  const root = mkdtempSync(join(tmpdir(), "x-watch-state-")), path = join(root, "state.json"), script = new URL("../../scripts/x-watch.mjs", import.meta.url).pathname;
-  const start = () => { try { execFileSync(process.execPath, [decodeURIComponent(script), "--state", path], { stdio: "ignore", env: { PATH: process.env.PATH }, timeout: 60e3 }); return 0; } catch (e) { return e.status; } };
+test("a waiting notice is asked again before it is published", async () => {
+  const n = judge("thsottiaux", SECOND, TEXT[SECOND]).notice, ask = (f) => confirm([n], async () => f());
+  assert.deepEqual(await ask(() => JSON.stringify(answer(SECOND))), { good: [n], gone: [], review: [] });
+  assert.deepEqual((await ask(() => { throw Object.assign(new Error("HTTP 404"), { status: 404 }); })).gone, [n.source], "deleted");
+  const changed = await ask(() => JSON.stringify(answer(SECOND, "No second reset after all.")));
+  assert.deepEqual([changed.good, changed.gone, changed.review.length], [[], [n.source], 1], "corrected");
+  assert.deepEqual(await ask(() => { throw new Error("timeout"); }), { good: [], gone: [], review: [] }, "unknown: neither published nor dropped");
+});
+
+test("a bad state file is left for a person to look at", async () => {
+  const root = mkdtempSync(join(tmpdir(), "x-watch-state-")), path = join(root, "state.json");
   try {
     writeFileSync(path, "{ broken");
     await assert.rejects(run(path, null, NOW, async () => ""), SyntaxError);
-    assert.equal(readFileSync(path, "utf8"), "{ broken", "left for a person to look at");
-    writeFileSync(path + ".lock", "1");
-    assert.equal(start(), 75);
-    assert.ok(existsSync(path + ".lock"), "the other run's lock stays");
-    utimesSync(path + ".lock", 1, 1);
-    assert.equal(start(), 1, "an abandoned lock is taken over, and the bad file is still reported");
-    assert.equal(existsSync(path + ".lock"), false);
+    assert.equal(readFileSync(path, "utf8"), "{ broken");
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("one run at a time uses a state file, and a crash leaves no lock", { skip: !existsSync("/usr/bin/lockf") && "needs macOS lockf" }, async () => {
+  const root = mkdtempSync(join(tmpdir(), "x-watch-lock-")), path = join(root, "state.json"), script = decodeURIComponent(new URL("../../scripts/x-watch.mjs", import.meta.url).pathname);
+  const start = () => { try { execFileSync(process.execPath, [script, "--state", path], { stdio: "ignore", env: { PATH: process.env.PATH }, timeout: 60e3 }); return 0; } catch (e) { return e.status; } };
+  writeFileSync(path, "{ broken"); // a run that gets the lock stops here with 1, before any request matters
+  const holder = spawn("/usr/bin/lockf", ["-k", path + ".lock", "/bin/sh", "-c", "echo held; exec sleep 60"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  try {
+    await new Promise((ok) => holder.stdout.once("data", ok));
+    assert.equal(start(), 75);
+    process.kill(-holder.pid, "SIGKILL");
+    await new Promise((ok) => holder.once("close", ok));
+    assert.equal(start(), 1, "the lock went with its owner");
+  } finally { try { process.kill(-holder.pid, "SIGKILL"); } catch {} rmSync(root, { recursive: true, force: true }); }
 });
 
 test("the page and the scan list the same accounts", () => {
@@ -134,9 +177,11 @@ test("a publish changes only notices.json, adds a notice once, and never forces"
     assert.throws(() => publish(work, [notice(SECOND)], NOW), /not on main yet/);
     mkdirSync(join(work, "site/data"), { recursive: true });
     writeFileSync(join(work, "site/data/notices.json"), JSON.stringify({ note: "n", notices: [{ ...notice(FIRST), by: "2026-12-20T00:00:00Z" }] }));
+    mkdirSync(join(work, "site/assets")); writeFileSync(join(work, "site/assets/home-core.js"), readFileSync(new URL("../assets/home-core.js", import.meta.url)));
     git(work, "add", "site"); git(work, "commit", "-m", "b"); git(work, "push", "origin", "HEAD:main");
     const base = git(origin, "rev-parse", "main");
     writeFileSync(join(work, "other"), "local edit");
+    assert.throws(() => publish(work, [{ ...notice(SECOND), product: "Claude" }], NOW), /does not fit/);
     assert.match(publish(work, [notice(FIRST), notice(SECOND)], NOW), /^published/);
     assert.equal(git(origin, "rev-parse", "main~1"), base);
     assert.equal(git(origin, "diff", "--name-only", base, "main"), "site/data/notices.json");

@@ -10,6 +10,9 @@ The daily job (once a day) recorded it 5 h 42 min after the first post, and the 
    promise of a reset with a deadline and a fitting time zone, next to nothing but greetings or progress notes.
    Any other post about a reset is listed for review and never published. A run is bounded (page size, 40 posts, 5 minutes)
    and locks its state file. A published notice leaves the state, so one that a person takes off the site stays off.
+   Links, tags, mentions and unusual emoji stay in the text, so they send a post to review. One exception: a link at the
+   end that quotes the same account's earlier post, when that post is itself a fully understood promise. A notice left from an
+   earlier run is asked again on X before it is published, and must pass the site's own `announced()` rule.
 2. `site/data/notices.json`: written only by that script (`resets.json` stays with the daily job).
    `publish-site-data.sh` carries main's copy (or its absence), validates what would go live, and builds on one fixed
    commit of main, so the daily job can neither remove nor overwrite it, also when both publish at once.

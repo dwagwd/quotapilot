@@ -99,7 +99,12 @@
   // The line about an announced reset, with the post it comes from.
   function announce(live, n) {
     const old = live.querySelector(".next");
-    if (!n) return old && old.remove();
+    if (!n) {
+      const focused = old && old.contains(document.activeElement);
+      if (old) old.remove();
+      if (focused) live.closest("[data-card]").querySelector(".info").focus(); // keyboard and VoiceOver users keep their place
+      return;
+    }
     const line = old || el("p", "next");
     if (!old) {
       const a = el("a", "txt", t("open"));

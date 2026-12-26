@@ -1,5 +1,15 @@
 # Handoff
 
+## Announced resets, found by an hourly scan (2026-12-26)
+
+Branch `claude/reset-notices` from main 835d003, local only. Spec: `docs/SPEC-reset-notices.md`. Nothing of it is on main yet.
+
+- Running on the owner's Mac: `com.d4nny.coderation-x-watch`, hourly, **scan only** (log `~/Library/Logs/coderation-x-watch.log`). No AI, no API key: tracker pages give post ids, X's public oEmbed gives author and text.
+- Waiting for the owner: (1) the site change on main, (2) `scripts/install-x-watch.sh --publish`, which lets the job push `site/data/notices.json` to main by itself. Do (2) only after an independent review of ae38a34.
+- Three major reviews, all FAIL; the last left one HIGH in the scanner only (markup in X's answer was dropped before judging). ae38a34 answers it by dropping nothing, and is not reviewed. Reports: workspace root `_reports/coderation-reset-notices-2026-12-26/`. Not tested with a real screen reader.
+- After the merge, the daily job's checkout needs the new `scripts/publish-site-data.sh` and `site/data/notices.json`.
+- The workspace's `ops/build-pacer/announce_watch.py` reads the same trackers every 10 minutes for quota pacing only; it does not write site data.
+
 ## 0.13.0 (2026-12-25): prices by date, honest totals
 
 Tag `v0.13.0` at e2b96cf; the owner approved this release and the push to main on 2026-12-25. Major review CONDITIONAL PASS, its four findings fixed, recheck PASS. Release state, bottle and upgrade results: last entry of `docs/WORKLOG.md`.

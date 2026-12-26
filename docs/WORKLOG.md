@@ -463,3 +463,13 @@ deadline times in Taipei; old addresses /#install, /#community and /#calculator 
 - Upgrade from 0.12.0 to 0.13.0 green: macOS (Homebrew bottle), Linux x64 and arm64, Windows installer (first attempt had no Docker on the machine), old repository address.
 - npm: the sign-in link of `npm login --auth-type=web` works for about five minutes only. The owner has no npm account yet; the sign-up page showed npm's own error page. Publishing waits until the account exists; do not make a sign-in link before that.
 - Next: redo the window dollar estimate with the simpler rule (`docs/SPEC-0.13.0.md`, "Back to planning"); merge `claude/actions-update` when a site deployment can be watched.
+
+## 2026-12-26: announced resets on the site, hourly scan of X (AI Quota Watch thread)
+
+- Cause of the late notice: one check a day (last good run 09:21 Taipei), the task text says X is usually unreadable, and the announced second reset sat inside another record's note. Published 835d003: the 25 December Codex reset is now confirmed by the vendor's own post.
+- Built: `scripts/x-watch.mjs`, `scripts/install-x-watch.sh`, `site/data/notices.json`, the "announced" line on the home cards in 8 languages; `publish-site-data.sh` works on one fixed commit of main and never touches notices.
+- Sources compared on the two posts of 25 December: codexradar has both within the hour, oEmbed verifies them free of charge, plain x.com gives nothing without a browser, two other trackers and web search missed them. No Gemini or Claude key exists in this project, so an API was not tried; it is not needed.
+- Tests: 159 of 159 pass, validators OK, live scan finds both posts, headless Chrome at 375 and 1200 px, light and dark, 8 languages without overflow.
+- Reviews: three major rounds, FAIL each time (3 high, then 1, then 1). Last high finding answered in ae38a34, not reviewed again (round limit reached).
+- Hourly job installed scan only; first run 15:33 Taipei, exit 0.
+- Next: owner's decision on the site change and on automatic publishing; record the second reset once it lands (due 08:00 Taipei, 27 December).

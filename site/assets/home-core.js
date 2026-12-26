@@ -57,6 +57,17 @@
       .filter((r) => (r.timeKnown === false ? r.day <= today : Date.parse(r.at) <= now.getTime()))
       .sort((a, b) => b.day - a.day || Date.parse(b.at) - Date.parse(a.at));
   }
+  // A reset that was announced (data/notices.json) and is not on record yet: the one due first, or one that is overdue by less than a day.
+  // list: the provider's past(); a later reset for everyone settles the announcement. Unusable records are left out.
+  function notice(json, list, provider, now) {
+    const ms = now.getTime();
+    const open = (json && Array.isArray(json.notices) ? json.notices : [])
+      .filter((n) => n && n.provider === provider && /^https:\/\/x\.com\//.test(n.source) && Number.isFinite(Date.parse(n.announced)) && Number.isFinite(Date.parse(n.by)))
+      .map((n) => ({ source: n.source, announced: Date.parse(n.announced), by: Date.parse(n.by), late: Date.parse(n.by) <= ms }))
+      .filter((n) => n.announced <= ms && ms < n.by + DAY && !list.some((r) => !r.some && Date.parse(r.at) > n.announced))
+      .sort((a, b) => a.by - b.by);
+    return open.find((n) => !n.late) || open.pop() || null;
+  }
   // Which headline is true for a reset: reported ones never read as fact, limited ones never read as everyone's.
   const headline = (r) => (r.kind === "banked" ? "banked" : "full") + (r.confidence !== "official" ? "Rep" : r.some ? "Some" : "");
   // "December 25 at 3:59 PM GMT+8": the zone is part of it, because a deadline without one can be read hours wrong.
@@ -73,5 +84,5 @@
   // Milliseconds until the visitor's next midnight.
   const untilMidnight = (now) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
 
-  root.AQW_HOME = { moment, DAY, MOVED, destination, localDay, dayOf, limited, read, past, headline, lines, untilMidnight };
+  root.AQW_HOME = { moment, DAY, MOVED, destination, localDay, dayOf, limited, read, past, notice, headline, lines, untilMidnight };
 })(typeof window !== "undefined" ? window : globalThis);

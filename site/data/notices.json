@@ -1,0 +1,13 @@
+{
+  "note": "Resets a vendor has announced on X that may not have happened yet. Written by scripts/x-watch.mjs only; resets that happened are in resets.json.",
+  "notices": [
+    {
+      "provider": "chatgpt",
+      "product": "Codex",
+      "announced": "2026-12-25T22:49:48Z",
+      "by": "2026-12-27T00:00:00Z",
+      "source": "https://x.com/thsottiaux/status/2136595292728484104",
+      "sourceHandle": "@thsottiaux"
+    }
+  ]
+}

@@ -57,6 +57,10 @@ test("the latest reset is written into the page as a plain date, never in the fu
   assert.match(claude, /<small>Dec 21<\/small>/); assert.match(claude, /<p class="what">Reset saved to use later<\/p>/); assert.match(claude, /Confirmed by Anthropic/);
   assert.equal(fillLatest(out, o), out);
   assert.match(fillLatest(page, { ...o, resets: { resets: [] } }), /<p class="n" aria-hidden="true"><\/p>/);
+  assert.doesNotMatch(out, /class="next"/);
+  const notices = { notices: [{ provider: "chatgpt", announced: "2026-12-23T22:00:00Z", by: "2026-12-25T00:00:00Z", source: "https://x.com/thsottiaux/status/1" }] };
+  const [soon, other] = fillLatest(page, { ...o, notices }).split("</section>");
+  assert.match(soon, /<p class="next"><span>A reset is announced, due by December 25[^<]*UTC[^<]*<\/span> <a [^>]*href="https:\/\/x\.com\/thsottiaux\/status\/1">/); assert.doesNotMatch(other, /class="next"/);
 });
 
 const siteRoot = new URL("..", import.meta.url).pathname.replace(/%20/g, " "), LANGS = ["en", "zh", "zh-Hans", "ja", "ko", "es", "fr", "de"];

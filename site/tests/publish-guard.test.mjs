@@ -16,7 +16,7 @@ const base = () => ({
 });
 
 // A clone whose origin/main holds base(); `edit` changes the local data before publishing.
-function publish(edit, args = []) {
+function publish(edit, args = [], live = {}) {
   const root = mkdtempSync(join(tmpdir(), 'publish-guard-'));
   const origin = join(root, 'origin.git');
   const work = join(root, 'work');
@@ -31,7 +31,7 @@ function publish(edit, args = []) {
     git(root, 'init', '--bare', '-b', 'main', origin);
     git(root, 'clone', origin, work);
     cpSync(scripts, join(work, 'scripts'), { recursive: true });
-    write(base());
+    write({ ...base(), ...live });
     git(work, 'add', '-A');
     git(work, 'commit', '-m', 'live');
     git(work, 'push', 'origin', 'HEAD:main');
@@ -42,7 +42,8 @@ function publish(edit, args = []) {
     git(work, 'commit', '-m', 'edit');
     const before = git(origin, 'rev-parse', 'main');
     const run = spawnSync('bash', ['scripts/publish-site-data.sh', '--skip-validate', ...args], { cwd: work, env, encoding: 'utf8' });
-    return { status: run.status, out: run.stdout + run.stderr, pushed: git(origin, 'rev-parse', 'main') !== before };
+    const notices = live['notices.json'] && JSON.parse(git(origin, 'show', 'main:site/data/notices.json'));
+    return { status: run.status, out: run.stdout + run.stderr, pushed: git(origin, 'rev-parse', 'main') !== before, notices };
   } finally {
     // git may still be finishing background maintenance in the temp repo.
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -80,4 +81,13 @@ test('--allow-removals publishes a deliberate removal', () => {
   const r = publish((d) => d['models.json'].models.pop(), ['--allow-removals']);
   assert.equal(r.status, 0, r.out);
   assert.equal(r.pushed, true);
+});
+
+test("the daily publish keeps main's notices.json, whatever the branch has", () => {
+  for (const edit of [() => {}, (d) => { d['notices.json'] = { notices: [] }; }]) {
+    const r = publish((d) => { d['resets.json'].resets.push(reset('2026-03-01T00:00:00Z')); edit(d); }, [], { 'notices.json': { notices: [{ source: 'x' }] } });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.pushed, true);
+    assert.deepEqual(r.notices, { notices: [{ source: 'x' }] });
+  }
 });

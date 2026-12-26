@@ -17,7 +17,7 @@ const BASE = (baseIndex >= 0 ? args[baseIndex + 1] : process.env.SITE_URL || "ht
 const OUT = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--base") || root;
 
 const load = (f) => JSON.parse(readFileSync(join(root, "data", f), "utf8"));
-const plans = load("plans.json"), changes = load("changes.json"), resets = load("resets.json"), models = load("models.json"), community = load("community.json");
+const plans = load("plans.json"), changes = load("changes.json"), resets = load("resets.json"), notices = load("notices.json"), models = load("models.json"), community = load("community.json");
 const DATES = datesFrom({ plans, changes, resets, models, community });
 
 // Sponsor link comes from the same config the home page uses (assets/config.js); empty or non-https = no sponsor link.
@@ -301,7 +301,7 @@ const SOURCES = [
 const MODELS_CORE = loadCore(root);
 const HOME_CORE = runBrowserScript("home-core.js").AQW_HOME;
 const dictOf = (L) => textOf(root, L.code);
-const withCards = (h, L, src) => src.dir ? h : fillLatest(fillCards(h, homeCards({ dict: dictOf(L), lang: L.code, locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES })), { C: HOME_CORE, dict: dictOf(L), lang: L.html, locale: L.locale, resets, now: new Date() });
+const withCards = (h, L, src) => src.dir ? h : fillLatest(fillCards(h, homeCards({ dict: dictOf(L), lang: L.code, locale: L.locale, M: MODELS_CORE, models, plans, dates: DATES })), { C: HOME_CORE, dict: dictOf(L), lang: L.html, locale: L.locale, resets, notices, now: new Date() });
 const hreflangBlock = (dir) => LANGS.map((l) => `<link rel="alternate" hreflang="${l.html}" href="${BASE}${l.path}${dir}">`).join("\n  ") + `\n  <link rel="alternate" hreflang="x-default" href="${BASE}${dir}">`;
 const HREFLANG_RE = /<link rel="alternate" hreflang="en"[^>]*>(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]*">)*/;
 for (const src of SOURCES) for (const L of LANGS.filter((l) => l.code !== "en")) {

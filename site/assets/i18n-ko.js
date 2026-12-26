@@ -38,6 +38,8 @@ window.I18N["ko"] = {
   "home.all": "{name} 초기화 전체 보기",
   "home.toolsT": "도구 더 보기",
   "home.open": "출처 열기",
+  "home.next": "초기화가 예고됐습니다. 기한은 {date}이며 아직 진행되지 않았습니다.",
+  "home.late": "예고된 초기화의 기한은 {date}이었습니다. 아직 확인되지 않았습니다.",
   "home.done": "완료",
   "home.fail": "초기화 데이터를 불러오지 못했습니다. 연결을 확인하고 페이지를 새로고침하세요.",
   "home.cheap": "가장 저렴한 모델",

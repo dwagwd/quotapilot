@@ -38,6 +38,8 @@ window.I18N["de"] = {
   "home.all": "Alle {name}-Resets",
   "home.toolsT": "Weitere Tools",
   "home.open": "Quelle öffnen",
+  "home.next": "Reset angekündigt, spätestens am {date}. Er ist noch nicht erfolgt.",
+  "home.late": "Der angekündigte Reset sollte spätestens am {date} erfolgen. Bestätigt ist er noch nicht.",
   "home.done": "Fertig",
   "home.fail": "Die Daten konnten nicht geladen werden. Prüfe deine Verbindung und lade die Seite neu.",
   "home.cheap": "Günstigstes Modell",

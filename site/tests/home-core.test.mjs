@@ -88,3 +88,21 @@ test("bad data is refused, single bad records are skipped, an empty list is fine
   assert.equal(C.read({ resets: [rec("2026-12-01T00:00:00Z"), null, { provider: "chatgpt" }, rec("nope")] }).length, 1);
   assert.deepEqual(C.past([rec("2026-12-01T00:00:00Z")], "claude", new Date("2026-12-22T00:00:00Z")), []);
 });
+
+test("an announced reset shows until one is recorded, says so when it is late, and goes away a day later", () => {
+  const w = {}; new Function("window", readFileSync(new URL("../assets/home-core.js", import.meta.url), "utf8"))(w);
+  const C = w.AQW_HOME;
+  const n = (by, announced = "2026-12-25T22:49:48Z", o = {}) => ({ provider: "chatgpt", announced, by, source: "https://x.com/thsottiaux/status/2", ...o });
+  const second = n("2026-12-27T00:00:00Z"), first = n("2026-12-25T21:00:00Z", "2026-12-25T19:39:35Z", { source: "https://x.com/thsottiaux/status/1" });
+  const at = (iso, list = [], notices = [first, second], p = "chatgpt") => C.notice({ notices }, list, p, new Date(iso));
+  const landed = (iso, some = false) => [{ at: iso, some }];
+  assert.equal(at("2026-12-25T20:00:00Z").source, first.source);
+  assert.equal(at("2026-12-26T06:00:00Z").source, second.source, "the open one wins over the late one");
+  assert.equal(at("2026-12-26T06:00:00Z", landed("2026-12-25T22:49:48Z")).late, false, "the reset recorded from the same post does not settle the next one");
+  assert.equal(at("2026-12-26T23:00:00Z", landed("2026-12-26T22:00:00Z")), null);
+  assert.equal(at("2026-12-26T23:00:00Z", landed("2026-12-26T22:00:00Z", true)).source, second.source, "a reset for some accounts settles nothing");
+  assert.equal(at("2026-12-27T00:00:00Z").late, true);
+  assert.equal(at("2026-12-28T00:00:00Z"), null);
+  assert.equal(at("2026-12-26T06:00:00Z", [], [second], "claude"), null);
+  for (const bad of [null, {}, { notices: 1 }, { notices: [null, n("soon"), n("2026-12-27T00:00:00Z", undefined, { source: "javascript:alert(1)" })] }]) assert.equal(C.notice(bad, [], "chatgpt", new Date("2026-12-26T06:00:00Z")), null);
+});

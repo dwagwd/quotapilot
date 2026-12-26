@@ -50,7 +50,7 @@
   const NAMES = { chatgpt: ["Codex", "OpenAI", "codex"], claude: ["Claude", "Anthropic", "claude"] };
   const WEEKS = 16;
   const stop = /^(zh|ja)/.test(L.html) ? "。" : ". ";
-  let data = null, failed = false, loadedAt = 0;
+  let data = null, notices = null, failed = false, loadedAt = 0;
   // Writes only real changes, so a refresh in the background is not read out again.
   const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
   const cards = [...document.querySelectorAll("[data-card]")];
@@ -77,6 +77,7 @@
       return;
     }
     if (at(".stale")) at(".stale").remove();
+    announce(at(".live"), C.notice(notices, list, p, new Date()));
     if (!list.length) {
       put(at(".vh"), "");
       put(big, "");
@@ -93,6 +94,22 @@
     const text = lines(last, dated ? "" : fmt(last.day), v);
     put(at(".what"), text.what);
     put(at(".proof"), text.proof);
+  }
+
+  // The line about an announced reset, with the post it comes from.
+  function announce(live, n) {
+    let line = live.querySelector(".next");
+    if (!n) return line && line.remove();
+    if (!line) {
+      line = el("p", "next");
+      const a = el("a", "txt", t("open"));
+      a.target = "_blank"; a.rel = "noopener";
+      line.append(el("span"), " ", a);
+      live.append(line);
+    }
+    const date = C.moment(L.html)(n.by);
+    put(line.querySelector("span"), n.late ? t("late", { date }) : t("next", { date }));
+    if (line.querySelector("a").href !== n.source) line.querySelector("a").href = n.source;
   }
 
   function calendar(list, name, today) {
@@ -157,8 +174,10 @@
   function load() {
     const mine = ++turn, stopper = new AbortController(), timer = setTimeout(() => stopper.abort(), PATIENCE);
     loadedAt = Date.now();
-    return fetch(new URL("data/resets.json", BASE), { signal: stopper.signal }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then((j) => { const next = C.read(j); if (mine === turn) { data = next; failed = false; } }) // only the newest request may answer
+    const file = (name) => fetch(new URL("data/" + name, BASE), { signal: stopper.signal }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    // Announcements are an extra: without them the page keeps the ones it has and the answer about the last reset still shows.
+    return Promise.all([file("resets.json"), file("notices.json").catch(() => null)])
+      .then(([j, n]) => { const next = C.read(j); if (mine === turn) { data = next; notices = n || notices; failed = false; } }) // only the newest request may answer
       .catch(() => { if (mine === turn) { failed = !data; loadedAt = 0; setTimeout(() => { if (!loadedAt) refresh(); }, 30e3); } }) // a failed refresh keeps what is shown and is tried again soon
       .then(() => { clearTimeout(timer); if (mine === turn) draw(); });
   }
@@ -167,11 +186,11 @@
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("online", () => { if (!loadedAt) load(); });
   setInterval(refresh, STALE + 1000);
-  // The card stops saying "use it by" the moment the offer is over.
+  // The card stops saying "use it by" the moment the offer is over, and "announced" the moment that is due.
   let due;
   function atDeadline() {
     clearTimeout(due);
-    const left = cards.map((c) => (listOf(c.dataset.card)[0] || {}).end - Date.now()).filter((ms) => ms > 0);
+    const left = cards.flatMap((c) => { const p = c.dataset.card, list = listOf(p), n = C.notice(notices, list, p, new Date()); return [(list[0] || {}).end, n && n.by, n && n.by + DAY]; }).map((ms) => ms - Date.now()).filter((ms) => ms > 0);
     if (left.length) due = setTimeout(draw, Math.min(...left, 864e5) + 500); // a day at most: longer timers overflow
   }
   (function midnight() { setTimeout(() => { draw(); midnight(); }, C.untilMidnight(new Date()) + 1000); })();

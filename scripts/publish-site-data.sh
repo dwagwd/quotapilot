@@ -44,6 +44,11 @@ export GIT_INDEX_FILE="$WORK/index"
 git read-tree origin/main
 git rm -r --cached -q -f --ignore-unmatch site/data
 git read-tree --prefix=site/data/ "HEAD:site/data"
+# notices.json belongs to scripts/x-watch.mjs: main's copy stays, whatever this branch has.
+NOTICES="site/data/notices.json"
+if LIVE_NOTICES="$(git rev-parse --verify --quiet "origin/main:$NOTICES")"; then
+  git update-index --add --cacheinfo "100644,$LIVE_NOTICES,$NOTICES"
+fi
 TREE="$(git write-tree)"
 
 # The app and CLI use a table generated from models.json. Rebuild it with the generator that is live on main,

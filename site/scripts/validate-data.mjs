@@ -1,11 +1,15 @@
 // Checks that every number on the site carries a source and a date.
 // Run: node scripts/validate-data.mjs [data directory]
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const dir = process.argv[2] || fileURLToPath(new URL("../data", import.meta.url));
 const load = (f) => JSON.parse(readFileSync(join(dir, f)));
-const plans = load("plans.json"), models = load("models.json"), changes = load("changes.json"), resets = load("resets.json"), notices = load("notices.json");
+const plans = load("plans.json"), models = load("models.json"), changes = load("changes.json"), resets = load("resets.json");
+// Main may not have the announcements yet; everything else is required.
+const notices = existsSync(join(dir, "notices.json")) ? load("notices.json") : { notices: [] };
+const core = {};
+new Function("window", readFileSync(fileURLToPath(new URL("../assets/home-core.js", import.meta.url)), "utf8"))(core);
 const errors = [];
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "") && !isNaN(new Date(d)) && new Date(d).toISOString().slice(0, 10) === d;
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10); // the reviewer's day can be ahead of UTC
@@ -57,10 +61,8 @@ for (const r of resets.resets) {
   if (!r.text?.en || !r.text?.zh) errors.push(`${id}: text needs en + zh`);
 }
 for (const n of notices.notices) {
-  const id = `notice ${n.source}`, a = Date.parse(n.announced), b = Date.parse(n.by);
-  if (!["chatgpt", "claude"].includes(n.provider)) errors.push(`${id}: unknown provider`);
-  if (!/^https:\/\/x\.com\/\w+\/status\/\d+$/.test(n.source || "") || (n.sourceHandle || "").toLowerCase() !== "@" + (n.source || "").split("/")[3]?.toLowerCase()) errors.push(`${id}: needs the post and its account`);
-  if (!(b > a) || b - a > 8 * 864e5) errors.push(`${id}: the deadline must follow the post within 8 days`);
+  // The page skips what announced() refuses, so nothing unusable may go live unnoticed.
+  if (!core.AQW_HOME.announced(n) || n.sourceHandle?.toLowerCase() !== "@" + n.source.split("/")[3].toLowerCase()) errors.push(`notice ${n?.source}: needs the vendor account's post, its provider and a deadline within 8 days after it`);
 }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`OK: ${plans.providers.reduce((n, p) => n + p.plans.length, 0)} plans, ${models.models.length} models, ${changes.changes.length} changes, ${resets.resets.length} resets, all sourced and dated.`);

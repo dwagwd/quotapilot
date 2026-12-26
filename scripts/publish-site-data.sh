@@ -36,17 +36,20 @@ for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply;
 done
 
 git fetch --quiet origin main
+# Everything below is built on and compared with this one commit. When main moves meanwhile, the push is refused.
+BASE="$(git rev-parse origin/main)"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/publish-site-data.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 export GIT_INDEX_FILE="$WORK/index"
 
-git read-tree origin/main
+git read-tree "$BASE"
 git rm -r --cached -q -f --ignore-unmatch site/data
 git read-tree --prefix=site/data/ "HEAD:site/data"
-# notices.json belongs to scripts/x-watch.mjs: main's copy stays, whatever this branch has.
+# notices.json belongs to scripts/x-watch.mjs: main's copy stays, or none, whatever this branch has.
 NOTICES="site/data/notices.json"
-if LIVE_NOTICES="$(git rev-parse --verify --quiet "origin/main:$NOTICES")"; then
+git rm --cached -q -f --ignore-unmatch "$NOTICES"
+if LIVE_NOTICES="$(git rev-parse --verify --quiet "$BASE:$NOTICES")"; then
   git update-index --add --cacheinfo "100644,$LIVE_NOTICES,$NOTICES"
 fi
 TREE="$(git write-tree)"
@@ -55,16 +58,16 @@ TREE="$(git write-tree)"
 # never the local one, and add it only when a price changed (a new review date alone changes nothing).
 PRICES="Sources/UsageCore/ModelPrices.generated.swift"
 prices_only() { grep -v -e '^// USD per million tokens, ' -e '^    static let reviewed = ' -e '^    static let changed = ' "$1" | sort; }
-if git cat-file -e "origin/main:scripts/gen-prices.py" 2>/dev/null && git cat-file -e "origin/main:$PRICES" 2>/dev/null; then
+if git cat-file -e "$BASE:scripts/gen-prices.py" 2>/dev/null && git cat-file -e "$BASE:$PRICES" 2>/dev/null; then
   if ! command -v python3 >/dev/null 2>&1; then
     echo "python3 not found, cannot rebuild the app's price table; install Python 3." >&2
     exit 1
   fi
   GEN="$WORK/gen"
   mkdir -p "$GEN/scripts" "$GEN/site/data" "$GEN/$(dirname "$PRICES")"
-  git show "origin/main:scripts/gen-prices.py" >"$GEN/scripts/gen-prices.py"
+  git show "$BASE:scripts/gen-prices.py" >"$GEN/scripts/gen-prices.py"
   git show "$TREE:site/data/models.json" >"$GEN/site/data/models.json"
-  git show "origin/main:$PRICES" >"$WORK/live.swift"
+  git show "$BASE:$PRICES" >"$WORK/live.swift"
   cp "$WORK/live.swift" "$GEN/$PRICES" # the generator compares with it to see whether a price moved
   python3 "$GEN/scripts/gen-prices.py"
   # This file is compiled into the app: every line must be a known one, and each date line may appear once.
@@ -113,12 +116,12 @@ PY
 fi
 unset GIT_INDEX_FILE
 
-if [ "$TREE" = "$(git rev-parse 'origin/main^{tree}')" ]; then
+if [ "$TREE" = "$(git rev-parse "$BASE^{tree}")" ]; then
   echo "site data already live"
   exit 0
 fi
 
-CHANGED="$(git diff --name-only origin/main "$TREE")"
+CHANGED="$(git diff --name-only "$BASE" "$TREE")"
 if [ -z "$CHANGED" ]; then
   echo "site data already live"
   exit 0
@@ -137,7 +140,7 @@ elif ! command -v node >/dev/null 2>&1; then
   echo "node not found, cannot check for removed records; install Node.js." >&2
   exit 1
 else
-  node "$TOPLEVEL/scripts/check-site-data-removals.mjs" origin/main "$TREE"
+  node "$TOPLEVEL/scripts/check-site-data-removals.mjs" "$BASE" "$TREE"
 fi
 
 # Validation reads the working tree, so it only counts when that matches HEAD.
@@ -150,17 +153,20 @@ elif ! git diff --quiet HEAD -- site/data; then
   echo "site/data has uncommitted changes, cannot validate HEAD's data; commit or stash them, or pass --skip-validate." >&2
   exit 1
 else
-  node site/scripts/validate-data.mjs
+  # The files that would go live, not the ones lying here: notices.json comes from main.
+  mkdir "$WORK/live"
+  git archive "$TREE" site/data | tar -x -C "$WORK/live"
+  node site/scripts/validate-data.mjs "$WORK/live/site/data"
 fi
 
 echo "Changes to publish:"
-git diff --stat origin/main "$TREE"
+git diff --stat "$BASE" "$TREE"
 
 if [ "$DRY_RUN" = 1 ]; then
   echo "Dry run: nothing committed or pushed."
   exit 0
 fi
 
-COMMIT="$(git commit-tree "$TREE" -p origin/main -m "$MESSAGE")"
+COMMIT="$(git commit-tree "$TREE" -p "$BASE" -m "$MESSAGE")"
 git push origin "$COMMIT:refs/heads/main"
 echo "Pushed $COMMIT"

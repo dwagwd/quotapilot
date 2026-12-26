@@ -38,7 +38,7 @@ window.I18N["zh-Hans"] = {
   "home.all": "所有 {name} 重置",
   "home.toolsT": "更多工具",
   "home.open": "打开来源",
-  "home.next": "已预告重置，最晚 {date} 前到，目前还没发生。",
+  "home.next": "已预告重置，最晚 {date} 前到，目前尚未确认。",
   "home.late": "预告的重置最晚应在 {date} 前到，目前尚未确认。",
   "home.done": "完成",
   "home.fail": "重置数据加载失败。请检查网络连接，然后重新加载页面。",

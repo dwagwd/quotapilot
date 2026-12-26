@@ -104,5 +104,7 @@ test("an announced reset shows until one is recorded, says so when it is late, a
   assert.equal(at("2026-12-27T00:00:00Z").late, true);
   assert.equal(at("2026-12-28T00:00:00Z"), null);
   assert.equal(at("2026-12-26T06:00:00Z", [], [second], "claude"), null);
-  for (const bad of [null, {}, { notices: 1 }, { notices: [null, n("soon"), n("2026-12-27T00:00:00Z", undefined, { source: "javascript:alert(1)" })] }]) assert.equal(C.notice(bad, [], "chatgpt", new Date("2026-12-26T06:00:00Z")), null);
+  for (const bad of [null, {}, { notices: 1 }, { notices: [null, n("soon"), n("2026-12-27T00:00:00Z", undefined, { source: "javascript:alert(1)" }),
+    n("2026-12-27T00:00:00Z", undefined, { source: {} }), n("2026-12-27T00:00:00Z", undefined, { source: Object.create(null) }), n(1798329600000), n("2026-12-27T00:00:00Z", null), n("2026-12-25T00:00:00Z"), n("2027-01-20T00:00:00Z"),
+    n("2026-12-27T00:00:00Z", undefined, { source: "https://x.com/someone/status/2" }), n("2026-12-27T00:00:00Z", undefined, { source: "https://x.com/claudedevs/status/2" }), n("2026-12-27T00:00:00Z", undefined, { source: "https://x.com/constructor/status/2" })] }]) assert.equal(C.notice(bad, [], "chatgpt", new Date("2026-12-26T06:00:00Z")), null);
 });

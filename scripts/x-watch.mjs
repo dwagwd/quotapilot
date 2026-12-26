@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // Hourly look for announced usage resets on X, without a login, an API key or an AI (docs/SPEC-reset-notices.md).
 // Usage: node scripts/x-watch.mjs --state FILE [--repo DIR --publish]
-// Tracker pages give the ids of new posts; X's public oEmbed gives author and text. Only a post that names a reset
-// and a deadline becomes a notice. Other posts about resets are listed under "review" in the state file.
+// Tracker pages give the ids of new posts; X's public oEmbed gives author and text. Only a post in which every sentence
+// is understood, one of them the promise of a reset with a deadline, becomes a notice. Other posts about resets are
+// listed under "review" in the state file.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PAGES = ["https://codexradar.com/", "https://whenaireset.com/", "https://whenaireset.com/anthropic"];
 // Accounts that speak for the vendor, and what their resets are about.
-const HANDLES = {
+export const HANDLES = {
   thsottiaux: ["chatgpt", "Codex"], openaidevs: ["chatgpt", "Codex"],
   claudedevs: ["claude", "Claude"], lydiahallie: ["claude", "Claude"]
 };
@@ -21,54 +22,63 @@ const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 // The time of a post is in its id.
 export const postTime = (id) => Number((BigInt(id) >> 22n) + 1288834974657n);
 
-// Ids of listed accounts in a page, not older than maxAge.
+// Posts of listed accounts in a page as "handle/id", not older than maxAge. Two names for one id are both kept: X decides.
 export function postIds(html, now, maxAge = 3 * DAY) {
-  const out = new Map();
+  const out = new Set();
   for (const [, h, id] of html.replace(/\\\//g, "/").matchAll(/(?:x|twitter)\.com\/(\w{1,15})\/status\/(\d{15,20})/gi)) {
     const at = postTime(id);
-    if (Object.hasOwn(HANDLES, h.toLowerCase()) && at <= now && now - at <= maxAge) out.set(id, h.toLowerCase());
+    if (Object.hasOwn(HANDLES, h.toLowerCase()) && at <= now && now - at <= maxAge) out.add(`${h.toLowerCase()}/${id}`);
   }
   return out;
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " ", mdash: "—" };
-// The post's own text from an oEmbed answer, or null when it is not by that account.
+// The post's own text from an oEmbed answer, or null unless its address, its author and the link in the embed all name that post.
 export function postText(answer, handle, id) {
-  const m = /^https:\/\/(?:x|twitter)\.com\/(\w+)\/status\/(\d+)$/.exec(answer?.url || "");
-  if (!m || m[1].toLowerCase() !== handle || m[2] !== id) return null;
-  const p = /<p\b[^>]*>([\s\S]*?)<\/p>/.exec(answer.html || "");
-  return p && p[1].replace(/<br\s*\/?>/gi, "\n").replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, "").replace(/<[^>]+>/g, "")
+  const same = (url, path) => typeof url === "string" && new RegExp(`^https://(?:x|twitter)\\.com/${path}$`, "i").test(url);
+  if (!same(answer?.url, `${handle}/status/${id}`) || !same(answer.author_url, handle) || typeof answer.html !== "string") return null;
+  const m = /^<blockquote class="twitter-tweet"[^>]*><p\b[^>]*>([\s\S]*?)<\/p>&mdash; [^<]*<a href="([^"?]*)[^"]*">[^<]*<\/a><\/blockquote>\s*$/.exec(answer.html);
+  if (!m || !same(m[2], `${handle}/status/${id}`)) return null;
+  return m[1].replace(/<br\s*\/?>/gi, "\n").replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, "").replace(/<[^>]+>/g, "")
     .replace(/&(#?\w+);/g, (all, e) => ENTITIES[e] ?? all).trim();
 }
 
 // ---------- deadline ----------
-const ZONES = { PST: "America/Los_Angeles", PDT: "America/Los_Angeles", PT: "America/Los_Angeles", EST: "America/New_York", EDT: "America/New_York", ET: "America/New_York", UTC: "UTC", GMT: "UTC" };
+// PST names one offset, PT whatever holds there that day. "PST" in July is a mistake we cannot resolve, so it is not used.
+const LA = "America/Los_Angeles", NY = "America/New_York";
+const ZONES = { PST: [LA, -8], PDT: [LA, -7], PT: [LA], EST: [NY, -5], EDT: [NY, -4], ET: [NY], UTC: ["UTC"], GMT: ["UTC"] };
 const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const wall = (ms, timeZone) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(ms).map((p) => [p.type, Number(p.value)]));
-// A wall-clock time in a zone as a moment.
-function moment(y, mo, d, h, mi, zone) {
+// A wall-clock time in a zone as a moment; null when the clock skips it or shows it twice that day.
+function moment(y, mo, d, h, mi, [zone, offset]) {
   const want = Date.UTC(y, mo - 1, d, h, mi);
-  let ms = want;
-  for (let i = 0; i < 2; i++) { const w = wall(ms, zone); ms += want - Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute); }
-  return ms;
+  const read = (ms) => { const w = wall(ms, zone); return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute); };
+  const fits = [...new Set([-DAY, DAY].map((o) => want - (read(want + o) - (want + o))))].filter((ms) => read(ms) === want);
+  return fits.length === 1 && (offset === undefined || want - fits[0] === offset * HOUR) ? fits[0] : null;
 }
 const RESET = /\bresets?\b|\bresetting\b/i;
-const DUE = /\b(?:by|before)\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)\s*(PST|PDT|PT|EST|EDT|ET|UTC|GMT)\b/gi;
-// Not a promise to everyone: questions, denials, conditions, things already done, and a reader's own limit.
-const NOT = /\?|\b(?:no|not|never|cannot|without|if|unless|might|may|maybe|could|hope|hoping|hopefully|landed|done|completed|was|were|did|already|cancell?ed|delayed|your|expires?|some|affected)\b|n['’]t\b/i;
-export function deadline(text, posted) {
-  const found = [];
-  for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
-    const due = [...s.matchAll(DUE)];
-    if (!due.length || !RESET.test(s)) continue;
-    if (due.length > 1 || NOT.test(s)) return null;
-    const [, hour, minute, half, z] = due[0], h = Number(hour), mi = Number(minute || 0), zone = ZONES[z.toUpperCase()];
+// The promise, as a whole sentence. Anything it does not cover (a plan, a condition, "my limit") leaves the post to a person.
+const OWN = { chatgpt: "codex|chatgpt", claude: "claude code|claude" };
+const promise = (own) => {
+  const day = "(?:on )?(?<DAY>today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday)", all = "(?: (?:for|to) (?:everyone|all users))?";
+  const time = "(?:by|before) (?<h>\\d{1,2})(?::(?<m>\\d\\d))? ?(?<half>am|pm) (?<zone>PST|PDT|PT|EST|EDT|ET|UTC|GMT)";
+  const what = `(?:(?:the|a|another|next|first|second|third|final|full|extra|usage|rate|limits?|${own}) )*resets? (?:(?:is |are |will be )?(?:landing|coming|arriving|rolling out)|(?:will )?(?:lands?|arrives?|comes?|rolls? out))`;
+  const we = `we(?:['’]re| are| will be) resetting (?:(?:all|the|usage|rate|${own}) )*limits|we(?:['’]ll| will) reset (?:(?:all|the|usage|rate|${own}) )*limits`;
+  return [`${day} ${time}`, `${time} ${day}`].map((when) => new RegExp(`^(?:${what}|${we})${all} ${when}${all}$`.replace("<DAY>", "<day>"), "i"));
+};
+// The only other sentences that may stand next to it.
+const HARMLESS = /^(?:(?:mostly|fully|now) (?:propagated|rolled out)|(?:enjoy|happy|(?:hope you )?have an? (?:great|good|nice|fabulous|wonderful|lovely)) (?:the |your )?(?:holidays?|weekend|day|christmas|new year)|merry christmas|thanks|thank you)$/i;
+export function deadline(text, posted, provider = "chatgpt") {
+  const forms = promise(OWN[provider]), found = [];
+  for (const raw of text.split(/(?<=[.!?])\s+|\n+/)) {
+    const s = raw.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+    const g = forms.map((f) => f.exec(s)).find(Boolean)?.groups;
+    if (!g) { if (s && !HARMLESS.test(s)) return null; continue; }
+    const h = Number(g.h), mi = Number(g.m || 0), zone = ZONES[g.zone.toUpperCase()], day = g.day.toLowerCase();
     if (h < 1 || h > 12 || mi > 59) return null;
-    const days = [...s.matchAll(/\b(today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi)].map((m) => m[1].toLowerCase());
-    if (days.length !== 1) return null; // without a day the deadline would be a guess
-    const w = wall(posted, zone), here = new Date(Date.UTC(w.year, w.month - 1, w.day)).getUTCDay(), i = WEEK.indexOf(days[0]);
-    const add = i >= 0 ? (i - here + 7) % 7 : days[0] === "tomorrow" ? 1 : 0;
-    found.push(moment(w.year, w.month, w.day + add, (h % 12) + (/pm/i.test(half) ? 12 : 0), mi, zone));
+    const w = wall(posted, zone[0]), here = new Date(Date.UTC(w.year, w.month - 1, w.day)).getUTCDay(), i = WEEK.indexOf(day);
+    const add = i >= 0 ? (i - here + 7) % 7 : day === "tomorrow" ? 1 : 0;
+    found.push(moment(w.year, w.month, w.day + add, (h % 12) + (/pm/i.test(g.half) ? 12 : 0), mi, zone));
   }
   return found.length === 1 && found[0] > posted ? found[0] : null;
 }
@@ -76,9 +86,9 @@ export function deadline(text, posted) {
 // What a verified post means: a notice, something for a person to read, or nothing.
 export function judge(handle, id, text) {
   if (!RESET.test(text)) return null;
-  const posted = postTime(id), by = deadline(text, posted), source = `https://x.com/${handle}/status/${id}`;
-  if (by === null) return { review: { at: iso(posted), source, text } };
   const [provider, product] = HANDLES[handle];
+  const posted = postTime(id), by = deadline(text, posted, provider), source = `https://x.com/${handle}/status/${id}`;
+  if (by === null) return { review: { at: iso(posted), source, text } };
   return { notice: { provider, product, announced: iso(posted), by: iso(by), source, sourceHandle: "@" + handle } };
 }
 
@@ -91,42 +101,58 @@ export function merge(file, fresh, now) {
 }
 
 // ---------- network and git ----------
+const LIMIT = { bytes: 5e6, posts: 40, ms: 5 * 60e3 };
 async function get(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(20e3), headers: { "user-agent": "Mozilla/5.0 (compatible; reset-notice-check)" } });
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
-  return r.text();
+  if (new URL(r.url).host !== new URL(url).host) throw new Error("redirected to another site");
+  const parts = [];
+  let size = 0;
+  for await (const part of r.body) { if ((size += part.length) > LIMIT.bytes) throw new Error("page too large"); parts.push(part); }
+  return Buffer.concat(parts).toString("utf8");
 }
 
 export async function scan(state, now, fetchText = get) {
-  const ids = new Map(), errors = [], notices = [], review = [];
-  let pages = 0;
+  const ids = new Set(), errors = [], notices = [], review = [], end = Date.now() + LIMIT.ms;
+  let pages = 0, asked = 0, answered = 0;
   for (const url of PAGES) {
-    try { for (const [id, h] of postIds(await fetchText(url), now)) ids.set(id, h); pages++; } catch (e) { errors.push(`${url}: ${e.message}`); }
+    try { for (const key of postIds(await fetchText(url), now)) ids.add(key); pages++; } catch (e) { errors.push(`${url}: ${e.message}`); }
   }
-  for (const [id, h] of ids) {
-    if (state.seen[id]) continue;
-    const post = `https://x.com/${h}/status/${id}`;
+  const time = (key) => postTime(key.split("/")[1]);
+  const open = [...ids].filter((key) => !state.seen[key]).sort((a, b) => time(b) - time(a));
+  if (open.length > LIMIT.posts) errors.push(`${open.length} new posts, only the newest ${LIMIT.posts} are read`);
+  for (const key of open.slice(0, LIMIT.posts)) {
+    if (Date.now() > end) { errors.push("out of time; the rest is read next hour"); break; }
+    const [h, id] = key.split("/"), post = `https://x.com/${h}/status/${id}`;
+    asked++;
     try {
-      const text = postText(JSON.parse(await fetchText("https://publish.x.com/oembed?omit_script=1&dnt=1&url=" + encodeURIComponent(post))), h, id);
-      if (text === null) throw new Error("X names another author or no text");
-      const j = judge(h, id, text);
+      const answer = JSON.parse(await fetchText("https://publish.x.com/oembed?omit_script=1&dnt=1&url=" + encodeURIComponent(post)));
+      answered++;
+      const text = postText(answer, h, id);
+      // A repost: X answers with the other account's post. Not this account's words, and that will not change.
+      const shown = /&mdash; [^<]*<a href="https:\/\/x\.com\/\w+\/status\/(\d+)/.exec(answer?.html)?.[1];
+      if (text === null && !(shown && shown !== id)) throw new Error("X names another author or no text");
+      const j = text === null ? null : judge(h, id, text);
       if (j?.notice) notices.push(j.notice);
       if (j?.review) review.push(j.review);
-      state.seen[id] = iso(now);
+      state.seen[key] = iso(now);
     } catch (e) {
       errors.push(`${post}: ${e.message}`);
-      if (e.status === 404 || e.status === 403) state.seen[id] = iso(now); // deleted or protected; anything else is tried again
+      if (e.status === 404) { answered++; state.seen[key] = iso(now); } // deleted; anything else is tried again while the post is recent
     }
   }
-  for (const [id, at] of Object.entries(state.seen)) if (now - Date.parse(at) > 14 * DAY) delete state.seen[id];
-  return { pages, ids: ids.size, notices, review, errors };
+  for (const [key, at] of Object.entries(state.seen)) if (now - Date.parse(at) > 14 * DAY) delete state.seen[key];
+  return { ok: pages > 0 && (!asked || answered > 0), pages, ids: ids.size, notices, review, errors };
 }
 
 // One commit on top of origin/main that changes FILE and nothing else. A lost race fails the push; the next run tries again.
 export function publish(repo, fresh, now) {
   const git = (args, o = {}) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], ...o }).trim();
-  git(["fetch", "--quiet", "origin", "main"]);
-  const base = git(["rev-parse", "FETCH_HEAD"]);
+  // A ref of its own: another fetch in this clone may move FETCH_HEAD or origin/main at any time.
+  const ref = `refs/x-watch/${process.pid}`;
+  git(["fetch", "--quiet", "origin", `+refs/heads/main:${ref}`]);
+  const base = git(["rev-parse", ref]);
+  git(["update-ref", "-d", ref]);
   if (!git(["ls-tree", "--name-only", base, "--", FILE])) throw new Error(`${FILE} is not on main yet`);
   const next = merge(JSON.parse(git(["show", `${base}:${FILE}`])), fresh, now);
   if (!next) return "nothing new for the site";
@@ -148,22 +174,30 @@ async function main(argv) {
   const opt = (n) => { const i = argv.indexOf(n); return i < 0 ? null : argv[i + 1]; };
   const path = opt("--state"), repo = opt("--repo"), now = Date.now();
   if (!path || (argv.includes("--publish") && !repo)) { console.error("usage: x-watch.mjs --state FILE [--repo DIR --publish]"); return 2; }
+  mkdirSync(dirname(path), { recursive: true });
+  // One run at a time per state file. A lock older than any run can last was left by a crash.
+  const lock = path + ".lock";
+  try { if (now - statSync(lock).mtimeMs > 30 * 60e3) rmSync(lock); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  try { writeFileSync(lock, String(process.pid), { flag: "wx" }); } catch (e) { if (e.code !== "EEXIST") throw e; console.error("another run is busy"); return 75; }
+  try { return await run(path, argv.includes("--publish") ? repo : null, now); } finally { rmSync(lock, { force: true }); }
+}
+
+export async function run(path, repo, now, fetchText = get) {
   let state = { seen: {}, notices: [], review: [] };
   try { state = { ...state, ...JSON.parse(readFileSync(path, "utf8")) }; } catch (e) { if (e.code !== "ENOENT") throw e; }
-  const r = await scan(state, now);
-  // Kept until they are over, so a failed publish is tried again in an hour.
-  const live = [...state.notices, ...r.notices].filter((n) => Date.parse(n.by) > now);
-  state.notices = [...new Map(live.map((n) => [n.source, n])).values()];
+  const r = await scan(state, now, fetchText);
+  // Waiting to be published, until they are over. A published one is dropped here, so one that a person takes off the site stays off.
+  const waiting = [...state.notices, ...r.notices].filter((n) => Date.parse(n.by) > now);
+  state.notices = [...new Map(waiting.map((n) => [n.source, n])).values()];
   state.review = [...state.review, ...r.review].slice(-50);
-  if (r.pages) state.lastSuccess = iso(now);
+  if (r.ok) state.lastSuccess = iso(now);
   let published = "scan only", failed = false;
-  if (argv.includes("--publish") && state.notices.length) {
-    try { published = publish(repo, state.notices, now); } catch (e) { failed = true; published = "publish failed: " + (e.stderr || e.message).trim(); }
+  if (repo && state.notices.length) {
+    try { published = publish(repo, state.notices, now); state.notices = []; } catch (e) { failed = true; published = "publish failed: " + (e.stderr || e.message).trim(); }
   }
-  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path + ".tmp", JSON.stringify(state, null, 2) + "\n");
   renameSync(path + ".tmp", path);
-  console.log(JSON.stringify({ at: iso(now), pages: `${r.pages}/${PAGES.length}`, posts: r.ids, notices: r.notices, review: r.review, errors: r.errors, published }));
-  return failed || !r.pages ? 1 : 0;
+  console.log(JSON.stringify({ at: iso(now), ok: r.ok, pages: `${r.pages}/${PAGES.length}`, posts: r.ids, notices: r.notices, review: r.review, errors: r.errors, published }));
+  return failed || !r.ok ? 1 : 0;
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

@@ -38,7 +38,7 @@ window.I18N["es"] = {
   "home.all": "Todos los reinicios de {name}",
   "home.toolsT": "Más herramientas",
   "home.open": "Abrir la fuente",
-  "home.next": "Reinicio anunciado, a más tardar el {date}. Aún no ha llegado.",
+  "home.next": "Reinicio anunciado, a más tardar el {date}. Aún no lo hemos confirmado.",
   "home.late": "El reinicio anunciado debía llegar a más tardar el {date}. Aún no lo hemos confirmado.",
   "home.done": "Listo",
   "home.fail": "No se han podido cargar los datos. Comprueba la conexión y vuelve a cargar la página.",

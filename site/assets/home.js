@@ -98,18 +98,18 @@
 
   // The line about an announced reset, with the post it comes from.
   function announce(live, n) {
-    let line = live.querySelector(".next");
-    if (!n) return line && line.remove();
-    if (!line) {
-      line = el("p", "next");
+    const old = live.querySelector(".next");
+    if (!n) return old && old.remove();
+    const line = old || el("p", "next");
+    if (!old) {
       const a = el("a", "txt", t("open"));
       a.target = "_blank"; a.rel = "noopener";
       line.append(el("span"), " ", a);
-      live.append(line);
     }
-    const date = C.moment(L.html)(n.by);
+    const date = C.moment(L.html)(n.by), a = line.querySelector("a");
     put(line.querySelector("span"), n.late ? t("late", { date }) : t("next", { date }));
-    if (line.querySelector("a").href !== n.source) line.querySelector("a").href = n.source;
+    if (a.href !== n.source) a.href = n.source;
+    if (!old) live.append(line); // complete when it appears, so it is read out once
   }
 
   function calendar(list, name, today) {
@@ -174,10 +174,11 @@
   function load() {
     const mine = ++turn, stopper = new AbortController(), timer = setTimeout(() => stopper.abort(), PATIENCE);
     loadedAt = Date.now();
-    const file = (name) => fetch(new URL("data/" + name, BASE), { signal: stopper.signal }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
-    // Announcements are an extra: without them the page keeps the ones it has and the answer about the last reset still shows.
-    return Promise.all([file("resets.json"), file("notices.json").catch(() => null)])
-      .then(([j, n]) => { const next = C.read(j); if (mine === turn) { data = next; notices = n || notices; failed = false; } }) // only the newest request may answer
+    // Announcements are an extra: they never hold up the resets, and without a new answer the page keeps the ones it has.
+    fetch(new URL("data/notices.json", BASE), { signal: AbortSignal.timeout(PATIENCE) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((j) => { if (mine === turn) { notices = j; if (data) draw(); } }).catch(() => {});
+    return fetch(new URL("data/resets.json", BASE), { signal: stopper.signal }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((j) => { const next = C.read(j); if (mine === turn) { data = next; failed = false; } }) // only the newest request may answer
       .catch(() => { if (mine === turn) { failed = !data; loadedAt = 0; setTimeout(() => { if (!loadedAt) refresh(); }, 30e3); } }) // a failed refresh keeps what is shown and is tried again soon
       .then(() => { clearTimeout(timer); if (mine === turn) draw(); });
   }

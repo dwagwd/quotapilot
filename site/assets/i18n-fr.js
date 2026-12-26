@@ -38,7 +38,7 @@ window.I18N["fr"] = {
   "home.all": "Toutes les réinitialisations de {name}",
   "home.toolsT": "Autres outils",
   "home.open": "Ouvrir la source",
-  "home.next": "Réinitialisation annoncée, au plus tard le {date}. Elle n’a pas encore eu lieu.",
+  "home.next": "Réinitialisation annoncée, au plus tard le {date}. Nous ne l’avons pas encore confirmée.",
   "home.late": "La réinitialisation annoncée était attendue au plus tard le {date}. Nous ne l’avons pas encore confirmée.",
   "home.done": "OK",
   "home.fail": "Les données n’ont pas pu être chargées. Vérifiez votre connexion, puis rechargez la page.",

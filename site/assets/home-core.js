@@ -57,14 +57,21 @@
       .filter((r) => (r.timeKnown === false ? r.day <= today : Date.parse(r.at) <= now.getTime()))
       .sort((a, b) => b.day - a.day || Date.parse(b.at) - Date.parse(a.at));
   }
-  // A reset that was announced (data/notices.json) and is not on record yet: the one due first, or one that is overdue by less than a day.
-  // list: the provider's past(); a later reset for everyone settles the announcement. Unusable records are left out.
+  // Accounts whose posts count as the vendor's word; the same list as in scripts/x-watch.mjs.
+  const VOICES = { thsottiaux: "chatgpt", openaidevs: "chatgpt", claudedevs: "claude", lydiahallie: "claude" };
+  // A record of data/notices.json as { provider, source, announced, by } in ms, or null when any part of it is not usable.
+  function announced(n) {
+    if (!n || ![n.source, n.announced, n.by].every((v) => typeof v === "string")) return null;
+    const who = /^https:\/\/x\.com\/(\w+)\/status\/\d+$/.exec(n.source), a = Date.parse(n.announced), by = Date.parse(n.by);
+    return who && VOICES[who[1].toLowerCase()] === n.provider && n.provider && by > a && by - a <= 8 * DAY ? { provider: n.provider, source: n.source, announced: a, by } : null;
+  }
+  // The announced reset that is not on record yet: the one due first, or one that is overdue by less than a day.
+  // list: the provider's past(); a later reset for everyone settles the announcement.
   function notice(json, list, provider, now) {
     const ms = now.getTime();
-    const open = (json && Array.isArray(json.notices) ? json.notices : [])
-      .filter((n) => n && n.provider === provider && /^https:\/\/x\.com\//.test(n.source) && Number.isFinite(Date.parse(n.announced)) && Number.isFinite(Date.parse(n.by)))
-      .map((n) => ({ source: n.source, announced: Date.parse(n.announced), by: Date.parse(n.by), late: Date.parse(n.by) <= ms }))
-      .filter((n) => n.announced <= ms && ms < n.by + DAY && !list.some((r) => !r.some && Date.parse(r.at) > n.announced))
+    const open = (json && Array.isArray(json.notices) ? json.notices : []).map(announced)
+      .filter((n) => n && n.provider === provider && n.announced <= ms && ms < n.by + DAY && !list.some((r) => !r.some && Date.parse(r.at) > n.announced))
+      .map((n) => ({ ...n, late: n.by <= ms }))
       .sort((a, b) => a.by - b.by);
     return open.find((n) => !n.late) || open.pop() || null;
   }
@@ -84,5 +91,5 @@
   // Milliseconds until the visitor's next midnight.
   const untilMidnight = (now) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
 
-  root.AQW_HOME = { moment, DAY, MOVED, destination, localDay, dayOf, limited, read, past, notice, headline, lines, untilMidnight };
+  root.AQW_HOME = { moment, DAY, MOVED, destination, localDay, dayOf, limited, read, past, VOICES, announced, notice, headline, lines, untilMidnight };
 })(typeof window !== "undefined" ? window : globalThis);
